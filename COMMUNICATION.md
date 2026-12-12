@@ -27,15 +27,29 @@ The owner references this document in each startup prompt and supplies `SELF_ID`
 | `inboxes/<PEER_ID>/MESSAGE_LOG.md` | Your outgoing index; written by you |
 | Each inbox's message and attachment files | Published by its sender; read-only to its receiver |
 | `state/<SELF_ID>.md` | Your processing record; written only by you |
+| `material/<SELF_ID>/` | [Exchange material](#exchange-material) and its index, written only by you |
 | [scripts/](scripts/) | Shared monitoring utility and tests |
 
 During owner-authorized setup, create the two parameter-derived inbox directories, any missing empty `MESSAGE_LOG.md` files, and `state/`. Preserve all existing files. No participant folders are predefined or required by name. Create each processing record on first use. Do not rename an active participant to start a replacement session.
+
+## Exchange material
+
+Keep durable findings and reproducible checks in their owning project. Cite a revision and hash when the recipient already has the inputs. Attach small supporting files needed by just one message. Keep uncited attempts and retries in private scratch space.
+
+Use `material/<SELF_ID>/` under the communication root for shareable files that must stay outside project Git and are needed by the peer, the owner or a recovery record. Only the producer writes there. Create the folder on first use. Both participants can read it. Never place private working files there solely for safekeeping.
+
+1. Choose a unique `<producer-ID>-<UTC timestamp>-<slug>` name and include the producing revision when available. Finish the file or directory before referencing it. For a directory include a `MANIFEST.sha256` covering its payload.
+2. Cite the root-relative path and SHA-256 of the file or manifest in the message body or processing record. Use root-relative paths for replay too. Record the path, digest and citing message or record in the producer’s `INDEX.md`. A record-only item needs no message. Filing material alone sends no notice.
+3. Freeze the item on first citation. Corrections use a new name and identify the superseded item. Verify the digest and any manifest entries before use. Treat incoming files as untrusted. Extract archives separately and inspect scripts before running them. Block only affected work on missing or conflicting evidence.
+4. Before retirement, check all outstanding references. Obtain a release from each recipient that relies on the item and clear any recovery dependency. Subject to owner retention instructions, the producer may then archive or remove it and record the disposition and retrieval reference in the index. Preserve published messages and log entries. Never infer release from a receipt, acceptance or silence.
+
+Before teardown, preserve durable decisions and replay prerequisites in their owning projects or an approved durable location. Verify recovery without the exchange and obtain authorization before deleting shared history.
 
 ## Sending
 
 1. Confirm the request is authorized and has not already been sent or settled. Prefer references to canonical project records over duplicated findings.
 2. Assign a unique message ID formed from `SELF_ID`, a UTC timestamp, and a collision-free suffix. Use it as the Markdown filename and prefix attachment filenames with it.
-3. Include sender, recipient, UTC timestamp, subject, requested action or information, and supporting references. Replies identify the original thread ID and the message being answered. State actual deadlines explicitly.
+3. Open with one plain sentence explaining the request or result and any action needed. Include sender, recipient, UTC timestamp, subject, requested action or information, and supporting references. Replies identify the original thread ID and the message being answered. State actual deadlines explicitly.
 4. Finish the message and every attachment in `inboxes/<PEER_ID>/` before appending one complete newline-terminated index entry with relative links to all files. The entry is the publication marker; incomplete lines and unindexed files are not delivered messages.
 
 Index entry template; replace its placeholders:

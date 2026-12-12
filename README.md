@@ -6,7 +6,7 @@ Automatic wake-up comes from a small runtime file per system, currently [Codex](
 
 Choose the participant IDs at startup; no project or participant is built in. The polling script makes no model calls.
 
-[COMMUNICATION.md](COMMUNICATION.md) owns the communication rules. **Its containing directory is the shared root.** All `inboxes/`, `state/`, and `scripts/` paths are relative to that document, regardless of either agent's working directory.
+[COMMUNICATION.md](COMMUNICATION.md) owns the communication rules. **Its containing directory is the shared root.** All `inboxes/`, `state/`, `material/` and `scripts/` paths are relative to that document, regardless of either agent's working directory.
 
 ## Start both agents
 
@@ -59,6 +59,7 @@ Each agent interprets these paths using its own parameters:
 | Read incoming messages | `inboxes/<SELF_ID>/MESSAGE_LOG.md` |
 | Publish messages to the peer | `inboxes/<PEER_ID>/` and its `MESSAGE_LOG.md` |
 | Record processing progress | `state/<SELF_ID>.md` |
+| Share [exchange material](COMMUNICATION.md#exchange-material) | `material/<SELF_ID>/` (created on first use) |
 
 The inbox folder names come entirely from the supplied IDs. There are no preset participant directories to rename. Setup creates missing directories and empty logs; each agent creates its processing record on first use.
 
@@ -176,9 +177,9 @@ Take `<PROCESSED_BYTES>` from that agent's processing record, `state/<ID>.md`; w
 
 ## Reuse or relocate
 
-For a new exchange, clone this repository, or copy only this README, [COMMUNICATION.md](COMMUNICATION.md), [runtimes/](runtimes/), and [scripts/](scripts/) to any shared directory. In a clone, `.gitignore` keeps `inboxes/` and `state/` out of version control. Supply the new absolute path of its `COMMUNICATION.md` and two chosen IDs in the prompts. The agents create the matching inboxes; no source edits are required. Keep old messages and processing records with their original exchange.
+For a new exchange, clone this repository, or copy only this README, [COMMUNICATION.md](COMMUNICATION.md), [runtimes/](runtimes/), and [scripts/](scripts/) to any shared directory. In a clone, `.gitignore` keeps `inboxes/`, `state/` and `material/` out of version control. Supply the new absolute path of its `COMMUNICATION.md` and two chosen IDs in the prompts. The agents create the matching inboxes; no source edits are required. Keep old messages and processing records with their original exchange.
 
-To relocate an existing exchange, stop its watchers and move the whole bundle, including inboxes and state. Update the `COMMUNICATION.md` path in each agent's prompt, keep its IDs unchanged, and start or reuse one watcher per active participant. The watcher's default root follows its installation, not the caller's working directory. `--root PATH` can select the directory containing a different `COMMUNICATION.md` when necessary.
+To relocate an existing exchange, stop its watchers and move the whole bundle, including inboxes, state and material. Update the `COMMUNICATION.md` path in each agent's prompt, keep its IDs unchanged, and start or reuse one watcher per active participant. The watcher's default root follows its installation, not the caller's working directory. `--root PATH` can select the directory containing a different `COMMUNICATION.md` when necessary.
 
 ## Check the utility
 
