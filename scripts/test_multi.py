@@ -119,6 +119,36 @@ class MultiDeliveryTests(Team):
     senders = ("a", "c", "client-1", "client-2", "qa")
     roster = (*senders, "b")
 
+    def test_retry_and_cancellation_cannot_both_win(self):
+        settle = Store.settle
+
+        def compete(store, direction, key, item):
+            if item["status"] == "published":
+                args = ["mark", "--id", key, "--status", "cancelled", "--ref", "withdrawn"]
+            else:
+                args = ["send", "--id", key, "--to", "b", "--subject", "Request"]
+            result = self.run_script("mailbox.py", *args, "--self", "a", input="request")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("Busy:", result.stderr)
+            settle(store, direction, key, item)
+
+        for cancel in (True, False):
+            with patch("mailbox_send.append", side_effect=OSError("interrupted")):
+                self.send("a", code=1)
+            mid = next(iter(json.loads((self.root / "state/a.json").read_bytes())["outgoing"]))
+            with patch.object(Store, "settle", compete):
+                if cancel:
+                    self.action("mark", "--id", mid, "--status", "cancelled", "--ref", "withdrawn", who="a")
+                else:
+                    self.assertEqual(self.send("a", "b", "--id", mid), mid)
+            if cancel:
+                self.send("a", "b", "--id", mid, code=1)
+                self.assertNotIn("CHANGE", self.action("check"))
+            else:
+                self.action("mark", "--id", mid, "--status", "cancelled", "--ref", "withdrawn", who="a", code=1)
+                self.assertIn("CHANGE\tNEW\ta\t" + mid, self.action("check"))
+                self.assertNotIn("CHANGE", self.action("check"))
+
     def test_arrival_during_intake_commit_survives_competing_reader(self):
         first = self.send("a")
         save = Store.save

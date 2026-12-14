@@ -2,6 +2,8 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime, timezone
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -230,6 +232,48 @@ class RemoteTests(unittest.TestCase):
 
 class RemoteTeamTests(RemoteTests):
     roster = ("alice", "bob", "carol")
+
+    def test_late_join_recovers_exact_publications_after_clock_rollback_and_interruption(self):
+        expected = {}
+        entries = []
+        append = mailbox_send.append
+        attachment = self.base / "report.txt"
+
+        def capture(path, data):
+            append(path, data)
+            # Capture evidence at publication, before receipts, pushes or command output.
+            entries.append(data)
+            key = data.decode().split(" | ")[1]
+            files = [key + ".md", key + "-report.txt"]
+            expected[key] = {n: hashlib.sha256((path.parent / n).read_bytes()).hexdigest() for n in files}
+            if len(entries) == 3:
+                raise OSError("interrupted after publishing")
+
+        args = ["--root", str(self.base / "alice"), "send", "--self", "alice", "--to", "carol",
+                "--subject", "Request", "--attach", str(attachment)]
+        with patch.object(mailbox_send, "append", capture), patch.object(mailbox_send, "datetime") as clock:
+            for i, hour in enumerate((12, 12, 10)):
+                clock.now.return_value = datetime(2026, 12, 14, hour, tzinfo=timezone.utc)
+                attachment.write_bytes(bytes([i]))
+                with redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+                    result = mailbox_cli.main(args, io.BytesIO(f"request {i}".encode()))
+                self.assertEqual(result, int(i == 2))
+        self.assertEqual(len(expected), 3)
+        self.watch("alice")
+        self.join("carol")
+        out = self.action("carol", "check")
+        changes = [line.split("\t")[3] for line in out.splitlines() if line.startswith("CHANGE\tNEW\t")]
+        self.assertEqual(changes, list(expected))
+        for root in ("alice", "carol"):
+            stream = self.base / root / "inboxes/carol/alice"
+            self.assertEqual((stream / "MESSAGE_LOG.md").read_bytes(), b"".join(entries))
+            for files in expected.values():
+                for name, digest in files.items():
+                    self.assertEqual(hashlib.sha256((stream / name).read_bytes()).hexdigest(), digest)
+        self.assertNotIn("CHANGE", self.action("carol", "check"))
+        record = json.loads((self.base / "carol/state/carol.json").read_bytes())
+        self.assertEqual({key: item["files"] for key, item in record["incoming"].items()}, expected)
+        self.assertNotIn("NEW", self.action("bob", "take"))
 
     def test_concurrent_senders_and_late_join(self):
         first = self.send("alice", "carol")

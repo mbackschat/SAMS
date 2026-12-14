@@ -53,7 +53,7 @@ Run the familiar commands from each agent’s own bundle. SAMS performs Git oper
 
 The recipient can be offline when you send. After remote confirmation, it can collect the message later even if the sender has stopped. Until then, keep the sender’s original volume and allow its watcher or a command to synchronize again.
 
-If a sender stops after completing the local index entry but before saving its receipt, the sender’s next watcher poll, `take`, `status` or `send` recovers the publication under its original ID and attempts delivery. A partial entry stays unpublished. Preserve the original inputs and follow the `OUTGOING` procedure below.
+If a sender stops after completing the local index entry but before saving its receipt, the sender’s next watcher poll, `check`, `take`, unpaged `status` or `send` recovers the publication under its original ID and attempts delivery. A partial entry stays unpublished. Preserve the original inputs and follow the `OUTGOING` procedure below.
 
 | Signal | Action |
 |---|---|

@@ -14,6 +14,8 @@
 - [x] **8. Support direct messages among multiple agents.** [Multi-agent tests](../scripts/test_multi.py) exercise the [team example](PLAYBOOK.md#three-agent-example), concurrent senders in both storage modes, independent retries, reply routing, sender-specific intake, attachment retrieval, isolated history and one watcher per recipient.
 - [x] **9. Deliver across machines.** [Remote tests](../scripts/test_remote.py) cover pinned setup, writer claims, offline delivery, simultaneous sends, lost push replies, rollback detection, unread imports, attachments and private processing state. [Remote setup](REMOTE.md) and [container deployment](CONTAINERS.md) describe the two deployment models.
 - [x] **10. Add participants after setup.** [Membership tests](../scripts/test_membership.py) cover pair compatibility, interruption recovery, active watchers and Git checkpoints. [Remote tests](../scripts/test_remote.py) verify roster updates, late join and fingerprint continuity.
+- [x] **11. Reduce routine checks.** [Efficiency tests](../scripts/test_efficiency.py) verify bounded counts and previews, intake beyond the preview and local paging. [Remote tests](../scripts/test_remote.py) check synchronization costs and offline warnings against the [efficiency targets](EFFICIENCY.md).
+- [x] **12. Preserve delivery across interruptions.** [Receipt tests](../scripts/test_efficiency.py) cover incremental writes, interrupted appends and stale recovery records. [Multi-agent tests](../scripts/test_multi.py) race retries against cancellation. [Remote tests](../scripts/test_remote.py) compare late delivery with an independent record of message IDs and content digests.
 
 ## Verification
 
@@ -31,6 +33,8 @@ Local and local-history modes share one folder. History failures affect checkpoi
 | 8 | Initial roster, routing, simultaneous publication, stream integrity, batched notices, history ownership |
 | 9 | Remote identity, branch isolation, synchronization, recovery, container persistence |
 | 10 | Late additions, original paths and receipts, reviewer handoff, interrupted roster publication |
+| 11 | Summary without intake, one synchronization per routine check, complete local pages, stale cursor rejection |
+| 12 | Receipt write growth, crash recovery, concurrent cancellation, clock rollback, exact messages and attachments after late join |
 
 On 2026-12-14 an isolated Docker test ran three Python 3.9.2 clients against an internal HTTPS Git server on separate volumes. It verified concurrent publication, a batched notice, container replacement, threaded replies and recovery after disconnecting and reconnecting a sender. A second check used two containers on one shared local volume. These checks used synthetic messages and no live agent sessions.
 

@@ -135,7 +135,7 @@ Append each attachment as a further space-separated relative link on the same li
 
 Never rewrite a published message or earlier index entry. Corrections use a new ID and identify what they supersede. A publication retry retains its original ID.
 
-In remote mode, `SENT` means the remote accepted publication. `QUEUED` means the local publication is durable and remote confirmation is outstanding. Preserve its ID. A later `send`, `take`, `status` or watcher poll can publish it without another prompt. Follow [remote recovery](REMOTE.md#recover-after-interruption). Never cancel a locally published message.
+In remote mode, `SENT` means the remote accepted publication. `QUEUED` means the local publication is durable and remote confirmation is outstanding. Preserve its ID. A later `send`, `check`, `take`, unpaged `status` or watcher poll can publish it without another prompt. Follow [remote recovery](REMOTE.md#recover-after-interruption). Never cancel a locally published message.
 
 Each destination may have one unfinished send. If confirmation is lost, consult `status` and your outgoing log for that recipient. A complete matching entry means publication succeeded. Retry with `--id ID`, the original recipient and identical inputs. Identical retries return the same ID without duplicating the entry. Conflicts stop the retry. Omitting `--id` requests a new publication.
 
