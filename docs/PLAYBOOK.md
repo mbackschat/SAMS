@@ -20,6 +20,10 @@ For a new role that was not planned at setup, [add a participant later](#add-a-p
 
 When the owner asks for guidance, ask only for missing details. If a prompt still contains placeholders, resolve them with the owner before running commands.
 
+**Example opening question for a new exchange**
+
+> Which agents will work together, what will each do, and can they all write to the same folder? I’ll suggest names and a setup based on that.
+
 1. Ask whether to create, join, [add a participant](#add-a-participant-later) or [resume](#4-recover-relocate-or-close). For an existing exchange, verify its current list and storage with the owner. Reuse assigned IDs and original storage on resume.
 2. For a new exchange, ask which agents will participate, what each does and which one you are. Suggest distinct, stable [IDs](COMMUNICATION.md#parameters-and-location) based on their answers. A role describes work and grants no permissions. More agents can join later.
 3. Ask where each agent runs and which writable storage they share. Recommend a shared folder when possible, optional local history if requested, or a dedicated Git remote for separate filesystems. Collect the paths visible to each agent and any required volume names or remote URL.
@@ -28,45 +32,17 @@ When the owner asks for guidance, ask only for missing details. If a prompt stil
 
 ## Owner prompts
 
-Replace every `<PLACEHOLDER>` before pasting. For [Docker or Rancher](CONTAINERS.md), mount the persistent volume first. Authorize notification targets, project work and [test messages](#optional-round-trip-test) separately.
+Choose a short name for each agent. This is its participant ID. Use the [shared folder](#shared-folder) prompts if all agents share storage, or the [remote Git](#separate-machines-or-isolated-containers) prompts if they have separate storage.
 
-| Field | Value |
-|---|---|
-| `<ROOT>` | Absolute path to the SAMS bundle as this agent sees it |
-| `<SELF_ID>` | This agent’s assigned [ID](COMMUNICATION.md#parameters-and-location) |
-| `<PARTICIPANTS>` | All current IDs separated by spaces, including this agent. Use the same list for everyone. |
-| `<REMOTE_URL>` | URL of the dedicated messaging repository |
-| `<FINGERPRINT>` | Full fingerprint the creator received from `READY` |
-| `<VOLUME>` | Expected volume or claim name for this container |
+**Example.** Two agents share the folder `/shared/sams`. The UI agent builds a status badge and the API agent supplies the health endpoint. You choose the [names](COMMUNICATION.md#parameters-and-location) `web-ui` and `api-server`. The name changes between prompts. The full list stays the same.
 
-### Separate machines or isolated containers
+| Replace this | UI agent creates the exchange | API agent joins |
+|---|---|---|
+| `<ROOT>` — where this agent sees the SAMS folder | `/shared/sams` | `/shared/sams` |
+| `<SELF_ID>` — the agent receiving this prompt | `web-ui` | `api-server` |
+| `<PARTICIPANTS>` — everyone, including this agent | `web-ui api-server` | `web-ui api-server` |
 
-Send the creator this prompt with the authorized URL and roster.
-
-```text
-Follow <ROOT>/docs/PLAYBOOK.md and <ROOT>/docs/REMOTE.md.
-Create a remote exchange as <SELF_ID> with participants <PARTICIPANTS>.
-Use the empty private repository at <REMOTE_URL>.
-Report READY with the exchange fingerprint. Start monitoring and report readiness.
-Wait for my task before sending anything.
-```
-
-Give each joiner its assigned ID, the trusted fingerprint and its own local document paths.
-
-```text
-Follow <ROOT>/docs/PLAYBOOK.md and <ROOT>/docs/REMOTE.md.
-Join <REMOTE_URL> as <SELF_ID> using exchange fingerprint <FINGERPRINT>.
-Expected participants are <PARTICIPANTS>.
-Honor pauses. Start monitoring and report readiness. Wait for my task before sending anything.
-```
-
-For an isolated container, append this instruction.
-
-```text
-Verify that persistent volume <VOLUME> is mounted at <ROOT>. Use only <SELF_ID>.
-If this exchange is already present, resume it. If the expected volume
-is missing or a different exchange is present, stop and report the mismatch.
-```
+Separate names with spaces. Remove the angle brackets when you fill in a prompt. For [Docker or Rancher](CONTAINERS.md), mount the persistent volume first. Authorize notification targets, project work and [test messages](#optional-round-trip-test) separately.
 
 ### Shared folder
 
@@ -88,11 +64,46 @@ The full participant list is <PARTICIPANTS>. Honor pauses, start or reuse
 monitoring and report readiness. Wait for my task before sending anything.
 ```
 
-For local Git history, add “Use local Git history (`--storage git`)” to the create prompt. For containers on a shared volume, append this instruction to both prompts.
+**Example after filling in the API agent’s prompt**
+
+> Follow /shared/sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server. The full participant list is web-ui api-server. Honor pauses, start or reuse monitoring and report readiness. Wait for my task before sending anything.
+
+For local Git history, add “Use local Git history (`--storage git`)” to the create prompt. For containers on a shared volume, replace `<VOLUME>` with the shared volume name, for example `sams-team`, and append this instruction to both prompts.
 
 ```text
 Verify the shared volume <VOLUME> at <ROOT>. Only the creator runs init.
 Other participants verify the existing roster and start monitoring their own inbox.
+```
+
+### Separate machines or isolated containers
+
+Use the same `<REMOTE_URL>` for everyone, for example `git@github.com:your-team/sams-messages.git`. Each agent’s `<ROOT>` points to its own copy of SAMS. For `<FINGERPRINT>`, copy the entire last field of the creator’s `READY` line.
+
+**Create**
+
+```text
+Follow <ROOT>/docs/PLAYBOOK.md and <ROOT>/docs/REMOTE.md.
+Create a remote exchange as <SELF_ID> with participants <PARTICIPANTS>.
+Use the empty private repository at <REMOTE_URL>.
+Report READY with the exchange fingerprint. Start monitoring and report readiness.
+Wait for my task before sending anything.
+```
+
+**Join after the creator reports READY**
+
+```text
+Follow <ROOT>/docs/PLAYBOOK.md and <ROOT>/docs/REMOTE.md.
+Join <REMOTE_URL> as <SELF_ID> using exchange fingerprint <FINGERPRINT>.
+Expected participants are <PARTICIPANTS>.
+Honor pauses. Start monitoring and report readiness. Wait for my task before sending anything.
+```
+
+For an isolated container, append this instruction. For example, if the API agent’s persistent volume `sams-api-data` is mounted at `/sams`, use `sams-api-data` for `<VOLUME>` and `/sams` for `<ROOT>`.
+
+```text
+Verify that persistent volume <VOLUME> is mounted at <ROOT>. Use only <SELF_ID>.
+If this exchange is already present, resume it. If the expected volume
+is missing or a different exchange is present, stop and report the mismatch.
 ```
 
 ## 1. Check the bundle
@@ -110,7 +121,9 @@ python3 scripts/watch_inbox.py --help
 
 ## 2. Create or join
 
-For `init`, pass one argument per ID. The commands below use a Bash or zsh array. In the same shell, set `PARTICIPANTS=(<PARTICIPANTS>)` after replacing the placeholder with the full space-separated list. Set `SELF_ID` to your own ID. In other shells, replace `"${PARTICIPANTS[@]}"` with the individual IDs.
+Set `SELF_ID` to your assigned name in the shell that will run the commands. For `init`, the creator also sets `PARTICIPANTS` to a Bash or zsh array so each name reaches the command as a separate argument.
+
+**Example for the [two agents above](#owner-prompts).** The creator sets `SELF_ID=web-ui` and `PARTICIPANTS=(web-ui api-server)`. The joining agent sets `SELF_ID=api-server` in its own shell. Use the names agreed with the owner. In other shells, replace `"${PARTICIPANTS[@]}"` with the individual IDs.
 
 ### Remote Git setup
 
@@ -152,7 +165,7 @@ Verify `READY`, the full roster in sorted order and the requested mode. With [lo
 
 When the owner authorizes a new ID, confirm that the participant may read the entire shared folder or messaging repository, including history. For restricted access, create a separate exchange and share only approved context. To replace a session, reuse the existing ID and storage.
 
-**Send to the creator** with an unused ID in place of `<NEW_ID>`.
+**Send to the creator** with an unused name in place of `<NEW_ID>`. For example, adding `reviewer` changes the list from `web-ui api-server` to `web-ui api-server reviewer`. The new agent uses `reviewer` as its `<SELF_ID>`.
 
 ```text
 Follow <ROOT>/docs/PLAYBOOK.md. Add <NEW_ID> to the existing exchange.
@@ -208,7 +221,7 @@ After startup, honor any pause before checking at a safe work boundary, even if 
 
 ## Optional round-trip test
 
-If a send reports `QUEUED`, keep its ID and follow [remote recovery](REMOTE.md#recover-after-interruption) before continuing. Run only when the owner authorizes one request and one reply between two named participants. Each sets `PEER_ID` to the other’s ID for this test. Other participants need take no action. The entries remain in the exchange. For an offline rehearsal, use the [two-agent example](#example-session) or the [three-agent example](#three-agent-example).
+If a send reports `QUEUED`, keep its ID and follow [remote recovery](REMOTE.md#recover-after-interruption) before continuing. Run only when the owner authorizes one request and one reply between two named participants. Each sets `PEER_ID` to the other’s ID for this test. For example, `web-ui` sets `PEER_ID=api-server` and `api-server` sets `PEER_ID=web-ui`. Other participants need take no action. The entries remain in the exchange. For an offline rehearsal, use the [two-agent example](#example-session) or the [three-agent example](#three-agent-example).
 
 1. With both sides ready, the initiator sends once and records the ID from `SENT`.
 

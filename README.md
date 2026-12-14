@@ -143,7 +143,7 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 
 ## Using SAMS
 
-Each agent needs Python 3.9+ on macOS or Linux. For [guided setup](docs/PLAYBOOK.md#guided-setup), give one agent this prompt. Replace `<ROOT>` with the absolute path to the SAMS folder as that agent sees it.
+Each agent needs Python 3.9+ on macOS or Linux. For [guided setup](docs/PLAYBOOK.md#guided-setup), give one agent this prompt. The only value you need to supply is `<ROOT>`. If the agent can open `/shared/sams/docs/PLAYBOOK.md`, replace `<ROOT>` with `/shared/sams`.
 
 ```text
 Follow <ROOT>/docs/PLAYBOOK.md. Guide me through SAMS setup.
@@ -152,14 +152,17 @@ confirm the details with me, then set up this agent. Give me a filled-in
 prompt for each other agent. Do not send messages or start project work.
 ```
 
-**If you already know the setup**, choose the prompts below. Replace every `<PLACEHOLDER>` before pasting. SAMS has no predefined roles.
+**To fill in the prompts yourself**, choose a short name for each agent. SAMS calls that name a participant ID.
 
-| Field | What to enter |
-|---|---|
-| `<ROOT>` | Absolute SAMS path visible to this agent |
-| `<SELF_ID>` | This agent’s unique, stable [participant ID](docs/COMMUNICATION.md#parameters-and-location) |
-| `<PARTICIPANTS>` | All current IDs separated by spaces, including this agent. Give everyone the same list. |
-| `<REMOTE_URL>`, `<FINGERPRINT>` | For remote Git, the dedicated repository URL and the full fingerprint the creator reports |
+**Example.** Two agents share the folder `/shared/sams`. The UI agent builds a status badge and the API agent supplies the health endpoint. You choose the [names](docs/COMMUNICATION.md#parameters-and-location) `web-ui` and `api-server`. The name changes between prompts. The full list stays the same.
+
+| Replace this | UI agent creates the exchange | API agent joins |
+|---|---|---|
+| `<ROOT>` — where this agent sees the SAMS folder | `/shared/sams` | `/shared/sams` |
+| `<SELF_ID>` — the agent receiving this prompt | `web-ui` | `api-server` |
+| `<PARTICIPANTS>` — everyone, including this agent | `web-ui api-server` | `web-ui api-server` |
+
+Separate names with spaces. Remove the angle brackets when you fill in a prompt.
 
 ### Start the agents
 
@@ -181,12 +184,18 @@ The full participant list is <PARTICIPANTS>. Honor pauses, start or reuse
 monitoring and report readiness. Wait for my task before sending anything.
 ```
 
+**Example after filling in the API agent’s prompt**
+
+> Follow /shared/sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server. The full participant list is web-ui api-server. Honor pauses, start or reuse monitoring and report readiness. Wait for my task before sending anything.
+
 For [local Git history](docs/COMMUNICATION.md#local-git-history), add “Use local Git history (`--storage git`)” to the creator’s prompt.
 
 <details>
 <summary><strong>Remote prompts for separate machines or isolated containers</strong></summary>
 
 Give each agent its own persistent SAMS copy and [noninteractive Git access](docs/REMOTE.md#create-the-exchange) to an empty private repository dedicated to messaging. Keep it separate from the SAMS software and project repositories. For [isolated containers](docs/CONTAINERS.md), give each agent its own persistent volume.
+
+Use the same `<REMOTE_URL>` for everyone, for example `git@github.com:your-team/sams-messages.git`. Each agent’s `<ROOT>` points to its own copy of SAMS. For `<FINGERPRINT>`, copy the entire last field of the creator’s `READY` line.
 
 **Send to the creator**
 
@@ -197,7 +206,7 @@ full exchange fingerprint. Start monitoring and report readiness.
 Wait for my task before sending anything.
 ```
 
-**Send to each new participant** with the same URL and the original fingerprint.
+**After the creator reports READY, send to each new participant**
 
 ```text
 Follow <ROOT>/docs/PLAYBOOK.md. Join <REMOTE_URL> as <SELF_ID> using
@@ -210,7 +219,7 @@ Wait for my task before sending anything.
 
 ### Give them a task
 
-Once the two agents involved in a task are ready, give each its own instructions. In each prompt, `<PEER_ID>` is the other agent’s ID. Specify the request, permitted work and expected result.
+Give each agent its own instructions. `<PEER_ID>` means the agent on the other end of this conversation. In the example, the UI agent asks `api-server` for an endpoint, so the API agent replies to `web-ui`.
 
 **Send to the agent answering the request**
 
@@ -219,12 +228,20 @@ When <PEER_ID> asks about <REQUEST> through SAMS, carry out <AUTHORIZED_TASK>.
 Reply in the same thread with <EXPECTED_RESULT> or explain what is blocking you.
 ```
 
+**Example for the API agent**
+
+> When web-ui asks about GET /health through SAMS, implement the endpoint and run the API tests. Reply in the same thread with the response format and test results or explain what is blocking you.
+
 **Send to the agent making the request**
 
 ```text
 Ask <PEER_ID> through SAMS for <REQUEST>. While waiting, work on <INDEPENDENT_TASK>.
 When the reply arrives, <NEXT_STEP>.
 ```
+
+**Example for the UI agent**
+
+> Ask api-server through SAMS for GET /health. While waiting, work on the badge with sample data. When the reply arrives, connect the badge and run the UI tests.
 
 Agents use `send` to deliver messages and `mark` to record outcomes. Between tasks, [one check](docs/PLAYBOOK.md#routine-checks) picks up new messages and summarizes unfinished work. A watcher can flag arrivals without calling a model. Set `SELF_ID` to the assigned ID before running this command from the SAMS root.
 
@@ -236,7 +253,7 @@ For counts alone, use `status --self "$SELF_ID" --summary`. For [ten local resul
 
 ### Resume after a restart
 
-SAMS tracks pending messages automatically. Each agent also writes a short [recovery note](docs/COMMUNICATION.md#recovery-note) at `state/<SELF_ID>.md` for its next session.
+SAMS tracks pending messages automatically. Each agent also writes a short [recovery note](docs/COMMUNICATION.md#recovery-note) at `state/<SELF_ID>.md` for its next session. For example, a replacement UI agent keeps the name `web-ui` and reads `state/web-ui.md`.
 
 **Before a planned handoff**, give the departing agent this prompt.
 
@@ -258,7 +275,7 @@ Remote Git leaves recovery notes and processing records on the agent’s volume.
 
 ### Add a participant later
 
-Choose an unused ID for `<NEW_ID>`. Anyone with folder or repository access can read earlier messages. For restricted access, use a separate exchange and share only approved material.
+Choose an unused name for `<NEW_ID>`. For example, if you add `reviewer`, the new agent’s `<SELF_ID>` is `reviewer` and everyone’s `<PARTICIPANTS>` becomes `web-ui api-server reviewer`. Anyone with folder or repository access can read earlier messages. For restricted access, use a separate exchange and share only approved material.
 
 **Send to the creator**
 

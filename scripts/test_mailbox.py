@@ -605,6 +605,20 @@ class RecoveryTests(ManualExchange):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_worked_join_prompt_matches_the_reusable_template(self):
+        import re
+        source = Path(__file__).resolve().parents[1]
+        for path in ("README.md", "docs/PLAYBOOK.md"):
+            with self.subTest(path=path):
+                guide = (source / path).read_text()
+                prompts = re.findall(r"^```text\n(.*?)^```", guide, re.M | re.S)
+                join, = [p for p in prompts if "Open the existing shared folder" in p]
+                filled = (join.replace("<ROOT>", "/shared/sams")
+                              .replace("<SELF_ID>", "api-server")
+                              .replace("<PARTICIPANTS>", "web-ui api-server"))
+                examples = re.findall(r"^> (Follow .*)$", guide, re.M)
+                self.assertIn(" ".join(filled.split()), examples)
+
     def test_setup_templates_leave_participant_choices_to_the_owner(self):
         import re
         source = Path(__file__).resolve().parents[1]
