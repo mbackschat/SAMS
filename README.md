@@ -14,7 +14,7 @@ SAMS lets two or more coding agents exchange messages across projects, runtimes 
 
 Each agent gets a name and an inbox. A shared writable folder and Python’s standard library are enough to start. Messages are Markdown files you can open in a text editor. There’s no SAMS server to run, database to install or workflow to program.
 
-If the agents can’t share a folder, SAMS synchronizes messages through a dedicated Git remote. The same four everyday commands work either way.
+If the agents can’t share a folder, SAMS synchronizes messages through a dedicated Git remote. The same commands work either way.
 
 ## How it works
 
@@ -205,7 +205,13 @@ sample data while you wait. When the reply arrives, check the response
 format, connect the badge and run the relevant tests.
 ```
 
-The agents use `send` to deliver a message, `take` to pick up new messages, `status` to check unfinished work and `mark` to record an outcome. Use `status --summary` for counts alone. A watcher can flag incoming messages without calling a model. See the [complete CLI example](docs/PLAYBOOK.md#example-session).
+Agents use `send` to deliver messages and `mark` to record outcomes. Between tasks, [one check](docs/PLAYBOOK.md#routine-checks) picks up new messages and summarizes unfinished work. A watcher can flag arrivals without calling a model.
+
+```sh
+python3 scripts/mailbox.py check --self web-ui
+```
+
+For counts alone, use `status --self web-ui --summary`. The [complete CLI example](docs/PLAYBOOK.md#example-session) shows separate `take` and `status` calls.
 
 ### Resume after a restart
 

@@ -2,7 +2,7 @@
 
 Delivery for any runtime without its own file under [runtimes/](.), using the [shared watcher](../COMMUNICATION.md#monitoring-and-tokens). Read this file only when your runtime is neither Codex nor Claude Code.
 
-Nothing wakes the agent on this route. Follow [startup](../COMMUNICATION.md#monitoring-and-tokens) and run `take` and `status` at safe boundaries. The watcher only prints `INBOX_CHANGED` notices. In [manual exchanges](../COMMUNICATION.md#manual-exchanges), use `--after <PROCESSED_BYTES>` instead of `--after-state` and maintain the ledger manually.
+Nothing wakes the agent on this route. Follow [startup](../COMMUNICATION.md#monitoring-and-tokens) and use [routine checks](../PLAYBOOK.md#routine-checks) at safe boundaries. The watcher only prints `INBOX_CHANGED` notices. In [manual exchanges](../COMMUNICATION.md#manual-exchanges), use `--after <PROCESSED_BYTES>` instead of `--after-state` and maintain the ledger manually.
 
 ## Managed job
 

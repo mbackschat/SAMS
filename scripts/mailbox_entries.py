@@ -118,8 +118,8 @@ def report_boundaries(store, label):
         print(label, boundary["through"], *suffix, sep="\t")
 
 
-def take(store):
-    rows = []
+def intake(store, record):
+    """Collect results without emitting them until all streams have been verified and saved."""
     changed = False
     for sender, path, boundary in store.streams(store.state):
         if boundary is None and not path.exists():
@@ -131,7 +131,10 @@ def take(store):
             raise ValueError(f"{path}: {exc}") from exc
         prefix = complete(data)
         if len(prefix) > start or boundary is None:
-            rows.extend(inspect_entry(store, sender, offset, line) for offset, line in lines(prefix, start))
+            for offset, line in lines(prefix, start):
+                row = inspect_entry(store, sender, offset, line)
+                if row:
+                    record(sender, row)
             current = {"through": len(prefix), "sha256": digest(prefix)}
             if store.multi:
                 store.state["intake"][sender] = current
@@ -140,10 +143,39 @@ def take(store):
             changed = True
     if changed:
         store.save()
-        for row in rows:
-            if row:
-                print(*row, sep="\t")
+    return changed
+
+
+def take(store):
+    rows = []
+    changed = intake(store, lambda sender, row: rows.append(row))
+    for row in rows:
+        print(*row, sep="\t")
     report_boundaries(store, "THROUGH")
+    return changed
+
+
+def check(store, pending):
+    preview = []
+    arrivals = changes = 0
+
+    def record(sender, row):
+        nonlocal arrivals, changes
+        outcome, key = row[:2]
+        changes += 1
+        if outcome == "NEW":
+            arrivals += 1
+        if len(preview) < 10:
+            path = row[3:4] if outcome == "NEW" else ()
+            preview.append((outcome, sender, key, *path))
+
+    changed = intake(store, record)
+    print("NEW", arrivals, sep="\t")
+    summary(store, pending)
+    for row in preview:
+        print("CHANGE", *row, sep="\t")
+    if changes > len(preview):
+        print("MORE", changes - len(preview), sep="\t")
     return changed
 
 

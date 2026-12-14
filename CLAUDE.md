@@ -20,6 +20,7 @@ Commit each feature separately once verified. Include its tests and documentatio
 | Initialization and recovery | [mailbox_store.py](scripts/mailbox_store.py) owns exchange identity, atomic replacement, receipts and recovery transactions. |
 | Publication | [mailbox_send.py](scripts/mailbox_send.py) preserves publication identity across interruption and cancellation. |
 | Intake | [mailbox_entries.py](scripts/mailbox_entries.py) parses the log and tracks outstanding work. |
+| Routine checks | [Efficiency tests](scripts/test_efficiency.py) verify bounded output and durable intake. Preserve the [startup order](docs/COMMUNICATION.md#monitoring-and-tokens) and separate Claude Code re-arming cycle. |
 | Archived attachments | [mailbox_retirement.py](scripts/mailbox_retirement.py) verifies retrieval without extracting files. |
 | Remote exchanges | [Remote setup](docs/REMOTE.md) and [containers](docs/CONTAINERS.md) cover one persistent bundle per writer. [Transport](scripts/mailbox_remote.py) owns remote identity, synchronization and branch progress. [Wire format](scripts/mailbox_wire.py) verifies immutable messages. |
 | Git repositories | [Git plumbing](scripts/mailbox_git.py) keeps history and transport separate from each other and the surrounding checkout. |

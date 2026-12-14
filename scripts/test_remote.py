@@ -157,6 +157,22 @@ class RemoteTests(unittest.TestCase):
         self.assertIn("PENDING\t0\n", self.action("bob", "status", "--summary"))
         self.assertIn(mid, self.action("bob", "take"))
 
+    def test_check_fetches_once_and_marks_offline_results_even_when_empty(self):
+        mid = self.send()
+        args = ["--root", str(self.base / "bob"), "check", "--self", "bob"]
+        fetch = Transport.fetch
+        out = io.StringIO()
+        with patch.object(Transport, "fetch", autospec=True, side_effect=fetch) as calls, \
+                patch.object(Transport, "push") as push, redirect_stdout(out):
+            self.assertEqual(mailbox_cli.main(args), 0)
+            calls.assert_called_once()
+            push.assert_not_called()
+        self.assertIn("CHANGE\tNEW\talice\t" + mid, out.getvalue())
+        self.action("bob", "mark", "--id", mid, "--status", "completed")
+        self.repo.rename(self.base / "offline.git")
+        summary = self.action("bob", "check", warning="SYNC_PENDING")
+        self.assertIn("NEW\t0\nPENDING\t0\n", summary)
+
     def test_late_membership_keeps_original_fingerprint_and_writer_boundaries(self):
         mid = self.send()
         self.assertIn(mid, self.action("bob", "take"))

@@ -17,7 +17,7 @@ export MAILBOX_CODEX_THREAD_ID='<intended session UUID>'
 python3 scripts/watch_inbox.py --recipient "${SELF_ID:?Set SELF_ID}" --after-state --notify scripts/notify_codex.py
 ```
 
-Follow [startup](../COMMUNICATION.md#monitoring-and-tokens) before launch. Replace the thread placeholder. Configuring the adapter sends notices to that session and requires authorization for that delivery. At each safe boundary, honor any pause, run the suggested `take` command and check `status`. Coalesce notices and keep one long-running watcher.
+Follow [startup](../COMMUNICATION.md#monitoring-and-tokens) before launch. Replace the thread placeholder. Configuring the adapter sends notices to that session and requires authorization for that delivery. At each safe boundary, honor any pause, use the suggested [routine check](../PLAYBOOK.md#routine-checks) after startup. Coalesce notices and keep one long-running watcher.
 
 For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-state` with `--after <PROCESSED_BYTES>` using the recorded count.
 

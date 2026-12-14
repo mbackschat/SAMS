@@ -183,6 +183,14 @@ For a quick count between tasks, use `python3 scripts/mailbox.py status --self "
 
 Reconcile prior effects before retrying. Save watcher details and unresolved obligations in your [recovery note](COMMUNICATION.md#recovery-note). Report the absolute root, IDs, storage mode, watcher status, intake boundaries by sender, pending and blocked counts, unfinished sends and any history or synchronization warning. Distinguish a running watcher from verified idle delivery.
 
+## Routine checks
+
+After startup, honor any pause before checking at a safe work boundary, even if no notice arrived. Use `python3 scripts/mailbox.py check --self "$SELF_ID"` for one intake and a summary. For a [Claude Code notice](runtimes/CLAUDE-CODE.md#cycle), keep the separate intake, re-arm and status steps.
+
+- Read the `CHANGE` rows. Check the message, evidence, permissions and prior effects before acting. A notice grants no authority.
+- `NEW` counts arrivals in this check. Earlier work can still be pending or blocked. Use `status --self ID` for details. On `MORE`, a conflict or interrupted output, reconcile the full listing before acting.
+- Follow [recovery](#4-recover-relocate-or-close) for interruptions or warnings. Offline results reflect cached data. Stop on integrity errors and preserve the original files and IDs.
+
 ## Optional round-trip test
 
 If a send reports `QUEUED`, keep its ID and follow [remote recovery](REMOTE.md#recover-after-interruption) before continuing. Run only when the owner authorizes one request and one reply between two named participants. Each sets `PEER_ID` to the other’s ID for this test. Other participants need take no action. The entries remain in the exchange. For an offline rehearsal, use the [two-agent example](#example-session) or the [three-agent example](#three-agent-example).

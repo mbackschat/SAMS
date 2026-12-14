@@ -1,6 +1,6 @@
 # Proposal — Reliable delivery and efficient checks in SAMS
 
-**Proposed behavior.** The commands below describe a design. The [playbook](PLAYBOOK.md) and [communication protocol](COMMUNICATION.md) remain authoritative for current exchanges.
+**Implementation status.** [Routine checks](PLAYBOOK.md#routine-checks) and `status --summary` are available. Paging and reduced receipt writes remain proposed. The [playbook](PLAYBOOK.md) and [communication protocol](COMMUNICATION.md) remain authoritative for current exchanges.
 
 **Preserve every published message, including while its recipient is unavailable.** An agent waiting on one reply should be able to find it without rereading every outstanding request or synchronizing twice. Keep the shared-folder baseline, Python standard library, human-readable messages and optional dedicated Git transport. Reject an optimization if it weakens recovery or makes delivery depend on a live agent.
 

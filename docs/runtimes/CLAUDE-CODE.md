@@ -22,6 +22,8 @@ In [manual exchanges](../COMMUNICATION.md#manual-exchanges) replace `--after-sta
 
 Polling uses no model tokens; each exit costs one turn.
 
+Keep these steps separate on a notice. Between notices, use [routine checks](../PLAYBOOK.md#routine-checks) at safe work boundaries.
+
 ## Limits
 
 - Claude Code does not restore background commands on `--resume`; re-arm at session start.

@@ -145,7 +145,11 @@ For agreed work, name the decision, pinned inputs, expected result and stopping 
 
 Use `status --self ID --summary` for counts of pending and blocked work, interrupted sends, queued publications and uncertain confirmations. It performs the same synchronization and checks as full `status`, including warnings. Neither form takes new messages. Use full `status` for IDs, paths and references.
 
-At startup or after compaction follow [Monitoring and tokens](#monitoring-and-tokens). At subsequent safe boundaries run `take --self ID` and `status --self ID` even if no watcher notice arrived. One `take` scans all incoming streams, then saves all new fingerprints and intake boundaries together. Each stream preserves publication order. Across senders there is no global order. Cite prerequisite message IDs explicitly and verify dependencies before acting. Check actual results before repeating an interrupted action. Read the message and verify linked evidence before acting.
+At startup or after compaction follow [Monitoring and tokens](#monitoring-and-tokens). At subsequent safe boundaries use [routine checks](PLAYBOOK.md#routine-checks) or separate `take --self ID` and `status --self ID` calls even if no watcher notice arrived. Both intake paths scan all incoming streams and save all new fingerprints and intake boundaries together. Each stream preserves publication order. Across senders there is no global order. Cite prerequisite message IDs explicitly and verify dependencies before acting. Check actual results before repeating an interrupted action. Read the message and verify linked evidence before acting.
+
+`check --self ID` takes new entries and reports six tab-separated counts in order. `NEW` counts valid arrivals in this pass. `PENDING`, `BLOCKED`, `OUTGOING`, `QUEUED` and `UNCONFIRMED` reflect the resulting work, including earlier requests. A valid arrival may also be pending. Blocked totals include malformed entries and conflicts.
+
+Up to ten `CHANGE` rows follow with outcome, sender, key and, for valid arrivals, the message path. A later conflict overrides an earlier success for the same key. `MORE` gives the omitted count. Limits apply only to the preview. Errors and synchronization warnings remain visible on stderr.
 
 | Output | Meaning |
 |---|---|

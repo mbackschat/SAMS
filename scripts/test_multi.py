@@ -239,7 +239,7 @@ class MultiWatcherTests(Team):
         args = json.loads(calls[1])
         notice = args[args.index("--message") + 1]
         self.assertIn(str(self.root / "COMMUNICATION.md"), notice)
-        self.assertIn("take --self b", notice)
+        self.assertIn("check --self b", notice)
         self.assertNotIn("Request", notice)
 
 

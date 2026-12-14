@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 import mailbox_history
-from mailbox_entries import mark, status, summary, take
+from mailbox_entries import check, mark, status, summary, take
 from mailbox_send import cancel, reconcile, send
 from mailbox_store import Store, add_local, atomic, configuration, initialize, lock, require, safe
 from watch_inbox import participant_id
@@ -30,6 +30,7 @@ def arguments(argv):
     join.add_argument("--self", dest="who", type=participant_id, required=True)
     join.add_argument("--exchange", required=True, help="fingerprint printed by the creator")
     help_text = {"take": "record complete incoming entries", "status": "list outstanding work",
+                 "check": "take new messages and show counts with up to ten changes",
                  "checkpoint": "save a prepared snapshot or repair optional history",
                  "send": "publish a Markdown body from stdin", "mark": "record a disposition"}
     for name, description in help_text.items():
@@ -96,14 +97,16 @@ def execute(args, source):
         store.require_replica()
     with lock(store.directory, timeout=31 if remote else 0):
         store.load()
-        if args.command == "send" or (args.command == "status" and not remote):
+        if args.command == "send" or (args.command in ("status", "check") and not remote):
             reconcile(store)
         pending = []
-        if remote and args.command in ("take", "status"):
+        if remote and args.command in ("take", "status", "check"):
             pending = synchronize(store) or []
         changed = False
         if args.command == "take":
             changed = take(store)
+        elif args.command == "check":
+            changed = check(store, pending)
         elif args.command == "status" and args.summary:
             summary(store, pending)
         elif args.command == "status":
@@ -131,8 +134,8 @@ def execute(args, source):
             if len(data) > 8192:
                 print(f"Snapshot is {len(data)} bytes. Retain essential obligations and report the overrun.",
                       file=sys.stderr)
-        if cfg["storage"] == "git" and (changed or args.command in ("checkpoint", "status")):
-            mailbox_history.checkpoint(store, args.command)
+        if cfg["storage"] == "git" and (changed or args.command in ("checkpoint", "status", "check")):
+            mailbox_history.checkpoint(store, "status" if args.command == "check" and not changed else args.command)
 
 
 def main(argv=None, source=None):

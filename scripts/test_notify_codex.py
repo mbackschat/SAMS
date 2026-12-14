@@ -51,7 +51,7 @@ class AdapterTests(unittest.TestCase):
                 self.assertNotEqual(code, 0)
                 run.assert_not_called()
 
-    def test_initialized_exchange_names_the_recipient_and_root_in_take(self):
+    def test_initialized_exchange_names_the_recipient_and_root_in_check(self):
         import shlex
         root = self.log.parents[2]
         (root / "docs").mkdir()
@@ -65,7 +65,7 @@ class AdapterTests(unittest.TestCase):
         notice = command[command.index("--message") + 1]
         self.assertIn(str(root.resolve() / "docs/COMMUNICATION.md"), notice)
         self.assertIn(shlex.join(["python3", str(root.resolve() / "scripts/mailbox.py"),
-                                 "--root", str(root.resolve()), "take", "--self", "arbitrary-id"]), notice)
+                                 "--root", str(root.resolve()), "check", "--self", "arbitrary-id"]), notice)
 
     def test_remote_endpoint_and_token_variable_name_are_explicit(self):
         env = dict(self.env, MAILBOX_CODEX_REMOTE="unix:///tmp/example.sock", MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV="EXAMPLE_AUTH")
