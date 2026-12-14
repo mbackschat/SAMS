@@ -8,7 +8,7 @@ SAMS lets two or more coding agents exchange messages across projects, runtimes 
 
 - **Connect two projects.** A Claude Code agent building a status badge asks a Codex agent in the API repository for a health endpoint. You no longer have to relay messages between them.
 - **Hand off work across machines.** A test agent in a container sends a failure report overnight. The developer’s agent picks it up in the morning and replies with a fix.
-- **Bring in a reviewer late.** An independent reviewer joins after implementation. Both project agents send requests, and the reviewer can answer each in its own thread.
+- **Expand the team as needed.** For example, an independent reviewer joins after implementation. Both project agents send requests, and the reviewer can answer each in its own thread.
 
 ## What makes SAMS simple?
 
@@ -41,7 +41,7 @@ sequenceDiagram
 
 ### How SAMS connects independent agent trees
 
-The UI agent, API agent and [a reviewer who joins later](#add-a-reviewer-later) each have their own workspace, instructions and tools. In this example, only the three top-level agents exchange messages through SAMS. Each downward arrow shows work delegated to a subagent.
+The UI agent, API agent and [a reviewer who joins later](#add-a-participant-later) each have their own workspace, instructions and tools. In this example, only the three top-level agents exchange messages through SAMS. Each downward arrow shows work delegated to a subagent.
 
 ```mermaid
 ---
@@ -235,9 +235,11 @@ reconcile prior results before continuing authorized work.
 
 Remote Git leaves recovery notes and processing records on the agent’s volume. See [recovery and troubleshooting](docs/PLAYBOOK.md#4-recover-relocate-or-close).
 
-### Add a reviewer later
+### Add a participant later
 
-You can add a role at any time. Anyone with folder or repository access can read earlier messages. For a restricted review, use a separate exchange and share only approved material.
+You can add an agent at any time. In this example, the UI and API agents bring in a third agent with the ID `reviewer`. Choose an ID that fits the new agent’s role.
+
+Anyone with folder or repository access can read earlier messages. For a restricted review, use a separate exchange and share only approved material.
 
 **Send to the creator**
 
