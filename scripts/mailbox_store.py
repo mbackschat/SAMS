@@ -330,15 +330,23 @@ class Store:
         for sender in self.peers:
             yield sender, stream_log(self.inbox(sender)), boundaries.get(sender)
 
-    def load(self):
-        if self.cfg["storage"] == "remote" and self.cfg["ready"]:
-            # A watcher or command may have accepted additions while we waited for the lock.
-            cfg = configuration(self.root)
+    def refresh(self):
+        """A concurrent admission can change a pair's intake shape before the participant lock is acquired."""
+        cfg = configuration(self.root)
+        require(initial_roster(cfg) == initial_roster(self.cfg)
+                and set(self.cfg["participants"]) <= set(cfg["participants"]), "Roster changed unexpectedly")
+        if self.cfg["storage"] == "remote":
             require(cfg["storage"] == "remote" and cfg["anchor"] == self.cfg["anchor"]
-                    and cfg["remote"] == self.cfg["remote"]
-                    and set(self.cfg["participants"]) <= set(cfg["participants"]), "Replica binding changed")
-            self.set_roster(cfg)
-            self.require_replica()
+                    and cfg["remote"] == self.cfg["remote"] and cfg["self"] == self.who
+                    and cfg["ready"], "Replica binding changed")
+        else:
+            require(cfg["storage"] == self.cfg["storage"]
+                    or (self.cfg["storage"], cfg["storage"]) == ("local", "git"), "Storage changed unexpectedly")
+        self.set_roster(cfg)
+
+    def load(self):
+        if self.cfg["storage"] != "remote" or self.cfg["ready"]:
+            self.refresh()
         for path in (self.path, self.snapshot, self.receipts):
             require(safe(path).is_file(), f"Missing established file: {path}")
         if safe(self.transaction).exists():

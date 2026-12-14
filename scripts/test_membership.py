@@ -6,6 +6,7 @@ import json
 import subprocess
 from unittest.mock import patch
 
+import mailbox_cli
 import mailbox_store
 from test_mailbox import Exchange, contents
 import watch_inbox
@@ -87,6 +88,41 @@ class MembershipTests(Exchange):
         self.assertEqual(self.send("a", "b", "--id", mid), mid)
         self.assertIn(mid, self.action("take"))
         self.assertNotIn(mid, self.action("take", who="reviewer"))
+
+    def test_waiting_intake_refreshes_roster_before_loading_newer_state(self):
+        original = mailbox_cli.configuration
+        deliveries = []
+
+        def invite(root):
+            stale = original(root)
+            with patch.object(mailbox_cli, "configuration", original):
+                self.add("reviewer")
+                deliveries.append(self.send("reviewer"))
+                self.action("take")
+                deliveries.append(self.send("reviewer"))
+            return stale
+
+        with patch.object(mailbox_cli, "configuration", invite):
+            out = self.action("check")
+        self.assertIn("NEW\t1\nPENDING\t2\n", out)
+        self.assertIn(deliveries[-1], out)
+        self.assertNotIn(deliveries[0], out)
+
+    def test_watcher_start_can_overlap_a_new_participants_first_delivery(self):
+        load = mailbox_store.load_current
+
+        def invite(*args):
+            with patch.object(mailbox_store, "load_current", load):
+                self.add("reviewer")
+                self.send("reviewer")
+                self.action("take")
+                self.send("reviewer")
+            return load(*args)
+
+        with patch.object(mailbox_store, "load_current", invite):
+            monitors, _ = watch_inbox.resume_monitors(self.root, "b")
+        self.assertTrue(monitors["reviewer"].scan()[1])
+        self.assertEqual(self.action("check").count("CHANGE\tNEW\treviewer"), 1)
 
     def test_running_watcher_detects_late_sender_without_replaying_old_stream(self):
         self.send()

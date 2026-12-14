@@ -106,7 +106,7 @@ class History(Repository):
 
 def enable(root, config):
     cfg = dict(config, storage="git")
-    stores = [Store(root, who, cfg) for who in cfg["participants"]]
+    stores = [Store(root, who, config) for who in config["participants"]]
     with ExitStack() as locks:
         for store in stores:
             locks.enter_context(lock(store.directory))

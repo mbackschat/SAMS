@@ -141,7 +141,7 @@ def execute(args, source):
             if len(data) > 8192:
                 print(f"Snapshot is {len(data)} bytes. Retain essential obligations and report the overrun.",
                       file=sys.stderr)
-        if cfg["storage"] == "git" and (changed or args.command in ("checkpoint", "status", "check")):
+        if store.cfg["storage"] == "git" and (changed or args.command in ("checkpoint", "status", "check")):
             mailbox_history.checkpoint(store, "status" if args.command == "check" and not changed else args.command)
 
 

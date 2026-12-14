@@ -44,6 +44,8 @@ With owner authorization, run `add --participants ID [ID ...]` in the shared fol
 
 For an expanded pair, format 2 tracks a separate boundary for each sender while retaining the original flat logs and message paths between the first two IDs. Existing receipts and unfinished sends keep their original counterpart. New IDs have no prior work. Original participants can continue their threads. Send a new request to involve another participant.
 
+An intake already in progress can finish before seeing a new participant. On the next check, SAMS refreshes the roster and scans the new stream. A watcher starting during admission also checks for newly recorded senders. Never reset an existing participant’s intake to add a sender.
+
 ### Manual exchanges
 
 An existing two-agent manual ledger stays on the original workflow. Read complete entries and consult your own Markdown processing record before acting. Record pending, blocked and completed IDs, action references and the processed byte count by hand. Publish manually under [Sending](#sending). Use the runtime guide's manual watcher mode. Never infer a fresh exchange from a missing file.

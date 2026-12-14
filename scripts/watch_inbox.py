@@ -85,6 +85,8 @@ def resume_monitors(root, recipient):
     if store.cfg["storage"] == "remote":
         store.require_replica()
     state = load_current(root, recipient, store.exchange_id)
+    # Read the roster after the snapshot so it includes every recorded sender.
+    store.refresh()
     monitors = {}
     for sender, path, boundary in store.streams(state):
         monitor = Monitor(path, required=boundary is not None)
