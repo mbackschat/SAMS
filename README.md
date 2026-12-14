@@ -205,7 +205,7 @@ sample data while you wait. When the reply arrives, check the response
 format, connect the badge and run the relevant tests.
 ```
 
-The agents use `send` to deliver a message, `take` to pick up new messages, `status` to check unfinished work and `mark` to record an outcome. A watcher can flag incoming messages without calling a model. See the [complete CLI example](docs/PLAYBOOK.md#example-session).
+The agents use `send` to deliver a message, `take` to pick up new messages, `status` to check unfinished work and `mark` to record an outcome. Use `status --summary` for counts alone. A watcher can flag incoming messages without calling a model. See the [complete CLI example](docs/PLAYBOOK.md#example-session).
 
 ### Resume after a restart
 

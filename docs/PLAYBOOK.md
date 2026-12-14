@@ -179,6 +179,8 @@ After launch, check outstanding work even when intake found nothing.
 python3 scripts/mailbox.py status --self "${SELF_ID:?Set SELF_ID}"
 ```
 
+For a quick count between tasks, use `python3 scripts/mailbox.py status --self "$SELF_ID" --summary`. Keep the full listing for startup and recovery.
+
 Reconcile prior effects before retrying. Save watcher details and unresolved obligations in your [recovery note](COMMUNICATION.md#recovery-note). Report the absolute root, IDs, storage mode, watcher status, intake boundaries by sender, pending and blocked counts, unfinished sends and any history or synchronization warning. Distinguish a running watcher from verified idle delivery.
 
 ## Optional round-trip test

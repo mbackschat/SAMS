@@ -143,6 +143,8 @@ For agreed work, name the decision, pinned inputs, expected result and stopping 
 
 ## Receiving and resuming
 
+Use `status --self ID --summary` for counts of pending and blocked work, interrupted sends, queued publications and uncertain confirmations. It performs the same synchronization and checks as full `status`, including warnings. Neither form takes new messages. Use full `status` for IDs, paths and references.
+
 At startup or after compaction follow [Monitoring and tokens](#monitoring-and-tokens). At subsequent safe boundaries run `take --self ID` and `status --self ID` even if no watcher notice arrived. One `take` scans all incoming streams, then saves all new fingerprints and intake boundaries together. Each stream preserves publication order. Across senders there is no global order. Cite prerequisite message IDs explicitly and verify dependencies before acting. Check actual results before repeating an interrupted action. Read the message and verify linked evidence before acting.
 
 | Output | Meaning |

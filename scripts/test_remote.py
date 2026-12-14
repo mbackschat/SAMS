@@ -146,6 +146,17 @@ class RemoteTests(unittest.TestCase):
         self.assertLess(intake.index(mid), intake.index(second))
         self.assertNotIn("NEW", self.action("bob", "take"))
 
+    def test_summary_preserves_sync_warning_and_counts_queued_sends(self):
+        offline = self.repo.rename(self.base / "offline.git")
+        mid = self.send(label="QUEUED", warning="SYNC_PENDING")
+        summary = self.action("alice", "status", "--summary", warning="SYNC_PENDING")
+        self.assertIn("QUEUED\t1\n", summary)
+        self.assertNotIn(mid, summary)
+        offline.rename(self.repo)
+        self.assertIn("QUEUED\t0\n", self.action("alice", "status", "--summary"))
+        self.assertIn("PENDING\t0\n", self.action("bob", "status", "--summary"))
+        self.assertIn(mid, self.action("bob", "take"))
+
     def test_late_membership_keeps_original_fingerprint_and_writer_boundaries(self):
         mid = self.send()
         self.assertIn(mid, self.action("bob", "take"))

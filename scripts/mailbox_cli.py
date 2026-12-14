@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 import mailbox_history
-from mailbox_entries import mark, status, take
+from mailbox_entries import mark, status, summary, take
 from mailbox_send import cancel, reconcile, send
 from mailbox_store import Store, add_local, atomic, configuration, initialize, lock, require, safe
 from watch_inbox import participant_id
@@ -35,6 +35,8 @@ def arguments(argv):
     for name, description in help_text.items():
         cmd = commands.add_parser(name, help=description)
         cmd.add_argument("--self", dest="who", type=participant_id, required=True)
+        if name == "status":
+            cmd.add_argument("--summary", action="store_true", help="show outstanding counts without details")
         if name == "checkpoint":
             cmd.add_argument("--snapshot", type=Path, help="replace your recovery note with this UTF-8 file")
         if name == "send":
@@ -102,6 +104,8 @@ def execute(args, source):
         changed = False
         if args.command == "take":
             changed = take(store)
+        elif args.command == "status" and args.summary:
+            summary(store, pending)
         elif args.command == "status":
             status(store)
             for mid, recipient in pending:

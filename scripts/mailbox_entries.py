@@ -162,6 +162,16 @@ def mark(store, args):
     return True
 
 
+def summary(store, pending):
+    blocked = sum(item["status"] == "blocked" for item in store.incoming.values())
+    uncertain = sum(recipient is None for _, recipient in pending)
+    print("PENDING", len(store.incoming) - blocked, sep="\t")
+    print("BLOCKED", blocked, sep="\t")
+    print("OUTGOING", len(store.outgoing), sep="\t")
+    print("QUEUED", len(pending) - uncertain, sep="\t")
+    print("UNCONFIRMED", uncertain, sep="\t")
+
+
 def status(store):
     report_boundaries(store, "PROCESSED")
     for key, item in store.incoming.items():
