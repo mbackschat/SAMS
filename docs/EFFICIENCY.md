@@ -1,6 +1,6 @@
 # Proposal — Reliable delivery and efficient checks in SAMS
 
-**Implementation status.** [Routine checks](PLAYBOOK.md#routine-checks), `status --summary` and [local paging](COMMUNICATION.md#browse-outstanding-work) are available. Reduced receipt writes remain proposed. The [playbook](PLAYBOOK.md) and [communication protocol](COMMUNICATION.md) remain authoritative for current exchanges.
+**Implementation status.** [Routine checks](PLAYBOOK.md#routine-checks), `status --summary`, [local paging](COMMUNICATION.md#browse-outstanding-work) and [incremental receipt writes](COMMUNICATION.md#delivery-records) are available. [Optional improvements](#optional-improvements) remain design ideas. The [playbook](PLAYBOOK.md) and [communication protocol](COMMUNICATION.md) remain authoritative for current exchanges.
 
 **Preserve every published message, including while its recipient is unavailable.** An agent waiting on one reply should be able to find it without rereading every outstanding request or synchronizing twice. Keep the shared-folder baseline, Python standard library, human-readable messages and optional dedicated Git transport. Reject an optimization if it weakens recovery or makes delivery depend on a live agent.
 
@@ -95,6 +95,13 @@ Summary and paging are mutually exclusive. Limits are integers from 1 through 10
 Give agents a short routine section in the [playbook](PLAYBOOK.md). Cover pauses, authorization, when to check, when to inspect details and when to stop for recovery. Link to the relevant runtime, transport and exception rules on demand.
 
 ### Reduce repeated storage work
+
+On 2026-12-14 the [receipt workload](#efficiency) produced the following cumulative logical writes after the change. Settled state and receipt files keep their previous formats. New, temporary recovery records can describe one appended row. Finish interrupted writes with the current scripts before downgrading.
+
+| Messages | Sender bytes | Recipient bytes |
+|---:|---:|---:|
+| 100 | 135,545 | 105,051 |
+| 200 | 271,333 | 210,246 |
 
 For equal-sized new deliveries, cumulative bytes written for receipt persistence and its recovery records should grow approximately linearly with completed deliveries. Preserve one current disposition per delivery, conflict detection, reopening, cancellation and recovery after interruption. Existing exchanges must remain readable. A change to the on-disk contract requires a separate compatibility decision. Full receipt verification may still require reads proportional to history.
 

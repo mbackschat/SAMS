@@ -59,6 +59,13 @@ def atomic(path, data):
             temp.unlink(missing_ok=True)
 
 
+def append_receipt(path, offset, data):
+    with safe(path).open("r+b", buffering=0) as f:
+        require(f.seek(0, os.SEEK_END) == offset, "Receipt file changed during settlement")
+        require(f.write(data) == len(data), "Short receipt write. Resume with the same participant.")
+        os.fsync(f.fileno())
+
+
 @contextmanager
 def lock(directory, timeout=0):
     """Lock a stable directory inode so replacing a data file never releases its lock."""
@@ -335,10 +342,12 @@ class Store:
         for path in (self.path, self.snapshot, self.receipts):
             require(safe(path).is_file(), f"Missing established file: {path}")
         if safe(self.transaction).exists():
-            self._finish(json.loads(read(self.transaction)))
+            self._recover(json.loads(read(self.transaction)))
         self.state = load_current(self.root, self.who, self.exchange_id)
         data = read(self.receipts)
-        require(digest(data) == self.state["receiptsSha256"], "Damaged receipts")
+        self.receipt_hash = hashlib.sha256(data)
+        self.receipt_size = len(data)
+        require(self.receipt_hash.hexdigest() == self.state["receiptsSha256"], "Damaged receipts")
         self.done = {}
         for line in data.splitlines():
             item = json.loads(line)
@@ -372,20 +381,59 @@ class Store:
 
     def settle(self, direction, key, item):
         self.state[direction].pop(key, None)
+        replace = (direction, key) in self.done
         self.done[direction, key] = dict(item, id=key)
-        rows = [dict(value, direction=d) for (d, _), value in self.done.items()]
-        self.state["receiptsSha256"] = digest(b"".join(map(encode, rows)))
-        # A single rename cannot publish both files. Retain the full next pair until
-        # both renames are durable so reopening a receipt cannot revive stale work.
-        change = {"state": sealed(self.state, self.exchange_id, self.who), "rows": rows}
+        change = {"previous": digest(read(self.path))}
+        if replace:
+            # Re-completion can change a reference. Keep one current receipt per key.
+            change["rows"] = [dict(value, direction=d) for (d, _), value in self.done.items()]
+            data = b"".join(map(encode, change["rows"]))
+            self.receipt_hash = hashlib.sha256(data)
+            self.receipt_size = len(data)
+        else:
+            change["offset"] = self.receipt_size
+            change["row"] = dict(self.done[direction, key], direction=direction)
+            data = encode(change["row"])
+            self.receipt_hash.update(data)
+            self.receipt_size += len(data)
+        self.state["receiptsSha256"] = self.receipt_hash.hexdigest()
+        change["state"] = sealed(self.state, self.exchange_id, self.who)
         atomic(self.transaction, encode(change))
-        self._finish(change)
+        self._finish(change["state"], data, change.get("offset"))
 
-    def _finish(self, change):
-        unseal(change["state"], self.exchange_id, self.who)
-        data = b"".join(map(encode, change["rows"]))
-        require(digest(data) == change["state"]["receiptsSha256"], "Invalid recovery transaction")
-        atomic(self.receipts, data)
-        atomic(self.path, encode(change["state"]))
+    def _recover(self, change):
+        state = change["state"]
+        target = unseal(state, self.exchange_id, self.who)
+        current = read(self.path)
+        if "previous" in change:
+            require(current == encode(state) or digest(current) == change["previous"],
+                    "Stale recovery transaction")
+        if "rows" in change:
+            # Older versions also stored a complete replacement on first settlement.
+            previous = unseal(json.loads(current), self.exchange_id, self.who)
+            require(self.boundaries(previous) == self.boundaries(target)
+                    and previous.get("replicas") == target.get("replicas")
+                    and digest(read(self.receipts)) in (previous["receiptsSha256"], target["receiptsSha256"]),
+                    "Stale receipt replacement")
+            data = b"".join(map(encode, change["rows"]))
+            require(digest(data) == state["receiptsSha256"], "Invalid recovery transaction")
+            self._finish(state, data, None)
+            return
+
+        # A crash can leave any prefix of this one row, including its final LF.
+        data = read(self.receipts)
+        start = change["offset"]
+        row = encode(change["row"])
+        require("previous" in change and type(start) is int and 0 <= start <= len(data)
+                and row.startswith(data[start:]) and digest(data[:start] + row) == state["receiptsSha256"],
+                "Damaged receipt prefix or conflicting tail")
+        self._finish(state, row[len(data)-start:], len(data))
+
+    def _finish(self, state, data, offset):
+        if offset is None:
+            atomic(self.receipts, data)
+        else:
+            append_receipt(self.receipts, offset, data)
+        atomic(self.path, encode(state))
         self.transaction.unlink()
         sync_directory(self.directory)

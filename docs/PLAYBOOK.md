@@ -239,6 +239,7 @@ If a send reports `QUEUED`, keep its ID and follow [remote recovery](REMOTE.md#r
 | `QUEUED`, `SYNC_PENDING` or `SYNC_BLOCKED` | Preserve the ID and check [remote recovery](REMOTE.md#recover-after-interruption). |
 | `HISTORY_PENDING` | The mailbox result stands. Git or its lock timed out, failed or needs verification. Restore access and run `python3 scripts/mailbox.py checkpoint --self web-ui` for the affected writer. An explicit repair exits nonzero on failure. Check `status` again. |
 | Missing state or changed log | Preserve the files and reconcile with a trusted copy. Never clear the log, recreate receipts or reset an established exchange. |
+| Interrupted receipt write | Resume from the original bundle with the same or newer SAMS scripts. Let SAMS [recover the receipt](COMMUNICATION.md#delivery-records). Stop on a stale transaction or conflicting bytes. |
 | No Codex watcher in `/ps` | Check the recorded execution session and PID. See [escalated watchers](runtimes/CODEX.md#escalated-watchers-and-ps). |
 
 ## Reuse or relocate

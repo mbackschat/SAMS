@@ -179,6 +179,8 @@ class InboxTests(ManualExchange):
             mid = f"a-{i}"
             self.publish(mid)
             self.action("take")
+            self.mark("completed", mid)
+            self.mark("pending", mid)
             paths = [self.receipts.with_name("transaction.json"), self.receipts, self.record]
             def interrupted(path, data):
                 real(path, data)

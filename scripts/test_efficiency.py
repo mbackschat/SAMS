@@ -2,6 +2,7 @@
 
 from unittest.mock import patch
 
+import mailbox_store
 from test_mailbox import ManualExchange
 
 
@@ -65,7 +66,6 @@ class CheckTests(ManualExchange):
 
     def test_check_interrupted_after_save_leaves_durable_work(self):
         self.publish()
-        import mailbox_store
         write = mailbox_store.atomic
 
         def stop(path, data):
@@ -139,3 +139,109 @@ class PageTests(ManualExchange):
         for args in (("--limit", "0"), ("--limit", "101"), ("--after", "1"), ("--summary", "--limit", "1")):
             with self.subTest(args=args), self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
                 self.action("status", *args)
+
+
+class ReceiptTests(ManualExchange):
+    def interrupt_settlement(self, key):
+        write = mailbox_store.atomic
+
+        def stop(path, data):
+            write(path, data)
+            if path.name == "transaction.json":
+                raise OSError("interrupted")
+
+        self.publish(key)
+        self.action("take")
+        with patch.object(mailbox_store, "atomic", stop):
+            self.action("mark", "--id", key, "--status", "completed", code=1)
+        return self.receipts.with_name("transaction.json")
+
+    def test_receipt_recovery_refuses_a_conflicting_tail_or_changed_prefix(self):
+        self.interrupt_settlement("a-1")
+        self.action("status")
+        first = self.receipts.read_bytes()
+        transaction = self.interrupt_settlement("a-2")
+        for damaged in (first + b"bad", first[:-1], first.replace(b"a-1", b"a-X")):
+            self.receipts.write_bytes(damaged)
+            self.action("status", code=1)
+            self.assertEqual(self.receipts.read_bytes(), damaged)
+            self.assertTrue(transaction.exists())
+        self.receipts.write_bytes(first)
+        self.assertNotIn("PENDING", self.action("status"))
+        self.assertEqual(len(self.receipts.read_bytes().splitlines()), 2)
+
+    def test_partial_and_complete_receipt_appends_resume_exactly_once(self):
+        append = mailbox_store.append_receipt
+        for i, size in enumerate((0, 7, None), 1):
+            key = f"a-{i}"
+            self.publish(key)
+            self.action("take")
+
+            def stop(path, offset, data):
+                append(path, offset, data[:size])
+                raise OSError("interrupted during append")
+
+            with patch.object(mailbox_store, "append_receipt", stop):
+                self.action("mark", "--id", key, "--status", "completed", code=1)
+            self.assertNotIn(key, self.action("status"))
+            self.assertEqual(len(self.receipts.read_bytes().splitlines()), i)
+            self.assertNotIn("NEW", self.action("take"))
+
+    def test_recovers_legacy_full_transaction(self):
+        import json
+        self.publish("a-1")
+        self.action("take")
+        self.action("mark", "--id", "a-1", "--status", "completed")
+        first = self.receipts.read_bytes()
+        transaction = self.interrupt_settlement("a-2")
+        change = json.loads(transaction.read_bytes())
+        legacy = {"state": change["state"], "rows": [json.loads(first), change["row"]]}
+        transaction.write_bytes(mailbox_store.encode(legacy))
+        self.assertNotIn("PENDING", self.action("status"))
+        self.assertEqual(len(self.receipts.read_bytes().splitlines()), 2)
+        self.publish("a-3")
+        self.action("take")
+        saved = self.record.read_bytes()
+        transaction.write_bytes(mailbox_store.encode(legacy))
+        self.action("status", code=1)
+        self.assertEqual(self.record.read_bytes(), saved)
+
+    def test_stale_recovery_never_rolls_back_new_intake(self):
+        transaction = self.interrupt_settlement("a-1")
+        stale = transaction.read_bytes()
+        self.action("status")
+        self.publish("a-2")
+        self.action("take")
+        saved = self.record.read_bytes()
+        transaction.write_bytes(stale)
+        self.action("status", code=1)
+        self.assertEqual(saved, self.record.read_bytes())
+
+    def test_receipt_writes_scale_with_publications_and_individual_completions(self):
+        from collections import Counter
+        written = Counter()
+        atomic = mailbox_store.atomic
+        append = mailbox_store.append_receipt
+
+        def replace(path, data):
+            if path.name in ("receipts.jsonl", "transaction.json"):
+                written[path.parent.name] += len(data)
+            atomic(path, data)
+
+        def extend(path, offset, data):
+            written[path.parent.name] += len(data)
+            append(path, offset, data)
+
+        with patch.object(mailbox_store, "atomic", replace), \
+                patch.object(mailbox_store, "append_receipt", extend):
+            for i in range(1, 201):
+                mid = self.action("send", "--subject", "GET /health", "--to", "b", who="a",
+                                  body=b"Check the status endpoint.").split("\t")[1]
+                self.action("take")
+                self.action("mark", "--id", mid, "--status", "completed")
+                if i == 100:
+                    baseline = written.copy()
+        for who in ("a", "b"):
+            with self.subTest(who=who):
+                self.assertGreater(baseline[who], 0)
+                self.assertLessEqual(written[who], 2.5 * baseline[who])
