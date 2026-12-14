@@ -1,3 +1,5 @@
+<img src="docs/assets/sams.svg" alt="SAMS logo" width="96">
+
 # SAMS — Simple Agent Messaging System
 
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](#using-sams)
