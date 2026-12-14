@@ -15,7 +15,7 @@ The manual workflow woke an idle Claude Code 2.1.323 session on 2026-11-13 again
    python3 "<ROOT>/scripts/watch_inbox.py" --root "<ROOT>" --recipient "${SELF_ID:?Set SELF_ID}" --after-state --until-notice
    ```
 
-3. After launch check `status` and reconcile prior work. At a safe boundary after exit 0, read the `INBOX_CHANGED`, `TAKE` and `REARM` lines. Honor pauses. Verify the printed paths and ID, run intake and re-arm with Background Bash before checking `status` and processing. A new entry between intake and re-arming triggers the next watcher immediately.
+3. After launch check `status` and reconcile prior work. At a safe boundary after exit 0, read the `INBOX_CHANGED`, `TAKE` and `REARM` lines. Honor pauses. Verify the printed paths and ID, run intake and re-arm with Background Bash before checking `status` and processing. One intake and re-arm covers every sender. An entry arriving between intake and re-arming triggers the next watcher immediately, including a first message from a new sender.
 4. Exit 3 means the owner exited or the wait was interrupted without a notice. Check the stop reason before using the `REARM` command on stderr. On exit 1 inspect the log, state or delivery error before retrying. Exit 2 reports invalid arguments.
 
 In [manual exchanges](../COMMUNICATION.md#manual-exchanges) replace `--after-state` with `--after <PROCESSED_BYTES>`. Exit 0 prints `NEXT`. Record entries through the notice count before running its re-arm command.

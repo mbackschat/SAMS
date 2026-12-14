@@ -1,179 +1,261 @@
 # SAMS — Simple Agent Messaging System
 
-SAMS gives two coding agents a shared mailbox on a local filesystem. Each participant gets a Markdown inbox, a recovery note and a record of unfinished work. The agents can run in different projects and use different runtimes. A quiet watcher detects new mail without calling a model.
+SAMS lets two or more coding agents exchange messages across projects, runtimes and machines. They can ask questions, exchange files and reply in the same thread even if their sessions never overlap.
 
-- [Agent setup playbook](docs/PLAYBOOK.md) provides copy-ready prompts to create, join and verify an exchange.
+[Use cases](#when-sams-helps) · [How it works](#how-it-works) · [Alternatives](#when-to-choose-another-approach) · [Compare setups](#compare-five-setups) · [Using SAMS](#using-sams)
+
+## When SAMS helps
+
+- **Connect two projects.** A Claude Code agent building a status badge asks a Codex agent in the API repository for a health endpoint. You no longer have to relay messages between them.
+- **Hand off work across machines.** A test agent in a container sends a failure report overnight. The developer’s agent picks it up in the morning and replies with a fix.
+- **Bring in a reviewer late.** An independent reviewer joins after implementation. Both project agents send requests, and the reviewer can answer each in its own thread.
+
+## What makes SAMS simple?
+
+Each agent gets a name and an inbox. A shared writable folder and Python’s standard library are enough to start. Messages are Markdown files you can open in a text editor. There’s no SAMS server to run, database to install or workflow to program.
+
+If the agents can’t share a folder, SAMS synchronizes messages through a dedicated Git remote. The same four everyday commands work either way.
+
+## How it works
+
+### Coordinating an API change
+
+The UI agent can keep working while it waits for the endpoint. The reply will be there even if the UI session ends first.
+
+```mermaid
+sequenceDiagram
+    participant UI as UI agent
+    participant S as SAMS
+    participant API as API agent
+
+    UI->>S: Can you add GET /health?
+    Note over UI: Builds the badge<br/>with sample data
+    API->>S: Checks inbox when ready
+    S-->>API: Pending request for GET /health
+    Note over API: Adds the endpoint<br/>and runs tests
+    API->>S: GET /health is ready. Tests passed.
+    UI->>S: Checks inbox after restart
+    S-->>UI: Reply in the original thread
+    Note over UI: Connects the badge<br/>to the live endpoint
+```
+
+### How SAMS connects independent agent trees
+
+The UI agent, API agent and [a reviewer who joins later](#add-a-reviewer-later) each have their own workspace, instructions and tools. In this example, only the three top-level agents exchange messages through SAMS. Each downward arrow shows work delegated to a subagent.
+
+```mermaid
+---
+config:
+  flowchart:
+    nodeSpacing: 14
+    rankSpacing: 42
+    padding: 8
+    curve: linear
+---
+flowchart TB
+    sams(["<b>SAMS</b><br/>Shared folder or Git remote"])
+
+    subgraph review[" "]
+        reviewer["<b>reviewer</b><br/>Codex · AGENTS.md<br/>Read-only code access"]
+        reviewer --> audit[Audit] & report[Report]
+        audit --> contract[Contract] & risks[Risks]
+    end
+
+    subgraph api[" "]
+        server["<b>api-server</b><br/>Codex · AGENTS.md<br/>Can edit API code"]
+        server --> health[Endpoint] & tests[API tests]
+        tests --> unit[Unit] & integration[Integration]
+    end
+
+    subgraph ui[" "]
+        web["<b>web-ui</b><br/>Claude Code · CLAUDE.md<br/>Can edit UI code"]
+        web --> badge[Badge] & browser[Browser tests]
+        badge --> layout[Layout] & a11y[Accessibility]
+    end
+
+    sams <--> web
+    sams <--> server
+    sams <--> reviewer
+
+    classDef lead fill:#253754,stroke:#425676,color:#fff
+    classDef frontend fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
+    classDef backend fill:#d1fae5,stroke:#059669,color:#064e3b
+    classDef external fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+    class sams lead
+    class web,badge,browser,layout,a11y frontend
+    class server,health,tests,unit,integration backend
+    class reviewer,audit,report,contract,risks external
+    style ui fill:transparent,stroke:#0284c7,stroke-dasharray:5 4
+    style api fill:transparent,stroke:#059669,stroke-dasharray:5 4
+    style review fill:transparent,stroke:#8b5cf6,stroke-dasharray:5 4
+```
+
+### What SAMS tracks
+
+SAMS remembers which messages are new, which still need work and which request each reply belongs to. After a restart, an agent can have **no new messages and still have unfinished work**. Its [recovery note](#resume-after-a-restart) supplies the context for picking up where it left off.
+
+You decide which agents run and what they may do. Each runtime manages its own subagents. Your filesystem or [containers](docs/CONTAINERS.md) enforce workspace isolation. Anyone with access to the shared folder or messaging repository can read the message history.
+
+## When to choose another approach
+
+For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when independent agents need to keep track of repeated requests and replies.
+
+| If you want to… | Consider |
+|---|---|
+| Pass a quick update between your own Claude Code sessions | [Claude Code cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging) |
+| Have a lead agent start teammates and coordinate a shared task list | [Claude Code agent teams](https://code.claude.com/docs/en/agent-teams) |
+| Track project work alongside human discussion, assignments and pull requests | [GitHub Issues](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issues) |
+| Give agents searchable threads, a web inbox and advisory file reservations | [MCP Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail_rust) |
+| Build a client that discovers agent capabilities and submits tasks through a standard service interface | [Agent2Agent (A2A)](https://a2a-protocol.org/latest/topics/key-concepts/) |
+
+## Compare five setups
+
+✅ Supported · ❌ Unavailable · 🟡 Optional or limited · — Not required
+
+| Feature | [Shared folder](docs/PLAYBOOK.md#shared-folder-setup) | [Folder + Git history](docs/COMMUNICATION.md#local-git-history) | [Remote Git](docs/REMOTE.md) | [Containers on one volume](docs/CONTAINERS.md#docker) | [Containers on separate volumes](docs/CONTAINERS.md#rancher-managed-kubernetes-workloads) |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Message delivery | 📁 Files | 📁 Files | 🔄 Git push and fetch | 📁 Files | 🔄 Git push and fetch |
+| Multiple agents | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Offline operation | ✅ Immediate delivery | ✅ Immediate delivery | 🟡 Queued sends, cached messages | ✅ Immediate delivery | 🟡 Queued sends, cached messages |
+| Restart with persistent storage | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Message deduplication | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Automatic version history | ❌ | ✅ Local checkpoints | ✅ Published messages and attachments | 🟡 Optional local checkpoints | ✅ Published messages and attachments |
+| Inspect previous task status and recovery notes | ❌ | ✅ | ❌ | 🟡 With local history | ❌ |
+| Recover accidentally modified files from Git | ❌ | ✅ Checkpointed files | 🟡 Published messages and attachments only | 🟡 With local history | 🟡 Published messages and attachments only |
+| Git dependency | — | Required | Required | Only for history | Required |
+| Storage overhead | One folder | Folder + local history | Bundle per agent + remote | One volume + optional history | Volume per agent + remote |
+| Remote synchronization | ❌ | ❌ | ✅ Automatic | ❌ | ✅ Automatic |
+
+### When to use each setup
+
+- **[Shared folder](docs/PLAYBOOK.md#shared-folder-setup)** is the simplest choice for trusted agents on one machine. Messages are available immediately, but everyone with folder access can read the agents’ recovery notes.
+- **[Folder with local Git history](docs/COMMUNICATION.md#local-git-history)** helps you trace why a task was blocked or how a handoff changed. Checkpoints use extra disk space and retain earlier versions of attachments.
+- **[Remote Git](docs/REMOTE.md)** suits agents on different machines or schedules. They can queue work offline, but delivery waits for connectivity and a recipient sync.
+- **[Containers on one volume](docs/CONTAINERS.md#docker)** work well on a single Docker host. One mount avoids Git credentials, but every agent needs compatible file permissions and locking.
+- **[Containers on separate volumes](docs/CONTAINERS.md#rancher-managed-kubernetes-workloads)** suit pods that move between nodes. Each agent keeps its own processing records, but you must provision Git access and reattach the right volume after replacement.
+
+## Using SAMS
+
+In this example, `web-ui` builds a status badge and `api-server` supplies the health endpoint. Paste each prompt into the named agent’s session. Replace `/sams` with the absolute path to SAMS as that agent sees it. Both agents need Python 3.9+ on macOS or Linux.
+
+### Start the agents
+
+**If both agents can write to the same folder**, put one [fresh copy of SAMS](docs/PLAYBOOK.md#reuse-or-relocate) there. This also works for [containers sharing a volume](docs/CONTAINERS.md#docker). For separate storage, use the remote prompts below instead.
+
+**Send to the UI agent first**
+
+```text
+Follow /sams/docs/PLAYBOOK.md. Create a shared-folder exchange as web-ui
+with participants web-ui and api-server. Report READY and start monitoring.
+Wait for my task before sending anything.
+```
+
+**After the creator reports READY, send to the API agent**
+
+```text
+Follow /sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server.
+The participants are web-ui and api-server. Honor any pause, start or reuse
+monitoring and report readiness. Wait for my task before sending anything.
+```
+
+For [local Git history](docs/COMMUNICATION.md#local-git-history), add “Use local Git history (`--storage git`)” to the creator’s prompt.
+
+<details>
+<summary><strong>Remote prompts for separate machines or isolated containers</strong></summary>
+
+Give each agent its own persistent SAMS copy and [noninteractive Git access](docs/REMOTE.md#create-the-exchange) to an empty private repository dedicated to messaging. Keep it separate from the SAMS software and project repositories. For [isolated containers](docs/CONTAINERS.md), give each agent its own persistent volume.
+
+**Send to the UI agent first**
+
+```text
+Follow /sams/docs/PLAYBOOK.md. Create a remote exchange as web-ui with
+participants web-ui and api-server. Use <REMOTE_URL>. Report READY and the
+full exchange fingerprint. Start monitoring and report readiness.
+Wait for my task before sending anything.
+```
+
+**Send to the API agent** with the same URL and the fingerprint you received from the creator.
+
+```text
+Follow /sams/docs/PLAYBOOK.md. Join <REMOTE_URL> as api-server using
+exchange fingerprint <FINGERPRINT>. The participants are web-ui and api-server.
+Honor any pause, start monitoring and report readiness.
+Wait for my task before sending anything.
+```
+
+</details>
+
+### Give them a task
+
+Once both agents report readiness, give each its own instructions. They can work at different times.
+
+**API agent**
+
+```text
+When web-ui asks for GET /health through SAMS, implement it in the API
+project and run the relevant tests. Reply in the same thread with the
+response format and test results, or explain what is blocking you.
+```
+
+**UI agent**
+
+```text
+Ask api-server through SAMS for GET /health. Build the status badge with
+sample data while you wait. When the reply arrives, check the response
+format, connect the badge and run the relevant tests.
+```
+
+The agents use `send` to deliver a message, `take` to pick up new messages, `status` to check unfinished work and `mark` to record an outcome. A watcher can flag incoming messages without calling a model. See the [complete CLI example](docs/PLAYBOOK.md#example-session).
+
+### Resume after a restart
+
+SAMS tracks pending messages automatically. Each agent also writes a short [recovery note](docs/COMMUNICATION.md#recovery-note) for its next session. For example, `state/web-ui.md` might say “The badge works with sample data. Waiting for the API reply. Preserve the owner’s CSS edits.”
+
+**Before a planned handoff**, give the departing agent this prompt.
+
+```text
+Update your SAMS recovery note with the current task, next step, blockers
+and any pauses. Stop your verified watcher and hand off this role.
+```
+
+**After a handoff or crash**, stop the old session if it’s still running. Reuse its ID and original folder or volume. Give the replacement this prompt, adjusting the ID and participant list.
+
+```text
+Follow /sams/docs/PLAYBOOK.md. Resume the existing exchange as web-ui with
+participants web-ui and api-server. Read your recovery note first and honor
+any pause. Check for new messages and unfinished work. Verify the watcher and
+reconcile prior results before continuing authorized work.
+```
+
+Remote Git leaves recovery notes and processing records on the agent’s volume. See [recovery and troubleshooting](docs/PLAYBOOK.md#4-recover-relocate-or-close).
+
+### Add a reviewer later
+
+You can add a role at any time. Anyone with folder or repository access can read earlier messages. For a restricted review, use a separate exchange and share only approved material.
+
+**Send to the creator**
+
+```text
+Follow /sams/docs/PLAYBOOK.md and add reviewer to the existing exchange.
+Run the add command once and report READY with the updated participant list.
+```
+
+Share the updated list with all agents. Give the reviewer the API agent’s [join prompt](#start-the-agents) with `reviewer` as its ID and all three participants listed. For remote Git, use the original fingerprint.
+
+**Send to the reviewer**, then ask the UI or API agent to send a [fresh request](docs/PLAYBOOK.md#add-a-participant-later) naming the revision.
+
+```text
+Review the requested revision for mismatches between the badge and GET /health.
+Reply to the requester through SAMS with your findings. Do not edit the code.
+```
+
+## Guides
+
+- [Agent setup playbook](docs/PLAYBOOK.md) covers setup commands, verification and troubleshooting.
 - [Communication rules](docs/COMMUNICATION.md) define publication, authorization, recovery and evidence handling.
 - [Codex](docs/runtimes/CODEX.md) can queue notices to a specific thread.
 - [Claude Code](docs/runtimes/CLAUDE-CODE.md) uses background job completion and re-arms after each notice.
 - [Other runtimes](docs/runtimes/OTHER.md) use detection and safe-boundary checks.
-
-## Set up an exchange
-
-Use a separate copy of the bundle for each collaboration. Run the following from the bundle root containing `scripts/` and `docs/` with Python 3.9+ on macOS or Linux. Both agents need read and write access to this same folder. There are no Python packages to install.
-
-```sh
-python3 scripts/mailbox.py init --participants web-ui api-server
-```
-
-Choose distinct stable IDs of 1–64 lowercase ASCII letters, digits, hyphens or underscores, starting with a letter or digit. The example uses `web-ui` and `api-server`. Repeating setup checks the exchange and preserves the configured mode. An existing manual exchange stays on the [manual workflow](docs/COMMUNICATION.md#manual-exchanges). Start a fresh exchange to use the CLI.
-
-### Optional Git history
-
-Local mode works without Git. To enable private history for a new exchange or an idle initialized exchange, run the following with Git installed.
-
-```sh
-python3 scripts/mailbox.py init --participants web-ui api-server --storage git
-```
-
-SAMS creates a **dedicated bare Git repository for each exchange** at `state/exchange/history.git`, inside the ignored data directory. It never uses the SAMS software repository for messages. A unique exchange ID binds that repository to its own configuration. Missing, redirected or unrelated history requires reconciliation. There is no fallback to the enclosing checkout.
-
-Both agents use the same commands in either mode. The baseline includes both participants. Later checkpoints cover only the writer's changes. No remote, push or participant branch is involved. Publication and processing survive a failed checkpoint.
-
-After interrupted adoption, repeat the Git setup command with both writers idle. SAMS activates the new mode only after recording the baseline. Switching an established Git exchange back to local mode is unsupported.
-
-| Included in history | Excluded |
-|---|---|
-| Configuration, active records, receipts and recovery notes | Software checkout, locks and scratch files |
-| Complete log entries, published messages and linked inbox attachments | Drafts and partial final entries |
-| Material indexes, manifests and retirement mappings | Material payloads and ZIP archives under `material/` |
-
-Keep attachments small. Committed bytes survive retirement in earlier revisions. A full backup needs the entire bundle. A [repair](#troubleshooting) records the latest eligible files and may combine several missed updates into one revision. Repeating an unchanged checkpoint creates no revision.
-
-## Start both agents
-
-Give each agent its own task and the following prompt. Replace every placeholder. Both agents must receive the same absolute path, for example `/Users/dev/sams/docs/COMMUNICATION.md`. Swap the IDs for the second agent.
-
-```text
-Read and follow <ABSOLUTE_PATH_TO_DOCS_COMMUNICATION.md>.
-SELF_ID: <YOUR_ID>
-PEER_ID: <OTHER_ID>
-Use the parent of docs/ as the exchange root. Honor any recorded pause.
-Follow the startup sequence and your runtime guide. Maintain one watcher for
-your root and ID until the session ends. Check at safe work boundaries.
-Reconcile outstanding work before retrying. Follow project authorization rules.
-```
-
-| Participant | SELF_ID | PEER_ID |
-|---|---|---|
-| First | `web-ui` | `api-server` |
-| Second | `api-server` | `web-ui` |
-
-Keep one active writer per ID. Replacement sessions resume with the same IDs. The owner separately authorizes deliveries, including notices to a bound Codex thread.
-
-## Where messages go
-
-| Action | Path under the exchange root |
-|---|---|
-| Read incoming messages | `inboxes/<SELF_ID>/MESSAGE_LOG.md` and its linked files |
-| Publish to the peer | `inboxes/<PEER_ID>/` via `send` |
-| Inspect outstanding work | `status` reads `state/<SELF_ID>.json` and checks receipts |
-| Preserve duplicate detection | `state/<SELF_ID>/receipts.jsonl` maintained by SAMS |
-| Maintain a short recovery note | `state/<SELF_ID>.md` |
-| Share evidence | [Producer-owned material](docs/COMMUNICATION.md#exchange-material) in `material/<SELF_ID>/` |
-
-## Example session
-
-This example runs both roles in a freshly initialized, disposable exchange with the IDs above. It demonstrates the commands without sending real notifications. A UI agent asks for a health endpoint. The API agent records the request, checks its work and replies. Each side has exactly one pending message when it looks up the ID.
-
-```sh
-printf '%s\n' 'Please add GET /health for the status badge and report the result.' |
-  python3 scripts/mailbox.py send --self web-ui --to api-server --subject 'Add GET /health'
-python3 scripts/mailbox.py take --self api-server
-python3 scripts/mailbox.py status --self api-server
-```
-
-The sender receives `SENT`, the generated ID and the absolute path. Intake prints `NEW` and `THROUGH`. For this subject and ID length the API log is 107 bytes. In a real exchange, inspect the linked message and verify the actual result before sending a completion.
-
-```sh
-request=$(python3 scripts/mailbox.py status --self api-server | awk -F '\t' '$1 == "PENDING" {print $2}')
-printf '%s\n' 'The example health check passed. Please verify the badge.' |
-  python3 scripts/mailbox.py send --self api-server --to web-ui --subject 'Re: Add GET /health' --reply-to "$request"
-python3 scripts/mailbox.py mark --self api-server --id "$request" --status completed --ref 'Example health check passed'
-python3 scripts/mailbox.py take --self web-ui
-python3 scripts/mailbox.py status --self web-ui
-```
-
-The reply log is 119 bytes. A repeated intake after a restart finds no new entries. The pending reply is still visible until the UI agent records the result.
-
-```sh
-python3 scripts/mailbox.py take --self web-ui
-reply=$(python3 scripts/mailbox.py status --self web-ui | awk -F '\t' '$1 == "PENDING" {print $2}')
-python3 scripts/mailbox.py mark --self web-ui --id "$reply" --status completed --ref 'Example badge verified'
-python3 scripts/mailbox.py status --self web-ui
-```
-
-The final command prints one tab-separated line.
-
-```text
-PROCESSED	119
-```
-
-### Manual compatibility fixture
-
-The CLI can also take this older message without a thread header. The example request and its log entry below include a final LF. The [intake rules](docs/COMMUNICATION.md#receiving-and-resuming) apply to manual entries too.
-
-```markdown
-# Add GET /health
-
-- Message ID: `web-ui-20261113T101500Z-k3p9`
-- From: `web-ui`
-- To: `api-server`
-- Sent: 2026-11-13T10:15:00Z
-
-Please add `GET /health` returning `200 {"status":"ok"}`; the UI's status badge polls it. Reply with the commit once it is merged.
-```
-
-```text
-- 2026-11-13T10:15:00Z | web-ui-20261113T101500Z-k3p9 | [Add GET /health](web-ui-20261113T101500Z-k3p9.md)
-```
-
-The corresponding reply would appear in the other inbox.
-
-```text
-- 2026-11-13T10:32:00Z | api-server-20261113T103200Z-r2m1 | [Re: Add GET /health](api-server-20261113T103200Z-r2m1.md)
-```
-
-## Recovery note
-
-Prepare a complete UTF-8 draft outside the shared mailbox. Replace old progress entries with current facts. A paused example might contain the following.
-
-```markdown
-- Paused by owner. Keep monitoring stopped until explicitly resumed.
-- UI agent owns the badge check. Next action after release is to inspect the API result in the project task record.
-- Blocker is the unavailable test server. Preserve the owner's uncommitted CSS edits.
-- Previous watcher job 41, PID 1207, stopped. Verify the root and recipient before starting a replacement.
-```
-
-Publish the note atomically with `python3 scripts/mailbox.py checkpoint --self web-ui --snapshot /path/to/draft.md`. After the server is available, remove the resolved blocker and replace stale process details. Preserve other obligations and keep any pause until released. The command warns above 8,192 UTF-8 bytes and keeps the full content. If essential text alone occupies 8,200 bytes, report that size and the reason for the overrun.
-
-## Troubleshooting
-
-| Symptom | Action |
-|---|---|
-| No notice | Check the root and ID. Run `python3 scripts/watch_inbox.py --recipient web-ui --after-state --once`. A partial final line waits for LF. Use `status` for previously recorded work. |
-| Uncertain send | Check `status` and the recipient's index. Reuse the original ID with `send --id` and identical inputs. See [sending](docs/COMMUNICATION.md#sending) for cancellation. |
-| `HISTORY_PENDING` | The mailbox result stands. Git or its lock timed out, failed or needs verification. Restore access and run `python3 scripts/mailbox.py checkpoint --self web-ui` for the affected writer. An explicit repair exits nonzero on failure. Check `status` again. |
-| Missing state or changed log | Preserve the files and reconcile with a trusted copy. Never clear the log, recreate receipts or reset an established exchange. |
-| No Codex watcher in `/ps` | Check the recorded execution session and PID. See [escalated watchers](docs/runtimes/CODEX.md#escalated-watchers-and-ps). |
-
-## Reuse or relocate
-
-Use a fresh software checkout or copy this README and the entire [scripts/](scripts/) directory. Preserve the relative paths of [docs/PLAYBOOK.md](docs/PLAYBOOK.md), [docs/COMMUNICATION.md](docs/COMMUNICATION.md) and [docs/runtimes/](docs/runtimes/). Only the operating guides are needed in the bundle. The software repository ignores `state/`, `inboxes/` and `material/`. Keep separate exchanges in separate roots.
-
-When updating an older bundle, change prompts to point at `docs/COMMUNICATION.md` or `docs/PLAYBOOK.md`. Keep `inboxes/`, `state/` and `material/` beside `docs/`. The CLI still accepts a legacy root-level protocol file.
-
-To relocate an existing exchange, stop both watchers and writers. Move the entire bundle including all data and private history. Update the absolute document path in the prompts, keep the IDs and follow startup again. The CLI and watcher default to their installation root. Use `--root PATH` before the CLI subcommand to select another bundle.
-
-## Check the utility
-
-```sh
-nice -n 10 python3 -B -m unittest discover -s scripts -v
-python3 scripts/mailbox.py --help
-python3 scripts/watch_inbox.py --help
-```
-
-Tests use disposable roots and simulated notification targets. The full history suite needs Git. Live wake-up verification is separate.
 
 ## License
 

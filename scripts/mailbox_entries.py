@@ -4,7 +4,7 @@ from datetime import datetime
 import json
 import re
 
-from mailbox_store import digest, read, require, safe, verified_prefix
+from mailbox_store import digest, empty_boundary, read, require, safe, verified_prefix
 from mailbox_retirement import archived
 
 
@@ -63,13 +63,22 @@ def parse(line, sender):
     return links[0][0], names
 
 
-def inspect_entry(store, offset, line):
+def inspect_entry(store, sender, offset, line):
     key = entry_id(line) or f"offset:{offset}"
     previous = store.incoming.get(key) or store.done.get(("incoming", key))
     item = {"entrySha256": digest(line), "files": {}, "subject": "", "ref": "", "status": "pending"}
+    if store.multi:
+        item["sender"] = sender
+        # A bad line on one stream must not claim another sender's delivery.
+        owner = max((peer for peer in store.peers if key.startswith(peer + "-")), key=len, default=None)
+        if owner != sender:
+            key = f"offset:{sender}:{offset}"
+            previous = None
+    folder = store.inbox(sender).parent
     result = "NEW"
     try:
-        subject, names = parse(line, store.peer)
+        subject, names = parse(line, sender)
+        require(not key.startswith("offset:"), "ID belongs to a different sender")
         item["subject"] = subject
     except ValueError as exc:
         result = "BLOCKED" if isinstance(exc, UnsafeLink) else "MALFORMED"
@@ -78,9 +87,9 @@ def inspect_entry(store, offset, line):
         errors = []
         for name in names:
             try:
-                path = safe(store.inbox.parent / name)
+                path = safe(folder / name)
                 if name != names[0] and not path.exists():
-                    checksum, ref = archived(store, key, name)
+                    checksum, ref = archived(store, sender, key, name)
                     item["files"][name] = checksum
                     item.setdefault("archives", {})[name] = ref
                 else:
@@ -98,24 +107,44 @@ def inspect_entry(store, offset, line):
     store.incoming[key] = item
     if result == "NEW":
         if "archives" in item:
-            return result, key, item["subject"], store.inbox.parent / (key + ".md"), json.dumps(item["archives"])
-        return (result, key, item["subject"], store.inbox.parent / (key + ".md"))
+            return result, key, item["subject"], folder / (key + ".md"), json.dumps(item["archives"])
+        return (result, key, item["subject"], folder / (key + ".md"))
     return result, key, json.dumps(item["ref"])
 
 
+def report_boundaries(store, label):
+    for sender, boundary in store.boundaries(store.state).items():
+        suffix = [sender] if store.multi else []
+        print(label, boundary["through"], *suffix, sep="\t")
+
+
 def take(store):
-    data = read(store.inbox)
-    start = verified_prefix(store.state["intake"], data)
-    prefix = complete(data)
-    if len(prefix) > start:
-        rows = [inspect_entry(store, offset, line) for offset, line in lines(prefix, start)]
-        store.state["intake"] = {"through": len(prefix), "sha256": digest(prefix)}
+    rows = []
+    changed = False
+    for sender, path, boundary in store.streams(store.state):
+        if boundary is None and not path.exists():
+            continue
+        data = read(path)
+        try:
+            start = verified_prefix(empty_boundary() if boundary is None else boundary, data)
+        except ValueError as exc:
+            raise ValueError(f"{path}: {exc}") from exc
+        prefix = complete(data)
+        if len(prefix) > start or boundary is None:
+            rows.extend(inspect_entry(store, sender, offset, line) for offset, line in lines(prefix, start))
+            current = {"through": len(prefix), "sha256": digest(prefix)}
+            if store.multi:
+                store.state["intake"][sender] = current
+            else:
+                store.state["intake"] = current
+            changed = True
+    if changed:
         store.save()
         for row in rows:
             if row:
                 print(*row, sep="\t")
-    print("THROUGH", len(prefix), sep="\t")
-    return len(prefix) != start
+    report_boundaries(store, "THROUGH")
+    return changed
 
 
 def mark(store, args):
@@ -134,8 +163,9 @@ def mark(store, args):
 
 
 def status(store):
-    print("PROCESSED", store.state["intake"]["through"], sep="\t")
+    report_boundaries(store, "PROCESSED")
     for key, item in store.incoming.items():
-        path = "" if key.startswith("offset:") else store.inbox.parent / (key + ".md")
+        folder = store.inbox(store.sender(item)).parent
+        path = "" if key.startswith("offset:") else folder / (key + ".md")
         archives = [json.dumps(item["archives"])] if "archives" in item else []
         print(item["status"].upper(), key, item["subject"], path, *archives, json.dumps(item["ref"]), sep="\t")

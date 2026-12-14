@@ -1,0 +1,337 @@
+"""Independent replicas communicating only through a disposable bare remote."""
+
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import mailbox_cli
+import mailbox_send
+from mailbox_remote import Offline, Transport
+
+
+class RemoteTests(unittest.TestCase):
+    roster = ("alice", "bob")
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name).resolve()
+        self.repo = self.base / "exchange.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.repo)], check=True)
+        for who in (*self.roster, "spare"):
+            docs = self.base / who / "docs"
+            docs.mkdir(parents=True)
+            (docs / "COMMUNICATION.md").touch()
+        ready = self.create()
+        self.assertIn("READY\t", ready)
+        self.anchor = ready.strip().split("\t")[-1]
+        self.assertRegex(self.anchor, r"^[0-9a-f]{40}$")
+        self.join("bob")
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "--git-dir", str(self.repo), *args])
+
+    def run_cli(self, root, *args, body="", code=0, script="mailbox.py", warning=None):
+        cmd = [sys.executable, "-B", str(Path(__file__).with_name(script)), "--root", str(self.base / root), *args]
+        result = subprocess.run(cmd, input=body, capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, code, result)
+        if warning:
+            self.assertIn(warning, result.stderr)
+        elif not code:
+            self.assertEqual(result.stderr, "", result)
+        return result.stdout
+
+    def create(self, root="alice", **kw):
+        return self.run_cli(root, "init", "--self", "alice", "--participants", *self.roster,
+                            "--remote", str(self.repo), **kw)
+
+    def join(self, who, root=None, anchor=None, **kw):
+        return self.run_cli(root or who, "join", "--remote", str(self.repo), "--self", who,
+                            "--exchange", anchor or self.anchor, **kw)
+
+    def action(self, who, command, *args, **kw):
+        return self.run_cli(who, command, "--self", who, *args, **kw)
+
+    def send(self, who="alice", to="bob", *args, label="SENT", **kw):
+        out = self.action(who, "send", "--to", to, "--subject", "Request", *args, body="Synthetic body", **kw)
+        self.assertTrue(out.startswith(label + "\t"), out)
+        return out.split("\t")[1]
+
+    def watch(self, who):
+        return self.run_cli(who, "--recipient", who, "--once", "--after-state", script="watch_inbox.py")
+
+    def interrupt_publication(self, length=None):
+        append = mailbox_send.append
+
+        def interrupt(path, data):
+            append(path, data[:length])
+            raise OSError("interrupted before receipt")
+
+        args = ["--root", str(self.base / "alice"), "send", "--self", "alice",
+                "--to", "bob", "--subject", "Request"]
+        with patch.object(mailbox_send, "append", interrupt), redirect_stderr(io.StringIO()):
+            self.assertEqual(mailbox_cli.main(args, io.BytesIO(b"request")), 1)
+        state = json.loads((self.base / "alice/state/alice.json").read_bytes())
+        mid, = state["outgoing"]
+        return mid
+
+    def test_sender_sync_recovers_complete_publication_before_recipient_returns(self):
+        for operation in ("watch", "take"):
+            with self.subTest(operation=operation):
+                mid = self.interrupt_publication()
+                if operation == "watch":
+                    self.watch("alice")
+                else:
+                    self.action("alice", "take")
+                self.assertIn("NEW\t" + mid, self.action("bob", "take"))
+                self.assertNotIn("NEW", self.action("bob", "take"))
+                self.assertIn(mid, self.action("bob", "status"))
+
+    def test_sender_sync_never_exports_a_partial_publication(self):
+        before = self.git("rev-parse", "sams/alice")
+        mid = self.interrupt_publication(7)
+        self.watch("alice")
+        self.action("alice", "take")
+        self.assertIn("OUTGOING\t" + mid, self.action("alice", "status"))
+        self.assertEqual(before, self.git("rev-parse", "sams/alice"))
+        self.assertNotIn("NEW", self.action("bob", "take"))
+        self.action("alice", "send", "--to", "bob", "--subject", "Request", "--id", mid, body="request")
+        self.assertIn("NEW\t" + mid, self.action("bob", "take"))
+
+    def test_isolated_round_trip_with_attachment_and_private_state(self):
+        note = self.base / "private"
+        note.write_text("private recovery note")
+        self.action("alice", "checkpoint", "--snapshot", str(note))
+        report = self.base / "report.bin"
+        report.write_bytes(bytes(range(256)))
+        mid = self.send("alice", "bob", "--attach", str(report))
+        self.assertIn("INBOX_CHANGED", self.watch("bob"))
+        self.assertIn("NEW\t" + mid, self.action("bob", "take"))
+        self.assertEqual(self.watch("bob"), "")
+        self.assertIn(mid, self.action("bob", "status"))
+        inbox = self.base / "bob/inboxes/bob"
+        if len(self.roster) > 2:
+            inbox /= "alice"
+        self.assertEqual((inbox / (mid + "-report.bin")).read_bytes(), report.read_bytes())
+        reply = self.send("bob", "alice", "--reply-to", mid)
+        self.action("bob", "mark", "--id", mid, "--status", "completed", "--ref", "private result")
+        self.assertIn(reply, self.action("alice", "take"))
+        self.assertNotIn(mid, self.action("bob", "status"))
+        self.assertNotIn("NEW", self.action("bob", "take"))
+        objects = self.git("rev-list", "--objects", "--all")
+        self.assertNotIn(b"state/", objects)
+        self.assertNotIn(b"material/", objects)
+        self.assertNotIn(b"docs/", objects)
+        self.assertEqual(self.git("rev-parse", "main").decode().strip(), self.anchor)
+
+    def test_offline_queue_reconnect_retries_same_id_once(self):
+        offline = self.repo.rename(self.base / "offline.git")
+        mid = self.send(label="QUEUED", warning="SYNC_PENDING")
+        second = self.send(label="QUEUED", warning="SYNC_PENDING")
+        status = self.action("alice", "status", warning="SYNC_PENDING")
+        self.assertIn("QUEUED\t" + mid, status)
+        self.assertIn("QUEUED\t" + second, status)
+        offline.rename(self.repo)
+        self.assertNotIn("QUEUED", self.action("alice", "status"))
+        self.assertEqual(self.send("alice", "bob", "--id", mid), mid)
+        intake = self.action("bob", "take")
+        self.assertEqual(intake.count("NEW\t"), 2)
+        self.assertLess(intake.index(mid), intake.index(second))
+        self.assertNotIn("NEW", self.action("bob", "take"))
+
+    def test_late_membership_keeps_original_fingerprint_and_writer_boundaries(self):
+        mid = self.send()
+        self.assertIn(mid, self.action("bob", "take"))
+        self.run_cli("bob", "add", "--participants", "reviewer", code=1)
+        self.join("reviewer", root="spare", code=1)
+        self.assertIn(self.anchor, self.run_cli("alice", "add", "--participants", "reviewer"))
+        self.assertEqual(self.git("rev-parse", "main").decode().strip(), self.anchor)
+        request = self.send("bob", "reviewer")
+        self.join("reviewer", root="spare")
+        out = self.run_cli("spare", "take", "--self", "reviewer")
+        self.assertIn(request, out)
+        self.assertNotIn(mid, out)
+        reply = self.run_cli("spare", "send", "--self", "reviewer", "--to", "bob",
+                             "--reply-to", request, "--subject", "Feedback", body="reviewed").split("\t")[1]
+        self.assertIn("INBOX_CHANGED", self.watch("bob"))
+        self.assertIn(reply, self.action("bob", "take"))
+        self.assertIn(mid, self.action("bob", "status"))
+        self.assertNotIn("NEW", self.action("bob", "take"))
+        self.run_cli("alice", "add", "--participants", "reviewer")
+        self.run_cli("alice", "add", "--participants", "qa")
+        self.assertIn(self.send(), self.action("bob", "take"))
+        self.assertIn(self.anchor, self.create())
+        self.join("bob")
+        self.git("update-ref", "-d", "refs/heads/sams-roster")
+        self.action("bob", "take", code=1)
+
+    def test_identity_and_nonempty_repo_rejected(self):
+        self.assertFalse((self.base / "alice/state/bob.json").exists())
+        self.assertIn(self.anchor, self.create())
+        self.join("bob")
+        self.create(root="spare", code=1)
+        self.join("bob", root="spare", code=1)
+        self.join("alice", root="spare", anchor="0" * 40, code=1)
+        self.run_cli("alice", "take", "--self", "bob", code=1)
+        self.run_cli("alice", "init", "--participants", *self.roster, code=1)
+        self.assertFalse((self.base / "spare/state/exchange/config.json").exists())
+
+
+class RemoteTeamTests(RemoteTests):
+    roster = ("alice", "bob", "carol")
+
+    def test_concurrent_senders_and_late_join(self):
+        first = self.send("alice", "carol")
+        self.join("carol")
+        self.assertIn(first, self.action("carol", "take"))
+        with ThreadPoolExecutor(2) as pool:
+            mids = list(pool.map(self.send, ("alice", "carol")))
+        out = self.action("bob", "take")
+        for mid in mids:
+            self.assertIn("NEW\t" + mid, out)
+        self.assertNotIn(first, out)
+        self.assertFalse((self.base / "bob/inboxes/carol").exists())
+        self.assertEqual(self.action("bob", "status").count("PENDING\t"), 2)
+
+    def test_creator_rejects_roster_changes_from_a_different_writer(self):
+        other = Transport(self.base / "bob", str(self.repo))
+        other.commit("sams-roster", self.anchor.encode(), {"roster.json": json.dumps([*self.roster, "zoe"]).encode()})
+        other.push("sams-roster")
+        before = (self.base / "alice/state/exchange/config.json").read_bytes()
+        self.action("alice", "take", code=1)
+        self.assertEqual(before, (self.base / "alice/state/exchange/config.json").read_bytes())
+
+    def test_unconfirmed_roster_push_is_safe_to_repeat(self):
+        original = Transport.push
+
+        def disconnect(repo, branch):
+            original(repo, branch)
+            raise Offline("uncertain")
+
+        with patch.object(Transport, "push", disconnect), redirect_stderr(io.StringIO()):
+            code = mailbox_cli.main(["--root", str(self.base / "alice"), "add", "--participants", "reviewer"])
+        self.assertEqual(code, 1)
+        pushed = self.git("rev-parse", "sams-roster")
+        self.run_cli("alice", "add", "--participants", "reviewer")
+        self.assertEqual(pushed, self.git("rev-parse", "sams-roster"))
+        self.join("reviewer", root="spare")
+
+    def test_two_uncertain_pushes_cannot_strand_the_queue(self):
+        real_push = Transport.push
+        count = 0
+
+        def disconnect(repo, branch):
+            nonlocal count
+            if count == 0:
+                real_push(repo, branch)
+            count += 1
+            raise Offline("uncertain")
+
+        with patch.object(Transport, "push", disconnect):
+            for body in (b"first", b"second"):
+                out = io.StringIO()
+                with redirect_stdout(out), redirect_stderr(io.StringIO()):
+                    code = mailbox_cli.main(["--root", str(self.base / "alice"), "send", "--self", "alice",
+                                             "--subject", "Request", "--to", "bob"], io.BytesIO(body))
+                self.assertEqual(code, 0)
+                self.assertIn("QUEUED", out.getvalue())
+        self.assertNotIn("QUEUED", self.action("alice", "status"))
+        self.assertEqual(self.action("bob", "take").count("NEW\t"), 2)
+        self.assertNotIn("NEW", self.action("bob", "take"))
+
+    def test_peer_rollback_is_rejected_without_resetting_intake(self):
+        old = self.git("rev-parse", "sams/alice").decode().strip()
+        mid = self.send()
+        self.assertIn(mid, self.action("bob", "take"))
+        record = self.base / "bob/state/bob.json"
+        saved = record.read_bytes()
+        self.git("update-ref", "refs/heads/sams/alice", old)
+        self.action("bob", "take", code=1)
+        self.assertEqual(record.read_bytes(), saved)
+
+    def test_missing_remote_identity_blocks_all_pushes(self):
+        prior = self.git("rev-parse", "sams/alice")
+        self.git("update-ref", "refs/heads/main", prior.decode().strip())
+        self.send(label="QUEUED", warning="SYNC_BLOCKED")
+        self.assertEqual(self.git("rev-parse", "sams/alice"), prior)
+        self.create(code=1)
+
+    def test_missing_inbox_after_watcher_import_does_not_lose_unread_mail(self):
+        mid = self.send()
+        self.assertIn("INBOX_CHANGED", self.watch("bob"))
+        folder = self.base / "bob/inboxes/bob/alice"
+        folder.rename(self.base / "removed")
+        self.action("bob", "take", code=1)
+        (self.base / "removed").rename(folder)
+        self.assertIn(mid, self.action("bob", "take"))
+
+    def test_denied_push_does_not_hide_a_successfully_fetched_message(self):
+        incoming = self.send("bob", "alice")
+        with patch.object(Transport, "push", side_effect=Offline("no write access")):
+            out = io.StringIO()
+            args = ["--root", str(self.base / "alice")]
+            with redirect_stdout(out), redirect_stderr(io.StringIO()):
+                code = mailbox_cli.main([*args, "send", "--self", "alice", "--to", "bob",
+                                         "--subject", "Request"], io.BytesIO(b"private test"))
+                self.assertEqual(code, 0)
+                self.assertEqual(mailbox_cli.main([*args, "take", "--self", "alice"]), 0)
+            self.assertIn("QUEUED", out.getvalue())
+            self.assertIn("NEW\t" + incoming, out.getvalue())
+
+    def test_interrupted_claim_recovers_only_on_the_original_replica(self):
+        real_push = Transport.push
+
+        def disconnect(repo, branch):
+            real_push(repo, branch)
+            raise Offline("uncertain")
+
+        with patch.object(Transport, "push", disconnect), redirect_stderr(io.StringIO()):
+            code = mailbox_cli.main(["--root", str(self.base / "carol"), "join", "--self", "carol",
+                                     "--exchange", self.anchor, "--remote", str(self.repo)])
+        self.assertEqual(code, 1)
+        self.action("carol", "take", code=1)
+        self.join("carol", root="spare", code=1)
+        self.join("carol")
+        self.assertIn(self.send("carol"), self.action("bob", "take"))
+
+    def test_edited_envelope_never_replaces_an_imported_payload(self):
+        mid = self.send()
+        self.assertIn(mid, self.action("bob", "take"))
+        path = self.base / "bob/inboxes/bob/alice" / (mid + ".md")
+        before = path.read_bytes()
+        repo = Transport(self.base / "alice", str(self.repo))
+        head = self.git("rev-parse", "sams/alice").strip()
+        name = next(k for k in repo.tree(head.decode()) if k.startswith("messages/"))
+        repo.commit("sams/alice", head, {name: b"changed"})
+        repo.push("sams/alice")
+        self.action("bob", "take", code=1)
+        self.assertEqual(path.read_bytes(), before)
+
+
+class RemoteBoundaryTests(unittest.TestCase):
+    def test_reject_software_repo_and_inline_credentials_before_git(self):
+        from mailbox_remote import endpoint
+        for url in ("git@github.com:mbackschat/SAMS.git", "https://github.com/mbackschat/SAMS",
+                    "https://user:token@example.org/x", "http://example.org/x", "../local.git"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                endpoint(Path.cwd(), url)
+
+    def test_reject_misaddressed_or_unlinked_payloads(self):
+        import base64
+        from mailbox_wire import decode_message
+        mid = "bob-20261214T120000Z-1234"
+        name = "messages/alice/" + "0" * 20 + "-" + mid + ".json"
+        data = {"line": f"- 2026-12-14T12:00:00Z | {mid} | [Hello]({mid}.md)\n",
+                "before": {"through": 0}, "files": {mid + ".md": base64.b64encode(b"wrong sender").decode()}}
+        with self.assertRaisesRegex(ValueError, "sender or recipient"):
+            decode_message(json.dumps(data), "bob", "alice", name)
+        data["files"]["../../outside"] = ""
+        with self.assertRaisesRegex(ValueError, "unexpected remote payload"):
+            decode_message(json.dumps(data), "bob", "alice", name)

@@ -1,0 +1,91 @@
+"""Immutable remote envelopes. Never check out a peer's tree or trust its paths."""
+
+from base64 import b64decode, b64encode
+import json
+import re
+
+from mailbox_entries import entry_id, parse
+from mailbox_store import atomic, digest, encode, read, require, safe, stream_log, verified_prefix
+
+
+def publications(store):
+    for (direction, mid), item in store.done.items():
+        if direction == "outgoing" and item["status"] == "published":
+            recipient = store.destination(item)
+            offset = item["before"]["through"]
+            yield f"messages/{recipient}/{offset:020}-{mid}.json", mid, item
+
+
+def pending_messages(store, confirmed):
+    return [(mid, store.destination(item)) for name, mid, item in publications(store) if name not in confirmed]
+
+
+def export_messages(store, staged):
+    additions = {}
+    logs = {}
+    expected = {"sams.json", "owner.json"}
+    for name, mid, item in publications(store):
+        expected.add(name)
+        if name in staged:
+            continue
+        path = store.outbox(store.destination(item))
+        if path not in logs:
+            logs[path] = read(path)
+        start = verified_prefix(item["before"], logs[path])
+        require(logs[path].startswith(item["line"].encode(), start), "Queued publication changed")
+        files = {}
+        for filename, checksum in item["files"].items():
+            data = read(path.parent / filename)
+            require(digest(data) == checksum, f"Queued file changed: {filename}")
+            files[filename] = b64encode(data).decode("ascii")
+        additions[name] = encode({"line": item["line"], "before": item["before"], "files": files})
+    require(staged.keys() <= expected, "Outgoing history disagrees with local receipts")
+    return additions
+
+
+def decode_message(data, sender, recipient, name):
+    message = json.loads(data)
+    line = message["line"].encode()
+    require(line.endswith(b"\n") and line.count(b"\n") == 1, "Invalid remote publication line")
+    subject, names = parse(line, sender)
+    mid = entry_id(line)
+    offset = message["before"]["through"]
+    require(type(offset) is int and name == f"messages/{recipient}/{offset:020}-{mid}.json"
+            and re.fullmatch(re.escape(sender) + r"-[0-9]{8}T[0-9]{6}Z-[a-z0-9]{4}", mid),
+            "Remote message identity mismatch")
+    require(isinstance(message["files"], dict) and set(names) == message["files"].keys(),
+            "Missing or unexpected remote payload")
+    files = {key: b64decode(message["files"][key], validate=True) for key in names}
+    header = f"# {subject}\n\n- Message ID: `{mid}`\n- From: `{sender}`\n- To: `{recipient}`\n"
+    require(files[names[0]].decode().startswith(header), "Remote sender or recipient mismatch")
+    return message["before"], line, files
+
+
+def import_messages(repo, store, sender, previous, current):
+    require(previous.items() <= current.items(), f"Remote rewrote an existing publication from {sender}")
+    owner = json.loads(repo.blob(current["owner.json"]))
+    require(owner["sender"] == sender, "Unexpected remote branch owner")
+    prefix = f"messages/{store.who}/"
+    incoming = sorted(name for name in current.keys() - previous.keys() if name.startswith(prefix))
+    if not incoming:
+        return
+    path = stream_log(store.inbox(sender))
+    original = read(path) if path.exists() else b""
+    log = original
+    for name, envelope in repo.messages(current, incoming):
+        before, line, files = decode_message(envelope, sender, store.who, name)
+        start = verified_prefix(before, log)
+        require(start == len(log) or log.startswith(line, start), "Conflicting remote delivery")
+        for filename, data in files.items():
+            dest = safe(path.parent / filename)
+            if dest.exists():
+                require(read(dest) == data, f"Conflicting local payload: {filename}")
+            else:
+                if not path.exists():
+                    atomic(path, b"")
+                atomic(dest, data)
+        if start == len(log):
+            log += line
+    if log != original:
+        atomic(path, log)
+    return {"through": len(log), "sha256": digest(log)}

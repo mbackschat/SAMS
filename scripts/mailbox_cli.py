@@ -8,7 +8,7 @@ import sys
 import mailbox_history
 from mailbox_entries import mark, status, take
 from mailbox_send import cancel, reconcile, send
-from mailbox_store import Store, atomic, configuration, initialize, lock, require, safe
+from mailbox_store import Store, add_local, atomic, configuration, initialize, lock, require, safe
 from watch_inbox import participant_id
 
 
@@ -17,9 +17,18 @@ def arguments(argv):
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent,
                         help="bundle directory containing docs/COMMUNICATION.md")
     commands = parser.add_subparsers(dest="command", required=True)
-    init = commands.add_parser("init", help="initialize or verify a two-participant exchange")
-    init.add_argument("--participants", nargs=2, type=participant_id, required=True)
+    init = commands.add_parser("init", help="initialize or verify an exchange for two or more participants")
+    init.add_argument("--participants", nargs="+", type=participant_id, required=True, metavar="ID",
+                      help="initial roster of at least two distinct IDs")
     init.add_argument("--storage", choices=("local", "git"))
+    init.add_argument("--remote", help="empty dedicated Git remote for an exchange across machines")
+    init.add_argument("--self", dest="who", type=participant_id, help="local writer for --remote")
+    add = commands.add_parser("add", help="add participant IDs to the current exchange")
+    add.add_argument("--participants", nargs="+", required=True, type=participant_id, metavar="ID")
+    join = commands.add_parser("join", help="claim an ID in a remote exchange from a fresh bundle")
+    join.add_argument("--remote", required=True)
+    join.add_argument("--self", dest="who", type=participant_id, required=True)
+    join.add_argument("--exchange", required=True, help="fingerprint printed by the creator")
     help_text = {"take": "record complete incoming entries", "status": "list outstanding work",
                  "checkpoint": "save a prepared snapshot or repair optional history",
                  "send": "publish a Markdown body from stdin", "mark": "record a disposition"}
@@ -50,31 +59,65 @@ def execute(args, source):
         require((root.name != "docs" or (root / "scripts/mailbox.py").is_file())
                 and safe(root / "COMMUNICATION.md").is_file(),
                 "Expected the bundle root containing docs/COMMUNICATION.md")
-    if args.command == "init":
+    if args.command == "add":
+        require(len(set(args.participants)) == len(args.participants), "Supply distinct participant IDs")
         with lock(root):
+            cfg = configuration(root)
+            if cfg["storage"] == "remote":
+                from mailbox_remote import add_remote
+                cfg = add_remote(root, cfg, args.participants)
+            else:
+                cfg = add_local(root, cfg, args.participants)
+            suffix = [cfg["anchor"]] if cfg["storage"] == "remote" else []
+            print("READY", *cfg["participants"], cfg["storage"], *suffix, sep="\t")
+        return
+    if args.command in ("init", "join"):
+        with lock(root):
+            if args.command == "join" or args.remote is not None:
+                from mailbox_remote import setup
+                require(args.command == "join" or args.storage is None, "Choose --remote or --storage")
+                setup(root, args)
+                return
+            require(not args.who, "--self is only used for remote setup")
             cfg = initialize(root, args.participants)
             if args.storage == "git" and cfg["storage"] == "local":
+                require(not safe(root / "state/exchange/adding.json").exists(), "Finish participant addition first")
                 cfg = mailbox_history.enable(root, cfg)
             require(args.storage in (None, cfg["storage"]), "Unsupported storage change")
             print("READY", *cfg["participants"], cfg["storage"], sep="\t")
         return
     cfg = configuration(root)
     store = Store(root, args.who, cfg)
-    with lock(store.directory):
+    remote = cfg["storage"] == "remote"
+    if remote:
+        from mailbox_remote import synchronize
+        store.require_replica()
+    with lock(store.directory, timeout=31 if remote else 0):
         store.load()
-        if args.command in ("send", "status"):
+        if args.command == "send" or (args.command == "status" and not remote):
             reconcile(store)
+        pending = []
+        if remote and args.command in ("take", "status"):
+            pending = synchronize(store) or []
         changed = False
         if args.command == "take":
             changed = take(store)
         elif args.command == "status":
             status(store)
+            for mid, recipient in pending:
+                print("QUEUED" if recipient else "UNCONFIRMED", mid, recipient or "", sep="\t")
             for key, item in store.outgoing.items():
-                print("OUTGOING", key, item["subject"], store.peer, sep="\t")
+                print("OUTGOING", key, item["subject"], store.destination(item), sep="\t")
         elif args.command == "mark":
             changed = (cancel if args.status == "cancelled" else mark)(store, args)
         elif args.command == "send":
-            changed = send(store, args, source or sys.stdin.buffer)
+            if remote and args.to != store.who and args.to not in store.peers:
+                synchronize(store, receive=False)
+            changed, mid, path = send(store, args, source or sys.stdin.buffer)
+            if remote:
+                pending = synchronize(store, receive=False) or []
+            result = "QUEUED" if any(key == mid for key, _ in pending) else "SENT"
+            print(result, mid, path, sep="\t")
         elif args.command == "checkpoint":
             data = (args.snapshot or store.snapshot).read_bytes()
             data.decode("utf-8")

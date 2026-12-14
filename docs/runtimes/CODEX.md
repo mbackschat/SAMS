@@ -2,9 +2,9 @@
 
 Codex-only delivery for the [shared watcher](../COMMUNICATION.md#monitoring-and-tokens). Read this file only when your runtime is Codex.
 
-[notify_codex.py](../../scripts/notify_codex.py) is the watcher's `--notify` executable. For each notice it runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/cli/reference#codex-queue)). The notice names the log path, protocol path and byte count, never message bodies. It uses the existing Codex CLI and adds no Python dependencies.
+[notify_codex.py](../../scripts/notify_codex.py) is the watcher's `--notify` executable. For each notice it runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/cli/reference#codex-queue)). For a pair, the notice names the log and byte count. For a larger roster, the adapter verifies every changed log and queues one notice with the inbox directory and counts by sender. Both include the protocol path and omit message bodies. It uses the existing Codex CLI and adds no Python dependencies.
 
-The manual workflow verified idle delivery and restart suppression on 2026-11-13 with Codex CLI 0.167.2, a temporary mailbox and a throwaway thread. Inside the sandbox the queue call failed. Outside it the thread processed the notice without further input, and restarting at the processed count queued nothing over the next polling cycle. The SAMS intake command has simulated coverage only. Busy-session behavior and remote-server delivery remain unverified.
+The manual workflow verified idle delivery and restart suppression on 2026-11-13 with Codex CLI 0.167.2, a temporary mailbox and a throwaway thread. Inside the sandbox the queue call failed. Outside it the thread processed the notice without further input, and restarting at the processed count queued nothing over the next polling cycle. The SAMS intake command and multi-sender notices have simulated coverage only. Busy-session behavior and remote-server delivery remain unverified.
 
 ## Start
 

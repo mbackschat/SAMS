@@ -132,6 +132,15 @@ class MonitorTests(unittest.TestCase):
                 watch.main(["--once", f"--recipient={recipient}"])
             self.assertEqual(result.exception.code, 2)
 
+    def test_container_exec_without_a_visible_parent_uses_container_lifetime(self):
+        args = ["--root", self.directory.name, "--recipient", "test"]
+        with patch.object(watch.os, "getppid", return_value=0), patch.object(watch, "owner_alive", return_value=False) as alive:
+            self.assertEqual(watch.main([*args, "--once"]), 0)
+            self.assertEqual(watch.main(args), 0)
+            alive.assert_called_once_with(1)
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                watch.main([*args, "--owner-pid", "0"])
+
     def test_valid_missing_inbox_is_quiet_and_does_not_create_files(self):
         root = Path(self.directory.name)
         with patch.object(watch, "notify") as notify:

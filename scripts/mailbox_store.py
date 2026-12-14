@@ -77,17 +77,44 @@ def lock(directory, timeout=0):
         os.close(fd)
 
 
-def log_path(root, who):
-    return root / "inboxes" / who / "MESSAGE_LOG.md"
+def log_path(root, recipient, sender=None):
+    folder = root / "inboxes" / recipient
+    return (folder / sender if sender else folder) / "MESSAGE_LOG.md"
+
+
+def stream_log(path):
+    safe(path)
+    if not path.exists() and path.parent.is_dir():
+        # First publication installs the empty index before payloads. Recheck
+        # after listing in case a sender created it during this scan.
+        populated = any(p.name != ".DS_Store" and not p.name.startswith(".mailbox-")
+                        for p in path.parent.iterdir())
+        require(not populated or path.exists(), f"Missing index in existing stream: {path}")
+    return path
+
+
+def empty_boundary():
+    return {"through": 0, "sha256": digest(b"")}
 
 
 def parse_config(path):
-    cfg = json.loads(read(path))
+    return validate_config(json.loads(read(path)))
+
+
+def validate_config(cfg):
     ids = cfg["participants"]
-    require(cfg["version"] == 1 and cfg["storage"] in ("local", "git")
+    require(cfg["storage"] in ("local", "git", "remote")
             and isinstance(cfg["exchangeId"], str) and uuid.UUID(cfg["exchangeId"]).hex == cfg["exchangeId"]
-            and isinstance(ids, list) and len(ids) == 2 and ids[0] < ids[1]
+            and isinstance(ids, list) and len(ids) >= 2 and ids == sorted(set(ids))
+            and cfg["version"] == (1 if len(ids) == 2 else 2)
             and all(participant_id(i) for i in ids), "Invalid exchange configuration")
+    if "initialParticipants" in cfg:
+        original = cfg["initialParticipants"]
+        require(isinstance(original, list) and len(original) >= 2 and original == sorted(set(original))
+                and set(original) < set(ids), "Invalid initial roster")
+    if cfg["storage"] == "remote":
+        require(cfg["self"] in ids and isinstance(cfg["remote"], str)
+                and isinstance(cfg["ready"], bool), "Invalid remote configuration")
     return cfg
 
 
@@ -111,38 +138,103 @@ def unseal(record, exchange_id, who):
     return state
 
 
+def local_writers(cfg):
+    return [cfg["self"]] if cfg["storage"] == "remote" else cfg["participants"]
+
+
+def initial_roster(cfg):
+    return cfg.get("initialParticipants", cfg["participants"])
+
+
+def expanded(cfg, ids):
+    members = sorted(set(cfg["participants"]).union(ids))
+    if members == cfg["participants"]:
+        return cfg
+    return validate_config(dict(cfg, participants=members, initialParticipants=initial_roster(cfg), version=2))
+
+
+def participant_files(root, cfg, who):
+    intake = empty_boundary() if cfg["version"] == 1 else {}
+    empty = {"intake": intake, "incoming": {}, "outgoing": {}, "receiptsSha256": digest(b"")}
+    yield root / "state" / (who + ".md"), b""
+    yield root / "state" / (who + ".json"), encode(sealed(empty, cfg["exchangeId"], who))
+    yield root / "state" / who / "receipts.jsonl", b""
+
+
 def initial_files(root, cfg):
-    empty = {"intake": {"through": 0, "sha256": digest(b"")}, "incoming": {},
-             "outgoing": {}, "receiptsSha256": digest(b"")}
-    for who in cfg["participants"]:
-        yield log_path(root, who), b""
-        yield root / "state" / (who + ".md"), b""
-        yield root / "state" / (who + ".json"), encode(sealed(empty, cfg["exchangeId"], who))
-        yield root / "state" / who / "receipts.jsonl", b""
+    original = initial_roster(cfg)
+    if len(original) == 2 and (cfg["storage"] != "remote" or cfg["self"] in original):
+        for who in original:
+            yield log_path(root, who), b""
+    for who in local_writers(cfg):
+        yield from participant_files(root, cfg, who)
 
 
-def initialize(root, participants):
+def check_established_files(root, cfg):
+    for path, _ in initial_files(root, cfg):
+        require(safe(path).is_file(), f"Established file missing: {path}")
+
+
+def add_local(root, cfg, ids):
+    """Expose the new roster only after all fresh participant files are durable."""
+    check_established_files(root, cfg)
+    marker = safe(root / "state/exchange/adding.json")
+    if marker.exists() and parse_config(marker) == cfg:
+        marker.unlink()
+    updated = expanded(cfg, ids)
+    new = sorted(set(updated["participants"]) - set(cfg["participants"]))
+    files = [entry for who in new for entry in participant_files(root, updated, who)]
+    if marker.exists():
+        require(parse_config(marker) == updated, "Finish the interrupted participant addition first")
+    elif new:
+        for who in new:
+            paths = [root / folder / who for folder in ("state", "material", "inboxes")]
+            paths.extend(root / "inboxes" / peer / who for peer in cfg["participants"])
+            for path in paths:
+                require(path.resolve() == path and not path.exists(), f"Existing participant data: {path}")
+        for path, _ in files:
+            require(not safe(path).exists(), f"Existing participant data: {path}")
+        atomic(marker, encode(updated))
+    else:
+        return cfg
+    for path, data in files:
+        if safe(path).exists():
+            require(read(path) == data, f"Unexpected data during participant addition: {path}")
+        else:
+            atomic(path, data)
+    if cfg["storage"] == "git":
+        from mailbox_history import History
+        History(root).capture([Store(root, who, updated) for who in new], roster=updated)
+    atomic(root / "state/exchange/config.json", encode(updated))
+    marker.unlink()
+    return updated
+
+
+def initialize(root, participants, remote=None):
     ids = sorted(participants)
-    require(ids[0] != ids[1], "Participants must be distinct")
+    require(len(ids) >= 2 and len(set(ids)) == len(ids), "Supply at least two distinct participants")
     config = safe(root / "state/exchange/config.json")
     if config.exists():
         cfg = configuration(root)
         require(cfg["participants"] == ids, "Participant mismatch")
-        for path, _ in initial_files(root, cfg):
-            require(safe(path).is_file(), f"Established file missing: {path}")
-        for who in ids:
+        require(cfg == remote if remote else cfg["storage"] != "remote",
+                "Use the original setup command for this remote exchange")
+        check_established_files(root, cfg)
+        for who in local_writers(cfg):
             store = Store(root, who, cfg)
             with lock(store.directory):
                 store.load()
-                verified_prefix(store.state["intake"], read(store.inbox))
+                for sender, boundary in store.boundaries(store.state).items():
+                    verified_prefix(boundary, read(store.inbox(sender)))
         return cfg
     marker = safe(config.with_name("setup.json"))
     if marker.exists():
         cfg = parse_config(marker)
-        require(cfg["participants"] == ids and cfg["storage"] == "local",
+        require(cfg == remote if remote else cfg["participants"] == ids and cfg["storage"] == "local",
                 "First setup belongs to a different exchange")
     else:
-        cfg = {"participants": ids, "version": 1, "storage": "local", "exchangeId": uuid.uuid4().hex}
+        cfg = remote or {"participants": ids, "version": 1 if len(ids) == 2 else 2,
+                         "storage": "local", "exchangeId": uuid.uuid4().hex}
         for folder in ("inboxes", "state", "material"):
             base = root / folder
             require(base.resolve() == base and not any(
@@ -180,17 +272,67 @@ class Store:
         require(who in cfg["participants"], "Participant not in this exchange")
         self.root, self.who = root, who
         self.exchange_id = cfg["exchangeId"]
-        self.peer = next(i for i in cfg["participants"] if i != who)
+        self.set_roster(cfg)
         self.directory = root / "state" / who
         self.path = self.directory.with_suffix(".json")
         self.snapshot = self.directory.with_suffix(".md")
         self.receipts = self.directory / "receipts.jsonl"
         self.transaction = self.directory / "transaction.json"
-        self.inbox = log_path(root, who)
-        self.outbox = log_path(root, self.peer)
+
+    def set_roster(self, cfg):
+        require(cfg["exchangeId"] == self.exchange_id and self.who in cfg["participants"],
+                "Exchange identity changed")
+        self.cfg = cfg
+        self.peers = tuple(i for i in cfg["participants"] if i != self.who)
+        self.multi = cfg["version"] == 2
+        original = initial_roster(cfg)
+        # Preserve the original flat paths and implicit peer on old receipts.
+        self.pair_peer = None
+        if len(original) == 2 and self.who in original:
+            self.pair_peer = original[1] if original[0] == self.who else original[0]
+
+    def require_replica(self):
+        require(self.cfg["ready"], "Repeat remote setup to finish initialization")
+        require(self.who == self.cfg["self"], "Only the bound participant can use this replica")
+
+    def inbox(self, sender):
+        require(sender in self.peers, "Unknown sender")
+        return log_path(self.root, self.who, None if sender == self.pair_peer else sender)
+
+    def outbox(self, recipient):
+        require(recipient in self.peers, "Wrong recipient")
+        return log_path(self.root, recipient, None if recipient == self.pair_peer else self.who)
+
+    def destination(self, item):
+        return item.get("to", self.pair_peer)
+
+    def sender(self, item):
+        return item.get("sender", self.pair_peer)
+
+    def boundaries(self, state):
+        intake = state["intake"]
+        if not self.multi:
+            return {self.peers[0]: intake}
+        if self.pair_peer and type(intake.get("through")) is int:
+            intake = state["intake"] = {self.pair_peer: intake}
+        require(set(intake).issubset(self.peers), "Unexpected sender in intake")
+        return intake
+
+    def streams(self, state):
+        boundaries = self.boundaries(state)
+        for sender in self.peers:
+            yield sender, stream_log(self.inbox(sender)), boundaries.get(sender)
 
     def load(self):
-        for path in (self.path, self.snapshot, self.receipts, self.inbox, self.outbox):
+        if self.cfg["storage"] == "remote" and self.cfg["ready"]:
+            # A watcher or command may have accepted additions while we waited for the lock.
+            cfg = configuration(self.root)
+            require(cfg["storage"] == "remote" and cfg["anchor"] == self.cfg["anchor"]
+                    and cfg["remote"] == self.cfg["remote"]
+                    and set(self.cfg["participants"]) <= set(cfg["participants"]), "Replica binding changed")
+            self.set_roster(cfg)
+            self.require_replica()
+        for path in (self.path, self.snapshot, self.receipts):
             require(safe(path).is_file(), f"Missing established file: {path}")
         if safe(self.transaction).exists():
             self._finish(json.loads(read(self.transaction)))
@@ -205,6 +347,23 @@ class Store:
             self.done[key] = item
         self.incoming = self.state["incoming"]
         self.outgoing = self.state["outgoing"]
+        # No stream exists before the first send. Once recorded, a missing log
+        # must never be treated as an invitation to start at byte zero again.
+        destinations = {self.destination(item) for (direction, _), item in self.done.items()
+                        if direction == "outgoing"}
+        destinations.update(self.destination(item) for item in self.outgoing.values())
+        if self.pair_peer:
+            destinations.add(self.pair_peer)
+        for recipient in destinations:
+            path = safe(self.outbox(recipient))
+            require(path.is_file(), f"Missing established file: {path}")
+        for sender in self.boundaries(self.state):
+            path = safe(self.inbox(sender))
+            require(path.is_file(), f"Missing established file: {path}")
+        # A watcher may have imported a complete stream before the first take.
+        for sender, record in self.state.get("replicas", {}).items():
+            if "through" in record:
+                verified_prefix(record, read(self.inbox(sender)))
         for item in self.incoming.values():
             require(item["status"] in ("pending", "blocked"), "Invalid disposition")
 

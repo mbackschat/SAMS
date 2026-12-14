@@ -1,6 +1,6 @@
 # SAMS implementation plan
 
-**Completed 2026-12-14.** The [protocol](COMMUNICATION.md) governs exchanges. The [playbook](PLAYBOOK.md) covers setup, monitoring and recovery. The [full suite](../CLAUDE.md#verification) passed 91 tests on macOS with Python 3.15.2 and Git 2.54.0, including resumption after moving the protocol under `docs/`. The suite uses temporary roots and simulated notification targets.
+**Completed 2026-12-14.** The [protocol](COMMUNICATION.md) governs exchanges. The [playbook](PLAYBOOK.md) covers setup, monitoring and recovery. The [full suite](../CLAUDE.md#verification) passed the regression checks on macOS with Python 3.15.2 and Git 2.54.0, including resumption after moving the protocol under `docs/`. The suite uses temporary roots and simulated notification targets.
 
 ## Work sequence
 
@@ -10,11 +10,14 @@
 - [x] **4. Integrate monitoring and recovery.** [WatcherTests](../scripts/test_mailbox.py) cover verified startup and re-arming. The [manual watcher](../scripts/test_watch_inbox.py) and [Codex adapter](../scripts/test_notify_codex.py) retain their regression tests. Pauses, process identity checks and authorizations remain agent responsibilities under the [startup procedure](COMMUNICATION.md#monitoring-and-tokens).
 - [x] **5. Resolve retired attachments.** [RetirementTests and RecoveryTests](../scripts/test_mailbox.py) verify archive retrieval, unsafe members, missing release references, corrupt evidence and ambiguous mappings.
 - [x] **6. Add optional Git history.** [HistoryTests and RecoveryTests](../scripts/test_mailbox.py) cover isolated per-exchange repositories, concurrent checkpoints, interrupted adoption, redirected or unrelated repositories, missing Git, lock contention, timeouts and idempotent repair.
-- [x] **7. Verify the complete workflow and update documentation.** [WorkflowTests](../scripts/test_mailbox.py) execute the [README example](../README.md#example-session) from a relocated bundle in both modes. Recovery tests check snapshot interruption and the UTF-8 byte budget. The [runtime guides](runtimes/) distinguish earlier live evidence from the simulated SAMS checks.
+- [x] **7. Verify the complete workflow and update documentation.** [WorkflowTests](../scripts/test_mailbox.py) execute the [playbook example](PLAYBOOK.md#example-session) from a relocated bundle in both modes. Recovery tests check snapshot interruption and the UTF-8 byte budget. The [runtime guides](runtimes/) distinguish earlier live evidence from the simulated SAMS checks.
+- [x] **8. Support direct messages among multiple agents.** [Multi-agent tests](../scripts/test_multi.py) exercise the [team example](PLAYBOOK.md#three-agent-example), concurrent senders in both storage modes, independent retries, reply routing, sender-specific intake, attachment retrieval, isolated history and one watcher per recipient.
+- [x] **9. Deliver across machines.** [Remote tests](../scripts/test_remote.py) cover pinned setup, writer claims, offline delivery, simultaneous sends, lost push replies, rollback detection, unread imports, attachments and private processing state. [Remote setup](REMOTE.md) and [container deployment](CONTAINERS.md) describe the two deployment models.
+- [x] **10. Add participants after setup.** [Membership tests](../scripts/test_membership.py) cover pair compatibility, interruption recovery, active watchers and Git checkpoints. [Remote tests](../scripts/test_remote.py) verify roster updates, late join and fingerprint continuity.
 
 ## Verification
 
-Mailbox outcomes use the same local files in both modes. Git failures affect history only. Active state grows with outstanding work. Receipts, published logs and history grow with the exchange.
+Local and local-history modes share one folder. History failures affect checkpoints only. Remote mode adds a private bundle per participant, local queues and Git synchronization. Active state grows with outstanding work and the number of incoming streams used. Receipts, published logs and history grow with the exchange.
 
 | Phase | Acceptance checks |
 |---|---|
@@ -25,5 +28,10 @@ Mailbox outcomes use the same local files in both modes. Git failures affect his
 | 5 | Retirement |
 | 6 | Setup and adoption (Git adoption), History isolation, History failure |
 | 7 | Checkpoint, User workflow |
+| 8 | Initial roster, routing, simultaneous publication, stream integrity, batched notices, history ownership |
+| 9 | Remote identity, branch isolation, synchronization, recovery, container persistence |
+| 10 | Late additions, original paths and receipts, reviewer handoff, interrupted roster publication |
+
+On 2026-12-14 an isolated Docker test ran three Python 3.9.2 clients against an internal HTTPS Git server on separate volumes. It verified concurrent publication, a batched notice, container replacement, threaded replies and recovery after disconnecting and reconnecting a sender. A second check used two containers on one shared local volume. These checks used synthetic messages and no live agent sessions.
 
 Live wake-up claims for the new commands require the [separate delivery check](COMMUNICATION.md#monitoring-and-tokens) in an authorized idle session. No live exchange was started during implementation.

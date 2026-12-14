@@ -310,22 +310,24 @@ class WatcherTests(Exchange):
 
 
 class RetirementTests(ManualExchange):
-    def archive(self, member="a-1-file", release="b-1"):
+    def archive(self, member="a-1-file", release="b-1", producer="a"):
         import hashlib
         import zipfile
-        folder = self.root / "material/a"
+        folder = self.root / "material" / producer
         folder.mkdir(parents=True, exist_ok=True)
-        archive = folder / "a-evidence.zip"
+        archive = folder / f"{producer}-evidence.zip"
         with zipfile.ZipFile(archive, "w") as z:
             z.writestr(member, b"old")
         def sha(data):
             return hashlib.sha256(data).hexdigest()
-        mapping = {"id": "a-1", "name": "a-1-file", "release": release,
-                   "archive": "material/a/a-evidence.zip", "archiveSha256": sha(archive.read_bytes()),
+        mapping = {"id": f"{producer}-1", "name": f"{producer}-1-file", "release": release,
+                   "archive": archive.relative_to(self.root).as_posix(), "archiveSha256": sha(archive.read_bytes()),
                    "member": member, "sha256": sha(b"old")}
         data = json.dumps(mapping).encode()
-        (folder / "a-map.json").write_bytes(data)
-        (folder / "INDEX.md").write_text(f"- RETIREMENT a-1 a-1-file material/a/a-map.json {sha(data)}\n")
+        path = folder / f"{producer}-map.json"
+        path.write_bytes(data)
+        (folder / "INDEX.md").write_text(f"- RETIREMENT {producer}-1 {producer}-1-file "
+                                         f"{path.relative_to(self.root).as_posix()} {sha(data)}\n")
         return folder
 
     def test_verified_retirement_preserves_original_delivery(self):
@@ -601,12 +603,13 @@ class RecoveryTests(ManualExchange):
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_readme_session_from_a_relocated_copy(self):
+    def test_playbook_session_from_a_relocated_copy(self):
         import re
         source = Path(__file__).resolve().parents[1]
-        example = (source / "README.md").read_text().split("## Example session\n")[1].split("\n## ")[0]
+        playbook = (source / "docs/PLAYBOOK.md").read_text()
+        example = playbook.partition("## Example session\n")[2].partition("\n## ")[0]
         commands = re.findall(r"^```sh\n(.*?)^```", example, re.M | re.S)
-        self.assertTrue(commands)
+        self.assertTrue(commands, "Missing shell commands under 'Example session' in the playbook")
         for storage in ("local", "git"):
             with self.subTest(storage=storage), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp).resolve() / "two participants"

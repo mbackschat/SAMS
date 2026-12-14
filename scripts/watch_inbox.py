@@ -2,6 +2,7 @@
 """Notice complete inbox log entries without invoking a model or reading payloads."""
 
 import argparse
+import json
 import math
 import os
 from pathlib import Path
@@ -19,6 +20,7 @@ class LogChanged(RuntimeError):
 class Monitor:
     def __init__(self, log, required=False):
         self.log = log
+        self.target = log.resolve()
         self.required = required
         self.observed = b""
 
@@ -34,23 +36,66 @@ class Monitor:
             raise LogChanged(f"Processed prefix of {processed} bytes is not a complete-entry prefix of {self.log}")
         self.observed = data[:processed]
 
-    def poll(self, deliver):
+    def scan(self):
+        if self.log.resolve() != self.target:
+            raise LogChanged(f"Unexpected link: {self.log}")
         try:
             data = self.log.read_bytes()
         except FileNotFoundError:
             if self.required or self.observed:
                 raise LogChanged(f"Observed log disappeared: {self.log}")
-            return
+            return b"", False
+        self.required = True
         if not data.startswith(self.observed):
             raise LogChanged(f"Append-only log was rewritten or truncated: {self.log}")
         complete = data[:data.rfind(b"\n") + 1]
         added = complete[len(self.observed):]
         # Split on LF only, like the completeness and --after checks: splitlines() would also
         # break at a bare CR and announce "- " text inside a non-entry line.
-        if any(line.startswith(b"- ") for line in added.split(b"\n")):
+        return complete, any(line.startswith(b"- ") for line in added.split(b"\n"))
+
+    def poll(self, deliver):
+        complete, changed = self.scan()
+        if changed:
             deliver(self.log, len(complete))
-        # Commit detection progress only after delivery succeeds; restarting replays it.
         self.observed = complete
+
+
+def poll_streams(monitors, inbox, hook):
+    from mailbox_store import stream_log
+    scanned = {}
+    for sender, monitor in monitors.items():
+        stream_log(monitor.log)
+        scanned[sender] = monitor.scan()
+    sizes = {sender: len(data) for sender, (data, changed) in scanned.items() if changed}
+    if sizes:
+        counts = json.dumps(sizes, separators=(",", ":"))
+        if hook:
+            subprocess.run([hook, "--streams", str(inbox), counts], check=True)
+        print(f"INBOX_CHANGED\t{counts}\t{inbox}", flush=True)
+    # A failed scan or hook leaves the whole batch eligible for replay.
+    for sender, (data, _) in scanned.items():
+        monitors[sender].observed = data
+    return bool(sizes)
+
+
+def resume_monitors(root, recipient):
+    from mailbox_store import Store, configuration, load_current, read, verified_prefix
+    store = Store(root, recipient, configuration(root))
+    if store.cfg["storage"] == "remote":
+        store.require_replica()
+    state = load_current(root, recipient, store.exchange_id)
+    monitors = {}
+    for sender, path, boundary in store.streams(state):
+        monitor = Monitor(path, required=boundary is not None)
+        if boundary is not None:
+            data = read(path)
+            try:
+                monitor.observed = data[:verified_prefix(boundary, data)]
+            except ValueError as exc:
+                raise LogChanged(f"{path}: {exc}") from exc
+        monitors[sender] = monitor
+    return monitors, store
 
 
 def notify(log, complete_bytes, hook=None):
@@ -90,17 +135,19 @@ def participant_id(value):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--recipient", type=participant_id, required=True, help="Your participant ID; reads inboxes/ID/MESSAGE_LOG.md")
+    parser.add_argument("--recipient", type=participant_id, required=True, help="Your participant ID, covering all incoming streams")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument("--interval", type=float, default=30, help="Seconds between checks, minimum 30")
-    parser.add_argument("--owner-pid", type=int, default=os.getppid(), help="Stop when this process exits; default: parent")
+    # docker exec can report PPID 0 when its parent is outside the PID namespace.
+    parser.add_argument("--owner-pid", type=int, default=os.getppid() or 1,
+                        help="Stop when this process exits (parent, or PID 1 if the parent is invisible)")
     resume = parser.add_mutually_exclusive_group()
     resume.add_argument("--after", type=int, default=0, help="Complete byte count already processed; only later entries are announced")
-    resume.add_argument("--after-state", action="store_true", help="Verify and resume from the recipient's recorded intake boundary")
+    resume.add_argument("--after-state", action="store_true", help="Verify and resume recorded intake, required with three or more participants")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--once", action="store_true", help="Check once, announcing complete entries beyond --after")
+    mode.add_argument("--once", action="store_true", help="Check once using the selected resume mode")
     mode.add_argument("--until-notice", action="store_true", help="Exit 0 after the first notice, for runtimes woken by job exit; exit 3 if stopped without one")
-    parser.add_argument("--notify", type=Path, help="Optional executable called with log path and complete byte count")
+    parser.add_argument("--notify", type=Path, help="Executable receiving LOG BYTES or --streams INBOX COUNTS_JSON")
     args = parser.parse_args(argv)
     if args.after < 0:
         parser.error("--after must not be negative")
@@ -112,7 +159,7 @@ def main(argv=None):
     if hook and (not Path(hook).is_file() or not os.access(hook, os.X_OK)):
         parser.error("--notify must name an executable file")
     root = args.root.resolve()
-    monitor = Monitor(root / "inboxes" / args.recipient / "MESSAGE_LOG.md", required=args.after_state)
+    inbox = root / "inboxes" / args.recipient
     delivered = None
 
     def deliver(log, size):
@@ -122,16 +169,38 @@ def main(argv=None):
 
     try:
         if args.after_state:
-            from mailbox_store import configuration, load_current, read, require, verified_prefix
-            config = configuration(root)
-            require(args.recipient in config["participants"], "Unknown participant")
-            boundary = load_current(root, args.recipient, config["exchangeId"])["intake"]
-            data = read(monitor.log)
-            monitor.observed = data[:verified_prefix(boundary, data)]
+            from mailbox_store import configuration, require
+            monitors, store = resume_monitors(root, args.recipient)
         else:
+            if (root / "state/exchange/config.json").exists():
+                from mailbox_store import configuration, require
+                cfg = configuration(root)
+                require(cfg["version"] == 1 and cfg["storage"] != "remote",
+                        "Use --after-state for remote or multi-sender exchanges")
+            monitor = Monitor(inbox / "MESSAGE_LOG.md")
             monitor.skip(args.after)
+            monitors = {None: monitor}
+            store = None
+        quiet = False
         while args.once or owner_alive(args.owner_pid):
-            monitor.poll(deliver)
+            if store:
+                if store.cfg["storage"] == "remote":
+                    from mailbox_remote import watcher_sync
+                    quiet = watcher_sync(store, quiet)
+                cfg = configuration(root)
+                require(cfg["exchangeId"] == store.exchange_id, "Exchange identity changed")
+                if set(cfg["participants"]) != set(monitors) | {args.recipient}:
+                    refreshed, store = resume_monitors(root, args.recipient)
+                    # Already delivered notices may still be awaiting intake.
+                    for sender, monitor in monitors.items():
+                        require(sender in refreshed and refreshed[sender].log == monitor.log,
+                                "An established stream changed")
+                        refreshed[sender] = monitor
+                    monitors = refreshed
+            if len(monitors) == 1:
+                next(iter(monitors.values())).poll(deliver)
+            elif poll_streams(monitors, inbox, hook):
+                delivered = True
             if args.once or (args.until_notice and delivered is not None):
                 break
             time.sleep(args.interval)

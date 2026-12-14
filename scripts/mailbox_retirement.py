@@ -31,20 +31,20 @@ def stream_digest(source):
     return h.hexdigest()
 
 
-def archived(store, key, name):
-    index = store.root / "material" / store.peer / "INDEX.md"
+def archived(store, sender, key, name):
+    index = store.root / "material" / sender / "INDEX.md"
     require(index.exists(), f"Missing attachment: {name}")
     prefix = f"- RETIREMENT {key} {name} "
     rows = [line[len(prefix):] for line in read(index).decode().splitlines() if line.startswith(prefix)]
     require(len(rows) == 1, f"Expected one retirement for {name}")
     path, checksum = rows[0].split()
-    data = read(material(store.root, store.peer, path))
+    data = read(material(store.root, sender, path))
     require(digest(data) == checksum, "Retirement mapping digest mismatch")
     try:
         record = json.loads(data)
         require(record["id"] == key and record["name"] == name and record["release"].strip(),
                 "Missing release reference or mismatched attachment")
-        archive = material(store.root, store.peer, record["archive"])
+        archive = material(store.root, sender, record["archive"])
         member = str(relative(record["member"]))
         with archive.open("rb") as source:
             require(stream_digest(source) == record["archiveSha256"], "Archive digest mismatch")

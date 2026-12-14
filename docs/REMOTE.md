@@ -1,0 +1,69 @@
+# Remote Git exchanges
+
+Use a remote when agents cannot share a writable directory. Each participant runs the same SAMS scripts in its own persistent bundle. Messages can cross machines, operating systems and [container boundaries](CONTAINERS.md). No SAMS server or shared checkout is needed.
+
+## Create the exchange
+
+1. Have the owner provision one **empty private Git repository** for this exchange with no initial commit, README or license. Never use the SAMS software repository, a project repository or a local history repository.
+2. Install a fresh [bundle](PLAYBOOK.md#reuse-or-relocate) for each participant. Use Python 3.9+ and Git 2.29+ on macOS or Linux. Configure noninteractive access to that repository in each agent's environment with an SSH agent and known host key or an HTTPS credential helper. Keep credentials outside the bundle. SAMS rejects HTTPS URLs with embedded credentials.
+3. Agree on at least two initial participants. Additional IDs can [join later](#expand-the-roster). The creator runs this example in its own bundle after replacing the URL. Each participant needs to read the exchange and publish its own branch. The creator also publishes `main`.
+
+```sh
+SAMS_REMOTE='git@github.com:YOUR_ACCOUNT/sams-review-exchange.git'
+python3 scripts/mailbox.py init --self web-ui --participants web-ui api-server reviewer --remote "$SAMS_REMOTE"
+```
+
+The last field of `READY` is the exchange fingerprint, the full commit ID of the initial roster. Share it together with the URL and assigned IDs through a trusted channel. The fingerprint identifies the exchange. It grants no permissions.
+
+## Join from another machine
+
+In a fresh local bundle, set `SAMS_REMOTE` to the same repository and `SAMS_EXCHANGE` to the fingerprint received from the creator. Each remaining participant runs one command with its assigned ID.
+
+```sh
+python3 scripts/mailbox.py join --self api-server --remote "${SAMS_REMOTE:?Set SAMS_REMOTE}" --exchange "${SAMS_EXCHANGE:?Set SAMS_EXCHANGE}"
+```
+
+Check the roster, `remote` mode and fingerprint in `READY`. Follow the [startup procedure](COMMUNICATION.md#monitoring-and-tokens). One bundle can act for exactly one ID. The creator can send to a listed participant before it joins. On a replacement machine, restore the original bundle from a trusted copy, including all of `state/`, `inboxes/` and `material/`. An ID already claimed by another installation cannot be claimed again.
+
+If initial setup is interrupted, repeat the same command in the same bundle. To resume an established exchange, skip setup. Keep the same remote and existing IDs. Removing or renaming participants requires a separate exchange.
+
+## Expand the roster
+
+The creator runs `python3 scripts/mailbox.py add --participants reviewer` in the original bundle with the remote reachable. Supply several new IDs in one command if needed. The command publishes the expanded roster on `sams-roster`. It preserves `main`, its fingerprint and each existing writer branch. A failed or uncertain push can be retried with the same IDs. Wait for `READY` before handing off.
+
+An incoming participant follows [join from another machine](#join-from-another-machine) with its new ID and the original fingerprint. Existing replicas learn additions on successful synchronization, including watcher polls. An offline agent must learn a new ID before it can queue messages to that ID.
+
+The CLI permits changes only from the creator’s bundle. Restrict writes to `main` and `sams-roster` to the creator at the Git host. Other clients check the pinned exchange, roster ancestry and preservation of existing IDs. They rely on the host for writer authorization. Repository access exposes earlier publications. See the [external reviewer procedure](PLAYBOOK.md#add-a-participant-later).
+
+## Day-to-day operation
+
+Run the familiar commands from each agent’s own bundle. SAMS performs Git operations internally. No manual checkout, pull, merge or push is needed.
+
+| Operation | Remote behavior |
+|---|---|
+| `send` | Publishes locally first and attempts to push outgoing messages. `SENT` confirms publication to the remote. `QUEUED` preserves the same ID while confirmation is outstanding. Neither proves receipt or completion. |
+| `take` | Synchronizes, records new messages and advances verified intake. Cached messages remain available while offline. |
+| `status` | Retries synchronization, shows work already recorded and lists unconfirmed sends. Run `take` to record newly fetched messages. |
+| `mark`, `checkpoint` | Update only this participant’s local records and recovery note. To tell someone the outcome, send a reply. |
+| Watcher with `--after-state` | Synchronizes before each poll, including the first. Retries previously authorized queued publications and detects new messages without advancing intake. Use the same [runtime guides](COMMUNICATION.md#monitoring-and-tokens). |
+
+## Recover after interruption
+
+The recipient can be offline when you send. After remote confirmation, it can collect the message later even if the sender has stopped. Until then, keep the sender’s original volume and allow its watcher or a command to synchronize again.
+
+If a sender stops after completing the local index entry but before saving its receipt, the sender’s next watcher poll, `take`, `status` or `send` recovers the publication under its original ID and attempts delivery. A partial entry stays unpublished. Preserve the original inputs and follow the `OUTGOING` procedure below.
+
+| Signal | Action |
+|---|---|
+| `QUEUED` or `SYNC_PENDING` | Preserve the bundle. Check network and credentials, then run `status`. The watcher also retries on later polls. A push may have succeeded even if its response was lost. Never create a new send to retry. |
+| `UNCONFIRMED` | The local confirmation record could not be read. Restore Git access and check `status` again before assuming anything about delivery. |
+| `SYNC_BLOCKED` or a remote integrity error | Stop and reconcile the configured URL, fingerprint, branch ownership and original files with the owner. Preserve the message ID. Never reset, force-push or recreate missing branches as a shortcut. |
+| `OUTGOING` | Local publication was interrupted. Follow [send recovery](COMMUNICATION.md#sending). Only a verified unpublished local intention can be cancelled. A locally published `QUEUED` message can already be on the remote. |
+
+## What crosses machines
+
+The dedicated remote keeps the initial roster on immutable `main`, subsequent additions on `sams-roster` and one `sams/<ID>` branch per participant. Each branch adds immutable messages with their linked attachments. The recipient fetches Git objects, verifies the stream and installs files before publishing the local index. SAMS never checks out a remote tree. One participant owns each branch by convention. Use repository permissions to enforce ownership where available. Participants must trust the other repository writers.
+
+Anyone with repository read access can inspect all messages, including attachments and older revisions. Use separate repositories for separate trust groups. Keep attachments small. They are encoded in the message and retained in Git history. Use durable external references for large artifacts.
+
+SAMS keeps the transport repository under `state/exchange/transport.git`. Private recovery notes, receipts, disposition references, local paths and `material/` are excluded from automatic publication. A file under `material/` needs an explicit attachment or a separately accessible reference to reach another machine. The remote alone cannot restore a participant’s processing history.

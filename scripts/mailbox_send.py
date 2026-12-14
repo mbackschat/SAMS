@@ -8,7 +8,7 @@ import string
 import sys
 
 from mailbox_entries import ID, entry_id, lines, parse
-from mailbox_store import atomic, digest, read, require, safe, verified_prefix
+from mailbox_store import atomic, digest, read, require, safe, stream_log, verified_prefix
 
 
 def append(path, data):
@@ -25,7 +25,8 @@ def reply_thread(store, args):
     item = store.incoming.get(key) or store.done.get(("incoming", key))
     require(item and ID.fullmatch(key), "Take the original message before replying")
     name = key + ".md"
-    message = read(store.inbox.parent / name)
+    require(store.sender(item) == args.to, "Reply must go to the original sender")
+    message = read(store.inbox(args.to).parent / name)
     require(item["files"].get(name) == digest(message), "Reply target changed")
     blocks = message.decode().replace("\r\n", "\n").split("\n\n", 2)
     header = blocks[1] if len(blocks) == 3 and blocks[0].startswith("# ") else blocks[0]
@@ -51,7 +52,7 @@ def prepare(store, args, source, mid, stamp):
     index = f"- {stamp} | {mid} | " + " ".join([f"[{subject}]({message})", *links]) + "\n"
     require(parse(index.encode(), store.who) == (subject, [message, *files]), "Ambiguous links")
     headers = [f"# {subject}\n", f"- Message ID: `{mid}`", f"- From: `{store.who}`",
-               f"- To: `{store.peer}`", f"- Sent: {stamp}", f"- Thread: `{thread}`"]
+               f"- To: `{args.to}`", f"- Sent: {stamp}", f"- Thread: `{thread}`"]
     if args.reply_to:
         headers.append(f"- In reply to: `{args.reply_to}`")
     if links:
@@ -73,16 +74,15 @@ def publication(data, mid, item):
 
 
 def reconcile(store):
-    if store.outgoing:
-        data = read(store.outbox)
-        for key, item in list(store.outgoing.items()):
-            try:
-                published = publication(data, key, item)
-            except ValueError as error:
-                print(f"OUTGOING_UNCERTAIN\t{key}\t{error}", file=sys.stderr)
-                continue
-            if published:
-                store.settle("outgoing", key, dict(item, status="published"))
+    for key, item in list(store.outgoing.items()):
+        try:
+            data = read(store.outbox(store.destination(item)))
+            published = publication(data, key, item)
+        except ValueError as error:
+            print(f"OUTGOING_UNCERTAIN\t{key}\t{error}", file=sys.stderr)
+            continue
+        if published:
+            store.settle("outgoing", key, dict(item, status="published"))
 
 
 def new_id(store, now, data):
@@ -90,66 +90,74 @@ def new_id(store, now, data):
     for _ in range(32):
         suffix = "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(4))
         mid = f"{store.who}-{now:%Y%m%dT%H%M%SZ}-{suffix}"
-        if mid not in used and ("outgoing", mid) not in store.done:
+        if mid not in used and mid not in store.outgoing and ("outgoing", mid) not in store.done:
             return mid
     raise ValueError("Could not allocate a unique message ID")
 
 
 def send(store, args, source):
-    require(args.to == store.peer, "Wrong recipient")
+    log = stream_log(store.outbox(args.to))
     now = datetime.now(timezone.utc)
-    data = read(store.outbox)
+    data = read(log) if log.exists() else b""
     if args.id is None:
-        require(not store.outgoing, "Reconcile the unfinished send in status first")
+        require(all(store.destination(item) != args.to for item in store.outgoing.values()),
+                "Reconcile the unfinished send in status first")
     mid = new_id(store, now, data) if args.id is None else args.id
     require(ID.fullmatch(mid) and mid.startswith(store.who + "-") and len(mid) <= 180, "Invalid sender ID")
     prior = store.outgoing.get(mid) or store.done.get(("outgoing", mid))
     require(args.id is None or prior, "--id must identify an existing SAMS publication or intention")
     require(not prior or prior.get("status") != "cancelled", "ID was cancelled")
+    require(not prior or store.destination(prior) == args.to, "Retry recipient mismatch")
     stamp = prior["stamp"] if prior else now.strftime("%Y-%m-%dT%H:%M:%SZ")
     line, files = prepare(store, args, source, mid, stamp)
     hashes = {name: digest(data) for name, data in files.items()}
-    path = store.outbox.parent / (mid + ".md")
+    path = log.parent / (mid + ".md")
     if prior:
         require(prior["line"] == line and prior["files"] == hashes, "Conflicting send retry")
         if publication(data, mid, prior):
-            print("SENT", mid, path, sep="\t")
-            return False
+            return False, mid, path
         require(mid in store.outgoing, "Published entry missing")
     else:
         require(not data or data.endswith(b"\n"), "Unrecognized partial index tail")
         prior = {"stamp": stamp, "subject": args.subject, "line": line, "files": hashes,
                  "before": {"through": len(data), "sha256": digest(data)}}
+        if store.multi:
+            prior["to"] = args.to
     for name in files:
         dest = safe(path.parent / name)
         if dest.exists():
             require(mid in store.outgoing and read(dest) == files[name], f"Existing file: {name}")
     if mid not in store.outgoing:
+        if store.multi and not log.exists():
+            atomic(log, b"")
         store.outgoing[mid] = prior
         store.save()
     for name, payload in files.items():
         dest = path.parent / name
         if not dest.exists():
             atomic(dest, payload)
-    require(read(store.outbox) == data, "Log changed during publication")
+    require(read(log) == data, "Log changed during publication")
     written = len(data) - prior["before"]["through"]
-    append(store.outbox, line.encode()[written:])
+    append(log, line.encode()[written:])
     store.settle("outgoing", mid, dict(prior, status="published"))
-    print("SENT", mid, path, sep="\t")
-    return True
+    return True, mid, path
 
 
 def cancel(store, args):
     item = store.outgoing.get(args.id)
     require(item and args.ref.strip(), "Expected an unpublished intention and --ref REASON")
-    data = read(store.outbox)
+    log = store.outbox(store.destination(item))
+    data = read(log)
     require(not publication(data, args.id, item), "Already published")
     start = item["before"]["through"]
     if len(data) > start:
         atomic(store.directory / (args.id + ".partial"), data[start:])
-        with store.outbox.open("r+b") as f:
+        with log.open("r+b") as f:
             require(f.read() == data, "Index changed during cancellation")
             f.truncate(start)
             os.fsync(f.fileno())
-    store.settle("outgoing", args.id, {"status": "cancelled", "ref": args.ref})
+    receipt = {"status": "cancelled", "ref": args.ref}
+    if store.multi:
+        receipt["to"] = store.destination(item)
+    store.settle("outgoing", args.id, receipt)
     return True
