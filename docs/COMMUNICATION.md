@@ -40,7 +40,7 @@ Use [owner-authorized setup](PLAYBOOK.md#2-create-or-join) once for a fresh root
 
 ### Adding participants
 
-With owner authorization, run `add --participants ID [ID ...]` in the shared folder or the creator’s remote bundle. Repeating an addition preserves existing records. No role needs to be reserved at setup. A role name can serve as an ID, but SAMS does not assign tasks or enforce permissions. Verify access to historical material before adding anyone.
+With owner authorization, run [`add --participants "$NEW_ID"`](PLAYBOOK.md#add-a-participant-later) in the shared folder or the creator’s remote bundle. Repeating an addition preserves existing records. No role needs to be reserved at setup. A role name can serve as an ID, but SAMS does not assign tasks or enforce permissions. Verify access to historical material before adding anyone.
 
 For an expanded pair, format 2 tracks a separate boundary for each sender while retaining the original flat logs and message paths between the first two IDs. Existing receipts and unfinished sends keep their original counterpart. New IDs have no prior work. Original participants can continue their threads. Send a new request to involve another participant.
 
@@ -110,14 +110,16 @@ Add exactly one line per original link to the producer's `INDEX.md`. Use space-f
 - RETIREMENT <message-id> <original-filename> <root-relative-mapping.json> <mapping-digest>
 ```
 
-On missing direct attachments, `take` checks the mapping, release reference, archive and member digest without extracting files. Agents verify the release itself. An unverified mapping, unsafe member or missing message file blocks the affected delivery. Record manual material updates with `checkpoint --self ID`.
+On missing direct attachments, `take` checks the mapping, release reference, archive and member digest without extracting files. Agents verify the release itself. An unverified mapping, unsafe member or missing message file blocks the affected delivery. Record manual material updates with `checkpoint --self "$SELF_ID"`.
 
 ## Sending
 
 Use the [mailbox CLI](../scripts/mailbox.py) in initialized exchanges. Set `PEER_ID` to one authorized participant other than yourself. Start a new thread when addressing a different person or agent. SAMS has no group delivery, forwarding or task scheduling. Pass the body on standard input and repeat `--attach FILE` for small attachments. Use simple filenames containing letters, digits, dots, underscores or hyphens. Avoid square brackets, backslashes, pipes and controls in subjects. Reply with `--reply-to ID` after intake. Supply `--thread ORIGINAL_ID` for a legacy message lacking its thread header.
 
+Set `SUBJECT` and `BODY_FILE` for the authorized message. For an attachment, set `ATTACHMENT` to its path. Otherwise omit `--attach` and its argument.
+
 ```sh
-python3 scripts/mailbox.py send --self "$SELF_ID" --to "$PEER_ID" --subject "Review the results" --attach report.txt < request.md
+python3 scripts/mailbox.py send --self "${SELF_ID:?Set SELF_ID}" --to "${PEER_ID:?Set PEER_ID}" --subject "${SUBJECT:?Set SUBJECT}" --attach "${ATTACHMENT:?Set ATTACHMENT}" < "${BODY_FILE:?Set BODY_FILE}"
 ```
 
 The sender supplies the authorization and body. SAMS generates the ID, writes headers and payloads and appends the index entry. Apply the same publication rules to a manual sender.
@@ -139,23 +141,23 @@ In remote mode, `SENT` means the remote accepted publication. `QUEUED` means the
 
 Each destination may have one unfinished send. If confirmation is lost, consult `status` and your outgoing log for that recipient. A complete matching entry means publication succeeded. Retry with `--id ID`, the original recipient and identical inputs. Identical retries return the same ID without duplicating the entry. Conflicts stop the retry. Omitting `--id` requests a new publication.
 
-If authority was withdrawn or input was lost, use `mark --self ID --id MESSAGE_ID --status cancelled --ref REASON` only for a verified unpublished intention. Cancellation reserves its ID. Preserve uncertain tails and investigate any conflict. A history warning never justifies a new send.
+If authority was withdrawn or input was lost, use `mark --self "$SELF_ID" --id "$MESSAGE_ID" --status cancelled --ref "$REASON"` only for a verified unpublished intention. Cancellation reserves its ID. Preserve uncertain tails and investigate any conflict. A history warning never justifies a new send.
 
 For agreed work, name the decision, pinned inputs, expected result and stopping conditions. Lead the handback with the result, exceptions and any decision still needed. Link the evidence. Keep an owner and next action for a pending decision until the peer settles it.
 
 ## Receiving and resuming
 
-Use `status --self ID --summary` for counts of pending and blocked work, interrupted sends, queued publications and uncertain confirmations. It performs the same synchronization and checks as full `status`, including warnings. Neither form takes new messages. Use full `status` for IDs, paths and references.
+Use `status --self "$SELF_ID" --summary` for counts of pending and blocked work, interrupted sends, queued publications and uncertain confirmations. It performs the same synchronization and checks as full `status`, including warnings. Neither form takes new messages. Use full `status` for IDs, paths and references.
 
-At startup or after compaction follow [Monitoring and tokens](#monitoring-and-tokens). At subsequent safe boundaries use [routine checks](PLAYBOOK.md#routine-checks) or separate `take --self ID` and `status --self ID` calls even if no watcher notice arrived. Both intake paths scan all incoming streams and save all new fingerprints and intake boundaries together. Each stream preserves publication order. Across senders there is no global order. Cite prerequisite message IDs explicitly and verify dependencies before acting. Check actual results before repeating an interrupted action. Read the message and verify linked evidence before acting.
+At startup or after compaction follow [Monitoring and tokens](#monitoring-and-tokens). At subsequent safe boundaries use [routine checks](PLAYBOOK.md#routine-checks) or separate `take --self "$SELF_ID"` and `status --self "$SELF_ID"` calls even if no watcher notice arrived. Both intake paths scan all incoming streams and save all new fingerprints and intake boundaries together. Each stream preserves publication order. Across senders there is no global order. Cite prerequisite message IDs explicitly and verify dependencies before acting. Check actual results before repeating an interrupted action. Read the message and verify linked evidence before acting.
 
-`check --self ID` takes new entries and reports six tab-separated counts in order. `NEW` counts valid arrivals in this pass. `PENDING`, `BLOCKED`, `OUTGOING`, `QUEUED` and `UNCONFIRMED` reflect the resulting work, including earlier requests. A valid arrival may also be pending. Blocked totals include malformed entries and conflicts.
+`check --self "$SELF_ID"` takes new entries and reports six tab-separated counts in order. `NEW` counts valid arrivals in this pass. `PENDING`, `BLOCKED`, `OUTGOING`, `QUEUED` and `UNCONFIRMED` reflect the resulting work, including earlier requests. A valid arrival may also be pending. Blocked totals include malformed entries and conflicts.
 
 Up to ten `CHANGE` rows follow with outcome, sender, key and, for valid arrivals, the message path. A later conflict overrides an earlier success for the same key. `MORE` gives the omitted count. Limits apply only to the preview. Errors and synchronization warnings remain visible on stderr.
 
 ### Browse outstanding work
 
-Use `status --self ID --limit N` to browse the local record without fetching, pushing or taking new messages. Choose 1–100 rows. `LOCAL` gives the total before the first detail row. Blocked work and uncertain sends appear first. Within each category, rows sort by key. The optional final `NEXT` row contains the continuation token.
+Use `status --self "$SELF_ID" --limit "$LIMIT"` to browse the local record without fetching, pushing or taking new messages. Choose 1–100 rows. `LOCAL` gives the total before the first detail row. Blocked work and uncertain sends appear first. Within each category, rows sort by key. The optional final `NEXT` row contains the continuation token.
 
 For the next page, repeat with `--after "$CURSOR"` using the exact token. If the roster, participant, exchange or listing changes, restart without `--after`. Finish reviewing all pages before changing dispositions. Use full `status` for a fresh synchronization. The count-only `--summary` option cannot be combined with paging.
 
@@ -171,7 +173,7 @@ SAMS retains the original entry and file digests through completion and reopenin
 
 SAMS appends a first receipt under the participant lock and keeps a recovery transaction until the receipt and active record are durable. Completing a reopened delivery replaces its existing receipt. On interruption, resume with the same bundle. SAMS can finish a missing or partially written receipt and can read earlier full replacement transactions. If it reports a stale transaction or conflicting bytes, preserve the files for reconciliation. Never discard the transaction or truncate the receipt file.
 
-- Use `mark --self ID --id MESSAGE_ID --status pending|blocked|completed --ref TEXT` with one disposition. The reference identifies the owner and next step, blocker or durable result. For a missing or misattributed ID, use the reported `offset:BYTES` key in a pair or `offset:SENDER:BYTES` in a larger exchange. Format 2 matches the longest configured sender prefix followed by a hyphen. Keep unanswered decisions visible until settled.
+- Use `mark --self "$SELF_ID" --id "$MESSAGE_ID" --status "$STATUS" --ref "$TEXT"` with `STATUS` set to `pending`, `blocked` or `completed`. The reference identifies the owner and next step, blocker or durable result. For a missing or misattributed ID, use the reported `offset:BYTES` key in a pair or `offset:SENDER:BYTES` in a larger exchange. Format 2 matches the longest configured sender prefix followed by a hyphen. Keep unanswered decisions visible until settled.
 - Maintain a [recovery note](#recovery-note) at safe boundaries and before handoff. Preserve pauses, blockers, current task links, ordering constraints, user edits, process handles, watcher identity and delivery binding. Check live identity before reuse or termination. Move history to durable project records before removing it from the note.
 - For a shared folder with [local Git history](#local-git-history), `HISTORY_PENDING` reports a separate checkpoint failure. Check the original operation’s result before retrying anything.
 
@@ -190,7 +192,7 @@ Write a short handoff for the next session using your ID. Prepare a complete UTF
 - Previous watcher job 41, PID 1207, stopped. Verify the root and recipient before starting a replacement.
 ```
 
-Publish the note atomically with `python3 scripts/mailbox.py checkpoint --self web-ui --snapshot /path/to/draft.md`. After the server is available, remove the resolved blocker and replace stale process details. Preserve other obligations and keep any pause until released. The command warns above 8,192 UTF-8 bytes and keeps the full content. If essential context exceeds this soft limit, keep it and report the size and reason.
+Set `DRAFT` to the path of your completed note. Publish it atomically with `python3 scripts/mailbox.py checkpoint --self "${SELF_ID:?Set SELF_ID}" --snapshot "${DRAFT:?Set DRAFT}"`. After the server is available, remove the resolved blocker and replace stale process details. Preserve other obligations and keep any pause until released. The command warns above 8,192 UTF-8 bytes and keeps the full content. If essential context exceeds this soft limit, keep it and report the size and reason.
 
 ## Local Git history
 
@@ -206,7 +208,7 @@ The initial checkpoint covers the original participants. An addition records the
 
 Keep attachments small. Earlier revisions retain committed bytes after retirement. Back up the entire bundle to preserve files outside Git.
 
-After `HISTORY_PENDING`, verify the repository belongs to this exchange and resolve any access or Git failure. Run `checkpoint --self ID` for the affected writer and check `status` again. A repair captures the latest eligible files and may combine several missed updates into one revision. Repeating an unchanged checkpoint creates no revision.
+After `HISTORY_PENDING`, verify the repository belongs to this exchange and resolve any access or Git failure. Run `checkpoint --self "$SELF_ID"` for the affected writer and check `status` again. A repair captures the latest eligible files and may combine several missed updates into one revision. Repeating an unchanged checkpoint creates no revision.
 
 ## Monitoring and tokens
 

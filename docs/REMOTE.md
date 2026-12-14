@@ -6,21 +6,20 @@ Use a remote when agents cannot share a writable directory. Each participant run
 
 1. Have the owner provision one **empty private Git repository** for this exchange with no initial commit, README or license. Never use the SAMS software repository, a project repository or a local history repository.
 2. Install a fresh [bundle](PLAYBOOK.md#reuse-or-relocate) for each participant. Use Python 3.9+ and Git 2.29+ on macOS or Linux. Configure noninteractive access to that repository in each agent's environment with an SSH agent and known host key or an HTTPS credential helper. Keep credentials outside the bundle. SAMS rejects HTTPS URLs with embedded credentials.
-3. Agree on at least two initial participants. Additional IDs can [join later](#expand-the-roster). The creator runs this example in its own bundle after replacing the URL. Each participant needs to read the exchange and publish its own branch. The creator also publishes `main`.
+3. Agree on at least two initial participants. Additional IDs can [join later](#expand-the-roster). In its own bundle the creator sets `SELF_ID` to its assigned ID, `SAMS_REMOTE` to the approved repository URL and the [`PARTICIPANTS` array](PLAYBOOK.md#2-create-or-join) to the full list of IDs. Each participant needs to read the exchange and publish its own branch. The creator also publishes `main`.
 
 ```sh
-SAMS_REMOTE='git@github.com:YOUR_ACCOUNT/sams-review-exchange.git'
-python3 scripts/mailbox.py init --self web-ui --participants web-ui api-server reviewer --remote "$SAMS_REMOTE"
+python3 scripts/mailbox.py init --self "${SELF_ID:?Set SELF_ID}" --participants "${PARTICIPANTS[@]}" --remote "${SAMS_REMOTE:?Set SAMS_REMOTE}"
 ```
 
 The last field of `READY` is the exchange fingerprint, the full commit ID of the initial roster. Share it together with the URL and assigned IDs through a trusted channel. The fingerprint identifies the exchange. It grants no permissions.
 
 ## Join from another machine
 
-In a fresh local bundle, set `SAMS_REMOTE` to the same repository and `SAMS_EXCHANGE` to the fingerprint received from the creator. Each remaining participant runs one command with its assigned ID.
+In a fresh local bundle, set `SAMS_REMOTE` to the same repository and `SAMS_EXCHANGE` to the fingerprint received from the creator. Each remaining participant sets `SELF_ID` to its assigned ID and runs this command.
 
 ```sh
-python3 scripts/mailbox.py join --self api-server --remote "${SAMS_REMOTE:?Set SAMS_REMOTE}" --exchange "${SAMS_EXCHANGE:?Set SAMS_EXCHANGE}"
+python3 scripts/mailbox.py join --self "${SELF_ID:?Set SELF_ID}" --remote "${SAMS_REMOTE:?Set SAMS_REMOTE}" --exchange "${SAMS_EXCHANGE:?Set SAMS_EXCHANGE}"
 ```
 
 Check the roster, `remote` mode and fingerprint in `READY`. Follow the [startup procedure](COMMUNICATION.md#monitoring-and-tokens). One bundle can act for exactly one ID. The creator can send to a listed participant before it joins. On a replacement machine, restore the original bundle from a trusted copy, including all of `state/`, `inboxes/` and `material/`. An ID already claimed by another installation cannot be claimed again.
@@ -29,11 +28,11 @@ If initial setup is interrupted, repeat the same command in the same bundle. To 
 
 ## Expand the roster
 
-The creator runs `python3 scripts/mailbox.py add --participants reviewer` in the original bundle with the remote reachable. Supply several new IDs in one command if needed. The command publishes the expanded roster on `sams-roster`. It preserves `main`, its fingerprint and each existing writer branch. A failed or uncertain push can be retried with the same IDs. Wait for `READY` before handing off.
+The creator sets `NEW_ID` to the approved ID and runs `python3 scripts/mailbox.py add --participants "${NEW_ID:?Set NEW_ID}"` in the original bundle with the remote reachable. Supply several new IDs in one command if needed. The command publishes the expanded roster on `sams-roster`. It preserves `main`, its fingerprint and each existing writer branch. A failed or uncertain push can be retried with the same IDs. Wait for `READY` before handing off.
 
 An incoming participant follows [join from another machine](#join-from-another-machine) with its new ID and the original fingerprint. Existing replicas learn additions on successful synchronization, including watcher polls. An offline agent must learn a new ID before it can queue messages to that ID.
 
-The CLI permits changes only from the creator’s bundle. Restrict writes to `main` and `sams-roster` to the creator at the Git host. Other clients check the pinned exchange, roster ancestry and preservation of existing IDs. They rely on the host for writer authorization. Repository access exposes earlier publications. See the [external reviewer procedure](PLAYBOOK.md#add-a-participant-later).
+The CLI permits changes only from the creator’s bundle. Restrict writes to `main` and `sams-roster` to the creator at the Git host. Other clients check the pinned exchange, roster ancestry and preservation of existing IDs. They rely on the host for writer authorization. Repository access exposes earlier publications. See the [participant addition procedure](PLAYBOOK.md#add-a-participant-later).
 
 ## Day-to-day operation
 

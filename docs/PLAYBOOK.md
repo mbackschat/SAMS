@@ -16,74 +16,88 @@ Check with the owner which storage the agents share. Identical paths inside two 
 
 For a new role that was not planned at setup, [add a participant later](#add-a-participant-later). For a replacement session or container, resume from the existing bundle. Never register the same ID in a fresh bundle to work around missing storage.
 
+## Guided setup
+
+When the owner asks for guidance, ask only for missing details. If a prompt still contains placeholders, resolve them with the owner before running commands.
+
+1. Ask whether to create, join, [add a participant](#add-a-participant-later) or [resume](#4-recover-relocate-or-close). For an existing exchange, verify its current list and storage with the owner. Reuse assigned IDs and original storage on resume.
+2. For a new exchange, ask which agents will participate, what each does and which one you are. Suggest distinct, stable [IDs](COMMUNICATION.md#parameters-and-location) based on their answers. A role describes work and grants no permissions. More agents can join later.
+3. Ask where each agent runs and which writable storage they share. Recommend a shared folder when possible, optional local history if requested, or a dedicated Git remote for separate filesystems. Collect the paths visible to each agent and any required volume names or remote URL.
+4. Show the operation, IDs, paths and storage together. For a new exchange, identify the creator. Have the owner confirm the choices before making changes. Follow the relevant setup steps for your own ID only. Honor pauses and report readiness.
+5. For a new exchange, return a separate [join prompt](#owner-prompts) for each other participant with all fields filled in. Use the actual fingerprint from `READY` for remote Git. Leave delivery of the prompts to the owner. Setup alone never authorizes project work, test messages or runtime notifications.
+
 ## Owner prompts
 
-Use the absolute document path visible to each agent. For [Docker or Rancher](CONTAINERS.md) mount the persistent volume first. Include the expected volume or claim name in the prompt so the agent can check it against the deployment description. Authorize notification targets, project work and [test messages](#optional-round-trip-test) separately.
+Replace every `<PLACEHOLDER>` before pasting. For [Docker or Rancher](CONTAINERS.md), mount the persistent volume first. Authorize notification targets, project work and [test messages](#optional-round-trip-test) separately.
+
+| Field | Value |
+|---|---|
+| `<ROOT>` | Absolute path to the SAMS bundle as this agent sees it |
+| `<SELF_ID>` | This agent’s assigned [ID](COMMUNICATION.md#parameters-and-location) |
+| `<PARTICIPANTS>` | All current IDs separated by spaces, including this agent. Use the same list for everyone. |
+| `<REMOTE_URL>` | URL of the dedicated messaging repository |
+| `<FINGERPRINT>` | Full fingerprint the creator received from `READY` |
+| `<VOLUME>` | Expected volume or claim name for this container |
 
 ### Separate machines or isolated containers
 
 Send the creator this prompt with the authorized URL and roster.
 
 ```text
-Follow /sams/docs/PLAYBOOK.md and /sams/docs/REMOTE.md.
-Create a remote exchange as web-ui with participants web-ui api-server reviewer.
+Follow <ROOT>/docs/PLAYBOOK.md and <ROOT>/docs/REMOTE.md.
+Create a remote exchange as <SELF_ID> with participants <PARTICIPANTS>.
 Use the empty private repository at <REMOTE_URL>.
 Report READY with the exchange fingerprint. Start monitoring and report readiness.
-Do not send a test message.
+Wait for my task before sending anything.
 ```
 
 Give each joiner its assigned ID, the trusted fingerprint and its own local document paths.
 
 ```text
-Follow /sams/docs/PLAYBOOK.md and /sams/docs/REMOTE.md.
-Join <REMOTE_URL> as api-server using exchange fingerprint <FINGERPRINT>.
-Expected participants are web-ui api-server reviewer.
-Honor pauses. Start monitoring and report readiness. Do not send a test message.
+Follow <ROOT>/docs/PLAYBOOK.md and <ROOT>/docs/REMOTE.md.
+Join <REMOTE_URL> as <SELF_ID> using exchange fingerprint <FINGERPRINT>.
+Expected participants are <PARTICIPANTS>.
+Honor pauses. Start monitoring and report readiness. Wait for my task before sending anything.
 ```
 
-For a containerized joiner, add the following to the remote prompt, substituting its assigned volume and ID.
+For an isolated container, append this instruction.
 
 ```text
-Your persistent volume sams-api-server is mounted at /sams.
-Verify the mount and use only the api-server identity.
-If /sams already contains this exchange, resume it. If the expected volume
+Verify that persistent volume <VOLUME> is mounted at <ROOT>. Use only <SELF_ID>.
+If this exchange is already present, resume it. If the expected volume
 is missing or a different exchange is present, stop and report the mismatch.
 ```
 
 ### Shared folder
 
-Give the first agent the **create** prompt. After it reports `READY`, give each remaining agent the **join** prompt. Substitute the absolute path, each agent’s ID and the same full roster in every prompt. Assign project work separately.
+Give one agent the **create** prompt. After it reports `READY`, give each remaining agent the **join** prompt.
 
 **Create**
 
 ```text
-Follow /Users/dev/sams/docs/PLAYBOOK.md. Create a local exchange in that bundle.
-SELF_ID=web-ui
-PARTICIPANTS=web-ui api-server reviewer
-Start monitoring and report readiness. Do not send a test message.
+Follow <ROOT>/docs/PLAYBOOK.md. Create a shared-folder exchange as <SELF_ID>.
+The full participant list is <PARTICIPANTS>. Report READY and start monitoring.
+Wait for my task before sending anything.
 ```
 
 **Join or resume**
 
 ```text
-Follow /Users/dev/sams/docs/PLAYBOOK.md. Join the existing exchange in that bundle.
-SELF_ID=api-server
-PARTICIPANTS=web-ui api-server reviewer
-Honor recorded pauses. Start or reuse monitoring and report readiness.
+Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
+The full participant list is <PARTICIPANTS>. Honor pauses, start or reuse
+monitoring and report readiness. Wait for my task before sending anything.
 ```
 
-For the reviewer’s join prompt, set `SELF_ID=reviewer`. For a pair, omit `reviewer` from the roster. Treat `PARTICIPANTS` as a list in the prompt. Supply each ID separately to `init`.
-
-For private version history, replace “local exchange” with “shared folder with local Git history (`--storage git`)” in the create prompt. For Docker on a shared volume, use the path `/sams/docs/PLAYBOOK.md` inside each container. Include the following instruction in both prompts.
+For local Git history, add “Use local Git history (`--storage git`)” to the create prompt. For containers on a shared volume, append this instruction to both prompts.
 
 ```text
-Use the shared volume sams-team at /sams. Only the creator runs init.
+Verify the shared volume <VOLUME> at <ROOT>. Only the creator runs init.
 Other participants verify the existing roster and start monitoring their own inbox.
 ```
 
 ## 1. Check the bundle
 
-1. Read the adjacent [communication rules](COMMUNICATION.md). Run every command from the bundle root, one level above `docs/`. For the prompts above this is `/Users/dev/sams/` or `/sams/`. Use one shared directory for local delivery or one persistent bundle per participant for remote delivery.
+1. Read the adjacent [communication rules](COMMUNICATION.md). Run every command from the bundle root, one level above `docs/`. This is `<ROOT>` in the prompts. Use one shared directory for local delivery or one persistent bundle per participant for remote delivery.
 2. Set `SELF_ID` from the owner prompt in each shell. Validate [all IDs](COMMUNICATION.md#parameters-and-location), including your own. A two-agent prompt may identify the roster with `SELF_ID` and `PEER_ID`. Never infer them from folder names. Confirm no other session is sending as you.
 3. Check Python 3.9 or later on macOS or Linux. Verify the CLI and watcher load. For Git setup check `git --version`. Remote delivery requires Git 2.29+ and noninteractive authentication.
 4. Inside a container, verify the expected persistent mount and write access as the agent user. Check the [deployment configuration](CONTAINERS.md) if the volume identity is unclear. Never infer shared storage from a directory name. If an established participant sees an empty directory, restore the original mount before proceeding.
@@ -96,6 +110,8 @@ python3 scripts/watch_inbox.py --help
 
 ## 2. Create or join
 
+For `init`, pass one argument per ID. The commands below use a Bash or zsh array. In the same shell, set `PARTICIPANTS=(<PARTICIPANTS>)` after replacing the placeholder with the full space-separated list. Set `SELF_ID` to your own ID. In other shells, replace `"${PARTICIPANTS[@]}"` with the individual IDs.
+
 ### Remote Git setup
 
 Set `SAMS_REMOTE` from the owner’s URL. Verify the [remote prerequisites](REMOTE.md#create-the-exchange). The remote must be separate from the SAMS software and project repositories. Use only the command for your role.
@@ -103,7 +119,7 @@ Set `SAMS_REMOTE` from the owner’s URL. Verify the [remote prerequisites](REMO
 **Creator in a fresh bundle.** Substitute the authorized roster and your assigned ID. Report the full fingerprint from the last field of `READY` to the owner.
 
 ```sh
-python3 scripts/mailbox.py init --self web-ui --participants web-ui api-server reviewer --remote "${SAMS_REMOTE:?Set SAMS_REMOTE}"
+python3 scripts/mailbox.py init --self "${SELF_ID:?Set SELF_ID}" --participants "${PARTICIPANTS[@]}" --remote "${SAMS_REMOTE:?Set SAMS_REMOTE}"
 ```
 
 **First join from a fresh bundle.** Set `SELF_ID` to your assigned ID and `SAMS_EXCHANGE` to the creator’s trusted fingerprint.
@@ -116,16 +132,16 @@ python3 scripts/mailbox.py join --self "${SELF_ID:?Set SELF_ID}" --remote "${SAM
 
 ### Shared-folder setup
 
-**Creator only.** Use a fresh [bundle copy](#reuse-or-relocate) for each collaboration. Run exactly one setup command with the full roster from the prompt. The examples use three participants. Local mode is the default and needs no Git.
+**Creator only.** Use a fresh [bundle copy](#reuse-or-relocate) for each collaboration. Run exactly one setup command with the full roster from the prompt. Local mode is the default and needs no Git.
 
 ```sh
-python3 scripts/mailbox.py init --participants web-ui api-server reviewer
+python3 scripts/mailbox.py init --participants "${PARTICIPANTS[@]}"
 ```
 
 For a shared folder with local Git history, use this command instead.
 
 ```sh
-python3 scripts/mailbox.py init --participants web-ui api-server reviewer --storage git
+python3 scripts/mailbox.py init --participants "${PARTICIPANTS[@]}" --storage git
 ```
 
 Verify `READY`, the full roster in sorted order and the requested mode. With [local Git history](COMMUNICATION.md#local-git-history), SAMS manages a separate bare repository per exchange. Never use the SAMS software repository for messaging. Enabling history on an existing local exchange requires an authorized, idle exchange.
@@ -134,28 +150,26 @@ Verify `READY`, the full roster in sorted order and the requested mode. With [lo
 
 ### Add a participant later
 
-Use this path when the owner authorizes a new ID in an established exchange. Confirm the new participant may read the entire shared folder or messaging repository, including history. For a limited external review, create a separate exchange with a project contact and the reviewer. Send only approved context there.
+When the owner authorizes a new ID, confirm that the participant may read the entire shared folder or messaging repository, including history. For restricted access, create a separate exchange and share only approved context. To replace a session, reuse the existing ID and storage.
 
-1. Choose a stable ID such as `reviewer` or `security-reviewer`. Use distinct IDs for simultaneous reviewers. The owner sets scope and permissions outside SAMS.
-2. Run the following once in the shared folder or, for remote Git, in the creator’s original bundle. Substitute the approved IDs. Use compatible SAMS scripts on every participant’s machine before expanding a legacy pair.
-
-   ```sh
-   python3 scripts/mailbox.py add --participants reviewer
-   ```
-
-3. Verify `READY`, the expanded roster and the original mode. Share the updated roster with the existing agents. If the command was interrupted, repeat it with the same IDs. Keep the existing configuration and state files intact.
-4. For a shared folder, give the reviewer its path. For remote Git, provide repository access separately and use the [first join command](#remote-git-setup) in the reviewer’s own persistent bundle with the original fingerprint. Existing remote agents learn the addition on their next successful sync.
-5. Give the reviewer the prompt below, substituting the actual paths, IDs and task. After setup, use the normal monitoring sequence. Existing `--after-state` watchers pick up new senders without re-arming. Restart any older watcher still running code from before this feature.
+**Send to the creator** with an unused ID in place of `<NEW_ID>`.
 
 ```text
-Follow /sams/docs/PLAYBOOK.md. Your ID is reviewer.
-The current participants are web-ui, api-server and reviewer.
-Use the established exchange. Honor pauses and report readiness.
-Review only the revision named in the incoming request. Report findings
-to the requester. Do not edit the project or publish changes.
+Follow <ROOT>/docs/PLAYBOOK.md. Add <NEW_ID> to the existing exchange.
+Report READY with the updated participant list. Do not send messages.
 ```
 
-A new ID has no prior intake or assignments. Send a fresh, authorized request naming the revision, question and desired result. Adding an ID never forwards older messages, starts a process or grants project permissions. To replace a session in the same role, reuse the existing ID and storage.
+1. Set `NEW_ID` to the approved ID. Use compatible SAMS scripts on every participant’s machine before expanding a legacy pair. Run this once in the shared folder or, for remote Git, in the creator’s original bundle.
+
+   ```sh
+   python3 scripts/mailbox.py add --participants "${NEW_ID:?Set NEW_ID}"
+   ```
+
+2. Verify `READY`, the expanded roster and the original mode. Share the updated roster with the existing agents. If the command was interrupted, repeat it with the same IDs. Keep the existing configuration and state files intact.
+3. Give the new agent the [shared-folder](#shared-folder) or [remote](#separate-machines-or-isolated-containers) join prompt. Use the new ID as `<SELF_ID>` and the expanded list as `<PARTICIPANTS>`. For remote Git, grant repository access separately and use the original fingerprint with a fresh persistent bundle. Existing remote agents learn the addition on their next successful sync.
+4. Follow [normal monitoring](#3-start-monitoring). Existing `--after-state` watchers pick up new senders without re-arming. Restart any watcher still running code that predates participant additions.
+
+A new ID has no prior intake or assignments. Send a fresh, authorized request naming the task and desired result. Adding an ID never forwards older messages, starts a process or grants project permissions.
 
 ## 3. Start monitoring
 
@@ -188,8 +202,8 @@ Reconcile prior effects before retrying. Save watcher details and unresolved obl
 After startup, honor any pause before checking at a safe work boundary, even if no notice arrived. Use `python3 scripts/mailbox.py check --self "$SELF_ID"` for one intake and a summary. For a [Claude Code notice](runtimes/CLAUDE-CODE.md#cycle), keep the separate intake, re-arm and status steps.
 
 - Read the `CHANGE` rows. Check the message, evidence, permissions and prior effects before acting. A notice grants no authority.
-- `NEW` counts arrivals in this check. Earlier work can still be pending or blocked. Use `status --self ID` for details. On `MORE`, a conflict or interrupted output, reconcile the full listing before acting.
-- For a large listing, [browse local pages](COMMUNICATION.md#browse-outstanding-work) with `status --self ID --limit 10`. Follow every `NEXT` token with `--after "$CURSOR"`. Restart the listing if a token is stale.
+- `NEW` counts arrivals in this check. Earlier work can still be pending or blocked. Use `status --self "$SELF_ID"` for details. On `MORE`, a conflict or interrupted output, reconcile the full listing before acting.
+- For a large listing, [browse local pages](COMMUNICATION.md#browse-outstanding-work) with `status --self "$SELF_ID" --limit 10`. Follow every `NEXT` token with `--after "$CURSOR"`. Restart the listing if a token is stale.
 - Follow [recovery](#4-recover-relocate-or-close) for interruptions or warnings. Offline results reflect cached data. Stop on integrity errors and preserve the original files and IDs.
 
 ## Optional round-trip test
@@ -234,17 +248,17 @@ If a send reports `QUEUED`, keep its ID and follow [remote recovery](REMOTE.md#r
 
 | Symptom | Action |
 |---|---|
-| No notice | Check the root and ID. Run `python3 scripts/watch_inbox.py --recipient web-ui --after-state --once`. A partial final line waits for LF. Use `status` for previously recorded work. |
+| No notice | Check the root and ID. Run `python3 scripts/watch_inbox.py --recipient "${SELF_ID:?Set SELF_ID}" --after-state --once`. A partial final line waits for LF. Use `status` for previously recorded work. |
 | Uncertain send | Check `status` and the recipient's index. Reuse the original ID with `send --id` and identical inputs. See [sending](COMMUNICATION.md#sending) for cancellation. |
 | `QUEUED`, `SYNC_PENDING` or `SYNC_BLOCKED` | Preserve the ID and check [remote recovery](REMOTE.md#recover-after-interruption). |
-| `HISTORY_PENDING` | The mailbox result stands. Git or its lock timed out, failed or needs verification. Restore access and run `python3 scripts/mailbox.py checkpoint --self web-ui` for the affected writer. An explicit repair exits nonzero on failure. Check `status` again. |
+| `HISTORY_PENDING` | The mailbox result stands. Git or its lock timed out, failed or needs verification. Restore access and run `python3 scripts/mailbox.py checkpoint --self "${SELF_ID:?Set SELF_ID}"` for the affected writer. An explicit repair exits nonzero on failure. Check `status` again. |
 | Missing state or changed log | Preserve the files and reconcile with a trusted copy. Never clear the log, recreate receipts or reset an established exchange. |
 | Interrupted receipt write | Resume from the original bundle with the same or newer SAMS scripts. Let SAMS [recover the receipt](COMMUNICATION.md#delivery-records). Stop on a stale transaction or conflicting bytes. |
 | No Codex watcher in `/ps` | Check the recorded execution session and PID. See [escalated watchers](runtimes/CODEX.md#escalated-watchers-and-ps). |
 
 ## Reuse or relocate
 
-Use a fresh software checkout or copy [the README](../README.md) and the entire [scripts/](../scripts/) directory. Preserve the relative paths of [docs/PLAYBOOK.md](PLAYBOOK.md), [docs/COMMUNICATION.md](COMMUNICATION.md), [docs/REMOTE.md](REMOTE.md), [docs/CONTAINERS.md](CONTAINERS.md) and [docs/runtimes/](runtimes/). Only the operating guides are needed in the bundle. The software repository ignores `state/`, `inboxes/` and `material/`. Keep separate exchanges in separate roots.
+Use a fresh software checkout or copy [the README](../README.md) and the entire [scripts/](../scripts/) directory. Preserve the relative paths of [docs/PLAYBOOK.md](PLAYBOOK.md), [docs/COMMUNICATION.md](COMMUNICATION.md), [docs/REMOTE.md](REMOTE.md), [docs/CONTAINERS.md](CONTAINERS.md), [docs/runtimes/](runtimes/) and the [README logo](assets/sams.svg). Only the operating guides are needed in the bundle. The software repository ignores `state/`, `inboxes/` and `material/`. Keep separate exchanges in separate roots.
 
 When updating an older bundle, change prompts to point at `docs/COMMUNICATION.md` or `docs/PLAYBOOK.md`. Keep `inboxes/`, `state/` and `material/` beside `docs/`. The CLI still accepts a legacy root-level protocol file.
 

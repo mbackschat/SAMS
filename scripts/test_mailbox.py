@@ -605,6 +605,22 @@ class RecoveryTests(ManualExchange):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_setup_templates_leave_participant_choices_to_the_owner(self):
+        import re
+        source = Path(__file__).resolve().parents[1]
+        for path in ("README.md", "docs/PLAYBOOK.md", "docs/REMOTE.md", "docs/CONTAINERS.md",
+                     "docs/COMMUNICATION.md"):
+            guide = (source / path).read_text().partition("## Example session\n")[0]
+            with self.subTest(path=path):
+                for value in re.findall(r"--(?:self|to|recipient|participants) (\S+)", guide):
+                    self.assertTrue(value.startswith('"$'), value)
+                if path in ("README.md", "docs/PLAYBOOK.md"):
+                    blocks = re.findall(r"^```text\n(.*?)^```", guide, re.M | re.S)
+                    for block in blocks:
+                        self.assertNotRegex(block, r"\b(?:web-ui|api-server|reviewer)\b")
+                    for field in ("<ROOT>", "<SELF_ID>", "<PARTICIPANTS>", "<NEW_ID>"):
+                        self.assertIn(field, "\n".join(blocks))
+
     def test_playbook_session_from_a_relocated_copy(self):
         import re
         source = Path(__file__).resolve().parents[1]

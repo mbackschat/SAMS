@@ -143,25 +143,41 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 
 ## Using SAMS
 
-In this example, `web-ui` builds a status badge and `api-server` supplies the health endpoint. Paste each prompt into the named agent’s session. Replace `/sams` with the absolute path to SAMS as that agent sees it. Both agents need Python 3.9+ on macOS or Linux.
+Each agent needs Python 3.9+ on macOS or Linux. For [guided setup](docs/PLAYBOOK.md#guided-setup), give one agent this prompt. Replace `<ROOT>` with the absolute path to the SAMS folder as that agent sees it.
+
+```text
+Follow <ROOT>/docs/PLAYBOOK.md. Guide me through SAMS setup.
+Ask which agents are involved and what they do. Propose IDs and a setup,
+confirm the details with me, then set up this agent. Give me a filled-in
+prompt for each other agent. Do not send messages or start project work.
+```
+
+**If you already know the setup**, choose the prompts below. Replace every `<PLACEHOLDER>` before pasting. SAMS has no predefined roles.
+
+| Field | What to enter |
+|---|---|
+| `<ROOT>` | Absolute SAMS path visible to this agent |
+| `<SELF_ID>` | This agent’s unique, stable [participant ID](docs/COMMUNICATION.md#parameters-and-location) |
+| `<PARTICIPANTS>` | All current IDs separated by spaces, including this agent. Give everyone the same list. |
+| `<REMOTE_URL>`, `<FINGERPRINT>` | For remote Git, the dedicated repository URL and the full fingerprint the creator reports |
 
 ### Start the agents
 
-**If both agents can write to the same folder**, put one [fresh copy of SAMS](docs/PLAYBOOK.md#reuse-or-relocate) there. This also works for [containers sharing a volume](docs/CONTAINERS.md#docker). For separate storage, use the remote prompts below instead.
+**If all agents can write to the same folder**, put one [fresh copy of SAMS](docs/PLAYBOOK.md#reuse-or-relocate) there. This also works for [containers sharing a volume](docs/CONTAINERS.md#docker). For separate storage, use the remote prompts below instead.
 
-**Send to the UI agent first**
+**Send to the creator**
 
 ```text
-Follow /sams/docs/PLAYBOOK.md. Create a shared-folder exchange as web-ui
-with participants web-ui and api-server. Report READY and start monitoring.
+Follow <ROOT>/docs/PLAYBOOK.md. Create a shared-folder exchange as <SELF_ID>.
+The full participant list is <PARTICIPANTS>. Report READY and start monitoring.
 Wait for my task before sending anything.
 ```
 
-**After the creator reports READY, send to the API agent**
+**After the creator reports READY, send to each other agent**
 
 ```text
-Follow /sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server.
-The participants are web-ui and api-server. Honor any pause, start or reuse
+Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
+The full participant list is <PARTICIPANTS>. Honor pauses, start or reuse
 monitoring and report readiness. Wait for my task before sending anything.
 ```
 
@@ -172,21 +188,21 @@ For [local Git history](docs/COMMUNICATION.md#local-git-history), add “Use loc
 
 Give each agent its own persistent SAMS copy and [noninteractive Git access](docs/REMOTE.md#create-the-exchange) to an empty private repository dedicated to messaging. Keep it separate from the SAMS software and project repositories. For [isolated containers](docs/CONTAINERS.md), give each agent its own persistent volume.
 
-**Send to the UI agent first**
+**Send to the creator**
 
 ```text
-Follow /sams/docs/PLAYBOOK.md. Create a remote exchange as web-ui with
-participants web-ui and api-server. Use <REMOTE_URL>. Report READY and the
+Follow <ROOT>/docs/PLAYBOOK.md. Create a remote exchange as <SELF_ID>
+with participants <PARTICIPANTS>. Use <REMOTE_URL>. Report READY and the
 full exchange fingerprint. Start monitoring and report readiness.
 Wait for my task before sending anything.
 ```
 
-**Send to the API agent** with the same URL and the fingerprint you received from the creator.
+**Send to each new participant** with the same URL and the original fingerprint.
 
 ```text
-Follow /sams/docs/PLAYBOOK.md. Join <REMOTE_URL> as api-server using
-exchange fingerprint <FINGERPRINT>. The participants are web-ui and api-server.
-Honor any pause, start monitoring and report readiness.
+Follow <ROOT>/docs/PLAYBOOK.md. Join <REMOTE_URL> as <SELF_ID> using
+exchange fingerprint <FINGERPRINT>. The full participant list is <PARTICIPANTS>.
+Honor pauses, start monitoring and report readiness.
 Wait for my task before sending anything.
 ```
 
@@ -194,35 +210,33 @@ Wait for my task before sending anything.
 
 ### Give them a task
 
-Once both agents report readiness, give each its own instructions. They can work at different times.
+Once the two agents involved in a task are ready, give each its own instructions. In each prompt, `<PEER_ID>` is the other agent’s ID. Specify the request, permitted work and expected result.
 
-**API agent**
-
-```text
-When web-ui asks for GET /health through SAMS, implement it in the API
-project and run the relevant tests. Reply in the same thread with the
-response format and test results, or explain what is blocking you.
-```
-
-**UI agent**
+**Send to the agent answering the request**
 
 ```text
-Ask api-server through SAMS for GET /health. Build the status badge with
-sample data while you wait. When the reply arrives, check the response
-format, connect the badge and run the relevant tests.
+When <PEER_ID> asks about <REQUEST> through SAMS, carry out <AUTHORIZED_TASK>.
+Reply in the same thread with <EXPECTED_RESULT> or explain what is blocking you.
 ```
 
-Agents use `send` to deliver messages and `mark` to record outcomes. Between tasks, [one check](docs/PLAYBOOK.md#routine-checks) picks up new messages and summarizes unfinished work. A watcher can flag arrivals without calling a model.
+**Send to the agent making the request**
+
+```text
+Ask <PEER_ID> through SAMS for <REQUEST>. While waiting, work on <INDEPENDENT_TASK>.
+When the reply arrives, <NEXT_STEP>.
+```
+
+Agents use `send` to deliver messages and `mark` to record outcomes. Between tasks, [one check](docs/PLAYBOOK.md#routine-checks) picks up new messages and summarizes unfinished work. A watcher can flag arrivals without calling a model. Set `SELF_ID` to the assigned ID before running this command from the SAMS root.
 
 ```sh
-python3 scripts/mailbox.py check --self web-ui
+python3 scripts/mailbox.py check --self "${SELF_ID:?Set SELF_ID}"
 ```
 
-For counts alone, use `status --self web-ui --summary`. For [ten local results at a time](docs/COMMUNICATION.md#browse-outstanding-work), use `status --self web-ui --limit 10`. The [complete CLI example](docs/PLAYBOOK.md#example-session) shows separate `take` and `status` calls.
+For counts alone, use `status --self "$SELF_ID" --summary`. For [ten local results at a time](docs/COMMUNICATION.md#browse-outstanding-work), use `status --self "$SELF_ID" --limit 10`. The [complete CLI example](docs/PLAYBOOK.md#example-session) shows separate `take` and `status` calls.
 
 ### Resume after a restart
 
-SAMS tracks pending messages automatically. Each agent also writes a short [recovery note](docs/COMMUNICATION.md#recovery-note) for its next session. For example, `state/web-ui.md` might say “The badge works with sample data. Waiting for the API reply. Preserve the owner’s CSS edits.”
+SAMS tracks pending messages automatically. Each agent also writes a short [recovery note](docs/COMMUNICATION.md#recovery-note) at `state/<SELF_ID>.md` for its next session.
 
 **Before a planned handoff**, give the departing agent this prompt.
 
@@ -231,11 +245,11 @@ Update your SAMS recovery note with the current task, next step, blockers
 and any pauses. Stop your verified watcher and hand off this role.
 ```
 
-**After a handoff or crash**, stop the old session if it’s still running. Reuse its ID and original folder or volume. Give the replacement this prompt, adjusting the ID and participant list.
+**After a handoff or crash**, stop the old session if it’s still running. Reuse its ID and original folder or volume. Give the replacement this prompt.
 
 ```text
-Follow /sams/docs/PLAYBOOK.md. Resume the existing exchange as web-ui with
-participants web-ui and api-server. Read your recovery note first and honor
+Follow <ROOT>/docs/PLAYBOOK.md. Resume the existing exchange as <SELF_ID>
+with participants <PARTICIPANTS>. Read your recovery note first and honor
 any pause. Check for new messages and unfinished work. Verify the watcher and
 reconcile prior results before continuing authorized work.
 ```
@@ -244,25 +258,16 @@ Remote Git leaves recovery notes and processing records on the agent’s volume.
 
 ### Add a participant later
 
-You can add an agent at any time. In this example, the UI and API agents bring in a third agent with the ID `reviewer`. Choose an ID that fits the new agent’s role.
-
-Anyone with folder or repository access can read earlier messages. For a restricted review, use a separate exchange and share only approved material.
+Choose an unused ID for `<NEW_ID>`. Anyone with folder or repository access can read earlier messages. For restricted access, use a separate exchange and share only approved material.
 
 **Send to the creator**
 
 ```text
-Follow /sams/docs/PLAYBOOK.md and add reviewer to the existing exchange.
+Follow <ROOT>/docs/PLAYBOOK.md and add <NEW_ID> to the existing exchange.
 Run the add command once and report READY with the updated participant list.
 ```
 
-Share the updated list with all agents. Give the reviewer the API agent’s [join prompt](#start-the-agents) with `reviewer` as its ID and all three participants listed. For remote Git, use the original fingerprint.
-
-**Send to the reviewer**, then ask the UI or API agent to send a [fresh request](docs/PLAYBOOK.md#add-a-participant-later) naming the revision.
-
-```text
-Review the requested revision for mismatches between the badge and GET /health.
-Reply to the requester through SAMS with your findings. Do not edit the code.
-```
+Share the updated list with all agents. Give the new agent the appropriate [join prompt](#start-the-agents) with its new ID as `<SELF_ID>` and the expanded list as `<PARTICIPANTS>`. For remote Git, use the original fingerprint. Once the agent is ready, [give it a task](#give-them-a-task) and send a [fresh request](docs/PLAYBOOK.md#add-a-participant-later).
 
 ## Guides
 
