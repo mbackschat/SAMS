@@ -1,0 +1,155 @@
+"""Publish immutable messages and reconcile interrupted sends by original ID."""
+
+from datetime import datetime, timezone
+import os
+import re
+import secrets
+import string
+import sys
+
+from mailbox_entries import ID, entry_id, lines, parse
+from mailbox_store import atomic, digest, read, require, safe, verified_prefix
+
+
+def append(path, data):
+    with path.open("ab", buffering=0) as f:
+        require(f.write(data) == len(data), "Short index append. Retry with original ID.")
+        os.fsync(f.fileno())
+
+
+def reply_thread(store, args):
+    if not args.reply_to:
+        require(not args.thread, "--thread requires --reply-to")
+        return None
+    key = args.reply_to
+    item = store.incoming.get(key) or store.done.get(("incoming", key))
+    require(item and ID.fullmatch(key), "Take the original message before replying")
+    name = key + ".md"
+    message = read(store.inbox.parent / name)
+    require(item["files"].get(name) == digest(message), "Reply target changed")
+    blocks = message.decode().replace("\r\n", "\n").split("\n\n", 2)
+    header = blocks[1] if len(blocks) == 3 and blocks[0].startswith("# ") else blocks[0]
+    match = re.search(r"^- Thread: `([^`]+)`$", header, re.M)
+    thread = match[1] if match else args.thread
+    require(thread and ID.fullmatch(thread), "Provide --thread for a legacy reply")
+    require(not args.thread or args.thread == thread, "Thread mismatch")
+    return thread
+
+
+def prepare(store, args, source, mid, stamp):
+    thread = reply_thread(store, args) or mid
+    subject = args.subject
+    require(subject.strip() and subject.isprintable(), "Invalid subject")
+    message = mid + ".md"
+    files = {}
+    links = []
+    for path in args.attach:
+        name = mid + "-" + path.name
+        require(name not in files and len(os.fsencode(name)) <= 255, "Invalid attachment name")
+        files[name] = path.read_bytes()
+        links.append(f"[{path.name}]({name})")
+    index = f"- {stamp} | {mid} | " + " ".join([f"[{subject}]({message})", *links]) + "\n"
+    require(parse(index.encode(), store.who) == (subject, [message, *files]), "Ambiguous links")
+    headers = [f"# {subject}\n", f"- Message ID: `{mid}`", f"- From: `{store.who}`",
+               f"- To: `{store.peer}`", f"- Sent: {stamp}", f"- Thread: `{thread}`"]
+    if args.reply_to:
+        headers.append(f"- In reply to: `{args.reply_to}`")
+    if links:
+        headers.append("- Attachments: " + " ".join(links))
+    body = source.read()
+    require(body.decode().strip(), "A Markdown body is required")
+    files[message] = ("\n".join(headers) + "\n\n").encode() + body
+    return index, files
+
+
+def publication(data, mid, item):
+    start = verified_prefix(item["before"], data)
+    rest = data[start:]
+    line = item["line"].encode()
+    if rest.startswith(line):
+        return True
+    require(line.startswith(rest), f"Uncertain log tail for {mid}. Reconcile before appending.")
+    return False
+
+
+def reconcile(store):
+    if store.outgoing:
+        data = read(store.outbox)
+        for key, item in list(store.outgoing.items()):
+            try:
+                published = publication(data, key, item)
+            except ValueError as error:
+                print(f"OUTGOING_UNCERTAIN\t{key}\t{error}", file=sys.stderr)
+                continue
+            if published:
+                store.settle("outgoing", key, dict(item, status="published"))
+
+
+def new_id(store, now, data):
+    used = {entry_id(raw) for _, raw in lines(data)}
+    for _ in range(32):
+        suffix = "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(4))
+        mid = f"{store.who}-{now:%Y%m%dT%H%M%SZ}-{suffix}"
+        if mid not in used and ("outgoing", mid) not in store.done:
+            return mid
+    raise ValueError("Could not allocate a unique message ID")
+
+
+def send(store, args, source):
+    require(args.to == store.peer, "Wrong recipient")
+    now = datetime.now(timezone.utc)
+    data = read(store.outbox)
+    if args.id is None:
+        require(not store.outgoing, "Reconcile the unfinished send in status first")
+    mid = new_id(store, now, data) if args.id is None else args.id
+    require(ID.fullmatch(mid) and mid.startswith(store.who + "-") and len(mid) <= 180, "Invalid sender ID")
+    prior = store.outgoing.get(mid) or store.done.get(("outgoing", mid))
+    require(args.id is None or prior, "--id must identify an existing SAMS publication or intention")
+    require(not prior or prior.get("status") != "cancelled", "ID was cancelled")
+    stamp = prior["stamp"] if prior else now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    line, files = prepare(store, args, source, mid, stamp)
+    hashes = {name: digest(data) for name, data in files.items()}
+    path = store.outbox.parent / (mid + ".md")
+    if prior:
+        require(prior["line"] == line and prior["files"] == hashes, "Conflicting send retry")
+        if publication(data, mid, prior):
+            print("SENT", mid, path, sep="\t")
+            return False
+        require(mid in store.outgoing, "Published entry missing")
+    else:
+        require(not data or data.endswith(b"\n"), "Unrecognized partial index tail")
+        prior = {"stamp": stamp, "subject": args.subject, "line": line, "files": hashes,
+                 "before": {"through": len(data), "sha256": digest(data)}}
+    for name in files:
+        dest = safe(path.parent / name)
+        if dest.exists():
+            require(mid in store.outgoing and read(dest) == files[name], f"Existing file: {name}")
+    if mid not in store.outgoing:
+        store.outgoing[mid] = prior
+        store.save()
+    for name, payload in files.items():
+        dest = path.parent / name
+        if not dest.exists():
+            atomic(dest, payload)
+    require(read(store.outbox) == data, "Log changed during publication")
+    written = len(data) - prior["before"]["through"]
+    append(store.outbox, line.encode()[written:])
+    store.settle("outgoing", mid, dict(prior, status="published"))
+    print("SENT", mid, path, sep="\t")
+    return True
+
+
+def cancel(store, args):
+    item = store.outgoing.get(args.id)
+    require(item and args.ref.strip(), "Expected an unpublished intention and --ref REASON")
+    data = read(store.outbox)
+    require(not publication(data, args.id, item), "Already published")
+    start = item["before"]["through"]
+    if len(data) > start:
+        atomic(store.directory / (args.id + ".partial"), data[start:])
+        with store.outbox.open("r+b") as f:
+            require(f.read() == data, "Index changed during cancellation")
+            f.truncate(start)
+            os.fsync(f.fileno())
+    store.settle("outgoing", args.id, {"status": "cancelled", "ref": args.ref})
+    return True

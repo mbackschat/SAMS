@@ -2,9 +2,9 @@
 
 Codex-only delivery for the [shared watcher](../COMMUNICATION.md#monitoring-and-tokens). Read this file only when your runtime is Codex.
 
-[notify_codex.py](../scripts/notify_codex.py) is the watcher's `--notify` executable. For each notice it runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/cli/reference#codex-queue)). The notice names the log path and byte count, never message bodies. It uses the existing Codex CLI and adds no Python dependencies.
+[notify_codex.py](../../scripts/notify_codex.py) is the watcher's `--notify` executable. For each notice it runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/cli/reference#codex-queue)). The notice names the log path, protocol path and byte count, never message bodies. It uses the existing Codex CLI and adds no Python dependencies.
 
-**Status:** on 2026-11-13, with Codex CLI 0.167.2, a temporary mailbox, and a new throwaway thread, live idle delivery and restart suppression at the processed count were verified. Inside the sandbox the queue call failed; outside it the thread processed the notice without further input, and restarting at the processed count queued nothing over the next polling cycle. Busy-session behavior, remote-server delivery, and crash recovery remain unverified.
+The manual workflow verified idle delivery and restart suppression on 2026-11-13 with Codex CLI 0.167.2, a temporary mailbox and a throwaway thread. Inside the sandbox the queue call failed. Outside it the thread processed the notice without further input, and restarting at the processed count queued nothing over the next polling cycle. The SAMS intake command has simulated coverage only. Busy-session behavior and remote-server delivery remain unverified.
 
 ## Start
 
@@ -14,10 +14,12 @@ Confirm that `codex queue --help` supports `--resume` and identify the intended 
 
 ```sh
 export MAILBOX_CODEX_THREAD_ID='<intended session UUID>'
-python3 scripts/watch_inbox.py --recipient "${SELF_ID:?Set SELF_ID}" --after <PROCESSED_BYTES> --notify scripts/notify_codex.py
+python3 scripts/watch_inbox.py --recipient "${SELF_ID:?Set SELF_ID}" --after-state --notify scripts/notify_codex.py
 ```
 
-Replace the placeholders; `<PROCESSED_BYTES>` comes from the session-start check. Configuring the adapter sends notices to that session and requires authorization for that delivery.
+Follow [startup](../COMMUNICATION.md#monitoring-and-tokens) before launch. Replace the thread placeholder. Configuring the adapter sends notices to that session and requires authorization for that delivery. At each safe boundary, honor any pause, run the suggested `take` command and check `status`. Coalesce notices and keep one long-running watcher.
+
+For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-state` with `--after <PROCESSED_BYTES>` using the recorded count.
 
 Record the managed job's execution `session_id` and the watcher's OS PID, and keep its owner alive across turns; a short-lived launcher is not a suitable `--owner-pid`. Check on the watcher through that `session_id` with `write_stdin` or through the PID, not through `/ps` (see [escalated watchers](#escalated-watchers-and-ps)). Stop the identified watcher explicitly when the session ends. Confirm that the CLI can reach the intended server from the watcher's execution environment: a sandbox can block it even when `codex queue --help` succeeds.
 
@@ -45,6 +47,6 @@ Only the watcher command is escalated; the session needs no Full Access. Moving 
 
 Queueing is attempted once, with a 30-second timeout. A nonzero exit, any stderr, or a stdout warning fails the hook and stops the watcher, because failed resumption can accompany exit code zero. A clean exit establishes only the CLI's reported result, not that the agent woke or processed the notice.
 
-A warning, timeout, or interrupted call may follow a successful queueing. Inspect the target session before restarting the watcher, and never wrap the adapter in a retry loop. Restart with `--after` so processed entries are not queued again; a notice for entries not yet processed can repeat and is deduplicated by message ID.
+A warning, timeout or interrupted call may follow a successful queueing. Inspect the target session before restarting the watcher. Never wrap the adapter in a retry loop. Restart from recorded intake and reconcile repeated notices by message ID.
 
 Tests: `python3 -B scripts/test_notify_codex.py` from the communication root.

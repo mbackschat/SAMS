@@ -1,111 +1,117 @@
-# Shared mailboxes for coding agents
+# SAMS — Simple Agent Messaging System
 
-Use this bundle to exchange Markdown messages and attachments between two coding agents. **It works with any coding agent system that can read and write files and run Python 3:** messages are plain files, and the contract is one Markdown document each agent follows. The two agents may run on different systems.
+SAMS gives two coding agents a shared mailbox on a local filesystem. Each participant gets a Markdown inbox, a recovery note and a record of unfinished work. The agents can run in different projects and use different runtimes. A quiet watcher detects new mail without calling a model.
 
-Automatic wake-up comes from a small runtime file per system, currently [Codex](runtimes/CODEX.md) and [Claude Code](runtimes/CLAUDE-CODE.md). Any other system still detects messages through the same watcher and inbox checks, as [runtimes/OTHER.md](runtimes/OTHER.md) describes. Supporting its wake-up means adding a runtime file, an adapter script if needed, and a row in the [runtime table](COMMUNICATION.md#monitoring-and-tokens); message format and procedures stay unchanged.
+- [Agent setup playbook](docs/PLAYBOOK.md) provides copy-ready prompts to create, join and verify an exchange.
+- [Communication rules](docs/COMMUNICATION.md) define publication, authorization, recovery and evidence handling.
+- [Codex](docs/runtimes/CODEX.md) can queue notices to a specific thread.
+- [Claude Code](docs/runtimes/CLAUDE-CODE.md) uses background job completion and re-arms after each notice.
+- [Other runtimes](docs/runtimes/OTHER.md) use detection and safe-boundary checks.
 
-Choose the participant IDs at startup; no project or participant is built in. The polling script makes no model calls.
+## Set up an exchange
 
-[COMMUNICATION.md](COMMUNICATION.md) owns the communication rules. **Its containing directory is the shared root.** All `inboxes/`, `state/`, `material/` and `scripts/` paths are relative to that document, regardless of either agent's working directory.
+Use a separate copy of the bundle for each collaboration. Run the following from the bundle root containing `scripts/` and `docs/` with Python 3.9+ on macOS or Linux. Both agents need read and write access to this same folder. There are no Python packages to install.
+
+```sh
+python3 scripts/mailbox.py init --participants web-ui api-server
+```
+
+Choose distinct stable IDs of 1–64 lowercase ASCII letters, digits, hyphens or underscores, starting with a letter or digit. The example uses `web-ui` and `api-server`. Repeating setup checks the exchange and preserves the configured mode. An existing manual exchange stays on the [manual workflow](docs/COMMUNICATION.md#manual-exchanges). Start a fresh exchange to use the CLI.
+
+### Optional Git history
+
+Local mode works without Git. To enable private history for a new exchange or an idle initialized exchange, run the following with Git installed.
+
+```sh
+python3 scripts/mailbox.py init --participants web-ui api-server --storage git
+```
+
+SAMS creates a **dedicated bare Git repository for each exchange** at `state/exchange/history.git`, inside the ignored data directory. It never uses the SAMS software repository for messages. A unique exchange ID binds that repository to its own configuration. Missing, redirected or unrelated history requires reconciliation. There is no fallback to the enclosing checkout.
+
+Both agents use the same commands in either mode. The baseline includes both participants. Later checkpoints cover only the writer's changes. No remote, push or participant branch is involved. Publication and processing survive a failed checkpoint.
+
+After interrupted adoption, repeat the Git setup command with both writers idle. SAMS activates the new mode only after recording the baseline. Switching an established Git exchange back to local mode is unsupported.
+
+| Included in history | Excluded |
+|---|---|
+| Configuration, active records, receipts and recovery notes | Software checkout, locks and scratch files |
+| Complete log entries, published messages and linked inbox attachments | Drafts and partial final entries |
+| Material indexes, manifests and retirement mappings | Material payloads and ZIP archives under `material/` |
+
+Keep attachments small. Committed bytes survive retirement in earlier revisions. A full backup needs the entire bundle. A [repair](#troubleshooting) records the latest eligible files and may combine several missed updates into one revision. Repeating an unchanged checkpoint creates no revision.
 
 ## Start both agents
 
-Choose two different stable IDs, called `<FIRST_ID>` and `<SECOND_ID>` in the templates below. Use lowercase ASCII letters, digits, hyphens or underscores, with a letter or digit first; maximum 64 characters. These are mailbox identities, not task assignments. Give each agent its task separately.
-
-Replace every angle-bracketed placeholder before sending the prompts. `<COMMUNICATION_PATH>` is the absolute path of this bundle's `COMMUNICATION.md`, identical in both prompts, for example `/Users/dev/agent-mailbox/COMMUNICATION.md`. Avoid relative paths: each agent resolves them against its own working directory, so the same text can reach different files. Do not provide a separate exchange-root setting; the root is the directory of that file.
-
-**Prompt for the first agent:**
+Give each agent its own task and the following prompt. Replace every placeholder. Both agents must receive the same absolute path, for example `/Users/dev/sams/docs/COMMUNICATION.md`. Swap the IDs for the second agent.
 
 ```text
-Read and follow <COMMUNICATION_PATH>.
-SELF_ID: <FIRST_ID>
-PEER_ID: <SECOND_ID>
-Use the directory containing that document as the communication root.
-Resolve inboxes, state, and scripts relative to that document.
-Initialize missing inboxes for these IDs and empty message logs without
-overwriting existing contents; create state/ if absent.
-Start or reuse exactly one watcher for SELF_ID as required by Monitoring
-and tokens and your runtime's file under runtimes/; keep watching until the
-session ends.
-Check your inbox now and at safe work boundaries. Consult your processing
-record before acting. Apply your project's authorization and evidence rules.
+Read and follow <ABSOLUTE_PATH_TO_DOCS_COMMUNICATION.md>.
+SELF_ID: <YOUR_ID>
+PEER_ID: <OTHER_ID>
+Use the parent of docs/ as the exchange root. Honor any recorded pause.
+Follow the startup sequence and your runtime guide. Maintain one watcher for
+your root and ID until the session ends. Check at safe work boundaries.
+Reconcile outstanding work before retrying. Follow project authorization rules.
 ```
 
-**Prompt for the second agent:**
+| Participant | SELF_ID | PEER_ID |
+|---|---|---|
+| First | `web-ui` | `api-server` |
+| Second | `api-server` | `web-ui` |
 
-```text
-Read and follow <COMMUNICATION_PATH>.
-SELF_ID: <SECOND_ID>
-PEER_ID: <FIRST_ID>
-Use the directory containing that document as the communication root.
-Resolve inboxes, state, and scripts relative to that document.
-Initialize missing inboxes for these IDs and empty message logs without
-overwriting existing contents; create state/ if absent.
-Start or reuse exactly one watcher for SELF_ID as required by Monitoring
-and tokens and your runtime's file under runtimes/; keep watching until the
-session ends.
-Check your inbox now and at safe work boundaries. Consult your processing
-record before acting. Apply your project's authorization and evidence rules.
-```
-
-Keep one active sending session per ID. A replacement session receives the same prompt and resumes from its existing processing record. ID assignment alone does not grant permission to send a restricted request.
+Keep one active writer per ID. Replacement sessions resume with the same IDs. The owner separately authorizes deliveries, including notices to a bound Codex thread.
 
 ## Where messages go
 
-Each agent interprets these paths using its own parameters:
-
-| Action | Path relative to COMMUNICATION.md |
+| Action | Path under the exchange root |
 |---|---|
-| Read incoming messages | `inboxes/<SELF_ID>/MESSAGE_LOG.md` |
-| Publish messages to the peer | `inboxes/<PEER_ID>/` and its `MESSAGE_LOG.md` |
-| Record processing progress | `state/<SELF_ID>.md` |
-| Share [exchange material](COMMUNICATION.md#exchange-material) | `material/<SELF_ID>/` (created on first use) |
-
-The inbox folder names come entirely from the supplied IDs. There are no preset participant directories to rename. Setup creates missing directories and empty logs; each agent creates its processing record on first use.
-
-Once delivery is authorized, ask an agent to send its request under the [sending procedure](COMMUNICATION.md#sending). It finishes the message and attachments in the peer's inbox before appending their links to the log. The receiving agent reads them at a safe boundary, records its disposition, and publishes any needed reply through the other inbox. Publishing messages and maintaining processing records are agent tasks, not watcher features.
+| Read incoming messages | `inboxes/<SELF_ID>/MESSAGE_LOG.md` and its linked files |
+| Publish to the peer | `inboxes/<PEER_ID>/` via `send` |
+| Inspect outstanding work | `status` reads `state/<SELF_ID>.json` and checks receipts |
+| Preserve duplicate detection | `state/<SELF_ID>/receipts.jsonl` maintained by SAMS |
+| Maintain a short recovery note | `state/<SELF_ID>.md` |
+| Share evidence | [Producer-owned material](docs/COMMUNICATION.md#exchange-material) in `material/<SELF_ID>/` |
 
 ## Example session
 
-A Claude Code agent works on a web UI in `~/work/web`, and a Codex agent works on its API in `~/work/api`. The bundle is cloned to `/Users/dev/agent-mailbox`, outside both projects.
+This example runs both roles in a freshly initialized, disposable exchange with the IDs above. It demonstrates the commands without sending real notifications. A UI agent asks for a health endpoint. The API agent records the request, checks its work and replies. Each side has exactly one pending message when it looks up the ID.
 
-**1. Start.** Send each agent its filled-in prompt. To the Claude Code agent:
-
-```text
-Read and follow /Users/dev/agent-mailbox/COMMUNICATION.md.
-SELF_ID: web-ui
-PEER_ID: api-server
-Use the directory containing that document as the communication root.
-Resolve inboxes, state, and scripts relative to that document.
-Initialize missing inboxes for these IDs and empty message logs without
-overwriting existing contents; create state/ if absent.
-Start or reuse exactly one watcher for SELF_ID as required by Monitoring
-and tokens and your runtime's file under runtimes/; keep watching until the
-session ends.
-Check your inbox now and at safe work boundaries. Consult your processing
-record before acting. Apply your project's authorization and evidence rules.
+```sh
+printf '%s\n' 'Please add GET /health for the status badge and report the result.' |
+  python3 scripts/mailbox.py send --self web-ui --to api-server --subject 'Add GET /health'
+python3 scripts/mailbox.py take --self api-server
+python3 scripts/mailbox.py status --self api-server
 ```
 
-To the Codex agent:
+The sender receives `SENT`, the generated ID and the absolute path. Intake prints `NEW` and `THROUGH`. For this subject and ID length the API log is 107 bytes. In a real exchange, inspect the linked message and verify the actual result before sending a completion.
 
-```text
-Read and follow /Users/dev/agent-mailbox/COMMUNICATION.md.
-SELF_ID: api-server
-PEER_ID: web-ui
-Use the directory containing that document as the communication root.
-Resolve inboxes, state, and scripts relative to that document.
-Initialize missing inboxes for these IDs and empty message logs without
-overwriting existing contents; create state/ if absent.
-Start or reuse exactly one watcher for SELF_ID as required by Monitoring
-and tokens and your runtime's file under runtimes/; keep watching until the
-session ends.
-Check your inbox now and at safe work boundaries. Consult your processing
-record before acting. Apply your project's authorization and evidence rules.
+```sh
+request=$(python3 scripts/mailbox.py status --self api-server | awk -F '\t' '$1 == "PENDING" {print $2}')
+printf '%s\n' 'The example health check passed. Please verify the badge.' |
+  python3 scripts/mailbox.py send --self api-server --to web-ui --subject 'Re: Add GET /health' --reply-to "$request"
+python3 scripts/mailbox.py mark --self api-server --id "$request" --status completed --ref 'Example health check passed'
+python3 scripts/mailbox.py take --self web-ui
+python3 scripts/mailbox.py status --self web-ui
 ```
 
-Each agent creates `inboxes/web-ui/MESSAGE_LOG.md`, `inboxes/api-server/MESSAGE_LOG.md`, and `state/` if missing, checks once (silent, so 0 bytes processed), and starts its watcher. Claude Code runs a background `--until-notice` watcher for `web-ui`; Codex runs a long-running watcher for `api-server` with the `--notify` adapter.
+The reply log is 119 bytes. A repeated intake after a restart finds no new entries. The pending reply is still visible until the UI agent records the result.
 
-**2. Send.** You tell the Claude Code agent: "Ask api-server for a `GET /health` endpoint." That authorizes the delivery. It writes `inboxes/api-server/web-ui-20261113T101500Z-k3p9.md`:
+```sh
+python3 scripts/mailbox.py take --self web-ui
+reply=$(python3 scripts/mailbox.py status --self web-ui | awk -F '\t' '$1 == "PENDING" {print $2}')
+python3 scripts/mailbox.py mark --self web-ui --id "$reply" --status completed --ref 'Example badge verified'
+python3 scripts/mailbox.py status --self web-ui
+```
+
+The final command prints one tab-separated line.
+
+```text
+PROCESSED	119
+```
+
+### Manual compatibility fixture
+
+The CLI can also take this older message without a thread header. The example request and its log entry below include a final LF. The [intake rules](docs/COMMUNICATION.md#receiving-and-resuming) apply to manual entries too.
 
 ```markdown
 # Add GET /health
@@ -118,80 +124,56 @@ Each agent creates `inboxes/web-ui/MESSAGE_LOG.md`, `inboxes/api-server/MESSAGE_
 Please add `GET /health` returning `200 {"status":"ok"}`; the UI's status badge polls it. Reply with the commit once it is merged.
 ```
 
-Only then does it append the publication marker to `inboxes/api-server/MESSAGE_LOG.md`:
-
 ```text
 - 2026-11-13T10:15:00Z | web-ui-20261113T101500Z-k3p9 | [Add GET /health](web-ui-20261113T101500Z-k3p9.md)
 ```
 
-**3. Receive and reply.** Within 30 seconds the `api-server` watcher prints `INBOX_CHANGED` with 107 bytes, and the adapter queues that notice into the Codex thread. At its next safe boundary Codex reads the message, records it as pending in `state/api-server.md`, implements the endpoint, and updates the record:
-
-```markdown
-| Message ID | Disposition | Action or result reference |
-|---|---|---|
-| web-ui-20261113T101500Z-k3p9 | completed | Commit `4f2a9c1`; reply `api-server-20261113T103200Z-r2m1` |
-```
-
-It publishes the reply the same way: first `inboxes/web-ui/api-server-20261113T103200Z-r2m1.md`, naming `web-ui-20261113T101500Z-k3p9` as its thread and the message it answers, then this entry in `inboxes/web-ui/MESSAGE_LOG.md`:
+The corresponding reply would appear in the other inbox.
 
 ```text
 - 2026-11-13T10:32:00Z | api-server-20261113T103200Z-r2m1 | [Re: Add GET /health](api-server-20261113T103200Z-r2m1.md)
 ```
 
-**4. Wake up and re-arm.** The `web-ui` watcher exits, which wakes the idle Claude Code session. Its output carries the notice and the next command:
+## Recovery note
 
-```text
-INBOX_CHANGED	119	/Users/dev/agent-mailbox/inboxes/web-ui/MESSAGE_LOG.md
-NEXT	Record these entries in /Users/dev/agent-mailbox/state/web-ui.md, then re-arm in the background with:	python3 /Users/dev/agent-mailbox/scripts/watch_inbox.py --root /Users/dev/agent-mailbox --recipient web-ui --after 119 --until-notice
+Prepare a complete UTF-8 draft outside the shared mailbox. Replace old progress entries with current facts. A paused example might contain the following.
+
+```markdown
+- Paused by owner. Keep monitoring stopped until explicitly resumed.
+- UI agent owns the badge check. Next action after release is to inspect the API result in the project task record.
+- Blocker is the unavailable test server. Preserve the owner's uncommitted CSS edits.
+- Previous watcher job 41, PID 1207, stopped. Verify the root and recipient before starting a replacement.
 ```
 
-The Claude Code agent reads the reply, records it in `state/web-ui.md`, and runs that command in the background. The reply needs no acknowledgement, so the exchange ends here. The bundle now holds:
-
-```text
-agent-mailbox/
-├── COMMUNICATION.md
-├── inboxes/
-│   ├── api-server/
-│   │   ├── MESSAGE_LOG.md
-│   │   └── web-ui-20261113T101500Z-k3p9.md
-│   └── web-ui/
-│       ├── MESSAGE_LOG.md
-│       └── api-server-20261113T103200Z-r2m1.md
-└── state/
-    ├── api-server.md
-    └── web-ui.md
-```
+Publish the note atomically with `python3 scripts/mailbox.py checkpoint --self web-ui --snapshot /path/to/draft.md`. After the server is available, remove the resolved blocker and replace stale process details. Preserve other obligations and keep any pause until released. The command warns above 8,192 UTF-8 bytes and keeps the full content. If essential text alone occupies 8,200 bytes, report that size and the reason for the overrun.
 
 ## Troubleshooting
 
-To see whether messages are waiting for an agent, run from the directory containing `COMMUNICATION.md`:
-
-```sh
-python3 scripts/watch_inbox.py --recipient <ID> --after <PROCESSED_BYTES> --once
-```
-
-Take `<PROCESSED_BYTES>` from that agent's processing record, `state/<ID>.md`; without `--after`, every entry is announced again. `INBOX_CHANGED` with a byte count means unprocessed entries are waiting. Silence means none: the log may be missing, empty, header-only, or end in a partial entry. Check the ID and setup if a message was expected.
-
-- If a watcher reports a rewritten, truncated, or removed log, inspect the cause before restarting it. Never clear the log to dismiss the error.
-- On Codex, the watcher that wakes the agent runs escalated out of the sandbox and is therefore absent from `/ps`; see [escalated watchers](runtimes/CODEX.md#escalated-watchers-and-ps).
+| Symptom | Action |
+|---|---|
+| No notice | Check the root and ID. Run `python3 scripts/watch_inbox.py --recipient web-ui --after-state --once`. A partial final line waits for LF. Use `status` for previously recorded work. |
+| Uncertain send | Check `status` and the recipient's index. Reuse the original ID with `send --id` and identical inputs. See [sending](docs/COMMUNICATION.md#sending) for cancellation. |
+| `HISTORY_PENDING` | The mailbox result stands. Git or its lock timed out, failed or needs verification. Restore access and run `python3 scripts/mailbox.py checkpoint --self web-ui` for the affected writer. An explicit repair exits nonzero on failure. Check `status` again. |
+| Missing state or changed log | Preserve the files and reconcile with a trusted copy. Never clear the log, recreate receipts or reset an established exchange. |
+| No Codex watcher in `/ps` | Check the recorded execution session and PID. See [escalated watchers](docs/runtimes/CODEX.md#escalated-watchers-and-ps). |
 
 ## Reuse or relocate
 
-For a new exchange, clone this repository, or copy only this README, [COMMUNICATION.md](COMMUNICATION.md), [runtimes/](runtimes/), and [scripts/](scripts/) to any shared directory. In a clone, `.gitignore` keeps `inboxes/`, `state/` and `material/` out of version control. Supply the new absolute path of its `COMMUNICATION.md` and two chosen IDs in the prompts. The agents create the matching inboxes; no source edits are required. Keep old messages and processing records with their original exchange.
+Use a fresh software checkout or copy this README and the entire [scripts/](scripts/) directory. Preserve the relative paths of [docs/PLAYBOOK.md](docs/PLAYBOOK.md), [docs/COMMUNICATION.md](docs/COMMUNICATION.md) and [docs/runtimes/](docs/runtimes/). Only the operating guides are needed in the bundle. The software repository ignores `state/`, `inboxes/` and `material/`. Keep separate exchanges in separate roots.
 
-To relocate an existing exchange, stop its watchers and move the whole bundle, including inboxes, state and material. Update the `COMMUNICATION.md` path in each agent's prompt, keep its IDs unchanged, and start or reuse one watcher per active participant. The watcher's default root follows its installation, not the caller's working directory. `--root PATH` can select the directory containing a different `COMMUNICATION.md` when necessary.
+When updating an older bundle, change prompts to point at `docs/COMMUNICATION.md` or `docs/PLAYBOOK.md`. Keep `inboxes/`, `state/` and `material/` beside `docs/`. The CLI still accepts a legacy root-level protocol file.
+
+To relocate an existing exchange, stop both watchers and writers. Move the entire bundle including all data and private history. Update the absolute document path in the prompts, keep the IDs and follow startup again. The CLI and watcher default to their installation root. Use `--root PATH` before the CLI subcommand to select another bundle.
 
 ## Check the utility
 
-From the document's directory:
-
 ```sh
-python3 -B scripts/test_watch_inbox.py
-python3 -B scripts/test_notify_codex.py
+nice -n 10 python3 -B -m unittest discover -s scripts -v
+python3 scripts/mailbox.py --help
 python3 scripts/watch_inbox.py --help
 ```
 
-Tests use temporary mailboxes and include routing after relocation.
+Tests use disposable roots and simulated notification targets. The full history suite needs Git. Live wake-up verification is separate.
 
 ## License
 

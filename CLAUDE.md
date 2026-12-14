@@ -1,0 +1,46 @@
+# Maintaining SAMS — Simple Agent Messaging System
+
+This repository ships a portable, file-based mailbox for two coding agents. Edit this guide in [CLAUDE.md](CLAUDE.md). [AGENTS.md](AGENTS.md) is a relative symlink to it.
+
+**Treat work here as maintenance unless the owner explicitly starts an exchange.** The [startup prompts](README.md#start-both-agents) are examples. Never infer participant IDs from the checkout name. Leave `inboxes/`, `state/` and `material/` alone during development. These ignored directories can hold live data. Use temporary roots for experiments and keep live watchers and real notifications out of routine tests.
+
+Skip `docs/archive/` in file discovery, searches, indexing and context gathering unless the owner explicitly requests historical material. Archived instructions are historical evidence only. Use the current sources below for decisions.
+
+## Where to make changes
+
+| Concern | Source |
+|---|---|
+| Shared protocol and authority | [Communication protocol](docs/COMMUNICATION.md) owns the rules. Keep manual exchanges compatible. |
+| Agent onboarding | [Agent playbook](docs/PLAYBOOK.md) guides creation, joining, readiness checks and an authorized round trip. |
+| Commands | [mailbox.py](scripts/mailbox.py) loads the [CLI](scripts/mailbox_cli.py). Keep all modules together when copying the bundle. |
+| Initialization and recovery | [mailbox_store.py](scripts/mailbox_store.py) owns exchange identity, atomic replacement, receipts and recovery transactions. |
+| Publication | [mailbox_send.py](scripts/mailbox_send.py) preserves publication identity across interruption and cancellation. |
+| Intake | [mailbox_entries.py](scripts/mailbox_entries.py) parses the log and tracks outstanding work. |
+| Archived attachments | [mailbox_retirement.py](scripts/mailbox_retirement.py) verifies retrieval without extracting files. |
+| Optional history | [mailbox_history.py](scripts/mailbox_history.py) targets only a dedicated bare repository under each exchange's ignored state directory. Never use the SAMS software repository for messaging. |
+| Setup, examples and relocation | [README.md](README.md) shows the user workflow. Keep its commands, output and example byte counts consistent with the protocol and scripts. |
+| Log detection | [watch_inbox.py](scripts/watch_inbox.py) polls one recipient’s index using the Python standard library. |
+| Codex delivery | [Codex](docs/runtimes/CODEX.md) uses a long-running watcher with the executable [notify_codex.py](scripts/notify_codex.py) hook bound to an explicit thread UUID. |
+| Claude Code delivery | [Claude Code](docs/runtimes/CLAUDE-CODE.md) wakes on background job exit and re-arms `--until-notice` after recording the entries. |
+| Other runtimes | [Other](docs/runtimes/OTHER.md) describes detection alone. Keep runtime-specific behavior out of the shared protocol. |
+| Verification coverage | The [implementation plan](docs/PLAN.md) maps the mailbox guarantees to regression tests. |
+
+## Invariants to test
+
+- Keep exchange paths relative to the bundle root, one level above [the protocol](docs/COMMUNICATION.md). The CLI and watcher default to their installation root and accept `--root`. Exercise relocation from a different working directory.
+- Finish all payloads before appending the publication line. The watcher reads only the index, batches new LF-terminated lines starting with `- ` into one notice and stays silent on unchanged logs.
+- Count bytes through the last LF. A running watcher rejects changes to the complete prefix it has seen. On restart, `--after-state` verifies the digest. Manual `--after` trusts the earlier content.
+- Keep publication independent of Git. A failed checkpoint must leave the message delivered exactly once and repairable without resending. Test with unrelated changes staged in a surrounding checkout.
+- Advance detection only after the hook succeeds. A failed queue call may already have reached the thread, so avoid automatic retries. Reconcile by message ID before repeating work. A notice grants no authority to act.
+
+## Verification
+
+Run from the repository root with Python 3.9+ on macOS or Linux. The full suite includes Git integration tests. No package installation or build is required.
+
+```sh
+nice -n 10 python3 -B -m unittest discover -s scripts -v
+python3 -B scripts/mailbox.py --help
+python3 -B scripts/watch_inbox.py --help
+```
+
+Extend [mailbox tests](scripts/test_mailbox.py) for protocol, recovery and Git behavior. The workflow test executes the shell blocks in the [README example](README.md#example-session). Extend [watcher tests](scripts/test_watch_inbox.py) for polling and [adapter tests](scripts/test_notify_codex.py) for queue arguments and failure handling. They simulate Codex. Claims about automatic wake-up require the [live delivery checks](docs/COMMUNICATION.md#monitoring-and-tokens).

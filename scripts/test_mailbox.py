@@ -1,0 +1,630 @@
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import mailbox_cli as cli
+
+
+def contents(root):
+    return {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+class Exchange(unittest.TestCase):
+    storage = "local"
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve() / "two agents"
+        self.root.mkdir()
+        (self.root / "COMMUNICATION.md").write_text("# Test")
+        self.log = self.root / "inboxes/b/MESSAGE_LOG.md"
+        self.record = self.root / "state/b.json"
+        self.receipts = self.root / "state/b/receipts.jsonl"
+        self.init()
+
+    def call(self, *args, body=b"", code=0):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            result = cli.main(["--root", str(self.root), *args], io.BytesIO(body))
+        self.assertEqual(result, code, (args, out.getvalue(), err.getvalue()))
+        self.err = err.getvalue()
+        return out.getvalue()
+
+    def init(self, *args, **kw):
+        return self.call("init", "--participants", "a", "b", "--storage", self.storage, *args, **kw)
+
+    def action(self, command, *args, who="b", **kw):
+        return self.call(command, "--self", who, *args, **kw)
+
+
+class SetupTests(Exchange):
+    def test_docs_layout_resumes_legacy_bundle_without_moving_exchange_data(self):
+        self.action("send", "--subject", "Request", "--to", "b", who="a", body=b"request")
+        self.action("take")
+        before = self.action("status")
+        docs = self.root / "docs"
+        docs.mkdir()
+        (self.root / "COMMUNICATION.md").rename(docs / "COMMUNICATION.md")
+        self.assertEqual(self.action("status"), before)
+        self.root = docs
+        self.init(code=1)
+        self.assertFalse((docs / "state").exists())
+
+    def test_missing_receipts_never_reset_an_established_exchange(self):
+        self.receipts.unlink()
+        before = contents(self.root)
+        self.init(code=1)
+        self.assertEqual(contents(self.root), before)
+
+    def test_pair_ownership_relocation_and_local_operation_without_git(self):
+        with patch.object(subprocess, "run", side_effect=AssertionError):
+            before = contents(self.root)
+            self.call("init", "--participants", "b", "a")
+            self.call("init", "--participants", "a", "c", code=1)
+            self.call("init", "--participants", "a", "a", code=1)
+            self.action("status", who="c", code=1)
+            self.assertEqual(contents(self.root), before)
+            first = self.root
+            self.root = first.parent / "another"
+            self.root.mkdir()
+            (self.root / "COMMUNICATION.md").touch()
+            self.init()
+            self.assertEqual(contents(first), before)
+            self.root = self.root.rename(first.parent / "new location")
+            self.init()
+
+    def test_legacy_or_damaged_exchange_is_preserved(self):
+        for path in [self.log, self.record, self.root / "state/b.md",
+                     self.root / "state/exchange/config.json"]:
+            with self.subTest(path=path):
+                data = path.read_bytes()
+                path.unlink()
+                before = contents(self.root)
+                self.init(code=1)
+                self.assertEqual(contents(self.root), before)
+                path.write_bytes(data)
+        self.root = self.root.parent / "legacy"
+        (self.root / "state").mkdir(parents=True)
+        (self.root / "COMMUNICATION.md").touch()
+        (self.root / "state/a.md").write_text("pause")
+        self.init(code=1)
+        self.assertEqual(list((self.root / "state").iterdir()), [self.root / "state/a.md"])
+
+
+class ManualExchange(Exchange):
+    def publish(self, mid="a-1", payload=b"hello", extra="", name="Hello"):
+        (self.log.parent / (mid + ".md")).write_bytes(payload)
+        entry = f"- 2026-01-01T10:00:00Z | {mid} | [{name}]({mid}.md){extra}\n".encode()
+        with self.log.open("ab") as f:
+            f.write(entry)
+        return entry
+
+
+class InboxTests(ManualExchange):
+    def mark(self, status, mid="a-1", ref=""):
+        self.action("mark", "--id", mid, "--status", status, "--ref", ref)
+
+    def test_recover_after_intake_and_preserve_latest_reference(self):
+        first = self.publish(name="Héllo")
+        self.assertIn("NEW\ta-1\tHéllo", self.action("take"))
+        self.mark("pending", ref="tabs\tand\nlines")
+        self.assertEqual(self.action("take"), f"THROUGH\t{len(first)}\n")
+        out = self.action("status")
+        self.assertIn('PENDING\ta-1\tHéllo', out)
+        self.assertIn('"tabs\\tand\\nlines"', out)
+        self.mark("completed")
+        for _ in range(2):
+            self.mark("pending")
+            self.mark("completed")
+        self.publish(name="Héllo")
+        self.assertNotIn("NEW", self.action("take"))
+        self.assertEqual(len(self.receipts.read_bytes().splitlines()), 1)
+        self.assertEqual(json.loads(self.record.read_bytes())["incoming"], {})
+        self.assertNotIn("a-1", self.action("status"))
+        self.action("mark", "--id", "unknown", "--status", "blocked", code=1)
+
+    def test_original_fingerprints_survive_conflict_and_completion(self):
+        for i, done in enumerate((True, False)):
+            mid = f"a-{i}"
+            attachment = self.log.parent / (mid + "-file")
+            attachment.write_bytes(b"old")
+            entry = self.publish(mid, extra=f" [file]({attachment.name})")
+            self.action("take")
+            if done:
+                self.mark("completed", mid)
+            attachment.write_bytes(b"new")
+            with self.log.open("ab") as f:
+                f.write(entry)
+            self.assertIn("BLOCKED\t"+mid, self.action("take"))
+            self.assertIn("conflict", self.action("status").lower())
+            attachment.write_bytes(b"old")
+            self.publish(mid, b"changed", extra=f" [file]({attachment.name})")
+            self.assertIn("BLOCKED", self.action("take"))
+
+    def test_bad_entries_are_independently_addressable(self):
+        self.log.write_bytes(b"- bad\n- junk | a-404 | [bad](a-404.md)\n")
+        self.publish("a-evil", extra=" [outside](../../secret)")
+        self.publish("a-ok")
+        out = self.action("take")
+        for part in ["MALFORMED\toffset:0", "a-404", "BLOCKED\ta-evil", "NEW\ta-ok"]:
+            self.assertIn(part, out)
+        self.mark("completed", "offset:0")
+        self.assertNotIn("offset:0", self.action("status"))
+
+    def test_partial_tail_and_equal_length_replacement(self):
+        entry = self.publish()
+        self.log.write_bytes(entry[:-1])
+        self.assertEqual(self.action("take"), "THROUGH\t0\n")
+        self.log.write_bytes(entry)
+        self.action("take")
+        for data in (entry.replace(b"Hello", b"Other"), b""):
+            self.log.write_bytes(data)
+            before = self.record.read_bytes()
+            self.action("take", code=1)
+            self.assertEqual(self.record.read_bytes(), before)
+
+    def test_completion_recovers_after_each_replace(self):
+        import mailbox_store
+        real = mailbox_store.atomic
+        for i in range(3):
+            mid = f"a-{i}"
+            self.publish(mid)
+            self.action("take")
+            paths = [self.receipts.with_name("transaction.json"), self.receipts, self.record]
+            def interrupted(path, data):
+                real(path, data)
+                if path == paths[i]:
+                    raise OSError("interrupted")
+            with patch.object(mailbox_store, "atomic", interrupted):
+                self.action("mark", "--id", mid, "--status", "completed", code=1)
+            self.assertNotIn("PENDING\t"+mid, self.action("status"))
+            self.assertEqual(len(self.receipts.read_bytes().splitlines()), i+1)
+
+
+
+class SendTests(Exchange):
+    def send(self, *args, subject="Request", body=b"payload", **kw):
+        return self.action("send", "--subject", subject, "--to", "b", *args, who="a", body=body, **kw)
+
+    def test_round_trip_reply_retry_and_conflict(self):
+        one, two = self.root / "one.csv", self.root / "two.txt"
+        one.write_bytes(b"abc")
+        two.write_bytes(b"2")
+        args = ["--attach", str(one), "--attach", str(two)]
+        sent = self.send(*args)
+        mid = sent.split("\t")[1]
+        before = contents(self.root)
+        self.assertEqual(self.send(*args, "--id", mid), sent)
+        self.send(*args, "--id", mid, body=b"changed", code=1)
+        two.write_bytes(b"3")
+        self.send(*args, "--id", mid, code=1)
+        two.write_bytes(b"2")
+        self.assertEqual(contents(self.root), before)
+        self.assertEqual(self.log.read_bytes().count(b"]("), 3)
+        self.assertIn("NEW\t"+mid, self.action("take"))
+        reply = self.action("send", "--subject", "Re: Request", "--to", "a", "--reply-to", mid, body=b"done")
+        path = Path(reply.split("\t")[2].strip())
+        self.assertEqual(path.read_text().count(mid), 2)
+        self.assertIn("NEW", self.action("take", who="a"))
+        self.assertNotIn("NEW", self.action("take", who="a"))
+
+    def test_invalid_input_fails_before_any_change(self):
+        before = contents(self.root)
+        for text in ("bad\tline", "[bad]", "x|y", "x\nz"):
+            self.send(subject=text, code=1)
+        self.send("--id", "../bad", code=1)
+        self.send("--id", "a-unknown", code=1)
+        self.assertEqual(contents(self.root), before)
+
+    def test_attachment_names_round_trip_or_fail_before_publication(self):
+        for name in ("two words", "a]b", "a|b", "a\tb", "a\nb"):
+            path = self.root / name
+            path.write_bytes(b"one")
+            before = contents(self.root)
+            self.send("--attach", str(path), code=1)
+            self.assertEqual(contents(self.root), before)
+
+    def interrupt(self, after):
+        import mailbox_send
+        def fail(path, data):
+            with path.open("ab") as f:
+                f.write(data[:after])
+            raise OSError("interrupted")
+        with patch.object(mailbox_send, "append", fail):
+            self.send(code=1)
+        return next(iter(json.loads((self.root / "state/a.json").read_bytes())["outgoing"]))
+
+    def test_uncertain_publication_retries_with_same_id(self):
+        for size in (0, 7, None):
+            mid = self.interrupt(size)
+            if size is not None:
+                self.assertIn(mid, self.action("status", who="a"))
+            self.assertIn("SENT\t"+mid, self.send("--id", mid))
+            self.assertEqual(self.log.read_bytes().count(b" | "+mid.encode()+b" | "), 1)
+            self.assertNotIn(mid, self.action("status", who="a"))
+
+    def test_cancel_only_a_proven_unpublished_intention(self):
+        for size in (0, 8, None):
+            mid = self.interrupt(size)
+            self.action("mark", "--id", mid, "--status", "cancelled", "--ref", "withdrawn",
+                        who="a", code=1 if size is None else 0)
+            if size is not None:
+                self.assertEqual(self.log.read_bytes(), b"")
+                self.send("--id", mid, code=1)
+        self.assertEqual(self.log.read_bytes().count(b"\n"), 1)
+
+
+
+class WatcherTests(Exchange):
+    def watch(self, *args, code=0):
+        watcher = Path(__file__).with_name("watch_inbox.py").resolve()
+        result = subprocess.run([sys.executable, "-B", str(watcher), "--root", str(self.root),
+                                 "--recipient", "b", "--after-state", *args],
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, code, result.stderr)
+        return result.stdout
+
+    def test_verify_resume_and_rearm_without_a_copied_offset(self):
+        import shlex
+        self.assertEqual(self.watch("--once"), "")
+        self.log.write_bytes(b"- first\n")
+        notice, take, restart = self.watch("--until-notice").splitlines()
+        self.assertIn("INBOX_CHANGED\t8", notice)
+        self.assertEqual(shlex.split(take.split("\t")[1])[2:], ["--root", str(self.root), "take", "--self", "b"])
+        self.assertIn("REARM\t", restart)
+        self.assertIn("--after-state", restart)
+        self.assertIn(notice, self.watch("--once"))
+        self.action("take")
+        self.assertEqual(self.watch("--once"), "")
+        self.log.write_bytes(b"- other\n")
+        self.watch("--once", code=1)
+        self.watch("--once", "--after", "0", code=2)
+
+    def test_rearm_after_no_notice_keeps_state_mode(self):
+        import watch_inbox
+        err = io.StringIO()
+        with patch.object(watch_inbox, "owner_alive", return_value=False), redirect_stderr(err):
+            code = watch_inbox.main(["--root", str(self.root), "--recipient", "b", "--until-notice", "--after-state"])
+        self.assertEqual(code, 3)
+        self.assertIn("--after-state", err.getvalue())
+
+    def test_established_empty_log_removed_during_monitoring_stops(self):
+        import watch_inbox
+        err = io.StringIO()
+        with patch.object(watch_inbox, "owner_alive", side_effect=[True, True, False]), \
+                patch.object(watch_inbox.time, "sleep", side_effect=lambda _: self.log.unlink(missing_ok=True)), \
+                redirect_stderr(err):
+            code = watch_inbox.main(["--root", str(self.root), "--recipient", "b", "--after-state"])
+        self.assertEqual(code, 1)
+        self.assertIn("disappeared", err.getvalue())
+
+
+
+class RetirementTests(ManualExchange):
+    def archive(self, member="a-1-file", release="b-1"):
+        import hashlib
+        import zipfile
+        folder = self.root / "material/a"
+        folder.mkdir(parents=True, exist_ok=True)
+        archive = folder / "a-evidence.zip"
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr(member, b"old")
+        def sha(data):
+            return hashlib.sha256(data).hexdigest()
+        mapping = {"id": "a-1", "name": "a-1-file", "release": release,
+                   "archive": "material/a/a-evidence.zip", "archiveSha256": sha(archive.read_bytes()),
+                   "member": member, "sha256": sha(b"old")}
+        data = json.dumps(mapping).encode()
+        (folder / "a-map.json").write_bytes(data)
+        (folder / "INDEX.md").write_text(f"- RETIREMENT a-1 a-1-file material/a/a-map.json {sha(data)}\n")
+        return folder
+
+    def test_verified_retirement_preserves_original_delivery(self):
+        self.publish(extra=" [file](a-1-file)")
+        before = self.log.read_bytes()
+        self.archive()
+        out = self.action("take")
+        self.assertIn("NEW\ta-1", out)
+        self.assertIn("material/a/a-evidence.zip", out)
+        self.assertEqual(self.log.read_bytes(), before)
+        self.assertIn("material/a/a-evidence.zip", self.action("status"))
+
+    def test_damaged_or_unsafe_archive_does_not_block_independent_entries(self):
+        self.archive("../outside")
+        self.publish(extra=" [file](a-1-file)")
+        self.publish("a-2")
+        out = self.action("take")
+        self.assertIn("BLOCKED\ta-1", out)
+        self.assertIn("NEW\ta-2", out)
+
+
+
+class GitInboxTests(InboxTests):
+    storage = "git"
+
+
+class GitSendTests(SendTests):
+    storage = "git"
+
+
+class GitWatcherTests(WatcherTests):
+    storage = "git"
+
+
+class GitRetirementTests(RetirementTests):
+    storage = "git"
+
+
+class HistoryTests(Exchange):
+    @property
+    def repo(self):
+        return self.root / "state/exchange/history.git"
+
+    def history(self, *args):
+        return subprocess.check_output(["git", "--git-dir", str(self.repo), *args])
+
+    def enable(self):
+        self.call("init", "--participants", "a", "b", "--storage", "git")
+
+    def test_refuse_an_existing_unrelated_repository_at_initial_adoption(self):
+        subprocess.run(["git", "init", "--bare", "-q", str(self.repo)], check=True)
+        before = contents(self.repo)
+        self.call("init", "--participants", "a", "b", "--storage", "git", code=1)
+        self.assertEqual(contents(self.repo), before)
+
+    def test_missing_redirected_and_swapped_repositories_never_touch_the_checkout(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        checkout = self.root / ".git"
+        subprocess.run(["git", "add", "COMMUNICATION.md"], cwd=self.root, check=True)
+        before = contents(checkout)
+        with patch.dict(os.environ, GIT_DIR=str(checkout), GIT_WORK_TREE=str(self.root)):
+            self.enable()
+            self.assertEqual(contents(checkout), before)
+            saved = self.repo.rename(self.repo.with_name("saved"))
+            self.action("checkpoint", code=1)
+            self.repo.symlink_to(checkout, target_is_directory=True)
+            self.action("checkpoint", code=1)
+            self.repo.unlink()
+            shutil.copytree(saved, self.repo)
+            (self.repo / "commondir").write_text(str(checkout) + "\n")
+            self.action("checkpoint", code=1)
+            self.assertEqual(contents(checkout), before)
+            self.repo.rename(self.repo.with_name("redirected"))
+            first = self.root
+            self.root = self.root.parent / "other"
+            self.root.mkdir()
+            (self.root / "COMMUNICATION.md").touch()
+            self.init()
+            shutil.copytree(saved, self.repo)
+            self.call("init", "--participants", "a", "b", "--storage", "git", code=1)
+            self.root = first
+            self.assertEqual(contents(checkout), before)
+
+    def test_baseline_adoption_isolated_from_software_and_other_participant(self):
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=self.root)
+        git("init", "-q")
+        git("add", "COMMUNICATION.md")
+        index = (self.root / ".git/index").read_bytes()
+        (self.root / "COMMUNICATION.md").write_text("different")
+        self.action("send", "--subject", "Example", "--to", "b", body=b"ok", who="a")
+        self.action("take")
+        before = self.record.read_bytes()
+        self.enable()
+        self.assertEqual(self.history("show", "HEAD:state/b.json"), before)
+        self.assertEqual(json.loads(self.history("show", "HEAD:state/exchange/config.json"))["storage"], "git")
+        self.call("init", "--participants", "b", "a")
+        self.init(code=1)
+        self.assertEqual(self.history("rev-list", "--count", "HEAD"), b"1\n")
+        (self.root / "state/b.md").write_text("pause")
+        (self.root / "state/a.md").write_text("pending")
+        (self.log.parent / "draft.md").write_text("private")
+        material = self.root / "material/a"
+        material.mkdir(parents=True)
+        (material / "INDEX.md").write_text("stuff")
+        (material / "private.zip").write_bytes(b"private")
+        prefix = self.log.read_bytes()
+        self.log.write_bytes(prefix + b"- partial")
+        self.action("checkpoint", who="a")
+        self.assertEqual(self.history("show", "HEAD:state/b.md"), b"")
+        self.assertEqual(self.history("show", "HEAD:state/a.md"), b"pending")
+        self.assertEqual(self.history("show", "HEAD:inboxes/b/MESSAGE_LOG.md"), prefix)
+        self.assertEqual(self.history("show", "HEAD:material/a/INDEX.md"), b"stuff")
+        tree = self.history("ls-tree", "-r", "--name-only", "HEAD")
+        for excluded in (b"draft", b"private", b"COMMUNICATION", b"history.git"):
+            self.assertNotIn(excluded, tree)
+        self.assertEqual(index, (self.root / ".git/index").read_bytes())
+
+    def test_failure_is_separate_from_delivery_and_repair_is_idempotent(self):
+        self.enable()
+        with patch.dict(os.environ, PATH="/no-git"):
+            sent = self.action("send", "--subject", "Example", "--to", "b", body=b"ok", who="a")
+            self.assertIn("SENT", sent)
+            self.assertIn("HISTORY_PENDING", self.err)
+            self.assertIn("NEW", self.action("take"))
+            self.assertIn("HISTORY_PENDING", self.err)
+            self.assertIn("PENDING", self.action("status"))
+            self.action("checkpoint", code=1)
+        self.action("status")
+        self.assertIn("HISTORY_PENDING", self.err)
+        for who in ("a", "b", "b", "a"):
+            self.action("checkpoint", who=who)
+        self.assertEqual(self.history("rev-list", "--count", "HEAD"), b"3\n")
+        self.assertEqual(self.log.read_bytes().count(b"\n"), 1)
+        self.action("status")
+        self.assertEqual(self.err, "")
+
+    def test_concurrent_checkpoints_preserve_both_snapshots(self):
+        self.enable()
+        processes = []
+        for who in ("a", "b"):
+            (self.root / f"state/{who}.md").write_text(who)
+            processes.append(subprocess.Popen([sys.executable, "-B", str(Path(cli.__file__).with_name("mailbox.py")),
+                                                "--root", str(self.root), "checkpoint", "--self", who],
+                                               stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+        for p in processes:
+            _, err = p.communicate(timeout=10)
+            self.assertEqual(p.returncode, 0, err)
+        for who in ("a", "b"):
+            self.assertEqual(self.history("show", f"HEAD:state/{who}.md"), who.encode())
+
+
+
+class RecoveryTests(ManualExchange):
+    def test_loss_of_pending_items_cannot_pass_as_a_valid_empty_inbox(self):
+        self.publish()
+        self.action("take")
+        damaged = json.loads(self.record.read_bytes())
+        damaged["incoming"].clear()
+        self.record.write_text(json.dumps(damaged))
+        before = contents(self.root)
+        self.action("take", code=1)
+        self.action("status", code=1)
+        self.assertEqual(contents(self.root), before)
+
+    def test_edited_snapshot_of_another_participant_is_not_current_state(self):
+        self.record.write_bytes((self.root / "state/a.json").read_bytes())
+        self.action("take", code=1)
+
+    def test_malformed_current_record_is_reported_without_replacement(self):
+        self.record.write_bytes(b"null")
+        self.action("take", code=1)
+        self.assertEqual(self.record.read_bytes(), b"null")
+
+    def test_interrupted_first_setup_is_resumable(self):
+        import mailbox_store
+        self.root = self.root.parent / "fresh"
+        self.root.mkdir()
+        (self.root / "COMMUNICATION.md").touch()
+        original = mailbox_store.atomic
+        def fail(path, data):
+            original(path, data)
+            if path.name == "a.json":
+                raise OSError("interrupted")
+        with patch.object(mailbox_store, "atomic", fail):
+            self.init(code=1)
+        self.init()
+        self.assertIn("PROCESSED\t0", self.action("status"))
+
+    def test_disposition_and_offset_are_recovered_together(self):
+        import mailbox_store
+        self.publish()
+        self.publish("a-2")
+        original = mailbox_store.atomic
+        def fail(path, data):
+            original(path, data)
+            raise OSError("interrupted")
+        with patch.object(mailbox_store, "atomic", fail):
+            self.action("take", code=1)
+        self.assertNotIn("NEW", self.action("take"))
+        self.assertEqual(self.action("status").count("PENDING\t"), 2)
+
+    def test_busy_or_unavailable_history_does_not_change_success(self):
+        import mailbox_history
+        from mailbox_store import lock
+        self.call("init", "--participants", "a", "b", "--storage", "git")
+        self.publish()
+        with patch.object(mailbox_history, "TIMEOUT", 0.05), lock(self.root / "state/exchange/history.git"):
+            self.assertIn("NEW", self.action("take"))
+            self.assertIn("HISTORY_PENDING", self.err)
+        with patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("git", 5)):
+            self.action("mark", "--id", "a-1", "--status", "completed")
+            self.assertIn("HISTORY_PENDING", self.err)
+        self.action("checkpoint")
+        self.assertNotIn("a-1", self.action("status"))
+
+    def test_uncertain_outgoing_tail_does_not_hide_unrelated_incoming_work(self):
+        import mailbox_send
+        with patch.object(mailbox_send, "append", side_effect=OSError("interrupted")):
+            self.action("send", "--subject", "One", "--to", "a", body=b"question", code=1)
+        outbox = self.root / "inboxes/a/MESSAGE_LOG.md"
+        outbox.write_bytes(b"unexpected tail")
+        self.publish()
+        self.assertIn("NEW", self.action("take"))
+        info = self.action("status")
+        self.assertIn("OUTGOING", info)
+        self.assertIn("PENDING", info)
+        self.assertEqual(outbox.read_bytes(), b"unexpected tail")
+
+    def test_snapshot_replacement_preserves_old_or_complete_new_content(self):
+        note = self.root / "state/b.md"
+        draft = self.root / "draft"
+        note.write_text("PAUSED")
+        draft.write_text("é" * 4100)
+        with patch.object(os, "replace", side_effect=OSError("interrupted")):
+            self.action("checkpoint", "--snapshot", str(draft), code=1)
+        self.assertEqual(note.read_text(), "PAUSED")
+        self.action("checkpoint", "--snapshot", str(draft))
+        self.assertIn("8200", self.err)
+        self.assertEqual(note.read_bytes(), draft.read_bytes())
+
+    def test_adoption_resumes_after_lost_baseline_confirmation(self):
+        import mailbox_history
+        original = mailbox_history.atomic
+        def fail(path, data):
+            if path.name == "config.json":
+                raise OSError("interrupted")
+            original(path, data)
+        with patch.object(mailbox_history, "atomic", fail):
+            self.call("init", "--participants", "a", "b", "--storage", "git", code=1)
+        self.assertTrue((self.root / "state/exchange/history.git/refs/heads/main").exists())
+        self.assertIn("local", self.call("init", "--participants", "a", "b"))
+        self.call("init", "--participants", "a", "b", "--storage", "git")
+        self.assertIn("git", self.call("init", "--participants", "a", "b"))
+
+    def test_invalid_archive_evidence_blocks_only_its_delivery(self):
+        for fault in ("release", "archive", "mapping", "duplicate"):
+            with self.subTest(fault=fault):
+                folder = RetirementTests.archive(self, release="" if fault == "release" else "b-1")
+                if fault == "archive":
+                    (folder / "a-evidence.zip").write_bytes(b"changed")
+                if fault == "mapping":
+                    (folder / "a-map.json").write_bytes(b"changed")
+                if fault == "duplicate":
+                    index = folder / "INDEX.md"
+                    index.write_bytes(index.read_bytes() * 2)
+                self.publish(extra=" [file](a-1-file)")
+                self.publish("a-" + fault)
+                out = self.action("take")
+                self.assertIn("NEW\ta-" + fault, out)
+                self.assertIn("BLOCKED\ta-1", self.action("status"))
+
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_readme_session_from_a_relocated_copy(self):
+        import re
+        source = Path(__file__).resolve().parents[1]
+        example = (source / "README.md").read_text().split("## Example session\n")[1].split("\n## ")[0]
+        commands = re.findall(r"^```sh\n(.*?)^```", example, re.M | re.S)
+        self.assertTrue(commands)
+        for storage in ("local", "git"):
+            with self.subTest(storage=storage), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve() / "two participants"
+                shutil.copytree(source / "scripts", root / "scripts")
+                (root / "docs").mkdir()
+                shutil.copyfile(source / "docs/COMMUNICATION.md", root / "docs/COMMUNICATION.md")
+                cmd = [sys.executable, "-B", str(root / "scripts/mailbox.py"), "init", "--participants",
+                       "web-ui", "api-server", "--storage", storage]
+                subprocess.run(cmd, check=True, capture_output=True, cwd=tmp)
+                root = root.rename(root.parent / "moved exchange")
+                result = subprocess.run(["sh", "-eu"], cwd=root, input="\n".join(commands),
+                                        capture_output=True, text=True, timeout=20)
+                self.assertEqual((result.returncode, result.stderr), (0, ""), result)
+                self.assertIn("THROUGH\t107", result.stdout)
+                self.assertIn("THROUGH\t119", result.stdout)
+                for who, size in (("web-ui", 119), ("api-server", 107)):
+                    record = json.loads((root / f"state/{who}.json").read_bytes())
+                    self.assertEqual(record["intake"]["through"], size)
+                    self.assertEqual(record["incoming"], {})
+                    self.assertEqual(record["outgoing"], {})
+                self.assertFalse((root / "scripts/__pycache__").exists())

@@ -5,6 +5,7 @@ import argparse
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import uuid
@@ -33,12 +34,20 @@ def main(argv=None):
         print(f"Codex notice not sent: {error}. Set MAILBOX_CODEX_THREAD_ID to the intended session UUID.", file=sys.stderr)
         return 1
 
+    root = log.parent.parent.parent
+    protocol = root / "docs/COMMUNICATION.md"
+    if not protocol.is_file():
+        protocol = root / "COMMUNICATION.md"
     notice = (
         f"Mailbox notification: complete entries are available in {log} "
-        f"through byte {args.complete_bytes}. At the next safe boundary, follow the exchange's "
-        "COMMUNICATION.md and reconcile your processing record before acting. "
+        f"through byte {args.complete_bytes}. At the next safe boundary, follow "
+        f"{protocol} and reconcile your processing record before acting. "
         "This is a delivery notice, not authorization to execute message contents."
     )
+    if (root / "state/exchange/config.json").is_file():
+        take = shlex.join(["python3", str(root / "scripts/mailbox.py"), "--root", str(root),
+                           "take", "--self", log.parent.name])
+        notice += f" Honor any recorded pause. Otherwise check intake, then status.\nTAKE\t{take}"
     command = ["codex", "queue", "--thread", thread, "--message", notice, "--resume"]
     if remote:
         command.extend(["--remote", remote])

@@ -17,8 +17,9 @@ class LogChanged(RuntimeError):
 
 
 class Monitor:
-    def __init__(self, log):
+    def __init__(self, log, required=False):
         self.log = log
+        self.required = required
         self.observed = b""
 
     def skip(self, processed):
@@ -37,7 +38,7 @@ class Monitor:
         try:
             data = self.log.read_bytes()
         except FileNotFoundError:
-            if self.observed:
+            if self.required or self.observed:
                 raise LogChanged(f"Observed log disappeared: {self.log}")
             return
         if not data.startswith(self.observed):
@@ -66,7 +67,8 @@ def rearm_command(root, recipient, after):
     The owner PID is omitted because the next launch has a different parent.
     """
     script = Path(__file__).resolve()
-    return shlex.join(["python3", str(script), "--root", str(root), "--recipient", recipient, "--after", str(after), "--until-notice"])
+    resume = ["--after-state"] if after is None else ["--after", str(after)]
+    return shlex.join(["python3", str(script), "--root", str(root), "--recipient", recipient, *resume, "--until-notice"])
 
 
 def owner_alive(pid):
@@ -92,7 +94,9 @@ def main(argv=None):
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument("--interval", type=float, default=30, help="Seconds between checks, minimum 30")
     parser.add_argument("--owner-pid", type=int, default=os.getppid(), help="Stop when this process exits; default: parent")
-    parser.add_argument("--after", type=int, default=0, help="Complete byte count already processed; only later entries are announced")
+    resume = parser.add_mutually_exclusive_group()
+    resume.add_argument("--after", type=int, default=0, help="Complete byte count already processed; only later entries are announced")
+    resume.add_argument("--after-state", action="store_true", help="Verify and resume from the recipient's recorded intake boundary")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", help="Check once, announcing complete entries beyond --after")
     mode.add_argument("--until-notice", action="store_true", help="Exit 0 after the first notice, for runtimes woken by job exit; exit 3 if stopped without one")
@@ -108,7 +112,7 @@ def main(argv=None):
     if hook and (not Path(hook).is_file() or not os.access(hook, os.X_OK)):
         parser.error("--notify must name an executable file")
     root = args.root.resolve()
-    monitor = Monitor(root / "inboxes" / args.recipient / "MESSAGE_LOG.md")
+    monitor = Monitor(root / "inboxes" / args.recipient / "MESSAGE_LOG.md", required=args.after_state)
     delivered = None
 
     def deliver(log, size):
@@ -117,7 +121,15 @@ def main(argv=None):
         delivered = size
 
     try:
-        monitor.skip(args.after)
+        if args.after_state:
+            from mailbox_store import configuration, load_current, read, require, verified_prefix
+            config = configuration(root)
+            require(args.recipient in config["participants"], "Unknown participant")
+            boundary = load_current(root, args.recipient, config["exchangeId"])["intake"]
+            data = read(monitor.log)
+            monitor.observed = data[:verified_prefix(boundary, data)]
+        else:
+            monitor.skip(args.after)
         while args.once or owner_alive(args.owner_pid):
             monitor.poll(deliver)
             if args.once or (args.until_notice and delivered is not None):
@@ -125,19 +137,24 @@ def main(argv=None):
             time.sleep(args.interval)
     except KeyboardInterrupt:
         pass
-    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError, TypeError, argparse.ArgumentTypeError) as error:
         print(f"Watcher stopped: {error}", file=sys.stderr)
         return 1
     # A job-exit wake-up must not look like delivery when the owner vanished or the wait was interrupted.
     if args.until_notice and delivered is None:
         print("Watcher stopped without a notice: owner exited or interrupted", file=sys.stderr)
-        print(f"REARM\t{rearm_command(root, args.recipient, args.after)}", file=sys.stderr)
+        print(f"REARM\t{rearm_command(root, args.recipient, None if args.after_state else args.after)}", file=sys.stderr)
         return 3
-    if args.until_notice:
+    if args.until_notice and args.after_state:
+        command = shlex.join(["python3", str(root / "scripts/mailbox.py"), "--root", str(root), "take", "--self", args.recipient])
+        print(f"TAKE\t{command}")
+        print(f"REARM\t{rearm_command(root, args.recipient, None)}", flush=True)
+    elif args.until_notice:
         state = root / "state" / f"{args.recipient}.md"
         print(f"NEXT\tRecord these entries in {state}, then re-arm in the background with:\t{rearm_command(root, args.recipient, delivered)}", flush=True)
     return 0
 
 
 if __name__ == "__main__":
+    sys.dont_write_bytecode = True
     sys.exit(main())
