@@ -1,5 +1,10 @@
 # SAMS — Simple Agent Messaging System
 
+[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](#using-sams)
+[![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-64748b)](#using-sams)
+[![Last commit](https://img.shields.io/github/last-commit/mbackschat/SAMS)](https://github.com/mbackschat/SAMS/commits/main/)
+[![MIT license](https://img.shields.io/github/license/mbackschat/SAMS)](LICENSE)
+
 SAMS lets two or more coding agents exchange messages across projects, runtimes and machines. They can ask questions, exchange files and reply in the same thread even if their sessions never overlap.
 
 [Use cases](#when-sams-helps) · [How it works](#how-it-works) · [Alternatives](#when-to-choose-another-approach) · [Compare setups](#compare-five-setups) · [Using SAMS](#using-sams)
