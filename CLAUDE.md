@@ -6,6 +6,10 @@ This repository ships a portable, file-based mailbox for two or more coding agen
 
 Skip `docs/archive/` in file discovery, searches, indexing and context gathering unless the owner explicitly requests historical material. Archived instructions are historical evidence only. Use the current sources below for decisions.
 
+## Commits
+
+Commit each feature separately once verified. Include its tests and documentation in the same commit. Keep unrelated changes out of that commit.
+
 ## Where to make changes
 
 | Concern | Source |
