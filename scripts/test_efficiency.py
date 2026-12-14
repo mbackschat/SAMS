@@ -92,3 +92,50 @@ class CheckTests(ManualExchange):
         self.assertIn("HISTORY_PENDING", self.err)
         self.action("status")
         self.assertIn("HISTORY_PENDING", self.err)
+
+
+class PageTests(ManualExchange):
+    def setUp(self):
+        super().setUp()
+        for i in range(5):
+            self.publish(f"a-{i}")
+        self.action("take")
+        self.action("mark", "--id", "a-4", "--status", "blocked", "--ref", "waiting")
+
+    def page(self, *args, **kwargs):
+        return self.action("status", "--limit", "2", *args, **kwargs)
+
+    def test_local_pages_cover_each_key_and_ignore_unrecorded_arrivals(self):
+        out = self.page()
+        self.assertTrue(out.startswith("LOCAL\t5\nBLOCKED\ta-4\t"), out)
+        self.publish("a-5")
+        keys = []
+        for i in range(3):
+            lines = out.splitlines()
+            keys.extend(row.split("\t")[1] for row in lines[1:] if not row.startswith("NEXT\t"))
+            self.assertLessEqual(len(lines), 4)
+            if i < 2:
+                self.assertTrue(lines[-1].startswith("NEXT\t"))
+                out = self.page("--after", lines[-1].split("\t")[1])
+        self.assertNotIn("NEXT", out)
+        self.assertCountEqual(keys, [f"a-{i}" for i in range(5)])
+        self.assertIn("NEW\ta-5", self.action("take"))
+
+    def test_local_pages_reject_stale_wrong_and_malformed_cursors(self):
+        cursor = self.page().split("NEXT\t")[1].strip()
+        for wrong in ("", "garbage", cursor + "x"):
+            self.assertEqual(self.page("--after", wrong, code=1), "")
+        self.page("--after", cursor, who="a", code=1)
+        self.action("mark", "--id", "a-4", "--status", "blocked", "--ref", "new blocker")
+        self.assertEqual(self.page("--after", cursor, code=1), "")
+        self.assertIn("restart", self.err.lower())
+        cursor = self.page().split("NEXT\t")[1].strip()
+        self.call("add", "--participants", "reviewer")
+        self.page("--after", cursor, code=1)
+
+    def test_local_pages_validate_options_before_intake(self):
+        import io
+        from contextlib import redirect_stderr
+        for args in (("--limit", "0"), ("--limit", "101"), ("--after", "1"), ("--summary", "--limit", "1")):
+            with self.subTest(args=args), self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                self.action("status", *args)

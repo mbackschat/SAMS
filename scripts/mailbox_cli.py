@@ -37,7 +37,10 @@ def arguments(argv):
         cmd = commands.add_parser(name, help=description)
         cmd.add_argument("--self", dest="who", type=participant_id, required=True)
         if name == "status":
-            cmd.add_argument("--summary", action="store_true", help="show outstanding counts without details")
+            view = cmd.add_mutually_exclusive_group()
+            view.add_argument("--summary", action="store_true", help="show outstanding counts without details")
+            view.add_argument("--limit", type=int, help="show 1 to 100 locally recorded rows without syncing")
+            cmd.add_argument("--after", help="continue a local page using its NEXT token")
         if name == "checkpoint":
             cmd.add_argument("--snapshot", type=Path, help="replace your recovery note with this UTF-8 file")
         if name == "send":
@@ -51,7 +54,13 @@ def arguments(argv):
             cmd.add_argument("--id", required=True)
             cmd.add_argument("--status", choices=("pending", "blocked", "completed", "cancelled"), required=True)
             cmd.add_argument("--ref", default="", help="next action, result reference or cancellation reason")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.command == "status":
+        if args.limit is not None and not 1 <= args.limit <= 100:
+            parser.error("--limit must be between 1 and 100")
+        if args.after is not None and args.limit is None:
+            parser.error("--after requires --limit")
+    return args
 
 
 def execute(args, source):
@@ -93,14 +102,16 @@ def execute(args, source):
     store = Store(root, args.who, cfg)
     remote = cfg["storage"] == "remote"
     if remote:
-        from mailbox_remote import synchronize
+        from mailbox_remote import local_queue, synchronize
         store.require_replica()
     with lock(store.directory, timeout=31 if remote else 0):
         store.load()
         if args.command == "send" or (args.command in ("status", "check") and not remote):
             reconcile(store)
         pending = []
-        if remote and args.command in ("take", "status", "check"):
+        if remote and args.command == "status" and args.limit:
+            pending = local_queue(store)
+        elif remote and args.command in ("take", "status", "check"):
             pending = synchronize(store) or []
         changed = False
         if args.command == "take":
@@ -110,11 +121,7 @@ def execute(args, source):
         elif args.command == "status" and args.summary:
             summary(store, pending)
         elif args.command == "status":
-            status(store)
-            for mid, recipient in pending:
-                print("QUEUED" if recipient else "UNCONFIRMED", mid, recipient or "", sep="\t")
-            for key, item in store.outgoing.items():
-                print("OUTGOING", key, item["subject"], store.destination(item), sep="\t")
+            status(store, pending, args.limit, args.after)
         elif args.command == "mark":
             changed = (cancel if args.status == "cancelled" else mark)(store, args)
         elif args.command == "send":

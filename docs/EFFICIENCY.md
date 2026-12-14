@@ -1,6 +1,6 @@
 # Proposal — Reliable delivery and efficient checks in SAMS
 
-**Implementation status.** [Routine checks](PLAYBOOK.md#routine-checks) and `status --summary` are available. Paging and reduced receipt writes remain proposed. The [playbook](PLAYBOOK.md) and [communication protocol](COMMUNICATION.md) remain authoritative for current exchanges.
+**Implementation status.** [Routine checks](PLAYBOOK.md#routine-checks), `status --summary` and [local paging](COMMUNICATION.md#browse-outstanding-work) are available. Reduced receipt writes remain proposed. The [playbook](PLAYBOOK.md) and [communication protocol](COMMUNICATION.md) remain authoritative for current exchanges.
 
 **Preserve every published message, including while its recipient is unavailable.** An agent waiting on one reply should be able to find it without rereading every outstanding request or synchronizing twice. Keep the shared-folder baseline, Python standard library, human-readable messages and optional dedicated Git transport. Reject an optimization if it weakens recovery or makes delivery depend on a live agent.
 
@@ -82,7 +82,7 @@ An interrupted check can commit intake before returning output. The next check s
 
 ### Select details without losing work
 
-| Proposed invocation after `python3 scripts/mailbox.py` | Contract |
+| Invocation after `python3 scripts/mailbox.py` | Contract |
 |---|---|
 | `status --self api-server --summary` | Same outstanding counts as `check`, omitting `NEW`. Retains the existing status synchronization and leaves intake untouched. |
 | `status --self api-server --limit 10` | Browse locally recorded outstanding work without synchronizing or advancing intake. Label the view as local. Return at most ten detail rows, prioritizing blocked and uncertain work, then a tab-separated `NEXT` row with an opaque continuation string if more remain. |

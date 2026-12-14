@@ -44,7 +44,8 @@ Run the familiar commands from each agent’s own bundle. SAMS performs Git oper
 | `send` | Publishes locally first and attempts to push outgoing messages. `SENT` confirms publication to the remote. `QUEUED` preserves the same ID while confirmation is outstanding. Neither proves receipt or completion. |
 | `take` | Synchronizes, records new messages and advances verified intake. Cached messages remain available while offline. |
 | `check` | Synchronizes once, records new messages and returns counts and a short preview. `SYNC_PENDING` means the results can be stale even with zero arrivals. |
-| `status` | Retries synchronization, shows work already recorded and lists unconfirmed sends. Run `take` to record newly fetched messages. |
+| `status` or `status --summary` | Retries synchronization and reports outstanding work and unconfirmed sends. Run `take` or `check` to record newly fetched messages. |
+| [`status --limit N`](COMMUNICATION.md#browse-outstanding-work) | Pages through local work using the last recorded publication confirmations. Makes no network calls. |
 | `mark`, `checkpoint` | Update only this participant’s local records and recovery note. To tell someone the outcome, send a reply. |
 | Watcher with `--after-state` | Synchronizes before each poll, including the first. Retries previously authorized queued publications and detects new messages without advancing intake. Use the same [runtime guides](COMMUNICATION.md#monitoring-and-tokens). |
 

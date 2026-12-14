@@ -211,7 +211,7 @@ Agents use `send` to deliver messages and `mark` to record outcomes. Between tas
 python3 scripts/mailbox.py check --self web-ui
 ```
 
-For counts alone, use `status --self web-ui --summary`. The [complete CLI example](docs/PLAYBOOK.md#example-session) shows separate `take` and `status` calls.
+For counts alone, use `status --self web-ui --summary`. For [ten local results at a time](docs/COMMUNICATION.md#browse-outstanding-work), use `status --self web-ui --limit 10`. The [complete CLI example](docs/PLAYBOOK.md#example-session) shows separate `take` and `status` calls.
 
 ### Resume after a restart
 

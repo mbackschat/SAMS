@@ -303,6 +303,24 @@ def receive_messages(repo, store, heads):
         store.save()
 
 
+def confirmed_tree(repo, store):
+    repo.verify(store.exchange_id.encode())
+    acknowledged = repo.refs("refs/sams/seen")[store.who]
+    return acknowledged, repo.tree(acknowledged)
+
+
+def local_queue(store):
+    """Inspect cached publication confirmations without fetching or pushing."""
+    reconcile(store)
+    try:
+        repo = Transport(store.root, store.cfg["remote"])
+        _, confirmed = confirmed_tree(repo, store)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"SYNC_PENDING\t{error}", file=sys.stderr)
+        return [(mid, None) for mid, _ in pending_messages(store, {})]
+    return pending_messages(store, confirmed)
+
+
 def synchronize(store, receive=True, quiet=False):
     """Report unconfirmed deliveries separately from successful local writes."""
     # A complete publication can outlive the sender process that would have
@@ -312,9 +330,7 @@ def synchronize(store, receive=True, quiet=False):
     confirmed = None
     try:
         repo = Transport(store.root, store.cfg["remote"])
-        repo.verify(store.exchange_id.encode())
-        acknowledged = repo.refs("refs/sams/seen")[store.who]
-        confirmed = repo.tree(acknowledged)
+        acknowledged, confirmed = confirmed_tree(repo, store)
         heads = repo.fetch()
         local = verify_writer(repo, store, acknowledged, heads)
         if receive:

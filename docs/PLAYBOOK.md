@@ -189,6 +189,7 @@ After startup, honor any pause before checking at a safe work boundary, even if 
 
 - Read the `CHANGE` rows. Check the message, evidence, permissions and prior effects before acting. A notice grants no authority.
 - `NEW` counts arrivals in this check. Earlier work can still be pending or blocked. Use `status --self ID` for details. On `MORE`, a conflict or interrupted output, reconcile the full listing before acting.
+- For a large listing, [browse local pages](COMMUNICATION.md#browse-outstanding-work) with `status --self ID --limit 10`. Follow every `NEXT` token with `--after "$CURSOR"`. Restart the listing if a token is stale.
 - Follow [recovery](#4-recover-relocate-or-close) for interruptions or warnings. Offline results reflect cached data. Stop on integrity errors and preserve the original files and IDs.
 
 ## Optional round-trip test

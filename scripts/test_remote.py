@@ -173,6 +173,23 @@ class RemoteTests(unittest.TestCase):
         summary = self.action("bob", "check", warning="SYNC_PENDING")
         self.assertIn("NEW\t0\nPENDING\t0\n", summary)
 
+    def test_local_pages_show_remote_queue_without_network_activity(self):
+        offline = self.repo.rename(self.base / "offline.git")
+        mids = [self.send(label="QUEUED", warning="SYNC_PENDING") for _ in range(2)]
+        offline.rename(self.repo)
+        out = io.StringIO()
+        args = ["--root", str(self.base / "alice"), "status", "--self", "alice", "--limit", "1"]
+        with patch.object(Transport, "network", side_effect=AssertionError("unexpected network")), redirect_stdout(out):
+            self.assertEqual(mailbox_cli.main(args), 0)
+            cursor = out.getvalue().split("NEXT\t")[1].strip()
+            self.assertEqual(mailbox_cli.main([*args, "--after", cursor]), 0)
+        for mid in mids:
+            self.assertIn("QUEUED\t" + mid, out.getvalue())
+        self.assertNotIn("NEW", self.action("bob", "take"))
+        self.action("alice", "check")
+        self.action("alice", "status", "--limit", "1", "--after", cursor, code=1)
+        self.assertEqual(self.action("bob", "take").count("NEW\t"), 2)
+
     def test_late_membership_keeps_original_fingerprint_and_writer_boundaries(self):
         mid = self.send()
         self.assertIn(mid, self.action("bob", "take"))

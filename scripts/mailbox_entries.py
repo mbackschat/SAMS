@@ -4,7 +4,7 @@ from datetime import datetime
 import json
 import re
 
-from mailbox_store import digest, empty_boundary, read, require, safe, verified_prefix
+from mailbox_store import digest, empty_boundary, encode, read, require, safe, verified_prefix
 from mailbox_retirement import archived
 
 
@@ -204,10 +204,51 @@ def summary(store, pending):
     print("UNCONFIRMED", uncertain, sep="\t")
 
 
-def status(store):
-    report_boundaries(store, "PROCESSED")
+def outstanding(store, pending):
     for key, item in store.incoming.items():
+        yield item["status"].upper(), key, item
+    for key, recipient in pending:
+        yield "QUEUED" if recipient else "UNCONFIRMED", key, recipient
+    for key, item in store.outgoing.items():
+        yield "OUTGOING", key, item
+
+
+def print_detail(store, label, key, item):
+    if label in ("QUEUED", "UNCONFIRMED"):
+        print(label, key, item or "", sep="\t")
+    elif label == "OUTGOING":
+        print(label, key, item["subject"], store.destination(item), sep="\t")
+    else:
         folder = store.inbox(store.sender(item)).parent
         path = "" if key.startswith("offset:") else folder / (key + ".md")
         archives = [json.dumps(item["archives"])] if "archives" in item else []
-        print(item["status"].upper(), key, item["subject"], path, *archives, json.dumps(item["ref"]), sep="\t")
+        print(label, key, item["subject"], path, *archives, json.dumps(item["ref"]), sep="\t")
+
+
+def status(store, pending, limit, after):
+    rows = outstanding(store, pending)
+    if limit is None:
+        report_boundaries(store, "PROCESSED")
+        for row in rows:
+            print_detail(store, *row)
+        return
+
+    priority = {"BLOCKED": 0, "UNCONFIRMED": 1, "OUTGOING": 2, "QUEUED": 3, "PENDING": 4}
+    page = sorted(rows, key=lambda row: (priority[row[0]], row[1]))
+    # Bind the offset to the actual listing, including changed references and
+    # confirmations, without storing a second copy of the inbox between calls.
+    def cursor(offset):
+        context = [store.exchange_id, store.who, store.cfg["participants"], page, offset]
+        return f"{offset}-{digest(encode(context))}"
+
+    start = 0
+    if after is not None:
+        error = "Invalid or stale cursor. Restart the listing without --after."
+        require(re.fullmatch(r"[1-9][0-9]{0,18}-[a-f0-9]{64}", after), error)
+        start = int(after.split("-")[0])
+        require(start < len(page) and cursor(start) == after, error)
+    print("LOCAL", len(page), sep="\t")
+    for row in page[start:start+limit]:
+        print_detail(store, *row)
+    if start + limit < len(page):
+        print("NEXT", cursor(start + limit), sep="\t")

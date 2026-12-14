@@ -151,6 +151,14 @@ At startup or after compaction follow [Monitoring and tokens](#monitoring-and-to
 
 Up to ten `CHANGE` rows follow with outcome, sender, key and, for valid arrivals, the message path. A later conflict overrides an earlier success for the same key. `MORE` gives the omitted count. Limits apply only to the preview. Errors and synchronization warnings remain visible on stderr.
 
+### Browse outstanding work
+
+Use `status --self ID --limit N` to browse the local record without fetching, pushing or taking new messages. Choose 1–100 rows. `LOCAL` gives the total before the first detail row. Blocked work and uncertain sends appear first. Within each category, rows sort by key. The optional final `NEXT` row contains the continuation token.
+
+For the next page, repeat with `--after "$CURSOR"` using the exact token. If the roster, participant, exchange or listing changes, restart without `--after`. Finish reviewing all pages before changing dispositions. Use full `status` for a fresh synchronization. The count-only `--summary` option cannot be combined with paging.
+
+### Delivery records
+
 | Output | Meaning |
 |---|---|
 | `NEW`, `BLOCKED`, `MALFORMED` | Intake recorded a pending delivery or an issue requiring reconciliation. Other entries can proceed. |
