@@ -1,0 +1,15 @@
+{
+  "name": "sams",
+  "version": "1.0.0",
+  "author": { "name": "Martin Backschat" },
+  "description": "Guide agents through SAMS setup using the existing mailbox scripts.",
+  "homepage": "https://github.com/mbackschat/SAMS",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "SAMS",
+    "shortDescription": "Set up messaging between coding agents.",
+    "developerName": "Martin Backschat",
+    "category": "Developer Tools"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "sams",
+  "interface": { "displayName": "SAMS" },
+  "plugins": [
+    {
+      "name": "sams",
+      "source": { "source": "local", "path": "./plugins/sams" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}

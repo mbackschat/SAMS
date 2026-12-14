@@ -16,6 +16,32 @@ Check with the owner which storage the agents share. Identical paths inside two 
 
 For a new role that was not planned at setup, [add a participant later](#add-a-participant-later). For a replacement session or container, resume from the existing bundle. Never register the same ID in a fresh bundle to work around missing storage.
 
+## Install the setup skill
+
+The optional `sams` plugin provides one skill, `sams-setup`. Install it on the agent guiding setup. Other agents can use the prompts it generates. The plugin uses each exchange’s own SAMS scripts and playbook. It can help you prepare a fresh copy if you need one.
+
+Run the two terminal commands for your CLI once. For a local install from a full SAMS checkout, run them from its root and replace `mbackschat/SAMS` with `"$PWD"` in the first command. Keep that checkout available for updates.
+
+**[Claude Code](https://code.claude.com/docs/en/plugin-marketplaces)**
+
+```console
+claude plugin marketplace add mbackschat/SAMS
+claude plugin install sams@sams
+```
+
+**[Codex CLI](https://developers.openai.com/plugins/build/plugins)**
+
+```console
+codex plugin marketplace add mbackschat/SAMS
+codex plugin add sams@sams
+```
+
+Open a new session. Type `/sams:sams-setup` in Claude Code or choose `sams:sams-setup` from the `$` menu in Codex. You can start with ordinary language.
+
+> I have one agent building a dashboard on my laptop and another running tests in a container. They can both write to the same folder. Help me connect them.
+
+The skill asks for missing details and proposes names and storage. Confirm the plan, then give each other agent its prepared prompt. The GitHub repository used to install the plugin must never serve as the exchange’s Git remote.
+
 ## Guided setup
 
 When the owner asks for guidance, ask only for missing details. If a prompt still contains placeholders, resolve them with the owner before running commands.

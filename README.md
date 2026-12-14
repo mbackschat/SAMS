@@ -143,7 +143,9 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 
 ## Using SAMS
 
-Each agent needs Python 3.9+ on macOS or Linux. For [guided setup](docs/PLAYBOOK.md#guided-setup), give one agent this prompt. The only value you need to supply is `<ROOT>`. If the agent can open `/shared/sams/docs/PLAYBOOK.md`, replace `<ROOT>` with `/shared/sams`.
+Each agent needs Python 3.9+ on macOS or Linux. For an interactive start, [install the optional setup skill](docs/PLAYBOOK.md#install-the-setup-skill) and type `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. Describe what each agent does and where it runs. The skill suggests names and a setup, then gives you a filled-in prompt for each teammate.
+
+**Without a plugin**, give one agent this [guided setup](docs/PLAYBOOK.md#guided-setup) prompt. If the agent can open `/shared/sams/docs/PLAYBOOK.md`, replace `<ROOT>` with `/shared/sams`.
 
 ```text
 Follow <ROOT>/docs/PLAYBOOK.md. Guide me through SAMS setup.
