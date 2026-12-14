@@ -1,3 +1,5 @@
 inboxes/
 state/
 material/
+docs/archive/*
+!docs/archive/.ignore
