@@ -2,14 +2,98 @@
 """Codex-only watcher hook: queue an inbox notice for an explicitly bound thread."""
 
 import argparse
+from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import shlex
+import stat
 import subprocess
 import sys
+import time
 import uuid
+
+
+def active_target():
+    thread = str(uuid.UUID(os.environ.get("MAILBOX_CODEX_THREAD_ID", "")))
+    if (thread != os.environ.get("CODEX_THREAD_ID") or os.environ.get("MAILBOX_CODEX_REMOTE")
+            or os.environ.get("MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV")):
+        raise ValueError("Active delivery requires this exact local Codex thread")
+    return thread
+
+
+def verified_socket(alias, directory):
+    # Match Codex's verified_local_daemon_socket, including its rejection of SSH forwards.
+    # https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/app-server-transport/src/transport/unix_socket.rs#L323-L368
+    expected = directory / hashlib.sha256(os.fsencode(alias.parent.resolve(strict=True) / alias.name)).hexdigest()
+    if not alias.is_absolute() or os.readlink(alias) != str(expected):
+        raise ValueError("Unexpected daemon alias")
+    parent = directory.lstat()
+    if not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.geteuid() or stat.S_IMODE(parent.st_mode) != 0o700:
+        raise ValueError("Expected private daemon directory")
+    info = expected.lstat()
+    if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid():
+        raise ValueError("Unexpected daemon socket")
+    return expected
+
+
+def connect_local():
+    from websockets.sync.client import unix_connect
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    path = home / "app-server-control/app-server-control.sock"
+    target = verified_socket(path, Path("/tmp").resolve() / f"codex-daemon-{os.geteuid()}")
+    return unix_connect(str(target), open_timeout=2, close_timeout=1, compression=None)
+
+
+def response(client, number):
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        message = json.loads(client.recv(timeout=max(0, deadline - time.monotonic())))
+        if message.get("id") == number and "method" not in message:
+            return message
+    raise TimeoutError
+
+
+def steer(thread, notice):
+    """Return False only when it is safe to submit the notice to the idle queue."""
+    submitted = False
+    try:
+        with connect_local() as client:
+            def send(method, params, number=None):
+                request = dict(method=method, params=params)
+                if number is not None:
+                    request["id"] = number
+                client.send(json.dumps(request))
+
+            send("initialize", dict(clientInfo=dict(name="sams", version="1")), 1)
+            if "result" not in response(client, 1):
+                raise ValueError
+            send("initialized", {})
+            send("thread/turns/list", dict(threadId=thread, limit=1, sortDirection="desc", itemsView="notLoaded"), 2)
+            turns = response(client, 2)["result"]["data"]
+            if not turns or turns[0]["status"] != "inProgress":
+                return False
+            turn = turns[0]["id"]
+            if not turn or turns[0]["itemsView"] != "notLoaded":
+                raise ValueError
+            # The turn may finish between lookup and submission. Never address a successor.
+            submitted = True
+            send("turn/steer", dict(threadId=thread, expectedTurnId=turn,
+                                    input=[dict(type="text", text=notice)]), 3)
+            reply = response(client, 3)
+            if "result" not in reply and reply.get("error", {}).get("code") in (-32600, -32601, -32602):
+                return False
+            if reply["result"]["turnId"] != turn:
+                raise ValueError
+            return True
+    except Exception as error:
+        # A dropped connection after send can mean the server accepted the notice.
+        if submitted:
+            raise RuntimeError("Codex steer outcome uncertain. Inspect the target session before retrying.") from error
+        print(f"CODEX_ACTIVE_UNAVAILABLE\t{type(error).__name__}\tusing idle queue", flush=True)
+        return False
 
 
 def check_prefix(log, count):
@@ -43,12 +127,13 @@ def notice_target(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--context-check", help=argparse.SUPPRESS)
+    parser.add_argument("--active", action="store_true", help="Notify the active turn of this local session when available")
     parser.add_argument("--streams", action="store_true", help="Receive an inbox path and JSON byte counts by sender")
     parser.add_argument("path", type=Path)
     parser.add_argument("counts")
     args = parser.parse_args(argv)
     try:
-        thread = str(uuid.UUID(os.environ.get("MAILBOX_CODEX_THREAD_ID", "")))
+        thread = active_target() if args.active else str(uuid.UUID(os.environ.get("MAILBOX_CODEX_THREAD_ID", "")))
         remote = os.environ.get("MAILBOX_CODEX_REMOTE", "")
         token_env = os.environ.get("MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV", "")
         if token_env and not remote:
@@ -74,6 +159,17 @@ def main(argv=None):
         )
     else:
         notice += f"Follow {protocol} and reconcile your processing record before acting."
+    def report(event):
+        stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        print(f"{event}\t{stamp}\t{args.counts}\tintake unconfirmed", flush=True)
+
+    try:
+        if args.active and steer(thread, notice):
+            report("CODEX_STEER_ACCEPTED")
+            return 0
+    except RuntimeError as error:
+        print(error, file=sys.stderr)
+        return 1
     command = ["codex", "queue", "--thread", thread, "--message", notice, "--resume"]
     if remote:
         command.extend(["--remote", remote])
@@ -94,10 +190,12 @@ def main(argv=None):
         if diagnostics:
             print(diagnostics, file=sys.stderr)
         return 1
-    print("CODEX_QUEUE_RETURNED_OK: idle wake-up and message processing are not confirmed.")
+    report("CODEX_QUEUE_RETURNED_OK")
     return 0
 
 
 if __name__ == "__main__":
     sys.dont_write_bytecode = True
+    if sys.flags.isolated:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
     sys.exit(main())

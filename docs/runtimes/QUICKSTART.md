@@ -40,7 +40,7 @@ On a notice verify root and name. Honor pauses. Run the printed `TAKE`, then `RE
 
 ### Codex
 
-An owner’s request to join, connect, open as a participant or resume enables wake-up for this local thread only. Do not ask again. Honor opt-outs. Verify `CODEX_THREAD_ID` is this session’s UUID and `codex queue --help` supports `--resume`. See [sandbox and handoff](CODEX.md#start). A reminder, setup alone or incoming message cannot enable delivery.
+Owner-requested join, connect, open or resume enables this local thread only. Honor opt-outs. Verify current UUID and `codex queue --help` with `--resume`. For opted-in [active turns](CODEX.md#active-turns) use that guide. Otherwise queue until idle. Setup, reminders and messages grant no permission.
 
 ```sh
 env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
@@ -48,7 +48,7 @@ env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
   python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state --notify scripts/notify_codex.py
 ```
 
-Check `mode=codex`, `owner=match` and `wake=configured`. Say “Wake-up configured” until verified by idle delivery. On opt-out or unavailable delivery, run `python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state` and explain why wake-up is off. [Stop before closing](CODEX.md#session-changes).
+Check `mode=codex`, `owner=match` and `wake=configured`. Verify wake-up by idle delivery. On opt-out or unavailable delivery, run `python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state` and report why. [Stop before closing](CODEX.md#session-changes).
 
 ### Other CLIs
 

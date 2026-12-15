@@ -195,6 +195,8 @@ def register_watcher(store, args):
         mode = "codex" if args.notify.resolve() == builtin else "hook"
     record = dict(exchange=store.exchange_id, recipient=store.who, pid=os.getpid(),
                   mode=mode, session=session_key(store, mode, launching=True))
+    if args.codex_active:
+        record["activeTurn"] = True
     path = safe(store.directory / "watcher.json")
     with tempfile.NamedTemporaryFile(dir=store.directory, prefix=".watcher-", delete=False) as handle:
         try:
@@ -250,8 +252,11 @@ def watcher_status(store):
     owner = "unknown"
     if key and record["session"]:
         owner = "match" if key == record["session"] else "different"
-    return dict(state="running", pid=record["pid"], owner=owner, mode=mode,
-                wake="detection-only" if mode == "detection" else "configured")
+    result = dict(state="running", pid=record["pid"], owner=owner, mode=mode,
+                  wake="detection-only" if mode == "detection" else "configured")
+    if record.get("activeTurn"):
+        result["activeTurn"] = True
+    return result
 
 
 def main(argv=None, *, binding=None):
@@ -270,7 +275,9 @@ def main(argv=None, *, binding=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", help="Check once using the selected resume mode")
     mode.add_argument("--until-notice", action="store_true", help="Exit 0 after the first notice, for runtimes woken by job exit; exit 3 if stopped without one")
-    parser.add_argument("--notify", type=Path, help="Executable receiving LOG BYTES or --streams INBOX COUNTS_JSON")
+    delivery = parser.add_mutually_exclusive_group()
+    delivery.add_argument("--notify", type=Path, help="Executable receiving LOG BYTES or --streams INBOX COUNTS_JSON")
+    delivery.add_argument("--codex-active", action="store_true", help="Notify the current local Codex turn or use the idle queue")
     args = parser.parse_args(argv)
     if args.after is None:
         args.after = 0
@@ -280,14 +287,27 @@ def main(argv=None, *, binding=None):
         parser.error("--interval must be finite and at least 30 seconds")
     if args.owner_pid <= 0:
         parser.error("--owner-pid must be positive")
+    if args.codex_active:
+        if args.until_notice or not args.after_state:
+            parser.error("--codex-active requires --after-state without --until-notice")
+        try:
+            from notify_codex import active_target
+            active_target()
+            from websockets.sync.client import unix_connect
+        except (ValueError, ImportError) as error:
+            parser.error(f"Cannot enable active Codex delivery: {error}")
+        args.notify = Path(__file__).resolve().with_name("notify_codex.py")
     hook = str(args.notify.resolve()) if args.notify else None
     if hook and (not Path(hook).is_file() or not os.access(hook, os.X_OK)):
         parser.error("--notify must name an executable file")
     root = args.root.resolve()
     try:
         with watcher_lock(root, args, binding):
+            if args.codex_active:
+                hook = [sys.executable, "-I", "-B", hook, "--active"]
             if binding and hook:
-                hook = [hook, "--context-check", binding.command("run", "check", "--read")]
+                hook = [hook] if isinstance(hook, str) else hook
+                hook.extend(["--context-check", binding.command("run", "check", "--read")])
             return watch(root, args, hook, binding)
     except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError, TypeError, argparse.ArgumentTypeError) as error:
         print(f"Watcher stopped: {error}", file=sys.stderr)
@@ -366,4 +386,6 @@ def watch(root, args, hook, binding=None):
 
 if __name__ == "__main__":
     sys.dont_write_bytecode = True
+    if sys.flags.isolated:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
     sys.exit(main())

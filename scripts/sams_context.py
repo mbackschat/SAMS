@@ -317,10 +317,13 @@ class BoundConversation:
         options = ["--root", str(self.root), "--recipient", self.who, "--after-state"]
         if args.until_notice:
             options.append("--until-notice")
-        if args.codex:
+        if args.codex or args.codex_active:
             if args.runtime != "codex" or os.environ.get("MAILBOX_CODEX_THREAD_ID") != self.item["session"]:
                 raise ValueError("Explicit Codex target must match this session")
-            options.extend(["--notify", str(Path(__file__).resolve().with_name("notify_codex.py"))])
+            if args.codex_active:
+                options.append("--codex-active")
+            else:
+                options.extend(["--notify", str(Path(__file__).resolve().with_name("notify_codex.py"))])
         return watch_inbox.main(options, binding=self)
 
 
@@ -353,6 +356,7 @@ def main():
             mode = command.add_mutually_exclusive_group()
             mode.add_argument("--until-notice", action="store_true")
             mode.add_argument("--codex", action="store_true", help="queue to the explicitly authorized current thread")
+            mode.add_argument("--codex-active", action="store_true", help="also target an active turn of this local thread")
         if name == "bind":
             command.add_argument("--root", required=True, type=Path)
             command.add_argument("--self", required=True, dest="who")

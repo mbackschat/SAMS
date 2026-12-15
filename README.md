@@ -275,7 +275,7 @@ The check leaves your files and messages untouched. See the [changelog](docs/CHA
 
 - [Agent setup playbook](docs/PLAYBOOK.md) covers setup commands, verification and troubleshooting.
 - [Communication rules](docs/COMMUNICATION.md) define publication, authorization, recovery and evidence handling.
-- [Codex](docs/runtimes/CODEX.md) can queue notices to a specific thread.
+- [Codex](docs/runtimes/CODEX.md) queues notices until idle. Opt into [active-turn notices](docs/runtimes/CODEX.md#active-turns) for long tasks.
 - [Claude Code](docs/runtimes/CLAUDE-CODE.md) uses background job completion and re-arms after each notice.
 - [CLI compatibility](docs/runtimes/CLI-SUPPORT.md) covers shared skill discovery, verified versions and delivery limits.
 

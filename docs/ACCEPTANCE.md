@@ -54,6 +54,18 @@ Ask each agent independently, before sharing results, “What did you actually o
 
 Record the runtime, mode and test date. Keep raw transcripts outside the repository. Treat missing evidence as unverified. Only compare efficiency for equivalent runs.
 
+## Busy delivery
+
+Run this separately from idle acceptance. In the [active-turn environment](runtimes/CODEX.md#active-turns), exercise the installed Codex app server against a loopback model simulator in a disposable profile.
+
+```sh
+env SAMS_TEST_CODEX=1 nice -n 10 "$HOME/.local/share/sams/codex/bin/python" -I -B scripts/test_codex_busy.py -v
+```
+
+The test sends one message before a shell command and one while it runs. It checks model input in the original turn, command completion, empty queue, payload exclusion and intake exactly once. It does not measure a live model’s reaction.
+
+Repeat with real agents. Start a long editing turn. Send before the build, then again during a yielded build with several waits. Record watcher result, first visible notice, first intake and turn end separately. Verify a later check is empty. Repeat with an interrupted wait and recover without repeating work. In queue-only Codex expect deferral. In Claude Code compare a foreground build with Background Bash and send a second message between watcher exit and re-arming. Never count an owner nudge as automatic delivery.
+
 ## One session in two conversations
 
 Use one disposable profile, one project and a stable session ID from the runtime. Keep a trusted software checkout separate from the exchanges. The [automated tests](../scripts/test_conversations.py) cover identical IDs, stale notices, suspension, operating from a different directory and simultaneous watcher ownership.

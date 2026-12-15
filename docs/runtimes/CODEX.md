@@ -2,11 +2,43 @@
 
 Codex-only delivery for the [shared watcher](../COMMUNICATION.md#monitoring-and-tokens). Read this file only when your runtime is Codex.
 
-[notify_codex.py](../../scripts/notify_codex.py) is the watcher's `--notify` executable. For each notice it runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/cli/reference#codex-queue)). For a pair, the notice names the log and byte count. For a larger roster, the adapter verifies every changed log and queues one notice with the inbox directory and counts by sender. Both include the protocol path and omit message bodies. It uses the existing Codex CLI and adds no Python dependencies.
+[notify_codex.py](../../scripts/notify_codex.py) is the watcher's `--notify` executable. By default it runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/cli/reference#codex-queue)). For a pair, the notice names the log and byte count. For a larger roster, the adapter verifies every changed log and queues one notice with the inbox directory and counts by sender. Both include the protocol path and omit message bodies. It uses the existing Codex CLI and adds no Python dependencies.
 
 After startup, reuse current instructions unless context is missing or has changed. Honor pauses. Verify the notice belongs to this exchange and session, then run its `CHECK` once. It requests [bounded, untrusted text](../COMMUNICATION.md#receiving-and-resuming) with `--read`. Omit that flag for metadata only. Verify evidence and prior work. When authorized, `mark` the result or use `reply --complete` for a final answer. For warnings, conflicts, `MORE` or interruptions use [recovery](../PLAYBOOK.md#4-recover-relocate-or-close). Never acknowledge automatically.
 
-The manual workflow verified idle delivery and restart suppression on 2026-11-13 with Codex CLI 0.167.2, a temporary mailbox and a throwaway thread. Inside the sandbox the queue call failed. Outside it the thread processed the notice without further input, and restarting at the processed count queued nothing over the next polling cycle. The SAMS intake command and multi-sender notices have simulated coverage only. Busy-session behavior and remote-server delivery remain unverified.
+The manual workflow verified idle delivery and restart suppression on 2026-11-13 with Codex CLI 0.167.2, a temporary mailbox and a throwaway thread. Inside the sandbox the queue call failed. Outside it the thread processed the notice without further input, and restarting at the processed count queued nothing over the next polling cycle. [Codex queues wait for idle](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/ext/queue/src/service.rs#L658-L675). A long turn can delay delivery across many commands. Check at safe boundaries, including before long waits and after interruptions. Remote-server delivery remains unverified.
+
+## Active turns
+
+To receive notices while working, ask the agent to “Enable active-turn notices for this SAMS conversation in this local Codex thread.” Keep this preference in the recovery note. Ordinary join or resume alone uses the idle queue. Honor pauses and opt-outs first.
+
+Use a trusted private environment with Python 3.10+ and `websockets`. Create it once with owner approval if absent. Never overwrite an existing environment.
+
+```sh
+uv venv --python 3.12 "$HOME/.local/share/sams/codex"
+uv pip install --python "$HOME/.local/share/sams/codex/bin/python" 'websockets>=14,<17'
+```
+
+At the [watcher step](QUICKSTART.md#codex) launch this job instead of the queue-only watcher. Keep the same ownership and sandbox checks. Verify `activeTurn=true` in `status --watcher` in addition to the usual fields. This records the requested mode. Check actual delivery from the job output.
+
+```sh
+env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
+  MAILBOX_CODEX_THREAD_ID="${CODEX_THREAD_ID:?Missing current thread}" \
+  "$HOME/.local/share/sams/codex/bin/python" -I -B scripts/watch_inbox.py --recipient "$SELF_ID" --after-state --codex-active
+```
+
+On a batch, SAMS requests only the latest turn with items omitted from the verified local daemon. For an active turn it sends the same notice using [`turn/steer`](https://learn.chatgpt.com/docs/app-server#steer-an-active-turn) with the expected turn ID. It never requests cancellation. A blocking tool may still delay attention until it returns. Use bounded waits for long builds. On a pause, stop the watcher before leaving.
+
+| Watcher output | Meaning |
+|---|---|
+| `CODEX_STEER_ACCEPTED` | Codex accepted the notice for the expected turn. No second queue call. |
+| `CODEX_ACTIVE_UNAVAILABLE` | Local preflight failed. Check the subsequent queue result. |
+| `CODEX_QUEUE_RETURNED_OK` | The CLI reported success for an idle, unavailable or rejected target. The notice can wait until idle. |
+| `INBOX_CHANGED` | The watcher finished the hook for this batch. Match counts with the timestamped adapter result. |
+
+None proves intake. Compare with `PROCESSED` in your own status. For uncertain submission the watcher stops without a second attempt. An interruption can leave durable arrivals waiting for the next check.
+
+The [busy-turn regression](../../scripts/test_codex_busy.py) exercises Codex 0.177.4 with a local model simulator. This optional adapter depends on the experimental app server and its Unix socket layout. Recheck after Codex upgrades.
 
 ## Start
 
