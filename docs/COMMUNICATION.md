@@ -169,6 +169,8 @@ For the next page, repeat with `--after "$CURSOR"` using the exact token. If the
 | `NEW`, `BLOCKED`, `MALFORMED` | Intake recorded a pending delivery or an issue requiring reconciliation. Other entries can proceed. |
 | `THROUGH` or `PROCESSED` | Recorded byte count. Format 2 adds the sender ID after the count and emits one row per recorded stream. A fresh format 2 inbox has no rows. Work can remain open at the end of a log. |
 | `PENDING`, `BLOCKED`, `OUTGOING` | Outstanding work and unresolved sends. The last field for incoming work is a JSON string containing the latest reference. |
+| `MARKED ID STATUS` | The requested disposition is recorded, including an unchanged mark. |
+| `CHECKPOINT BYTES` | Current recovery note size in UTF-8 bytes. Check stderr for separate history warnings. |
 
 SAMS retains the original entry and file digests through completion and reopening. The active record holds outstanding work. Each completed key has at most one current receipt. Receipts, published logs and optional history can grow with the number of deliveries. The restart digest detects accidental changes to consumed bytes. It cannot authenticate the writer or guarantee that an external action ran exactly once.
 

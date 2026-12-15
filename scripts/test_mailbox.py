@@ -194,6 +194,20 @@ class InboxTests(ManualExchange):
 
 
 class SendTests(Exchange):
+    def test_confirm_disposition_and_snapshot_without_another_status(self):
+        mid = self.send().split("\t")[1]
+        self.action("take")
+        for disposition in ("blocked", "completed", "completed"):
+            result = self.action("mark", "--id", mid, "--status", disposition)
+            self.assertEqual(result, f"MARKED\t{mid}\t{disposition}\n")
+        self.assertEqual(self.action("mark", "--id", "missing", "--status", "completed", code=1), "")
+        note = self.root / "draft"
+        note.write_bytes("Paused 💤".encode())
+        self.assertEqual(self.action("checkpoint", "--snapshot", str(note)), "CHECKPOINT\t11\n")
+        self.assertEqual(self.action("checkpoint"), "CHECKPOINT\t11\n")
+        note.write_bytes(b"")
+        self.assertEqual(self.action("checkpoint", "--snapshot", str(note), code=1), "")
+
     def send(self, *args, subject="Request", body=b"payload", **kw):
         return self.action("send", "--subject", subject, "--to", "b", *args, who="a", body=body, **kw)
 

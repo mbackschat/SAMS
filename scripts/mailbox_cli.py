@@ -143,6 +143,10 @@ def execute(args, source):
                       file=sys.stderr)
         if store.cfg["storage"] == "git" and (changed or args.command in ("checkpoint", "status", "check")):
             mailbox_history.checkpoint(store, "status" if args.command == "check" and not changed else args.command)
+        if args.command == "mark":
+            print("MARKED", args.id, args.status, sep="\t")
+        elif args.command == "checkpoint":
+            print("CHECKPOINT", len(data), sep="\t")
 
 
 def main(argv=None, source=None):
