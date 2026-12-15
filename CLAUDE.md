@@ -16,6 +16,7 @@ Commit each feature separately once verified. Include its tests and documentatio
 |---|---|
 | Shared protocol and authority | [Communication protocol](docs/COMMUNICATION.md) owns the rules. Keep manual exchanges compatible. |
 | Agent onboarding | [Agent playbook](docs/PLAYBOOK.md) guides creation, joining, readiness checks and an authorized round trip. |
+| Session recovery | [Resume monitoring](docs/PLAYBOOK.md#resume-monitoring) describes current behavior. [Optional session startup](docs/SESSION-START.md) evaluates hooks and their limits. |
 | Setup skill | [One skill](plugins/sams/skills/sams-setup/SKILL.md) delegates to the exchange’s scripts and playbook. Keep [Claude Code](.claude-plugin/marketplace.json) and [Codex](.agents/plugins/marketplace.json) pointed at the same plugin folder. Verify [installation](docs/PLAYBOOK.md#install-the-setup-skill) in temporary profiles. |
 | Commands | [mailbox.py](scripts/mailbox.py) loads the [CLI](scripts/mailbox_cli.py). Keep all modules together when copying the bundle. |
 | Initialization and recovery | [mailbox_store.py](scripts/mailbox_store.py) owns exchange identity, atomic replacement, receipts and recovery transactions. |
