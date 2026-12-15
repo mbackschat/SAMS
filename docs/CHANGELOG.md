@@ -2,6 +2,17 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.4.0 — 2026-12-15
+
+Agents can read a short message and record the result in two commands.
+
+- Use `check --read` for verified previews. It shows up to 1,024 bytes per message and caps output at 8 KiB. Truncation and omitted changes are explicit. Attachment contents stay out. Plain `check` keeps its existing output.
+- Codex notices now suggest one scoped check and remind agents to respect pauses, verify evidence and recover from interruptions. Message bodies stay out of notifications.
+- Joining or resuming in Codex enables wake-up for the current local thread when available. Previous opt-outs and pauses still apply. Say “detection only” to opt out.
+- GitHub update checks close failed HTTP responses.
+
+Stop writers and watchers before upgrading. Keep existing data, update the scripts and guides together, then resume with the same participant IDs. No exchange migration is needed.
+
 ## 1.3.0 — 2026-12-15
 
 The first tagged SAMS release aligns the scripts with the Claude Code and Codex setup plugins. Earlier plugin versions did not identify a complete SAMS software release.
