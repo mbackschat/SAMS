@@ -12,7 +12,7 @@ import uuid
 from test_mailbox import Exchange, contents
 
 
-class SessionContextTests(Exchange):
+class ContextFixture(Exchange):
     def setUp(self):
         super().setUp()
         self.home = self.root.parent / "private home"
@@ -52,6 +52,8 @@ class SessionContextTests(Exchange):
         self.assertEqual(output["hookEventName"], "SessionStart")
         return output["additionalContext"]
 
+
+class SessionContextTests(ContextFixture):
     def test_both_runtimes_restore_only_the_bound_context_without_side_effects(self):
         (self.root / "state/b.md").write_text("Private note. Do not copy.")
         self.action("send", "--subject", "Private subject", "--to", "b", who="a", body=b"Private body")
@@ -153,6 +155,8 @@ class SessionContextTests(Exchange):
         offline.rename(repo)
         before = contents(self.root.parent)
         self.assertIn("participant b", self.hook())
+        row, = json.loads(self.manage("overview"))
+        self.assertEqual((row["storage"], row["state"]), ("remote", "recorded"))
         self.assertEqual(before, contents(self.root.parent))
         self.manage("pause")
         before = contents(self.root.parent)

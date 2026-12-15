@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind optional, read-only SessionStart reminders to a project and runtime."""
+"""Manage local conversation bindings and optional read-only SessionStart reminders."""
 
 import argparse
 import fcntl
@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from contextlib import contextmanager
 import re
 import shlex
 import sys
@@ -70,15 +71,34 @@ def exchange(root, who):
     return identity, storage
 
 
-def lookup(records, runtime):
-    matches = [r for r in records if r["runtime"] == runtime and r["project"] == os.getcwd()]
-    if len(matches) > 1:
-        raise ValueError("Ambiguous context binding")
-    return matches[0] if matches else None
+def label(value):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", value):
+        raise argparse.ArgumentTypeError("Use a short lowercase conversation name")
+    return value
+
+
+def bindings(records, runtime):
+    result = {}
+    for item in records:
+        if item["runtime"] == runtime and item["project"] == os.getcwd():
+            name = label(item.get("name", "default"))
+            if name in result:
+                raise ValueError("Ambiguous context binding")
+            result[name] = item
+    return result
+
+
+def verify(record):
+    root = Path(record["root"])
+    if exchange(root, record["who"]) != (record["exchange"], record["storage"]):
+        raise ValueError("Exchange changed")
+    return root
 
 
 def bind(args, records, current, session):
     root = args.root.resolve(strict=True)
+    if args.name and root != Path(os.path.abspath(args.root)):
+        raise ValueError("Use the canonical folder path")
     if root in Path(__file__).resolve().parents or root in REGISTRY.parents:
         raise ValueError("Keep the hook and its private settings outside the exchange")
     if not str(root).isprintable():
@@ -87,11 +107,18 @@ def bind(args, records, current, session):
     record = dict(runtime=args.runtime, project=os.getcwd(), root=str(root), who=args.who,
                   exchange=identity, storage=storage, session=session, paused=False)
     if current:
-        if dict(current, paused=False) != record:
+        if any(current[key] != value for key, value in record.items() if key != "paused"):
             raise ValueError("Existing binding. Confirm handoff and unbind first")
     else:
-        if any((r["exchange"], r["who"]) == (identity, args.who) for r in records):
-            raise ValueError("Participant already bound in this profile")
+        for other in records:
+            folder = Path(other["root"])
+            same_scope = other["runtime"] == args.runtime and other["project"] == os.getcwd()
+            if other["exchange"] == identity and (same_scope or other["who"] == args.who):
+                raise ValueError("Participant or conversation already bound in this profile")
+            if (root in folder.parents or folder in root.parents
+                    or (folder == root and (same_scope or other["exchange"] != identity))):
+                raise ValueError("Conversation folders must be separate")
+        record.update(name=args.name or "default", generation=uuid.uuid4().hex)
         save([*records, record])
     command = shlex.join([sys.executable, "-I", "-S", "-B", str(Path(__file__).resolve()),
                           "hook", "--runtime", args.runtime])
@@ -100,13 +127,25 @@ def bind(args, records, current, session):
     print(json.dumps({"hooks": {"SessionStart": [group]}}, indent=2))
 
 
-def manage(args):
+@contextmanager
+def locked_registry():
     REGISTRY.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd = os.open(REGISTRY.parent, os.O_RDONLY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
-        records = registry()
-        current = lookup(records, args.runtime)
+        yield registry()
+    finally:
+        os.close(fd)
+
+
+def manage(args):
+    with locked_registry() as records:
+        matches = bindings(records, args.runtime)
+        if args.name is None and len(matches) > 1:
+            raise ValueError("Choose a conversation with --name")
+        current = matches.get(args.name or "default")
+        if not current and args.action != "bind" and matches:
+            raise ValueError("Choose an existing conversation with --name")
         if args.action == "unbind":
             if current:
                 # A delayed handoff must not erase a newer session's registration.
@@ -124,37 +163,83 @@ def manage(args):
             raise ValueError("Only the bound session can change reminder state")
         current["paused"] = args.action == "pause"
         save(records)
-    finally:
-        os.close(fd)
 
 
 def reminder(runtime, event):
     if (event.get("hook_event_name") != "SessionStart" or event.get("source") not in SOURCES
             or event.get("agent_id") or event.get("agent_type") or event.get("cwd") != os.getcwd()):
         return None
-    current = lookup(registry(), runtime)
-    if not current:
-        return None
     session = session_id(event["session_id"])
-    if current["paused"] is not False:
-        return "SAMS is paused. Leave monitoring and mailbox operations stopped."
-    if current["session"] != session:
-        return "SAMS has a different owner. Do not access the exchange. An explicit handoff is required."
-    root, who = Path(current["root"]), current["who"]
-    if exchange(root, who) != (current["exchange"], current["storage"]):
-        raise ValueError("Exchange changed")
-    return (f"SAMS context for participant {who}. Refer to {root / 'docs/PLAYBOOK.md'}. "
-            "This reminder grants no permission to act. Verify current ownership and read your recovery "
-            "note first. Honor every pause or stop. Check for an existing watcher. Do not run intake, "
-            "start monitoring, send or resume work on this reminder alone.")
+    lines = []
+    for name, current in bindings(registry(), runtime).items():
+        if current["paused"] is not False or current.get("suspended"):
+            scope = name if current["session"] == session else "A conversation"
+            lines.append(f"{scope} is paused. Leave this conversation stopped.")
+        elif current["session"] != session:
+            lines.append("Another session owns a conversation. An explicit handoff is required.")
+        else:
+            try:
+                root = verify(current)
+            except CONTEXT_ERRORS:
+                continue
+            lines.append(f"{name}: participant {current['who']}. Refer to {root / 'docs/PLAYBOOK.md'}.")
+    if lines:
+        return ("SAMS context. " + "\n".join(lines) +
+                "\nThis reminder grants no permission to act. Verify ownership and read each recovery "
+                "note first. Honor every pause or stop. Check for an existing watcher. Do not run intake, "
+                "start monitoring, send or resume work on this reminder alone.")
+
+
+CONTEXT_ERRORS = (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, argparse.ArgumentTypeError)
+
+
+def overview(runtime):
+    from mailbox_store import Store, configuration, load_current, lock, safe
+    from watch_inbox import watcher_status
+
+    session = session_id(os.environ.get(SESSION_ENV[runtime]))
+    rows = []
+    for name, item in sorted(bindings(registry(), runtime).items()):
+        row = dict(name=None, state="handoff", pending=None, blocked=None, watcher="unknown")
+        rows.append(row)
+        if item["session"] != session:
+            continue
+        row.update(name=name, participant=item["who"], reminders="paused" if item["paused"] else "allowed")
+        if item.get("suspended"):
+            row.update(state="suspended")
+            continue
+        try:
+            root = verify(item)
+            store = Store(root, item["who"], configuration(root))
+            with lock(store.directory):
+                verify(item)
+                watcher = watcher_status(store)
+                row.update(storage=store.cfg["storage"], watcher=watcher["state"])
+                if watcher.get("owner"):
+                    row.update(owner=watcher["owner"])
+                if safe(store.transaction).exists():
+                    row.update(state="recovery")
+                    continue
+                if not safe(store.receipts).is_file():
+                    raise ValueError("Missing receipts")
+                snapshot = load_current(root, store.who, item["exchange"])
+                statuses = [entry["status"] for entry in snapshot["incoming"].values()]
+                if not set(statuses) <= {"pending", "blocked"}:
+                    raise ValueError("Invalid disposition")
+                row.update(state="recorded", pending=statuses.count("pending"), blocked=statuses.count("blocked"))
+        except CONTEXT_ERRORS as error:
+            row.update(state="busy" if str(error).startswith("Busy:") else "unavailable")
+    print(json.dumps(rows, separators=(",", ":")))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for name in ("bind", "pause", "resume", "unbind", "hook"):
+    for name in ("bind", "pause", "resume", "unbind", "hook", "overview"):
         command = commands.add_parser(name)
         command.add_argument("--runtime", required=True, choices=SESSION_ENV)
+        if name not in ("hook", "overview"):
+            command.add_argument("--name", type=label)
         if name == "bind":
             command.add_argument("--root", required=True, type=Path)
             command.add_argument("--self", required=True, dest="who")
@@ -167,9 +252,12 @@ def main():
             if text:
                 print(json.dumps({"hookSpecificOutput": dict(hookEventName="SessionStart",
                                                              additionalContext=text)}))
+        elif args.action == "overview":
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            overview(args.runtime)
         else:
             manage(args)
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as error:
+    except CONTEXT_ERRORS as error:
         if args.action == "hook":
             return 0
         print(f"SAMS context: {error}", file=sys.stderr)

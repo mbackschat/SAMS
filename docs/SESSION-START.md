@@ -32,11 +32,23 @@ Use the same user account and home directory for the agent and its hook.
 | [Claude Code](https://code.claude.com/docs/en/hooks) | `~/.claude/settings.json` in the default profile | [`/clear` changes the session ID](https://code.claude.com/docs/en/env-vars). Check [surviving tasks](runtimes/CLAUDE-CODE.md#session-changes) before any handoff. |
 | [Codex](https://learn.chatgpt.com/docs/hooks) | `$CODEX_HOME/hooks.json`, normally `~/.codex/hooks.json` | A different thread requires a handoff and [separate notification authorization](runtimes/CODEX.md#session-changes). |
 
+## Several conversations in one session
+
+Use one separate folder per conversation. Run the same `bind` command for each folder and assigned name, adding `--name product` for one and `--name security` for another. Choose short lowercase labels, following the [participant naming rules](COMMUNICATION.md#parameters-and-location). Use canonical absolute paths. A binding created without a label is called `default`. Keep just one hook registration for the runtime, even if you bind several folders. The hook is optional.
+
+From the same project and session, ask “Show my SAMS conversations.” The agent runs this read-only command from the trusted software checkout.
+
+```sh
+python3 -I -S -B "${SAMS_SOURCE:?Set SAMS_SOURCE}/scripts/sams_context.py" overview --runtime "${RUNTIME:?Set RUNTIME}"
+```
+
+The JSON rows show locally recorded pending and blocked work, watcher state and reminder preference. A remote replica may be stale. Counts exclude arrivals awaiting intake. A null count means unknown, for example during a write, interrupted transaction or handoff. The overview skips message contents, receipt history and Git. It never runs intake, repairs state or publishes queued sends.
+
 ## Pause or hand off
 
 Ask the agent to “Pause SAMS reminders” or “Resume SAMS reminders.” To stop checking for messages as well, ask it to [pause monitoring](PLAYBOOK.md#interruptions-and-handoffs).
 
-Run controls from the same project root with the same `SAMS_SOURCE` and `RUNTIME`.
+Run controls from the same project root with the same `SAMS_SOURCE` and `RUNTIME`. For a named conversation append `--name product`, replacing `product` with the chosen label. With multiple conversations always select one explicitly, including `--name default` for an older binding.
 
 ```sh
 python3 -I -S -B "${SAMS_SOURCE:?Set SAMS_SOURCE}/scripts/sams_context.py" pause --runtime "${RUNTIME:?Set RUNTIME}"
@@ -55,7 +67,7 @@ To remove the hook altogether, remove only its group from user settings after un
 ## Guarantees and limits
 
 - The [standalone hook](../scripts/sams_context.py) matches the exact project directory, runtime and session UUID. Unrelated projects, forks and subagent events get no assignment. The hook checks the exchange ID, participant, storage and remote replica binding. It reads no message bodies or recovery-note text. Missing or changed storage suppresses the reminder.
-- Concurrent registrations are serialized per user profile. Only one binding per project and runtime and one per exchange and participant can be active in that profile. A UUID checks continuity within a trusted runtime. It cannot authenticate another person, prevent direct CLI use or detect another profile on a different machine.
+- Concurrent registrations are serialized per user profile. Each project and runtime can bind multiple exchanges with distinct labels. Keep one identity per exchange in the session and one binding per exchange and participant in the profile. A UUID checks continuity within a trusted runtime. It cannot authenticate another person, prevent direct CLI use or detect another profile on a different machine.
 - [Watcher locks](COMMUNICATION.md#monitoring-and-tokens) prevent concurrent watchers on the same initialized participant storage when all jobs use updated scripts. Upgrading a running watcher requires a verified stop and restart. A reminder can never tell whether a watcher is still alive or interpret a free-form pause. Always verify both before acting.
 
 ## Runtime research
