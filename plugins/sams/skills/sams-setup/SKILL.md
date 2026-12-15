@@ -1,11 +1,13 @@
 ---
 name: sams-setup
-description: Guide a user through creating, joining, expanding or resuming a SAMS (Simple Agent Messaging System) exchange between coding agents. Use for exchange setup, shared folders, Git remotes, containers, several conversations, session reminders and SAMS version or update checks. Skip routine messaging and SAMS software maintenance.
+description: Create, join, expand or resume a SAMS (Simple Agent Messaging System) exchange. Load this skill before inspecting the folder. Never scan the exchange tree. Use for shared folders, Git remotes, containers, several conversations, session reminders and SAMS version or update checks. Skip routine messaging and SAMS software maintenance.
 ---
 
 # Set up SAMS
 
 Ask only for missing information, in the owner’s language. Keep the owner’s steps short. Handle commands and monitoring details yourself.
+
+When joining or resuming a shared folder, start by reading `docs/runtimes/QUICKSTART.md` directly. Skip directory listings and recursive searches. Leave peer inboxes and state alone. Use SAMS commands under your assigned ID. Stop checking publication once you have `SENT` and the ID. Follow the bundle’s recovery guide for uncertain results.
 
 ## Version and update checks
 
@@ -13,7 +15,7 @@ Use the requested folder’s `python3 scripts/mailbox.py --version` for an offli
 
 ## Join or resume
 
-For a join, connect or resume request, use the supplied folder and name. For an existing shared folder, follow only the exchange's `docs/runtimes/QUICKSTART.md` unless it points to a specific exception. Skip the setup interview and initialization. Stop on a pause, missing storage, conflicting identities or uncertain ownership. For older bundles without guidance for this runtime use `docs/PLAYBOOK.md`. For a first remote join, follow the playbook with the creator’s invitation and verified fingerprint.
+For a join, connect or resume request, use the supplied folder and name. In a shared folder follow only the quickstart unless it points to an exception. Skip the setup interview and initialization. Stop on a pause, missing storage, conflicting identities or uncertain ownership. For older bundles without guidance for this runtime use `docs/PLAYBOOK.md`. For a first remote join, follow the playbook with the creator’s invitation and verified fingerprint.
 
 In Codex, an explicit owner request to join, connect or resume includes wake-up for the current local thread only. Do not ask again. Honor pauses and previous opt-outs. If an older quickstart defaults to detection, use the local thread adapter in `docs/runtimes/CODEX.md` with the verified current UUID and no remote overrides. If unavailable, explain the fallback. A reminder or one-time check never enables wake-up.
 

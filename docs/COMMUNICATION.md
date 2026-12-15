@@ -276,7 +276,7 @@ For any remote exchange or three or more participants, always use `--after-state
 In initialized exchanges at startup, restart or recovery, use this order.
 
 1. Read `state/<SELF_ID>.md`. Honor recorded pauses or intentional stops before running intake or restarting monitoring.
-2. Run `python3 scripts/mailbox.py take --self "${SELF_ID:?Set SELF_ID}"`. On an integrity error, stop and reconcile. Each saved boundary includes the SHA-256 of all bytes through the last complete LF in that log. A changed prefix stops intake without advancing any boundary.
+2. Run `python3 scripts/mailbox.py take --self "${SELF_ID:?Set SELF_ID}"`. For a one-time check in a shared folder use [`check --read`](#receiving-and-resuming) instead, skip watcher launch and still run full status. On an integrity error, stop and reconcile. Each saved boundary includes the SHA-256 of all bytes through the last complete LF in that log. A changed prefix stops intake without advancing any boundary.
 3. Check live process arguments, root, recipient and delivery binding. Reuse a matching watcher or start exactly one with `--after-state` per the runtime guide. This option verifies each recorded prefix on restart, detects first publications from previously silent senders and excludes `--after`. Resolve ambiguous identities before replacing a process. Keep watching until session end.
 4. Run `python3 scripts/mailbox.py status --self "${SELF_ID:?Set SELF_ID}"` even after empty intake. Review the watcher, intake boundary and outstanding work together. Reconcile and resume.
 

@@ -248,6 +248,8 @@ A new ID has no prior intake or assignments. Send a fresh, authorized request na
 
 ## 3. Start monitoring
 
+For a one-time check in a shared folder, follow the [quickstart](runtimes/QUICKSTART.md#start) and skip launching a watcher. Open the config and your own note directly. Use your assigned ID. Avoid scanning the exchange or reading anyone else’s inbox or state.
+
 **Read your own `state/<SELF_ID>.md` first.** Honor any pause or intentional stop before intake or launch. Run intake and check for errors.
 
 ```sh

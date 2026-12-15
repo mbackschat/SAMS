@@ -1,7 +1,9 @@
 """Rehearse the same two-way handoff that live agents perform in the acceptance guide."""
 
 import json
+import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -63,6 +65,30 @@ class OperationTests(unittest.TestCase):
     def cli(self, *args, body=""):
         return subprocess.check_output([sys.executable, "-B", str(self.root / "scripts/mailbox.py"), *args],
                                        input=body, text=True, timeout=5)
+
+    def test_quickstart_handles_one_time_intake_and_recovers_prior_work(self):
+        source = Path(__file__).resolve().parents[1]
+        guide = (source / "docs/runtimes/QUICKSTART.md").read_text()
+        commands = re.findall(r"`(python3 scripts/mailbox.py [^`]+)`", guide)
+
+        def run(who, action, body="", extra="", **values):
+            command, = [cmd for cmd in commands if cmd.split()[2] == action and "--watcher" not in cmd]
+            return subprocess.check_output(["sh", "-eu", "-c", command + extra], cwd=self.root,
+                                           env=dict(os.environ, SELF_ID=who, **values),
+                                           input=body, text=True, timeout=5)
+
+        request = run("green", "send", "Hello", PEER_ID="blue", SUBJECT="First greeting").split("\t")[1]
+        self.assertIn("\tFULL\t", run("blue", "check"))
+        self.assertIn("NEW\t0", run("blue", "check"))
+        self.assertIn(request, run("blue", "status"))
+        answer = run("blue", "reply", "Thanks", " --complete", MESSAGE_ID=request)
+        self.assertIn("MARKED\t" + request, answer)
+        self.assertEqual(self.cli("status", "--self", "green", "--sent", request),
+                         f"LOCAL\t1\nCOMPLETED\t{request}\tblue\n")
+        reply_id = answer.split("\t")[1]
+        self.assertIn(reply_id, run("green", "check"))
+        self.assertIn("MARKED", run("green", "mark", MESSAGE_ID=reply_id, RESULT="Received"))
+        self.assertNotIn("PENDING", run("green", "status"))
 
     def test_two_notices_rearm_with_an_arrival_in_the_gap_and_restart(self):
         def send(sender, peer):
