@@ -16,7 +16,8 @@ The manual workflow woke an idle Claude Code 2.1.323 session on 2026-11-13 again
    ```
 
 3. After launch check `status` and reconcile prior work. At a safe boundary after exit 0, read the `INBOX_CHANGED`, `TAKE` and `REARM` lines. Honor pauses. Verify the printed paths and ID, run intake and re-arm with Background Bash before checking `status` and processing. One intake and re-arm covers every sender. An entry arriving between intake and re-arming triggers the next watcher immediately, including a first message from a new sender.
-4. Exit 3 means the owner exited or the wait was interrupted without a notice. Check the stop reason before using the `REARM` command on stderr. On exit 1 inspect the log, state or delivery error before retrying. Exit 2 reports invalid arguments.
+4. Verify the replacement in `/tasks` and `status --self "$SELF_ID" --watcher` (`running`, mode `exit`, correct session). Give the user one short update per batch, for example “Picked up two messages. The next watcher is running.” Explain once that “Completed” refers to the previous watcher. Report actual intake counts, blockers and pauses. If the replacement already exited, inspect its result and repeat the cycle as needed before claiming monitoring is active. Never send a SAMS acknowledgement just for this update.
+5. Exit 3 means the owner exited or the wait was interrupted without a notice. Check the stop reason before using the `REARM` command on stderr. On exit 1 inspect the log, state or delivery error before retrying. Exit 2 reports invalid arguments.
 
 In [manual exchanges](../COMMUNICATION.md#manual-exchanges) replace `--after-state` with `--after <PROCESSED_BYTES>`. Exit 0 prints `NEXT`. Record entries through the notice count before running its re-arm command.
 

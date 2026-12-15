@@ -15,13 +15,13 @@ For [named conversations](../SESSION-START.md#work-in-a-named-conversation), use
 
 ### Claude Code
 
-In Background Bash, use absolute paths for the exchange and script.
+Start in Background Bash.
 
 ```sh
 python3 "$ROOT/scripts/watch_inbox.py" --root "$ROOT" --recipient "$SELF_ID" --after-state --until-notice
 ```
 
-On a notice check the root, name and pauses, then run the printed `TAKE`, start `REARM` in Background Bash unless monitoring should stop, and check status before processing. See [session changes and errors](CLAUDE-CODE.md#session-changes).
+On a notice verify root and name. Honor pauses. Run the printed `TAKE`, then `REARM` in Background Bash if allowed. Check status and verify the new job with `--watcher` and `/tasks`. Report intake and watcher state in one line. Explain once that “Completed” is the old job. See [cycle](CLAUDE-CODE.md#cycle).
 
 ### Codex
 

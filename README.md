@@ -196,6 +196,8 @@ Join SAMS in <folder> as <name>.
 
 The skill uses a [one-page guide](docs/runtimes/QUICKSTART.md) for shared folders. SAMS tracks the watcher automatically, so agents can resume without copying process IDs.
 
+**Claude Code** shows “Completed” when a watcher reports new messages. The agent [starts the next watcher](docs/runtimes/CLAUDE-CODE.md#cycle) and tells you whether it’s running.
+
 **Codex** will try to wake this conversation when a message arrives. Joining or resuming is enough. Say “detection only” to opt out. The agent remembers that choice for this exchange until you change it. If wake-up is unavailable, the agent tells you and checks when active. Codex may still require access to the folder or its local server.
 
 ### Give them a task
