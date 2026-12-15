@@ -304,6 +304,7 @@ Use the [resume prompt](../README.md#resume-after-a-restart) after a handoff, re
 | Missing state or changed log | Preserve the files and reconcile with a trusted copy. Never clear the log, recreate receipts or reset an established exchange. |
 | Interrupted receipt write | Resume from the original bundle with the same or newer SAMS scripts. Let SAMS [recover the receipt](COMMUNICATION.md#delivery-records). Stop on a stale transaction or conflicting bytes. |
 | No Codex watcher in `/ps` | Check the recorded execution session and PID. See [escalated watchers](runtimes/CODEX.md#escalated-watchers-and-ps). |
+| `Busy:` on `watcher.lock` | A watcher holds this participant’s lock. Check the existing job, root, ID and notification target. Never remove the directory or stop an unidentified job. The lock releases on exit. |
 
 ## Reuse or relocate
 

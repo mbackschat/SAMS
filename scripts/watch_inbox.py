@@ -2,6 +2,7 @@
 """Notice complete inbox log entries without invoking a model or reading payloads."""
 
 import argparse
+from contextlib import contextmanager
 import json
 import math
 import os
@@ -135,6 +136,28 @@ def participant_id(value):
     return value
 
 
+@contextmanager
+def watcher_lock(root, args):
+    """Keep live jobs and notification hooks exclusive without blocking intake or local diagnostics."""
+    if not (root / "state/exchange/config.json").exists():
+        yield
+        return
+    from mailbox_store import Store, configuration, lock, require
+    store = Store(root, args.recipient, configuration(root))
+    if store.cfg["storage"] == "remote":
+        store.require_replica()
+    elif args.once and not args.notify:
+        yield
+        return
+    # State files can be replaced during recovery. Use a separate stable inode
+    # so the participant lock remains available to take, status and remote sync.
+    directory = store.directory / "watcher.lock"
+    require(directory.resolve() == directory, "Unexpected watcher lock link")
+    directory.mkdir(exist_ok=True)
+    with lock(directory):
+        yield
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--recipient", type=participant_id, required=True, help="Your participant ID, covering all incoming streams")
@@ -161,6 +184,15 @@ def main(argv=None):
     if hook and (not Path(hook).is_file() or not os.access(hook, os.X_OK)):
         parser.error("--notify must name an executable file")
     root = args.root.resolve()
+    try:
+        with watcher_lock(root, args):
+            return watch(root, args, hook)
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError, TypeError, argparse.ArgumentTypeError) as error:
+        print(f"Watcher stopped: {error}", file=sys.stderr)
+        return 1
+
+
+def watch(root, args, hook):
     inbox = root / "inboxes" / args.recipient
     delivered = None
 
@@ -208,9 +240,6 @@ def main(argv=None):
             time.sleep(args.interval)
     except KeyboardInterrupt:
         pass
-    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError, TypeError, argparse.ArgumentTypeError) as error:
-        print(f"Watcher stopped: {error}", file=sys.stderr)
-        return 1
     # A job-exit wake-up must not look like delivery when the owner vanished or the wait was interrupted.
     if args.until_notice and delivered is None:
         print("Watcher stopped without a notice: owner exited or interrupted", file=sys.stderr)

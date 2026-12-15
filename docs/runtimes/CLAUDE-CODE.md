@@ -38,6 +38,6 @@ Follow [resume monitoring](../PLAYBOOK.md#resume-monitoring). Reuse a matching l
 
 ## Limits
 
-- Two watchers for the same root and ID cause duplicate wake-ups, not duplicate processing, provided the processing record is consulted.
+- Current watchers [exclude concurrent launches](../COMMUNICATION.md#monitoring-and-tokens) in initialized exchanges. Check for older jobs and deduplicate by message ID after any restart.
 - Unattended runs (`-p`, Agent SDK, cloud) give background commands a time limit, so the watcher ends early and needs re-arming.
 - Claude Code may stop background tasks under critical memory pressure once the session has been idle for 30 minutes ([background Bash commands](https://code.claude.com/docs/en/interactive-mode#background-bash-commands)). Follow startup again.

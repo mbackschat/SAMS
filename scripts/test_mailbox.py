@@ -267,6 +267,34 @@ class SendTests(Exchange):
 
 
 class WatcherTests(Exchange):
+    def test_only_one_live_watcher_per_recipient_until_process_exit(self):
+        import select
+        watcher = Path(__file__).with_name("watch_inbox.py")
+        command = [sys.executable, "-B", str(watcher), "--root", str(self.root), "--recipient"]
+        self.log.write_bytes(b"- first\n")
+        with subprocess.Popen([*command, "b", "--after-state"], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True) as first:
+            try:
+                self.assertTrue(select.select([first.stdout], [], [], 5)[0])
+                self.assertIn("INBOX_CHANGED", first.stdout.readline())
+                for flags in (["--after-state", "--until-notice"], ["--after", "0", "--until-notice"],
+                              ["--after-state", "--once", "--notify", "/usr/bin/true"]):
+                    with self.subTest(flags=flags):
+                        second = subprocess.run([*command, "b", *flags], capture_output=True, text=True, timeout=5)
+                        self.assertEqual(second.returncode, 1)
+                        self.assertEqual(second.stdout, "")
+                        self.assertIn("Busy:", second.stderr)
+                self.assertIn("INBOX_CHANGED", self.watch("--once"))
+                self.action("status")
+                (self.root / "inboxes/a/MESSAGE_LOG.md").write_bytes(b"- independent\n")
+                other = subprocess.run([*command, "a", "--after-state", "--until-notice"],
+                                       capture_output=True, text=True, timeout=5, check=True)
+                self.assertIn("INBOX_CHANGED", other.stdout)
+            finally:
+                first.kill()
+                first.wait(timeout=5)
+        self.assertIn("INBOX_CHANGED", self.watch("--until-notice"))
+
     def watch(self, *args, code=0):
         watcher = Path(__file__).with_name("watch_inbox.py").resolve()
         result = subprocess.run([sys.executable, "-B", str(watcher), "--root", str(self.root),

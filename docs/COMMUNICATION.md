@@ -32,6 +32,7 @@ Use one logical inbox per recipient. Only the sender writes a message stream. Fi
 | `state/exchange/history.git/` | Optional bare repository bound to this exchange. Never use the SAMS software repository or a project repository as mailbox history. |
 | `state/<SELF_ID>.json` | Your intake boundaries, pending and blocked work and unfinished sends, written by SAMS |
 | `state/<SELF_ID>/receipts.jsonl` | Your compact completion, publication and cancellation records, written by SAMS |
+| `state/<SELF_ID>/watcher.lock/` | Stable directory for the live watcher’s advisory lock. Leave it in place after exit. |
 | `state/<SELF_ID>.md` | Your recovery snapshot, or the processing ledger in a legacy exchange |
 | `material/<SELF_ID>/` | [Exchange material](#exchange-material) and its index, written only by you |
 | [scripts/](../scripts/) | Shared CLI, watcher, runtime adapter and tests |
@@ -212,7 +213,9 @@ After `HISTORY_PENDING`, verify the repository belongs to this exchange and reso
 
 ## Monitoring and tokens
 
-[`scripts/watch_inbox.py`](../scripts/watch_inbox.py) polls all your incoming logs every 30 seconds with Python's standard library. **Unchanged checks are silent and make no model calls**; only notices and the processing they trigger consume tokens. Local detection reads indexes without creating files. For remote exchanges the watcher first runs synchronization, which transfers messages and attachments, updates the local copy and retries queued sends. The watcher never marks incoming messages processed. It defaults to its installation root. Use `--root PATH` to select another bundle root containing `docs/COMMUNICATION.md`.
+[`scripts/watch_inbox.py`](../scripts/watch_inbox.py) polls all your incoming logs every 30 seconds with Python's standard library. **Unchanged checks are silent and make no model calls**. Local detection reads indexes. For remote exchanges the watcher first runs synchronization, which transfers messages and attachments, updates the local copy and retries queued sends. The watcher never marks incoming messages processed. It defaults to its installation root. Use `--root PATH` to select another bundle root containing `docs/COMMUNICATION.md`.
+
+In an initialized exchange, the first watcher creates a lock directory per participant. The operating system releases the lock on exit, including a crash. A competing watcher exits with `Busy:` before polling or notifying. Local `--once` checks without a notification hook can still inspect the inbox. This requires working advisory locks on the shared volume and current scripts for every watcher. It does not prevent a second agent from running mailbox commands. Maintain one writer per ID.
 
 Each poll with new complete lines beginning with `- ` prints one `INBOX_CHANGED` notice. A pair reports the complete byte count and log path. A larger exchange reports a JSON map of changed senders to complete byte counts and the recipient’s inbox directory. A single hook receives `LOG BYTES` for pairs or `--streams INBOX COUNTS_JSON` for larger exchanges. A failed hook stops the watcher before it advances any stream. Partial final lines wait for their newline. Removing, truncating or rewriting observed complete bytes stops the watcher. Investigate the cause and preserve the log.
 
