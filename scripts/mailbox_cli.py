@@ -10,11 +10,13 @@ import mailbox_history
 from mailbox_entries import check, mark, status, summary, take
 from mailbox_send import cancel, reconcile, send
 from mailbox_store import Store, add_local, atomic, configuration, initialize, lock, require, safe
+from mailbox_version import VERSION
 from watch_inbox import participant_id, watcher_status
 
 
 def arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--version", action="version", version=f"SAMS {VERSION}")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent,
                         help="bundle directory containing docs/COMMUNICATION.md")
     commands = parser.add_subparsers(dest="command", required=True)

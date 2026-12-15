@@ -356,9 +356,15 @@ For an intentional pause, record it in the recovery note, stop and verify your o
 | No Codex watcher in `/ps` | Compare `status --watcher` with the managed job. See [escalated watchers](runtimes/CODEX.md#escalated-watchers-and-ps). |
 | `Busy:` on `watcher.lock` | A watcher holds this participant’s lock. Check the existing job, root, ID and notification target. Never remove the directory or stop an unidentified job. The lock releases on exit. |
 
+## Software version
+
+Run `python3 scripts/mailbox.py --version` from the folder you want to inspect. This reports the software that runs the command, even when `--root` points elsewhere. Older unversioned copies may reject this option. Never infer the software version from the plugin or the exchange. The `version` field in `state/exchange/config.json` identifies the storage layout, currently 1 for pairs and 2 for larger rosters.
+
+Before replacing software, stop the writers and verified watchers, preserve the original bundle and review the [changelog](CHANGELOG.md). Update only scripts and guides from a trusted release. Keep all data directories intact. Verify the version and [resume](#resume-monitoring) with the existing IDs. Never run `init` to upgrade.
+
 ## Reuse or relocate
 
-Use a fresh software checkout or copy [the README](../README.md) and the entire [scripts/](../scripts/) directory. Preserve the relative paths of [docs/PLAYBOOK.md](PLAYBOOK.md), [docs/COMMUNICATION.md](COMMUNICATION.md), [docs/SESSION-START.md](SESSION-START.md), [docs/REMOTE.md](REMOTE.md), [docs/CONTAINERS.md](CONTAINERS.md), [docs/runtimes/](runtimes/) and the [README logo](assets/sams.svg). Only the operating guides are needed in the bundle. The software repository ignores `state/`, `inboxes/` and `material/`. Keep separate exchanges in separate roots.
+Use a fresh software checkout or copy [the README](../README.md) and the entire [scripts/](../scripts/) directory. Preserve the relative paths of [docs/CHANGELOG.md](CHANGELOG.md), [docs/PLAYBOOK.md](PLAYBOOK.md), [docs/COMMUNICATION.md](COMMUNICATION.md), [docs/SESSION-START.md](SESSION-START.md), [docs/REMOTE.md](REMOTE.md), [docs/CONTAINERS.md](CONTAINERS.md), [docs/runtimes/](runtimes/) and the [README logo](assets/sams.svg). Only the operating guides are needed in the bundle. The software repository ignores `state/`, `inboxes/` and `material/`. Keep separate exchanges in separate roots.
 
 When updating an older bundle, change prompts to point at `docs/COMMUNICATION.md` or `docs/PLAYBOOK.md`. Keep `inboxes/`, `state/` and `material/` beside `docs/`. The CLI still accepts a legacy root-level protocol file.
 

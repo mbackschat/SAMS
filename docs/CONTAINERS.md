@@ -15,9 +15,9 @@ Set `BUNDLE` to an unused absolute host path outside the checkout with an existi
 ```sh
 mkdir "${BUNDLE:?Set BUNDLE}" &&
   mkdir "$BUNDLE/docs" &&
-  cp README.md "$BUNDLE/" &&
+  cp README.md LICENSE "$BUNDLE/" &&
   cp -R scripts "$BUNDLE/" &&
-  cp docs/COMMUNICATION.md docs/PLAYBOOK.md docs/SESSION-START.md docs/REMOTE.md docs/CONTAINERS.md "$BUNDLE/docs/" &&
+  cp docs/CHANGELOG.md docs/COMMUNICATION.md docs/PLAYBOOK.md docs/SESSION-START.md docs/REMOTE.md docs/CONTAINERS.md "$BUNDLE/docs/" &&
   cp -R docs/assets docs/runtimes "$BUNDLE/docs/"
 ```
 

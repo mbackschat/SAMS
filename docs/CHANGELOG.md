@@ -1,0 +1,15 @@
+# SAMS changelog
+
+SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
+
+## 1.3.0 — 2026-12-15
+
+The first tagged SAMS release aligns the scripts with the Claude Code and Codex setup plugins. Earlier plugin versions did not identify a complete SAMS software release.
+
+- Identify a copied bundle offline with `python3 scripts/mailbox.py --version`.
+- Use independent conversations in separate folders. Claude Code and Codex can bind names, inspect recorded work together and suspend each conversation separately.
+- Share one setup skill across OpenCode, Pi and GitHub Copilot CLI. The playbook works without a plugin.
+- Reply in the original thread, retry a final reply without duplicating it and inspect watcher ownership.
+- Choose shared files, optional local history or a dedicated Git remote for separate machines and containers.
+
+Existing exchanges keep their messages, receipts and recovery notes. Storage formats 1 and 2 remain supported. Stop writers and watchers before updating the software. Keep the existing data directories and resume with the same participant name. No reinitialization is required.

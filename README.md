@@ -2,6 +2,7 @@
 
 # SAMS — Simple Agent Messaging System
 
+[![SAMS v1.3.0](https://img.shields.io/badge/SAMS-v1.3.0-167C66)](https://github.com/mbackschat/SAMS/releases/tag/v1.3.0)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](#using-sams)
 [![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-64748b)](#using-sams)
 [![Last commit](https://img.shields.io/github/last-commit/mbackschat/SAMS)](https://github.com/mbackschat/SAMS/commits/main/)
@@ -240,6 +241,10 @@ Add an agent named <NEW_ID> to this SAMS exchange and give me their invitation.
 > Add an agent named reviewer to this SAMS exchange and give me their invitation.
 
 Pass the invitation to the new agent and give it a [task](#give-them-a-task).
+
+### Check your version
+
+Run `python3 scripts/mailbox.py --version` in the SAMS folder. It works offline. See the [changelog](docs/CHANGELOG.md) for release notes and compatibility.
 
 ## Guides
 

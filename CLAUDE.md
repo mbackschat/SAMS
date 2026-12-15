@@ -10,6 +10,10 @@ Skip `docs/archive/` in file discovery, searches, indexing and context gathering
 
 Commit each feature separately once verified. Include its tests and documentation in the same commit. Keep unrelated changes out of that commit.
 
+## Releases
+
+[VERSION](scripts/mailbox_version.py) is the authoritative software version. Mirror it in the [Claude Code manifest](plugins/sams/.claude-plugin/plugin.json), [Codex manifest](plugins/sams/.codex-plugin/plugin.json), [README badge](README.md) and newest dated [changelog entry](docs/CHANGELOG.md). Keep exchange layout versions independent. Run the [release checks](scripts/test_version.py) and full suite. For an authorized release, tag the verified commit `vMAJOR.MINOR.PATCH`, push the branch and annotated tag together, then publish the matching GitHub release with that entry’s notes. Never move a published tag.
+
 ## Writing user guides
 
 Lead with what to tell the agent. Give one short prompt per action and a filled-in example alongside it. Keep example names out of copyable templates. For an existing shared folder, ask only for the folder and assigned name. Keep commands, runtime details and optional features in the linked agent instructions.
