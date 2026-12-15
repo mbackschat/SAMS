@@ -1,6 +1,30 @@
 # SAMS implementation plan
 
-**Completed 2026-12-14.** The [protocol](COMMUNICATION.md) governs exchanges. The [playbook](PLAYBOOK.md) covers setup, monitoring and recovery. The [full suite](../CLAUDE.md#verification) passed the regression checks on macOS with Python 3.15.2 and Git 2.54.0, including resumption after moving the protocol under `docs/`. The suite uses temporary roots and simulated notification targets.
+## Next feature — one agent in several conversations
+
+**Planned.** One running agent can join several independent SAMS exchanges. Each conversation has its own folder, roster, storage choice, messages, attachments, receipts, recovery notes and monitoring. The agent has one assigned name per conversation. A thread stays inside its conversation. Several roles for one agent in the same conversation are out of scope.
+
+For example, the same session joins `/shared/product` as `api` and `/shared/security` as `api`. Both have a participant called `reviewer`. “Reply to reviewer” needs clarification. “Reply to reviewer in product” selects only that conversation. “Pause monitoring in security” leaves product running. A single conversation keeps today's prompts and commands.
+
+**Starting point.** The [CLI](../scripts/mailbox_cli.py) already accepts an explicit `--root` and `--self`. A disposable two-folder check confirmed that replying with `--complete` in one folder left the other byte-for-byte unchanged, even with identical folder names and participants. The [reminder lookup](../scripts/sams_context.py) allows only one binding per project and runtime. The missing pieces are selection, an overview and independent session recovery.
+
+### Work sequence and acceptance checks
+
+- [ ] **1. Make folder selection unambiguous.** Keep direct folder commands working without registration. For named conversations, extend the private [session registry](SESSION-START.md) in a trusted checkout. Bind an owner-approved local label to the canonical folder, exchange ID, participant and storage identity, including the remote pin. Scope selection to the project, runtime and owning session. Reject duplicate labels, overlapping folders, duplicate replicas and redirected or replaced roots. Revalidate under lock before acting. Never infer a destination from recent activity, a filename, a sender or a message ID alone.
+- [ ] **2. Add a read-only overview.** Show one short row per registered conversation with label, participant, recorded pending and blocked counts, monitoring and any handoff or recovery needed. Clearly mark remote data as local and possibly stale. Show unknown counts for busy, inconsistent or missing storage. Skip paused folders and isolate failures. Verify zero writes, Git calls, payload reads and history scans. The ordinary `status --summary` can synchronize, publish queued sends or repair state. Use the validated current snapshot from [storage](../scripts/mailbox_store.py) and detect interrupted transactions. Keep intake and synchronization explicit and scoped to one folder.
+- [ ] **3. Route notices and replies independently.** Reuse the [watcher](../scripts/watch_inbox.py) lock per folder and participant. Tag notices with the exchange, recipient and current binding generation. Check ownership and pause state before intake or re-arming. Route replies, deduplication and retries by exchange, participant and message ID. Race simultaneous arrivals with identical IDs in two folders, duplicate starts, queued sends and a failed notification. Verify only the affected watcher re-arms, with no background model calls while idle.
+- [ ] **4. Recover each membership separately.** Read old single bindings unchanged. Lock and atomically update the registry. Keep optional startup reminders read-only. Distinguish pausing reminders, stopping monitoring and pausing work. A new session requires a confirmed handoff for each transferred membership. Invalidate stale notices and verify the previous job stopped before takeover. Detaching removes only the local binding after monitoring stops. Test concurrent edits, interrupted saves, relocation, restart, clear, stale jobs and a paused conversation alongside an active one.
+- [ ] **5. Verify the whole workflow.** Extend [live acceptance](ACCEPTANCE.md) with one session and two peers across a shared folder and a dedicated remote replica. Disconnect one, restart the other and replace a container with its original volume. Verify exact messages, receipts and attachment digests per folder after recovery. Record setup effort, guidance bytes and idle activity. Check the original single-folder flow unchanged. Publish examples in the [playbook](PLAYBOOK.md) and [README](../README.md) once verified.
+
+### Boundaries
+
+Keep one physical exchange per conversation and one persistent replica per writer for [remote Git](REMOTE.md). Use a separate messaging repository per remote conversation. Keep registration local and optional, with no central inbox, broadcast, wire-format change or dependency on a vendor plugin. Local locks cannot enforce ownership on another host. Preserve the existing single-writer handoff rule.
+
+Folder separation protects routing and bookkeeping. The same model session can still see both contexts. Never forward messages, files or instructions between conversations without authorization. Use separate sessions with isolated permissions when confidentiality matters.
+
+## Completed milestones
+
+**Original sequence completed 2026-12-14.** The [protocol](COMMUNICATION.md) governs exchanges. The [playbook](PLAYBOOK.md) covers setup, monitoring and recovery. The [full suite](../CLAUDE.md#verification) passed the regression checks on macOS with Python 3.15.2 and Git 2.54.0, including resumption after moving the protocol under `docs/`. The suite uses temporary roots and simulated notification targets.
 
 ## Work sequence
 
