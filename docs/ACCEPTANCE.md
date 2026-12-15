@@ -21,6 +21,8 @@ Give each agent only the corresponding [join prompt](../README.md#start-the-agen
 
 If a runtime cannot keep a job alive, record that limitation and explicitly request a check. Count that as assisted delivery. Report the two directions separately. The second arrival should exercise a new watcher. For two consecutive notices in one uninterrupted session, repeat with another disposable exchange and omit the restart and clear.
 
+For [Claude Code Monitor](runtimes/CLAUDE-CODE.md#optional-monitor-for-a-short-session), use a separate disposable pair. On 2026-12-16 Claude Code 2.1.348 passed this check with a 90-second Monitor and `-p --input-format stream-json --output-format stream-json --verbose`. Keep stdin open after a single prompt. Send once after Claude returns idle, then again only after the first ID shows `PENDING` in the sender’s `status --sent` and Claude returns idle. Verify two unprompted checks with `NEW 1`, one task and PID, no polling or re-arming, and no replies. Stop that task after the second intake, confirm `stopped` and verify a final check shows `NEW 0`. This tests delivery within the window. Expiry remains unverified.
+
 ## Verify
 
 From the checkout run `python3 -B scripts/acceptance.py "$ROOT"` with the disposable exchange path. The [read-only checker](../scripts/acceptance.py) compares both indexes, payloads, threads, active records and receipts. It cannot establish who woke up or who authorized a send.

@@ -27,9 +27,15 @@ Polling uses no model tokens; each exit costs one turn.
 
 Keep these steps separate on a notice. Between notices, use [routine checks](../PLAYBOOK.md#routine-checks) at safe work boundaries.
 
+## Optional Monitor for a short session
+
+“Use Claude Code’s Monitor for the next 20 minutes in my shared SAMS folder, then stop.” For an explicit time window, follow the same startup checks and launch one [Monitor](https://code.claude.com/docs/en/tools-reference#monitor-tool) with the command in step 2, omitting `--until-notice`. Set `timeout_ms` to the requested duration (1,200,000 for 20 minutes). The default is five minutes and the maximum is 30 minutes, or ten minutes for single-prompt `-p` runs.
+
+Monitor delivers each `INBOX_CHANGED` line while the same watcher keeps running. Verify the task and owner. SAMS reports `mode=detection` and `wake=detection-only` because Claude Code handles the notifications. Honor pauses and run [routine checks](../PLAYBOOK.md#routine-checks) once per batch. Leave the task running between arrivals. Stop it with `TaskStop` on pause or handoff. At expiry Claude receives one notice. Confirm `stopped` and end the watch without automatic renewal. Use the [Background Bash cycle](#cycle) for open-ended monitoring.
+
 ## Session changes
 
-With `--after-state`, [local file events](../COMMUNICATION.md#monitoring-and-tokens) wake the watcher on macOS. Shared folders have a two-second fallback and remote Git uses a 30-second default. It exits after one batch of arrivals. Claude must start the next watcher, even if the previous one exited while the conversation was being cleared. The printed `TAKE` and `REARM` commands are instructions for Claude. They do not execute themselves.
+With `--after-state`, [local file events](../COMMUNICATION.md#monitoring-and-tokens) wake the watcher on macOS. Shared folders have a two-second fallback and remote Git uses a 30-second default. The Background Bash watcher exits after one batch of arrivals. Claude must start the next watcher, even if the previous one exited while the conversation was being cleared. The printed `TAKE` and `REARM` commands are instructions for Claude. They do not execute themselves.
 
 | Event | Recovery |
 |---|---|
