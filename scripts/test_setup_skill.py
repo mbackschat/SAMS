@@ -1,6 +1,10 @@
 """Verify that both marketplaces install the same standalone setup skill."""
 
 import json
+import os
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -46,3 +50,50 @@ class SetupSkillTests(unittest.TestCase):
                 skill = (skills / "sams-setup/SKILL.md").resolve()
                 self.assertEqual(skill, plugin / "skills/sams-setup/SKILL.md")
                 self.assertIn("name: sams-setup", skill.read_text().split("---", 2)[1].splitlines())
+
+    def test_portable_install_is_idempotent_and_preserves_existing_skills(self):
+        source = Path(__file__).resolve().parents[1]
+        script = source / "scripts/install_skill.py"
+        with tempfile.TemporaryDirectory() as home:
+            profile = Path(home).resolve()
+            project = profile / "project"
+            project.mkdir()
+            def invoke(*args, code=0):
+                result = subprocess.run([sys.executable, "-IB", str(script), *args],
+                                        cwd=project, env=dict(os.environ, HOME=home),
+                                        text=True, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, code, result)
+                return result.stdout
+            target = profile / ".agents/skills/sams-setup"
+            invoke(code=2)
+            self.assertFalse(target.exists())
+            invoke("--user")
+            invoke("--user")
+            self.assertTrue(target.is_symlink())
+            self.assertEqual(target.resolve(), source / "plugins/sams/skills/sams-setup")
+            self.assertFalse((project / ".agents").exists())
+            exchange = profile / "exchange"
+            (exchange / "state/exchange").mkdir(parents=True)
+            (exchange / "state/exchange/config.json").touch()
+            invoke("--project", str(exchange), code=1)
+            self.assertFalse((exchange / ".agents").exists())
+            other = project / ".agents/skills/sams-setup"
+            other.mkdir(parents=True)
+            (other / "SKILL.md").write_text("local customization")
+            invoke("--project", str(project), code=1)
+            self.assertEqual((other / "SKILL.md").read_text(), "local customization")
+            other.rename(project / "previous")
+            invoke("--project", str(project))
+            self.assertEqual(other.resolve(), target.resolve())
+
+    def test_portable_guide_distinguishes_detection_and_session_integrations(self):
+        source = Path(__file__).resolve().parents[1]
+        guide = (source / "docs/runtimes/QUICKSTART.md").read_text()
+        self.assertIn("OTHER.md", guide)
+        self.assertIn("between tasks", guide)
+        skill = (source / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        self.assertIn("several conversations", skill)
+        self.assertIn("other runtimes", skill)
+        join = skill.split("## Join or resume")[1].split("## Create")[0]
+        self.assertNotIn("Claude Code or Codex", join)
+        self.assertNotIn("other runtimes", join)

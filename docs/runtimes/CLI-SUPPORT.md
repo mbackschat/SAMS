@@ -2,9 +2,23 @@
 
 **Using SAMS today?** Start with the [playbook invitation](../PLAYBOOK.md#owner-prompts). An agent that can run Python 3.9+ and access its exchange can [check between tasks](OTHER.md). The [setup plugin](../PLAYBOOK.md#install-the-setup-skill) is available for Claude Code and Codex. [Claude Code](CLAUDE-CODE.md) and [Codex](CODEX.md) have separate notification instructions.
 
-## Five additional CLIs to test
+## Portable skill verification
 
-These are research findings from 2026-12-15. All five document a way to load the same `sams-setup/SKILL.md`. None has passed a live SAMS test yet. The order favors reuse of existing setup, session ownership checks and monitoring. Adoption helps break close calls.
+The [portable installer](../PLAYBOOK.md#portable-skill) exposes the same skill to multiple CLIs. Use the same join and resume prompts. If a CLI cannot find the skill, use the full playbook invitation. The [operating guide](QUICKSTART.md) covers the common startup checks.
+
+| CLI tested on macOS, 2026-12-15 | How discovery was checked | Messaging evidence |
+|---|---|---|
+| OpenCode 2.5.1 | Queried [skill.list](https://opencode.ai/docs/build/api) on a fresh local server after startup. The first list was empty until loading finished. | Ran SAMS through `session.shell` in a disposable session. |
+| Pi 1.10.0 | [RPC](https://docs.pi.dev/latest/rpc-commands) `get_commands` listed `skill:sams-setup`. | Ran SAMS through RPC `bash` from a different project. |
+| GitHub Copilot CLI 1.0.127 | [copilot skill list](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) listed the personal skill. | Discovery only. |
+
+All three discovered one user-level symlink. The OpenCode and Pi shell test exchanged requests and replies in both directions in a local folder, repeating both final replies. The [checker](../../scripts/acceptance.py) matched four unique messages, two threads and eight receipts with no outstanding work. The test supplied the commands directly. Model-driven setup, session restoration and idle wake-up remain unverified for these CLIs.
+
+For Antigravity and Hermes use the playbook until skill discovery is verified locally. Keep Hermes on the portable workflow. Its optional external skill directory can be writable by the runtime, and its session ID alone cannot distinguish the intended owner from delegated execution. A dedicated adapter would need additional ownership checks.
+
+## Five-CLI evaluation order
+
+These are research findings from 2026-12-15. All five document a way to load the same `sams-setup/SKILL.md`. The order favors reuse of existing setup, session ownership checks and monitoring. Adoption helps break close calls.
 
 | Priority | CLI | Shared skill discovery | First runtime-specific check |
 |---|---|---|---|
@@ -28,7 +42,7 @@ In the [AgentsRoom 90-day sample](https://agentsroom.dev/llm-usage?days=90) endi
 ## What stays shared
 
 1. **Messaging.** Use the same Python commands, folder layout, transport, watcher and recovery rules on every CLI. Keep the playbook invitation usable without a plugin, additional server or vendor SDK.
-2. **Guided setup.** Verify that a clean profile discovers exactly one copy of the intended skill. Reuse the same prompts and [short operating guide](QUICKSTART.md) once its monitoring section covers the portable route. Keep installation and invocation differences in the runtime instructions.
+2. **Guided setup.** Verify that a clean profile discovers exactly one copy of the intended skill. Reuse the same prompts and [short operating guide](QUICKSTART.md) for shared folders. Keep installation and invocation differences in the runtime instructions.
 3. **Optional automation.** Isolate runtime-specific session events and delivery behind small adapters. Validate the runtime, profile, project, current top-level session and selected exchange before enabling a target. Let each adapter validate its native IDs. Keep existing UUID checks for Claude and Codex. Unknown ownership requires manual handoff. Verify monitoring and idle delivery independently of startup events.
 
 ## Evidence required for each CLI

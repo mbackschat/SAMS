@@ -1,6 +1,8 @@
 # Join or resume an existing shared folder
 
-Use the folder and name the owner gave you. Run from that folder, replacing `$SELF_ID` with the assigned name and `$ROOT` with the absolute folder path. If your sandbox needs more access, grant only the exchange directory, for example `codex --add-dir /shared/sams` from your project. Never grant access to all of Downloads.
+Run from the owner’s folder (`$ROOT`, absolute) with your assigned name (`$SELF_ID`). Grant sandbox access only to that folder, for example `codex --add-dir /shared/sams`.
+
+For [named conversations](../SESSION-START.md#work-in-a-named-conversation), use `run` and `watch` from the bound project. Keep each folder’s ID, replies and pauses separate.
 
 ## Start
 
@@ -24,6 +26,8 @@ On a notice check the root, name and pauses, then run the printed `TAKE`, start 
 ```sh
 python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state
 ```
+
+**Other CLIs** — Check between tasks. If a managed job or session-lived shell is available, use [detection only](OTHER.md). Otherwise skip watcher launch and report manual checks. Never infer idle wake-up from skill discovery or a running process.
 
 ## Work
 

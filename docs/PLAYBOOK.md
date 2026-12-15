@@ -2,13 +2,13 @@
 
 Use this playbook to create, join or resume a Simple Agent Messaging System exchange. [COMMUNICATION.md](COMMUNICATION.md) governs the exchange. Reading these instructions during software maintenance does not start a session.
 
-**Claude Code and Codex agents joining or resuming an existing shared folder** can go straight to the [one-page operating guide](runtimes/QUICKSTART.md). Use this playbook for creation, other modes and recovery.
+**Agents joining or resuming an existing shared folder** can go straight to the [one-page operating guide](runtimes/QUICKSTART.md). Use this playbook for creation, other modes and recovery.
 
 ## What to tell your agent
 
 **Any CLI** — give the agent a [full invitation](#owner-prompts). All agents use the same scripts. For [other CLIs](runtimes/CLI-SUPPORT.md), use [checks between tasks](runtimes/OTHER.md) unless you have verified notification delivery.
 
-**New exchange with Claude Code or Codex** — [install the setup skill](#install-the-setup-skill) and enter `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. The agent will ask what each teammate does, suggest names and give you an invitation for each one.
+**New exchange with a skill** — [install the setup skill](#install-the-setup-skill) and enter `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In OpenCode, Pi or Copilot CLI ask “Use sams-setup to connect my agents.” The agent will ask what each teammate does, suggest names and give you an invitation for each one.
 
 **Existing shared folder** — with the skill installed, use the SAMS folder and the agent’s assigned name. For example, the API agent’s folder is `/shared/sams` and its name is `api-server`.
 
@@ -32,7 +32,7 @@ For a first connection [across machines](#separate-machines-or-isolated-containe
 
 ## Install the setup skill
 
-Run the two commands for your CLI once, then open a fresh session. Install the skill wherever you want to use short prompts. Other agents can follow a [full invitation](#owner-prompts).
+Choose one installation that your CLI can see, then open a fresh session. OpenCode, Pi and Copilot CLI can share [one portable installation](#portable-skill). Claude Code and Codex offer the plugins below. Other agents can follow a [full invitation](#owner-prompts).
 
 **[Claude Code](https://code.claude.com/docs/en/plugin-marketplaces)**
 
@@ -49,6 +49,18 @@ codex plugin add sams@sams
 ```
 
 For a local installation from a full SAMS checkout, replace `mbackschat/SAMS` with `"$PWD"` in the first command and run it from that checkout. Keep the checkout available for updates.
+
+### Portable skill
+
+From a trusted, stable **SAMS software checkout**, run this once to share the skill across projects and CLIs in your user profile.
+
+```console
+python3 scripts/install_skill.py --user
+```
+
+For one project only, use `--project /path/to/project` instead of `--user`, for example `python3 scripts/install_skill.py --project /work/dashboard`. Replace the path with the actual project directory. Keep the local symlink out of version control.
+
+The installer links `.agents/skills/sams-setup` to the original skill. Updating the checkout updates the linked skill. Repeating the command is safe. It preserves conflicting files and changes no runtime settings. If you already use the Codex plugin, prefer project scope in a separate project to avoid duplicate discovery. Check [CLI compatibility](runtimes/CLI-SUPPORT.md) before relying on short prompts.
 
 ## Several conversations
 

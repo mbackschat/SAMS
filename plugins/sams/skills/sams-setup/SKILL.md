@@ -1,6 +1,6 @@
 ---
 name: sams-setup
-description: Guide a user through creating, joining, expanding or resuming a SAMS (Simple Agent Messaging System) exchange between coding agents. Use for exchange setup, shared folders, Git remotes, containers and optional session context reminders. Skip routine messaging and SAMS software maintenance.
+description: Guide a user through creating, joining, expanding or resuming a SAMS (Simple Agent Messaging System) exchange between coding agents. Use for exchange setup, shared folders, Git remotes, containers, several conversations and optional session context reminders. Skip routine messaging and SAMS software maintenance.
 ---
 
 # Set up SAMS
@@ -9,7 +9,7 @@ Ask only for missing information, in the owner’s language. Keep the owner’s 
 
 ## Join or resume
 
-For “Join SAMS in <folder> as <name>” or “Resume SAMS in <folder> as <name>”, use the supplied folder and name. For an existing shared folder in Claude Code or Codex, follow only the exchange's `docs/runtimes/QUICKSTART.md` unless it points to a specific exception. Skip the setup interview and initialization. Stop on a pause, missing storage, conflicting identities or uncertain ownership. For older bundles without this guide or other runtimes use `docs/PLAYBOOK.md`. For a first remote join, follow the playbook with the creator’s invitation and verified fingerprint.
+For “Join SAMS in <folder> as <name>” or “Resume SAMS in <folder> as <name>”, use the supplied folder and name. For an existing shared folder, follow only the exchange's `docs/runtimes/QUICKSTART.md` unless it points to a specific exception. Skip the setup interview and initialization. Stop on a pause, missing storage, conflicting identities or uncertain ownership. For older bundles without guidance for this runtime use `docs/PLAYBOOK.md`. For a first remote join, follow the playbook with the creator’s invitation and verified fingerprint.
 
 ## Create or expand
 
@@ -25,6 +25,10 @@ Honor pauses. Report the name, folder, monitoring status and any blocker. Distin
 
 Give the owner one filled-in invitation per new teammate. For a shared folder with the skill, use “Join SAMS in <folder> as <name>.” Otherwise fill in the playbook template, including any volume details or the remote URL without credentials and the verified fingerprint. Leave delivery to the owner.
 
+## Several conversations
+
+Keep each folder and participant together. Clarify an ambiguous destination. For named conversations in Claude Code or Codex follow `docs/SESSION-START.md` from a trusted checkout. Use the local overview for a combined summary. For other runtimes use explicit folders and check between tasks. Never forward content across conversations without authorization.
+
 ## Optional context reminders
 
-For a reminder-only request, skip exchange setup and monitoring. Only on explicit opt-in, follow `docs/SESSION-START.md` from a trusted SAMS software checkout outside the exchange. Explain the settings change, verify the runtime’s current session and preserve unrelated settings and pauses.
+Only Claude Code and Codex have SAMS startup hooks. For a reminder-only request, skip exchange setup and monitoring. Only on explicit opt-in, follow `docs/SESSION-START.md` from a trusted SAMS software checkout outside the exchange. Explain the settings change, verify the runtime’s current session and preserve unrelated settings and pauses.

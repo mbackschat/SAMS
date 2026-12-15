@@ -24,7 +24,7 @@ Folder separation protects routing and bookkeeping. The same model session can s
 
 ## Additional coding CLIs
 
-Follow the [five-CLI evaluation order](runtimes/CLI-SUPPORT.md) independently of multi-conversation support. Keep the existing setup skill and scripts shared. Run the [live acceptance checks](ACCEPTANCE.md) with one new CLI at a time. A CLI can pass the messaging checks before it supports session reminders or automatic wake-up.
+The [shared installer](../scripts/install_skill.py) supports the [portable workflow](runtimes/CLI-SUPPORT.md). OpenCode, Pi and Copilot CLI discovered one shared skill. OpenCode and Pi also passed the scripted two-way shell check. Antigravity and Hermes use the playbook pending runtime verification. Keep the existing setup skill and scripts shared. Run the [live acceptance checks](ACCEPTANCE.md) with one new CLI at a time. A CLI can pass the messaging checks before it supports session reminders or automatic wake-up.
 
 ## Completed milestones
 

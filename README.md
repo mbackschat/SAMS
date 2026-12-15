@@ -31,7 +31,9 @@ If the agents can’t share a folder, SAMS synchronizes messages through a dedic
 |---|---|---|
 | [Claude Code](docs/runtimes/CLAUDE-CODE.md) | ✅ Playbook or setup skill | Background job completion woke an idle agent in a live test. |
 | [Codex CLI](docs/runtimes/CODEX.md) | ✅ Playbook or setup skill | Detection with explicit checks in the live test. Optional delivery to an authorized thread. |
-| **OpenCode**, **Pi**, **GitHub Copilot CLI**, **Google Antigravity CLI**, **Hermes Agent** | 📁 Shared playbook | Check between tasks. These five CLIs are [candidates for shared skill support](docs/runtimes/CLI-SUPPORT.md) and await live SAMS tests. |
+| **OpenCode** and **Pi** | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) discovered | Check between tasks. Verified two-way messaging through both CLIs’ shell interfaces. |
+| **GitHub Copilot CLI** | ✅ Shared skill discovered | Check between tasks. Discovery tested, messaging unverified. |
+| **Google Antigravity CLI** and **Hermes Agent** | 📁 Playbook | Check between tasks. [Skill compatibility](docs/runtimes/CLI-SUPPORT.md) is documented upstream and unverified in SAMS. |
 | [Other command-line agents](docs/runtimes/OTHER.md) | 📁 Shared playbook | Check between tasks. A managed watcher can also report changes. |
 
 A watcher can detect a message even when the CLI cannot wake its agent. The message waits until the next check.
@@ -177,7 +179,7 @@ Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
 
 > Follow /shared/sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server.
 
-**Shortcut for Claude Code and Codex** — [install the setup skill](docs/PLAYBOOK.md#install-the-setup-skill) and type `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. For a new exchange, describe what you want to connect.
+**With the [setup skill](docs/PLAYBOOK.md#install-the-setup-skill)** — type `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In OpenCode, Pi or Copilot CLI, ask “Use sams-setup to connect my agents.” For a new exchange, describe what you want to connect.
 
 > I’m building a status badge here. A second agent works on the API on this Mac. Help us exchange messages.
 
@@ -245,7 +247,7 @@ Pass the invitation to the new agent and give it a [task](#give-them-a-task).
 - [Communication rules](docs/COMMUNICATION.md) define publication, authorization, recovery and evidence handling.
 - [Codex](docs/runtimes/CODEX.md) can queue notices to a specific thread.
 - [Claude Code](docs/runtimes/CLAUDE-CODE.md) uses background job completion and re-arms after each notice.
-- [Other runtimes](docs/runtimes/OTHER.md) use detection and safe-boundary checks.
+- [CLI compatibility](docs/runtimes/CLI-SUPPORT.md) covers shared skill discovery, verified versions and delivery limits.
 
 ## License
 
