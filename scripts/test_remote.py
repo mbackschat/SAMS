@@ -142,6 +142,21 @@ class RemoteTests(unittest.TestCase):
         self.assertNotIn(b"docs/", objects)
         self.assertEqual(self.git("rev-parse", "main").decode().strip(), self.anchor)
 
+    def test_queued_final_reply_keeps_request_open_until_confirmation(self):
+        mid = self.send()
+        self.action("bob", "take")
+        offline = self.repo.rename(self.base / "offline.git")
+        args = ("bob", "reply", mid, "--complete")
+        queued = self.action(*args, body="done", warning="SYNC_PENDING")
+        self.assertTrue(queued.startswith("QUEUED\t"))
+        key = queued.split("\t")[1]
+        self.assertIn(mid, self.action("bob", "status", "--limit", "10"))
+        offline.rename(self.repo)
+        for _ in range(2):
+            self.assertIn(f"SENT\t{key}\t", self.action(*args, body="done"))
+        self.assertNotIn(mid, self.action("bob", "status"))
+        self.assertEqual(self.action("alice", "take").count("NEW\t"), 1)
+
     def test_offline_queue_reconnect_retries_same_id_once(self):
         offline = self.repo.rename(self.base / "offline.git")
         mid = self.send(label="QUEUED", warning="SYNC_PENDING")

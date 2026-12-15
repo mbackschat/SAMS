@@ -120,6 +120,8 @@ Use the [mailbox CLI](../scripts/mailbox.py) in initialized exchanges. Set `PEER
 
 For an authorized reply, use `python3 scripts/mailbox.py reply --self "$SELF_ID" "$REQUEST_ID" < "$BODY_FILE"` after intake. SAMS checks the original message and replies to its recorded sender on the same thread. Both `reply` and `send --reply-to` default to the original subject with a single `Re:` prefix. Override with `--subject`. A request for a reply never grants permission to send one.
 
+If one reply finishes an open request, use `reply --self "$SELF_ID" "$REQUEST_ID" --complete` with the body on stdin from the first attempt. SAMS reserves one reply ID before publishing. `SENT` followed by `MARKED` confirms both steps. After interruption or `QUEUED`, repeat the same command with identical input to finish. A queued reply leaves the request pending until confirmed. A different reply, a cancelled reservation or a reopened request requires reconciliation. Never add `--complete` to retry a previous ordinary reply. Use the existing ID and mark that request separately.
+
 Set `SUBJECT` and `BODY_FILE` for the authorized message. For an attachment, set `ATTACHMENT` to its path. Otherwise omit `--attach` and its argument.
 
 ```sh

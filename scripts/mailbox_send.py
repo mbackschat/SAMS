@@ -8,6 +8,7 @@ import string
 import sys
 
 from mailbox_entries import ID, entry_id, lines, parse
+from mailbox_retirement import archived
 from mailbox_store import atomic, digest, read, require, safe, stream_log, verified_prefix
 
 
@@ -18,12 +19,19 @@ def append(path, data):
 
 
 def resolve_reply(store, args):
-    if not args.reply_to:
+    if args.reply_to is None:
         require(not args.thread, "--thread requires --reply-to")
         return None
     key = args.reply_to
     item = store.incoming.get(key) or store.done.get(("incoming", key))
     require(item and ID.fullmatch(key), "Take the original message before replying")
+    if args.complete:
+        bound = item.get("finalReply")
+        pending = item["status"] == "pending" and ("incoming", key) not in store.done
+        finished = item["status"] == "completed" and bound and item["ref"] == bound
+        require(pending or finished, "Only a pending request or its identical final reply can be completed")
+        require(args.id is None or args.id == bound, "Final reply ID mismatch")
+        args.id = bound
     if args.to is None:
         args.to = store.sender(item)
     if args.subject is None:
@@ -120,6 +128,13 @@ def send(store, args, source):
     if prior:
         require(prior["line"] == line and prior["files"] == hashes, "Conflicting send retry")
         if publication(data, mid, prior):
+            for name, checksum in hashes.items():
+                target = safe(path.parent / name)
+                if target == path or target.exists():
+                    actual = digest(read(target))
+                else:
+                    actual, _ = archived(store, store.who, mid, name)
+                require(actual == checksum, f"Published file changed: {name}")
             return False, mid, path
         require(mid in store.outgoing, "Published entry missing")
     else:
@@ -136,6 +151,10 @@ def send(store, args, source):
         if store.multi and not log.exists():
             atomic(log, b"")
         store.outgoing[mid] = prior
+        if args.complete:
+            # Bind the reply in the same durable intention, before any publication.
+            # A restart after sending but before completion must find the same ID.
+            store.incoming[args.reply_to]["finalReply"] = mid
         store.save()
     for name, payload in files.items():
         dest = path.parent / name

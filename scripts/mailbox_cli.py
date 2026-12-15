@@ -52,7 +52,9 @@ def arguments(argv):
             if name == "reply":
                 cmd.add_argument("reply_to", metavar="ID", help="incoming ID already recorded by take or check")
                 cmd.set_defaults(command="send", to=None)
+                cmd.add_argument("--complete", action="store_true", help="settle the request once this reply is sent")
             else:
+                cmd.set_defaults(complete=False)
                 cmd.add_argument("--to", type=participant_id, required=True)
                 cmd.add_argument("--reply-to", help="incoming ID already recorded by take or check")
             cmd.add_argument("--subject", help="required for a new thread, otherwise defaults to Re: original subject")
@@ -140,7 +142,10 @@ def execute(args, source):
         elif args.command == "status":
             status(store, pending, args.limit, args.after)
         elif args.command == "mark":
-            changed = (cancel if args.status == "cancelled" else mark)(store, args)
+            if args.status == "cancelled":
+                changed = cancel(store, args)
+            else:
+                changed = mark(store, args.id, args.status, args.ref)
         elif args.command == "send":
             if remote and args.to and args.to != store.who and args.to not in store.peers:
                 synchronize(store, receive=False)
@@ -149,6 +154,9 @@ def execute(args, source):
                 pending = synchronize(store, receive=False) or []
             result = "QUEUED" if any(key == mid for key, _ in pending) else "SENT"
             print(result, mid, path, sep="\t")
+            if args.complete and result == "SENT":
+                changed = mark(store, args.reply_to, "completed", mid) or changed
+                print("MARKED", args.reply_to, "completed", sep="\t")
         elif args.command == "checkpoint":
             data = draft if draft is not None else (args.snapshot or store.snapshot).read_bytes()
             data.decode("utf-8")

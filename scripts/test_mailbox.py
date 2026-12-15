@@ -194,6 +194,41 @@ class InboxTests(ManualExchange):
 
 
 class SendTests(Exchange):
+    def test_final_reply_reuses_its_id_before_and_after_publication(self):
+        from mailbox_store import Store
+        settle = Store.settle
+
+        def interrupt(store, direction, key, item):
+            if direction == "incoming":
+                raise OSError("interrupted after publishing")
+            return settle(store, direction, key, item)
+
+        mid = self.send().split("\t")[1]
+        self.action("take")
+        log = self.root / "inboxes/a/MESSAGE_LOG.md"
+        args = ("reply", mid, "--complete")
+        with patch("mailbox_send.append", side_effect=OSError("interrupted before publishing")):
+            self.action(*args, body=b"done", code=1)
+        self.assertEqual(log.read_bytes(), b"")
+        self.action(*args, body=b"different", code=1)
+        with patch.object(Store, "settle", interrupt):
+            self.action(*args, body=b"done", code=1)
+        reply = log.read_text().split(" | ")[1]
+        path = log.parent / (reply + ".md")
+        intact = path.read_bytes()
+        path.write_bytes(b"damaged")
+        self.action(*args, body=b"done", code=1)
+        path.write_bytes(intact)
+        self.assertIn(mid, self.action("status"))
+        self.action(*args, body=b"different", code=1)
+        for _ in range(2):
+            self.assertIn(f"SENT\t{reply}\t", self.action(*args, body=b"done"))
+            self.assertNotIn(mid, self.action("status"))
+        self.assertEqual(len(log.read_bytes().splitlines()), 1)
+        self.action("mark", "--id", mid, "--status", "blocked", "--ref", "reopened")
+        self.action(*args, body=b"done", code=1)
+        self.assertIn("reopened", self.action("status"))
+
     def test_reply_defaults_follow_the_recorded_sender_and_thread(self):
         mid = self.send().split("\t")[1]
         self.action("reply", mid, body=b"answer", code=1)
@@ -247,6 +282,10 @@ class SendTests(Exchange):
         mid = sent.split("\t")[1]
         before = contents(self.root)
         self.assertEqual(self.send(*args, "--id", mid), sent)
+        attachment = self.log.parent / (mid + "-one.csv")
+        attachment.write_bytes(b"tampered")
+        self.send(*args, "--id", mid, code=1)
+        attachment.write_bytes(one.read_bytes())
         self.send(*args, "--id", mid, body=b"changed", code=1)
         two.write_bytes(b"3")
         self.send(*args, "--id", mid, code=1)

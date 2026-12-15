@@ -40,7 +40,9 @@ Run the familiar commands from each agent’s own bundle. SAMS performs Git oper
 
 | Operation | Remote behavior |
 |---|---|
-| `send` | Publishes locally first and attempts to push outgoing messages. `SENT` confirms publication to the remote. `QUEUED` preserves the same ID while confirmation is outstanding. Neither proves receipt or completion. |
+| `send`, `reply` | Publishes locally first and attempts to push outgoing messages. `SENT` confirms publication to the remote. `QUEUED` preserves the same ID while confirmation is outstanding. Neither proves receipt or completion. |
+| [`reply --complete`](COMMUNICATION.md#sending) | Completes the request only on `SENT`. After `QUEUED` retry the same command and input to confirm completion, even if a watcher later publishes the reply. |
+| `status --watcher` | Reads local watcher state without synchronizing. |
 | `take` | Synchronizes, records new messages and advances verified intake. Cached messages remain available while offline. |
 | `check` | Synchronizes once, records new messages and returns counts and a short preview. `SYNC_PENDING` means the results can be stale even with zero arrivals. |
 | `status` or `status --summary` | Retries synchronization and reports outstanding work and unconfirmed sends. Run `take` or `check` to record newly fetched messages. |

@@ -179,14 +179,13 @@ def check(store, pending):
     return changed
 
 
-def mark(store, args):
-    key = args.id
+def mark(store, key, status, ref):
     item = store.incoming.get(key) or store.done.get(("incoming", key))
     require(item, "Unknown delivery")
-    updated = dict(item, status=args.status, ref=args.ref)
+    updated = dict(item, status=status, ref=ref)
     if item == updated:
         return False
-    if args.status == "completed":
+    if status == "completed":
         store.settle("incoming", key, updated)
     else:
         store.incoming[key] = updated
