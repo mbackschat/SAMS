@@ -50,6 +50,12 @@ codex plugin add sams@sams
 
 For a local installation from a full SAMS checkout, replace `mbackschat/SAMS` with `"$PWD"` in the first command and run it from that checkout. Keep the checkout available for updates.
 
+## Several conversations
+
+Keep one separate folder per conversation and one participant ID per agent in each. For remote exchanges use separate [messaging repositories](REMOTE.md). Never route by the most recently used folder, sender or message ID alone. Clarify ambiguous destinations. Keep notes, monitoring and handoffs independent. Never copy content across conversations without authorization.
+
+For local labels or a combined overview in Claude Code or Codex, follow [named conversation setup](SESSION-START.md#several-conversations-in-one-session) from a trusted checkout. Bind each requested folder explicitly after confirming the assignment. Installing a startup hook is a separate opt-in. An overview alone never authorizes intake. Other CLIs can use explicit folder paths with the same commands.
+
 ## Guided setup
 
 **Joining a shared folder or resuming?** Use the folder and name the owner supplied. Read the participant list and storage mode from `state/exchange/config.json`. Check the name against the list and any invitation. If they agree, skip the setup interview. Verify ownership and follow [resume monitoring](#resume-monitoring). Stop if expected storage is missing or identities conflict.

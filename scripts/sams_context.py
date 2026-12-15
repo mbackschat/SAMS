@@ -7,10 +7,11 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import re
 import shlex
 import sys
+import subprocess
 import tempfile
 import uuid
 
@@ -138,6 +139,39 @@ def locked_registry():
         os.close(fd)
 
 
+def generation(item):
+    # Older bindings predate named notices. Their first handoff or suspension
+    # replaces this value, so a delayed notice cannot follow a reused label.
+    return item.get("generation", item["exchange"])
+
+
+@contextmanager
+def lease(item, exclusive=False):
+    """Acquire under locked_registry, then let other folders proceed during long operations."""
+    key = hashlib.sha256(json.dumps([item["exchange"], item["who"]]).encode()).hexdigest()
+    path = REGISTRY.parent / (key + ".lock")
+    fd = os.open(path, os.O_CREAT | os.O_RDONLY | os.O_NOFOLLOW, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("Conversation in use. Finish the operation and stop the verified watcher first.")
+        with ExitStack() as locks:
+            if exclusive:
+                # Direct watchers started before registration hold only the exchange lock.
+                directory = Path(item["root"]) / "state" / item["who"] / "watcher.lock"
+                if directory.resolve() == directory and directory.is_dir():
+                    watcher = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                    locks.callback(os.close, watcher)
+                    try:
+                        fcntl.flock(watcher, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        raise ValueError("Stop the verified watcher before changing this binding")
+            yield path
+    finally:
+        os.close(fd)
+
+
 def manage(args):
     with locked_registry() as records:
         matches = bindings(records, args.runtime)
@@ -152,8 +186,10 @@ def manage(args):
                 expected = args.previous if args.previous is not None else os.environ.get(SESSION_ENV[args.runtime])
                 if current["session"] != session_id(expected):
                     raise ValueError("Binding belongs to another session. Verify handoff before using --previous")
-                records.remove(current)
-                save(records)
+                with lease(current, exclusive=True) as path:
+                    records.remove(current)
+                    save(records)
+                    path.unlink()
             return
         session = session_id(os.environ.get(SESSION_ENV[args.runtime]))
         if args.action == "bind":
@@ -161,8 +197,17 @@ def manage(args):
             return
         if not current or current["session"] != session:
             raise ValueError("Only the bound session can change reminder state")
-        current["paused"] = args.action == "pause"
-        save(records)
+        if args.action in ("suspend", "activate"):
+            with lease(current, exclusive=True):
+                suspended = args.action == "suspend"
+                if not suspended:
+                    verify(current)
+                if suspended != current.get("suspended", False):
+                    current.update(suspended=suspended, generation=uuid.uuid4().hex)
+                    save(records)
+        else:
+            current["paused"] = args.action == "pause"
+            save(records)
 
 
 def reminder(runtime, event):
@@ -232,14 +277,76 @@ def overview(runtime):
     print(json.dumps(rows, separators=(",", ":")))
 
 
+class BoundConversation:
+    def __init__(self, item, name):
+        self.item = item
+        self.name = name
+        self.root = verify(item)
+        self.who = item["who"]
+        self.tag = "\t".join((name, item["exchange"], self.who, generation(item)))
+
+    def validate(self, store):
+        if (store.root != verify(self.item) or store.who != self.who
+                or store.exchange_id != self.item["exchange"]):
+            raise ValueError("Conversation identity changed")
+
+    def command(self, action, *options):
+        return shlex.join([sys.executable, "-I", "-S", "-B", str(Path(__file__).resolve()), action,
+                           "--runtime", self.item["runtime"], "--name", self.name,
+                           "--generation", generation(self.item), *options])
+
+    def execute(self, args):
+        if args.action == "run":
+            import mailbox_cli
+            if not args.operation or args.operation[0] not in (
+                    "check", "take", "status", "reply", "send", "mark", "checkpoint"):
+                raise ValueError("Select one participant command")
+            command, *options = args.operation
+            parsed = mailbox_cli.arguments(["--root", str(self.root), command, "--self", self.who, *options])
+            if parsed.who != self.who:
+                raise ValueError("Cannot override bound participant")
+            mailbox_cli.execute(parsed, None, binding=self)
+            return 0
+        import watch_inbox
+        options = ["--root", str(self.root), "--recipient", self.who, "--after-state"]
+        if args.until_notice:
+            options.append("--until-notice")
+        if args.codex:
+            if args.runtime != "codex" or os.environ.get("MAILBOX_CODEX_THREAD_ID") != self.item["session"]:
+                raise ValueError("Explicit Codex target must match this session")
+            options.extend(["--notify", str(Path(__file__).resolve().with_name("notify_codex.py"))])
+        return watch_inbox.main(options, binding=self)
+
+
+def dispatch(args):
+    with ExitStack() as active:
+        with locked_registry() as records:
+            item = bindings(records, args.runtime).get(args.name)
+            session = session_id(os.environ.get(SESSION_ENV[args.runtime]))
+            if not item or item["session"] != session or item.get("suspended"):
+                raise ValueError("Missing, suspended or differently owned conversation")
+            if args.generation is not None and generation(item) != args.generation:
+                raise ValueError("Expired conversation notice")
+            active.enter_context(lease(item))
+        return BoundConversation(item, args.name).execute(args)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for name in ("bind", "pause", "resume", "unbind", "hook", "overview"):
-        command = commands.add_parser(name)
+    for name in ("bind", "pause", "resume", "unbind", "hook", "overview", "suspend", "activate", "run", "watch"):
+        command = commands.add_parser(name, allow_abbrev=False)
         command.add_argument("--runtime", required=True, choices=SESSION_ENV)
         if name not in ("hook", "overview"):
-            command.add_argument("--name", type=label)
+            command.add_argument("--name", type=label, required=name in ("run", "watch", "suspend", "activate"))
+        if name in ("run", "watch"):
+            command.add_argument("--generation", help="reject a notice for an older binding")
+        if name == "run":
+            command.add_argument("operation", nargs=argparse.REMAINDER)
+        if name == "watch":
+            mode = command.add_mutually_exclusive_group()
+            mode.add_argument("--until-notice", action="store_true")
+            mode.add_argument("--codex", action="store_true", help="queue to the explicitly authorized current thread")
         if name == "bind":
             command.add_argument("--root", required=True, type=Path)
             command.add_argument("--self", required=True, dest="who")
@@ -252,12 +359,15 @@ def main():
             if text:
                 print(json.dumps({"hookSpecificOutput": dict(hookEventName="SessionStart",
                                                              additionalContext=text)}))
-        elif args.action == "overview":
+        elif args.action in ("overview", "run", "watch"):
             sys.path.insert(0, str(Path(__file__).resolve().parent))
-            overview(args.runtime)
+            if args.action == "overview":
+                overview(args.runtime)
+            else:
+                return dispatch(args)
         else:
             manage(args)
-    except CONTEXT_ERRORS as error:
+    except CONTEXT_ERRORS + (subprocess.SubprocessError,) as error:
         if args.action == "hook":
             return 0
         print(f"SAMS context: {error}", file=sys.stderr)

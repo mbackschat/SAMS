@@ -3,6 +3,11 @@
 import json
 from pathlib import Path
 import shutil
+import shlex
+import subprocess
+import sys
+import time
+from unittest.mock import patch
 import uuid
 
 from test_session_context import ContextFixture
@@ -86,3 +91,154 @@ class ConversationTests(ContextFixture):
         self.assertEqual(self.manage("overview").count("handoff"), 2)
         self.assertNotIn(str(self.first), self.manage("overview"))
         self.assertNotIn("beta", self.manage("overview"))
+
+    def route(self, name, *args, body="", code=0):
+        result = subprocess.run(self.command_for("run", name, *args), cwd=self.project, env=self.env,
+                                input=body, capture_output=True, text=True, timeout=7)
+        self.assertEqual(result.returncode, code, result)
+        return result.stdout
+
+    def command_for(self, action, name, *args):
+        return [sys.executable, "-I", "-S", "-B", str(Path(__file__).resolve().with_name("sams_context.py")),
+                action, "--runtime", "claude", "--name", name, *args]
+
+    def test_identical_ids_and_names_route_independently_and_reject_overrides(self):
+        mid = "a-20261215T000000Z-abcd"
+        with patch("mailbox_send.new_id", return_value=mid):
+            for self.root, label in ((self.first, "alpha"), (self.second, "beta")):
+                self.named(self.root, label)
+                self.action("send", "--subject", label, "--to", "b", who="a", body=label.encode())
+                self.assertIn(mid, self.route(label, "take"))
+        before = contents(self.second)
+        for args in (("check", "--self", "a"), ("init", "--participants", "a", "b")):
+            self.route("beta", *args, code=1)
+        self.route("alpha", "reply", mid, "--complete", body="done")
+        self.route("alpha", "reply", mid, "--complete", body="done")
+        self.assertEqual(contents(self.second), before)
+        self.assertEqual(self.overview()["beta"]["pending"], 1)
+        self.assertEqual(self.overview()["alpha"]["pending"], 0)
+        self.env["CLAUDE_CODE_SESSION_ID"] = str(uuid.uuid4())
+        self.route("beta", "check", code=1)
+        self.env["CLAUDE_CODE_SESSION_ID"] = self.session
+        self.second.rename(self.second.parent / "moved")
+        shutil.copytree(self.first, self.second)
+        self.route("beta", "check", code=1)
+
+    def test_notices_cannot_run_after_suspension_or_rebinding(self):
+        self.named(self.first, "alpha")
+        self.named(self.second, "beta")
+        self.action("send", "--subject", "ping", "--to", "b", who="a", body=b"ping")
+        output = self.manage("watch", "claude", "--name", "alpha", "--until-notice")
+        self.assertIn("alpha", output)
+        commands = [shlex.split(line.split("\t")[1]) for line in output.splitlines()
+                    if line.startswith(("TAKE\t", "REARM\t"))]
+        self.assertEqual(len(commands), 2)
+        self.manage("suspend", "claude", "--name", "alpha")
+        self.assertEqual(self.overview()["alpha"]["state"], "suspended")
+        self.route("alpha", "check", code=1)
+        self.route("beta", "check")
+        self.manage("activate", "claude", "--name", "alpha")
+        for action in ("activate", "rebind"):
+            if action == "rebind":
+                self.manage("unbind", "claude", "--name", "alpha")
+                self.named(self.first, "alpha")
+            for command in commands:
+                result = subprocess.run(command, cwd=self.project, env=self.env, capture_output=True, timeout=4)
+                self.assertEqual(result.returncode, 1, result)
+        self.assertIn("NEW", self.route("alpha", "take"))
+
+    def test_concurrent_watchers_exclude_only_the_same_conversation(self):
+        self.named(self.first, "alpha")
+        self.named(self.second, "beta")
+        for name in ("alpha", "beta"):
+            p = subprocess.Popen(self.command_for("watch", name), cwd=self.project, env=self.env,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            self.addCleanup(p.stderr.close)
+            self.addCleanup(p.wait, 4)
+            self.addCleanup(p.terminate)
+            deadline = time.monotonic() + 4
+            while self.overview()[name]["watcher"] != "running":
+                if p.poll() is not None:
+                    self.fail(p.stderr.read())
+                if time.monotonic() >= deadline:
+                    self.fail("Watcher never registered")
+            self.assertEqual(self.overview()[name]["owner"], "match")
+            self.manage("watch", "claude", "--name", name, code=1)
+            self.manage("suspend", "claude", "--name", name, code=1)
+            self.manage("unbind", "claude", "--name", name, code=1)
+            self.route(name, "check")
+        p.terminate()
+        p.wait(4)
+        self.manage("unbind", "claude", "--name", "beta")
+        self.assertEqual(self.overview()["alpha"]["watcher"], "running")
+
+    def test_direct_watcher_prevents_false_suspension_or_handoff(self):
+        from mailbox_store import lock
+        self.named(self.first, "alpha")
+        directory = self.first / "state/b/watcher.lock"
+        directory.mkdir()
+        with lock(directory):
+            self.manage("suspend", "claude", "--name", "alpha", code=1)
+            self.manage("unbind", "claude", "--name", "alpha", code=1)
+        self.manage("suspend", "claude", "--name", "alpha")
+        self.assertEqual(self.overview()["alpha"]["state"], "suspended")
+
+    def test_codex_notice_carries_the_generation_and_only_the_authorized_thread(self):
+        self.manage("bind", "codex", "--root", str(self.first), "--self", "b", "--name", "alpha")
+        self.action("send", "--subject", "ping", "--to", "b", who="a", body=b"ping")
+        record = self.home / "queue.json"
+        fake = self.home / "codex"
+        fake.write_text(f"#!{sys.executable}\nimport json,sys,pathlib\npathlib.Path({str(record)!r}).write_text(json.dumps(sys.argv))\n")
+        fake.chmod(0o755)
+        self.env.update(PATH=str(self.home), MAILBOX_CODEX_THREAD_ID=str(uuid.uuid4()))
+        self.manage("watch", "codex", "--name", "alpha", "--codex", code=1)
+        self.assertFalse(record.exists())
+        self.env.update(MAILBOX_CODEX_THREAD_ID=self.session, PATH=f"{self.home}:{Path(sys.executable).parent}:/usr/bin:/bin")
+        command = [sys.executable, "-I", "-B", str(Path(__file__).with_name("sams_context.py").resolve()),
+                   "watch", "--runtime", "codex", "--name", "alpha", "--codex"]
+        with subprocess.Popen(command, cwd=self.project, env=self.env, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True) as p:
+            try:
+                deadline = time.monotonic() + 6
+                while not record.exists():
+                    if p.poll() is not None:
+                        self.fail(p.stderr.read())
+                    if time.monotonic() >= deadline:
+                        self.fail("No queue invocation")
+                    time.sleep(0.05)
+            finally:
+                p.terminate()
+                p.wait(4)
+        args = json.loads(record.read_text())
+        self.assertEqual(args[1:4], ["queue", "--thread", self.session])
+        check = shlex.split(args[args.index("--message") + 1].split("CHECK\t")[1])
+        self.assertIn("--generation", check)
+        self.assertIn("alpha", check)
+        result = subprocess.run(check, cwd=self.project, env=self.env, capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result)
+        self.assertIn(b"PENDING\t1", result.stdout)
+
+    def test_suspended_remote_and_active_local_conversation_recover_separately(self):
+        repo = self.root.parent / "messaging.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(repo)], check=True)
+        self.named(self.first, "product")
+        self.root = self.root.parent / "replica"
+        (self.root / "docs").mkdir(parents=True)
+        for guide in ("PLAYBOOK.md", "COMMUNICATION.md"):
+            (self.root / "docs" / guide).touch()
+        self.call("init", "--self", "b", "--participants", "a", "b", "--remote", str(repo))
+        self.named(self.root, "security")
+        offline = repo.rename(repo.with_name("offline.git"))
+        sent = self.route("security", "send", "--subject", "Request", "--to", "a", body="synthetic")
+        self.assertIn("QUEUED", sent)
+        offline.rename(repo)
+        self.manage("suspend", "claude", "--name", "security")
+        before = contents(repo), contents(self.root)
+        self.route("product", "send", "--to", "a", "--subject", "Request", body="local")
+        self.assertEqual(self.overview()["security"]["state"], "suspended")
+        self.route("security", "status", code=1)
+        self.assertEqual(before, (contents(repo), contents(self.root)))
+        self.manage("activate", "claude", "--name", "security")
+        self.route("security", "check")
+        self.assertNotEqual(before[0], contents(repo))
+        self.assertIn("QUEUED\t0", self.route("security", "status", "--summary"))

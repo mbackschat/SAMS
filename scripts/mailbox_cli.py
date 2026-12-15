@@ -76,7 +76,7 @@ def arguments(argv):
     return args
 
 
-def execute(args, source):
+def execute(args, source, *, binding=None):
     root = args.root.resolve(strict=True)
     # Older bundles kept the protocol beside scripts/. Do not mistake a new
     # bundle's docs/ directory for such a bundle and initialize a second exchange.
@@ -118,12 +118,16 @@ def execute(args, source):
         from mailbox_remote import local_queue, synchronize
         store.require_replica()
     if args.command == "status" and args.watcher:
+        if binding:
+            binding.validate(store)
         print(json.dumps(watcher_status(store)))
         return
     draft = None
     if args.command == "checkpoint" and args.stdin:
         draft = (source or sys.stdin.buffer).read()
     with lock(store.directory, timeout=31 if remote else 0):
+        if binding:
+            binding.validate(store)
         store.load()
         if args.command == "send" or (args.command in ("status", "check") and not remote):
             reconcile(store)

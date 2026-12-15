@@ -74,7 +74,7 @@ def poll_streams(monitors, inbox, hook):
     if sizes:
         counts = json.dumps(sizes, separators=(",", ":"))
         if hook:
-            subprocess.run([hook, "--streams", str(inbox), counts], check=True)
+            run_hook(hook, "--streams", str(inbox), counts)
         print(f"INBOX_CHANGED\t{counts}\t{inbox}", flush=True)
     # A failed scan or hook leaves the whole batch eligible for replay.
     for sender, (data, _) in scanned.items():
@@ -103,9 +103,14 @@ def resume_monitors(root, recipient):
     return monitors, store
 
 
+def run_hook(hook, *arguments):
+    command = [hook] if isinstance(hook, str) else hook
+    subprocess.run([*command, *arguments], check=True)
+
+
 def notify(log, complete_bytes, hook=None):
     if hook:
-        subprocess.run([hook, str(log), str(complete_bytes)], check=True)
+        run_hook(hook, str(log), str(complete_bytes))
     print(f"INBOX_CHANGED\t{complete_bytes}\t{log}", flush=True)
 
 
@@ -139,7 +144,7 @@ def participant_id(value):
 
 
 @contextmanager
-def watcher_lock(root, args):
+def watcher_lock(root, args, binding=None):
     """Keep live jobs and notification hooks exclusive without blocking intake or local diagnostics."""
     if not (root / "state/exchange/config.json").exists():
         yield
@@ -157,6 +162,8 @@ def watcher_lock(root, args):
     require(directory.resolve() == directory, "Unexpected watcher lock link")
     directory.mkdir(exist_ok=True)
     with lock(directory):
+        if binding:
+            binding.validate(store)
         if args.once:
             yield
         else:
@@ -247,7 +254,7 @@ def watcher_status(store):
                 wake="detection-only" if mode == "detection" else "configured")
 
 
-def main(argv=None):
+def main(argv=None, *, binding=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--recipient", type=participant_id, required=True, help="Your participant ID, covering all incoming streams")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
@@ -278,14 +285,16 @@ def main(argv=None):
         parser.error("--notify must name an executable file")
     root = args.root.resolve()
     try:
-        with watcher_lock(root, args):
-            return watch(root, args, hook)
+        with watcher_lock(root, args, binding):
+            if binding and hook:
+                hook = [hook, "--context-check", binding.command("run", "check")]
+            return watch(root, args, hook, binding)
     except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError, TypeError, argparse.ArgumentTypeError) as error:
         print(f"Watcher stopped: {error}", file=sys.stderr)
         return 1
 
 
-def watch(root, args, hook):
+def watch(root, args, hook, binding=None):
     inbox = root / "inboxes" / args.recipient
     delivered = None
 
@@ -298,6 +307,9 @@ def watch(root, args, hook):
         if args.after_state:
             from mailbox_store import configuration, require
             monitors, store = resume_monitors(root, args.recipient)
+            if binding:
+                binding.validate(store)
+                print(f"CONVERSATION\t{binding.tag}", flush=True)
         else:
             if (root / "state/exchange/config.json").exists():
                 from mailbox_store import configuration, require
@@ -336,9 +348,13 @@ def watch(root, args, hook):
     # A job-exit wake-up must not look like delivery when the owner vanished or the wait was interrupted.
     if args.until_notice and delivered is None:
         print("Watcher stopped without a notice: owner exited or interrupted", file=sys.stderr)
-        print(f"REARM\t{rearm_command(root, args.recipient, None if args.after_state else args.after)}", file=sys.stderr)
+        if not binding:
+            print(f"REARM\t{rearm_command(root, args.recipient, None if args.after_state else args.after)}", file=sys.stderr)
         return 3
-    if args.until_notice and args.after_state:
+    if args.until_notice and binding:
+        print("TAKE", binding.command("run", "take"), sep="\t")
+        print("REARM", binding.command("watch", "--until-notice"), sep="\t", flush=True)
+    elif args.until_notice and args.after_state:
         command = shlex.join(["python3", str(root / "scripts/mailbox.py"), "--root", str(root), "take", "--self", args.recipient])
         print(f"TAKE\t{command}")
         print(f"REARM\t{rearm_command(root, args.recipient, None)}", flush=True)

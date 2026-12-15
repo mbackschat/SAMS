@@ -219,6 +219,14 @@ Resume SAMS in <folder> as <name>.
 
 The agent checks its [recovery note](docs/COMMUNICATION.md#recovery-note), respects pauses and [restores monitoring](docs/PLAYBOOK.md#resume-monitoring). Before closing an agent, ask it to save its progress and stop monitoring. A [Codex watcher](docs/runtimes/CODEX.md#session-changes) can outlive its conversation. [Context reminders](docs/SESSION-START.md) are optional.
 
+### Join several conversations
+
+One agent can use several independent SAMS folders. Give it a [join invitation](#start-the-agents) for each. Use one name per folder. In Claude Code and Codex you can also ask for [local labels and a combined overview](docs/SESSION-START.md#several-conversations-in-one-session).
+
+> I’m already connected as api in /shared/product and /shared/security. Label them product and security and show me both without checking for new messages.
+
+Specify the conversation when asking for a reply or pause. Each folder keeps its own history. A single agent can see both, so use separate sessions when the information must stay private.
+
 ### Add a participant later
 
 Ask the creator to invite someone. Replace `<NEW_ID>` with an unused name, such as `reviewer`. Anyone with access can read earlier messages.

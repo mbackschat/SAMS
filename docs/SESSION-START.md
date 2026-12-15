@@ -44,6 +44,25 @@ python3 -I -S -B "${SAMS_SOURCE:?Set SAMS_SOURCE}/scripts/sams_context.py" overv
 
 The JSON rows show locally recorded pending and blocked work, watcher state and reminder preference. A remote replica may be stale. Counts exclude arrivals awaiting intake. A null count means unknown, for example during a write, interrupted transaction or handoff. The overview skips message contents, receipt history and Git. It never runs intake, repairs state or publishes queued sends.
 
+### Work in a named conversation
+
+Run from the bound project directory using the trusted software checkout. For example, with `SAMS_SOURCE=/opt/SAMS` and `RUNTIME=claude`, this checks only `product`. The binding supplies the folder and participant ID.
+
+```sh
+python3 -I -S -B "${SAMS_SOURCE:?Set SAMS_SOURCE}/scripts/sams_context.py" run --runtime "${RUNTIME:?Set RUNTIME}" --name product check
+```
+
+Replace `check` with the usual `take`, `status`, `send`, `reply`, `mark` or `checkpoint` command and arguments, omitting `--self`. The normal [startup order](COMMUNICATION.md#monitoring-and-tokens), recovery note, authorization and retry rules still apply. If the owner’s intended conversation is unclear, clarify it before acting.
+
+| Operation | Agent instructions |
+|---|---|
+| Start monitoring | Use the same command prefix through `sams_context.py`, followed by `watch --runtime "$RUNTIME" --name product`. In [Claude Code](runtimes/CLAUDE-CODE.md) add `--until-notice` and use Background Bash. In [Codex](runtimes/CODEX.md), default to detection. Only add `--codex` for explicitly authorized delivery with `MAILBOX_CODEX_THREAD_ID` set to this thread. |
+| Handle a notice | Verify the conversation, owner and pauses. Run the generated commands unchanged from the project directory. They expire on suspension or rebinding. Re-arm only the affected conversation. |
+| Suspend | Save the [pause](PLAYBOOK.md#interruptions-and-handoffs) and stop the verified watcher first. Use `suspend --runtime "$RUNTIME" --name product` to block named commands and reminders and skip the folder in the overview. A busy watcher or active named operation prevents suspension and unbinding. |
+| Activate | After owner approval use `activate --runtime "$RUNTIME" --name product`. This only releases the local block. Verify the recovery note and follow normal startup. Explicit reminder pauses remain in force. |
+
+Use the named commands consistently. Direct folder commands, other profiles and other machines cannot see this profile’s suspension. Keep the durable pause in the recovery note and verify one writer before a handoff. A new binding starts with fresh local preferences.
+
 ## Pause or hand off
 
 Ask the agent to “Pause SAMS reminders” or “Resume SAMS reminders.” To stop checking for messages as well, ask it to [pause monitoring](PLAYBOOK.md#interruptions-and-handoffs).
@@ -58,7 +77,7 @@ python3 -I -S -B "${SAMS_SOURCE:?Set SAMS_SOURCE}/scripts/sams_context.py" pause
 |---|---|
 | `pause` | Return only a pause notice, including after a clear. Repeating `bind` preserves this state. For a full [exchange pause](PLAYBOOK.md#interruptions-and-handoffs), also save the recovery note and stop the verified watcher. |
 | `resume` | Restore reminders for the same owner after explicit approval. The recovery note still governs work and monitoring. |
-| `unbind` | Remove the local reminder from the bound session. This leaves jobs and messages intact. |
+| `unbind` | Remove the local binding after stopping the watcher. Messages and membership stay intact. |
 
 For a handoff, first retire the old writer and verify the watcher has stopped or is a matching surviving job in the current runtime. Preserve any pause in the recovery note. After the owner confirms the transfer, use `unbind` in the old project and runtime. If that session is gone, supply `--previous` with the exact former session UUID from the matching local registry entry. A stale UUID cannot remove a newer binding. Run `bind` from the replacement session when authorized to resume. Keep the same participant ID.
 
