@@ -57,13 +57,19 @@ class CodexJoinTests(Exchange):
 
 
 class SetupSkillTests(unittest.TestCase):
+    def test_setup_reading_budgets_include_metadata_and_markup(self):
+        root = Path(__file__).resolve().parents[1]
+        skill = root / "plugins/sams/skills/sams-setup/SKILL.md"
+        quickstart = root / "docs/runtimes/QUICKSTART.md"
+        self.assertLessEqual(len(skill.read_text(encoding="utf-8").split()), 400)
+        self.assertLessEqual(len(quickstart.read_bytes()), 4096)
+
     def test_returning_agents_have_a_short_path_to_safe_monitoring(self):
         root = Path(__file__).resolve().parents[1]
         path = "docs/runtimes/QUICKSTART.md"
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
         self.assertIn(path, skill.partition("## Create or expand")[0])
         guide = (root / path).read_text()
-        self.assertLessEqual(len(guide.encode()), 4096)
         self.assertLess(guide.index("pause"), guide.index("take --self"))
         for token in ("--watcher", "--after-state", "--until-notice", "detection", "authorized", "status --self"):
             self.assertIn(token, guide)
