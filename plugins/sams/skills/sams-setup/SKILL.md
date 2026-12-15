@@ -11,7 +11,11 @@ Ask only for missing information, in the user’s language. Start with the peopl
 
 - Establish whether this is a new exchange, first join, new participant or replacement session. For an existing exchange, ask for the assigned ID and original persistent path or the creator’s invitation. Never initialize over missing storage.
 - Locate the user’s SAMS folder containing `docs/PLAYBOOK.md` and `scripts/mailbox.py`. If a fresh copy is needed, offer to stage one from an approved checkout or clone [SAMS](https://github.com/mbackschat/SAMS) into a new, agreed directory. Keep exchange data outside the plugin cache and development checkout.
-- Read the **Guided setup** section of that folder’s playbook and follow its communication rules. Use the local guides matching the installed scripts. Check the actual persistent mount for containers. Recommend shared storage when available. For separate storage, require a dedicated messaging remote, separate from SAMS and project repositories.
+- Read the **Guided setup** section of that folder’s playbook and follow its communication rules. Use the local guides matching the installed scripts. Check the actual persistent mount for containers.
+
+## Choose storage for a new exchange
+
+Ask whether all agents can write to the same folder. If so, propose **Shared folder (Recommended)** first, using plain local storage without Git. It already saves messages and receipts. Offer local Git history only on request. It adds versioned checkpoints. If agents cannot share a folder, recommend a dedicated Git remote separate from SAMS and project repositories.
 
 ## Confirm and run
 

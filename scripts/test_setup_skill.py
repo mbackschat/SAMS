@@ -6,6 +6,15 @@ import unittest
 
 
 class SetupSkillTests(unittest.TestCase):
+    def test_guided_setup_recommends_plain_storage_before_optional_history(self):
+        root = Path(__file__).resolve().parents[1]
+        for guide in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/PLAYBOOK.md"):
+            with self.subTest(guide=guide):
+                lines = (root / guide).read_text().splitlines()
+                choices = [line for line in lines if "Shared folder (Recommended)" in line]
+                self.assertTrue(any("local Git history only on request" in line for line in choices))
+                self.assertFalse(any("local git history (recommended)" in line.lower() for line in lines))
+
     def test_marketplaces_share_one_skill_outside_exchange_storage(self):
         root = Path(__file__).resolve().parents[1]
         for host, catalog in (("claude", ".claude-plugin"), ("codex", ".agents/plugins")):

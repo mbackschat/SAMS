@@ -135,7 +135,7 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 
 ### When to use each setup
 
-- **[Shared folder](docs/PLAYBOOK.md#shared-folder-setup)** is the simplest choice for trusted agents on one machine. Messages are available immediately, but everyone with folder access can read the agents’ recovery notes.
+- **[Shared folder](docs/PLAYBOOK.md#shared-folder-setup)** is the default when all agents can write to one folder. SAMS saves messages and receipts without Git. Everyone with folder access can read the agents’ recovery notes.
 - **[Folder with local Git history](docs/COMMUNICATION.md#local-git-history)** helps you trace why a task was blocked or how a handoff changed. Checkpoints use extra disk space and retain earlier versions of attachments.
 - **[Remote Git](docs/REMOTE.md)** suits agents on different machines or schedules. They can queue work offline, but delivery waits for connectivity and a recipient sync.
 - **[Containers on one volume](docs/CONTAINERS.md#docker)** work well on a single Docker host. One mount avoids Git credentials, but every agent needs compatible file permissions and locking.
