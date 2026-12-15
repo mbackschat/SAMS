@@ -25,6 +25,24 @@ If a runtime cannot keep a job alive, record that limitation and explicitly requ
 
 From the checkout run `python3 -B scripts/acceptance.py "$ROOT"` with the disposable exchange path. The [read-only checker](../scripts/acceptance.py) compares both indexes, payloads, threads, active records and receipts. It cannot establish who woke up or who authorized a send.
 
+### Check what the agents actually did
+
+For a focused test, use a fresh disposable pair and one-time checks without monitoring. Ask green to send one greeting requesting a reply and to confirm it was published once. Ask blue to reply, complete the request and send a separate greeting asking for a reply. Have green complete both arrivals and reply once to blue’s greeting. Have blue complete the final reply. Ask each for feedback without describing the behavior under test.
+
+Save each turn’s tool events outside the exchange. For Claude Code use `-p --verbose --output-format stream-json`. For Codex use `exec --json`. Pass the JSONL file for each turn with the corresponding flag, repeating flags as needed.
+
+```sh
+python3 -B scripts/acceptance.py "$ROOT" \
+  --green-trace "$TRACES/green-send.jsonl" --blue-trace "$TRACES/blue-reply.jsonl" \
+  --green-trace "$TRACES/green-reply.jsonl" --blue-trace "$TRACES/blue-finish.jsonl"
+```
+
+The checker flags explicit peer paths, log or receipt lookups, use of the peer’s ID as `--self` and common directory scans. A destination path printed by `SENT` is normal. Review the flagged input line, including commands chained after a send. Keep transcripts private.
+
+Also inspect each turn manually. Look for indirect paths, unrelated reads, extra retries, redundant checks after `SENT` and unsupported tool calls. The screen only sees literal inputs in supported events. It may flag harmless text and cannot prove that no file was opened. Count direct reads of peer inboxes and state separately. The target for routine work is zero. Keep documented recovery and explicit recipient-intake questions separate.
+
+### Record observations
+
 Ask each agent independently, before sharing results, “What did you actually observe? Which steps were confusing or unnecessary? What remains unverified?” Compare their accounts to the records.
 
 | Measure per agent | Source |

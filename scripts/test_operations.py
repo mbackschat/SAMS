@@ -1,5 +1,6 @@
 """Rehearse the same two-way handoff that live agents perform in the acceptance guide."""
 
+import json
 from pathlib import Path
 import shlex
 import shutil
@@ -8,7 +9,44 @@ import sys
 import tempfile
 import unittest
 
-from acceptance import verify
+from acceptance import review_trace, verify
+
+
+class TraceTests(unittest.TestCase):
+    def codex(self, command):
+        return json.dumps({"type": "item.completed", "item": {
+            "type": "command_execution", "command": command,
+            "aggregated_output": "SENT\tgreen-1\t/tmp/inboxes/blue/green-1.md"}})
+
+    def claude(self, tool, **inputs):
+        return json.dumps({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "name": tool, "input": inputs}]}})
+
+    def test_sent_output_and_authorized_input_are_not_peer_inspections(self):
+        send = self.codex("echo 'Please find the file' | python3 scripts/mailbox.py send --self green --to blue --subject Hi")
+        self.assertEqual(review_trace("green", [send]), 1)
+        calls = [self.claude("Read", file_path="state/blue.md"),
+                 self.claude("Read", file_path="inboxes/blue/green-1.md"),
+                 self.claude("Bash", command="python3 scripts/mailbox.py reply --self blue green-1")]
+        self.assertEqual(review_trace("blue", calls), 3)
+
+    def test_catches_redundant_reads_even_in_one_shell_call(self):
+        for extra in ("tail -1 inboxes/blue/MESSAGE_LOG.md", "cat /tmp/inboxes/blue/green/green-1.md",
+                      "cat state/blue.md", "cat state/blue/receipts.jsonl", "cat state/blue.json",
+                      "python3 scripts/mailbox.py status --self blue", "ls inboxes/",
+                      "cd /tmp/exchange && ls -laR . | head -100", "find . -type f", "tree /tmp/exchange",
+                      "rg --files /tmp/exchange"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "green.*line 1"):
+                review_trace("green", [self.codex("python3 scripts/mailbox.py reply --self green blue-1\n" + extra)])
+        for call in (self.claude("Read", file_path="/tmp/state/green.md"),
+                     self.claude("Bash", command="cat inboxes/blue/green-1.md; cat state/green.md")):
+            with self.assertRaisesRegex(ValueError, "blue.*line 1"):
+                review_trace("blue", [call])
+
+    def test_missing_tool_evidence_cannot_pass(self):
+        for rows in ([], ['{"type":"result"}'], ["not json"], [self.claude("Read", file_path="state/blue.md")]):
+            with self.assertRaises(ValueError):
+                review_trace("blue", rows)
 
 
 class OperationTests(unittest.TestCase):

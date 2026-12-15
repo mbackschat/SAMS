@@ -16,6 +16,40 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def tool_inputs(event):
+    """Keep agent actions separate from paths printed by SAMS or quoted in responses."""
+    if event["type"] == "item.completed":
+        item = event["item"]
+        if item["type"] == "command_execution":
+            yield item["command"]
+    elif event["type"] == "assistant":
+        for block in event["message"]["content"]:
+            if block["type"] == "tool_use":
+                args = block["input"]
+                for field in ("command", "file_path", "path"):
+                    if field in args:
+                        yield args[field]
+
+
+def review_trace(who, lines):
+    """Flag explicit peer lookups in a routine blue/green CLI test transcript."""
+    peer = {"blue": "green", "green": "blue"}[who]
+    lookup = re.compile(
+        rf"\b(?:inboxes|state)/{peer}\b|\b(?:MESSAGE_LOG\.md|receipts\.jsonl)\b"
+        rf"|--self(?:=|\s+)['\"]?{peer}\b|\binboxes/?(?=$|[\s'\";|*])"
+        r"|(?:^|[;&|'\"\n])\s*(?:find|tree|rg\s+--files|ls\s+-\w*R\w*)(?:\s|$|['\"])")
+    count = 0
+    ran_cli = False
+    for number, line in enumerate(lines, 1):
+        for action in tool_inputs(json.loads(line)):
+            count += 1
+            ran_cli = ran_cli or "mailbox.py" in action
+            if lookup.search(action):
+                raise ValueError(f"{who}: review direct lookup in {getattr(lines, 'name', 'trace')} on line {number}")
+    require(ran_cli, f"{who}: no mailbox.py evidence in trace")
+    return count
+
+
 def verify(root):
     messages = {}
     receipts = {}
@@ -77,8 +111,17 @@ def verify(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="disposable local blue/green exchange")
+    for who in ("blue", "green"):
+        parser.add_argument(f"--{who}-trace", type=Path, action="append", default=[],
+                            help=f"review a routine {who} CLI turn in JSONL (repeatable)")
+    args = parser.parse_args()
     try:
-        verify(parser.parse_args().root)
+        verify(args.root)
+        for who, traces in (("blue", args.blue_trace), ("green", args.green_trace)):
+            for path in traces:
+                with path.open(encoding="utf-8") as lines:
+                    count = review_trace(who, lines)
+                print(f"{who}: screened {count} tool inputs in {path.name}")
     except (ValueError, KeyError, TypeError, IndexError, OSError) as exc:
         parser.exit(1, f"Acceptance failed: {exc}\n")
     print("PASS: two threads, four unique messages, eight matched receipts, no outstanding work")
