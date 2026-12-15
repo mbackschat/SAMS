@@ -22,6 +22,7 @@ Lead with what to tell the agent. Give one short prompt per action and a filled-
 
 | Concern | Source |
 |---|---|
+| Architecture | [Responsibilities and data flow](docs/ARCHITECTURE.md) explain the [README overview](docs/assets/sams-layers.svg) and [technical diagram](docs/assets/sams-architecture.svg). Keep the diagrams aligned when boundaries change. |
 | Shared protocol and authority | [Communication protocol](docs/COMMUNICATION.md) owns the rules. Keep manual exchanges compatible. |
 | Agent onboarding | [Agent playbook](docs/PLAYBOOK.md) guides creation, joining, readiness checks and an authorized round trip. |
 | Several conversations | [Named conversations](docs/SESSION-START.md#several-conversations-in-one-session) use the private registry and the same CLI and watcher. Keep the overview local and read-only. [Isolation tests](scripts/test_conversations.py) cover routing, monitoring, pauses and handoff. |

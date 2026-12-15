@@ -17,7 +17,7 @@ mkdir "${BUNDLE:?Set BUNDLE}" &&
   mkdir "$BUNDLE/docs" &&
   cp README.md LICENSE "$BUNDLE/" &&
   cp -R scripts "$BUNDLE/" &&
-  cp docs/CHANGELOG.md docs/COMMUNICATION.md docs/PLAYBOOK.md docs/SESSION-START.md docs/REMOTE.md docs/CONTAINERS.md "$BUNDLE/docs/" &&
+  cp docs/ARCHITECTURE.md docs/CHANGELOG.md docs/COMMUNICATION.md docs/PLAYBOOK.md docs/SESSION-START.md docs/REMOTE.md docs/CONTAINERS.md "$BUNDLE/docs/" &&
   cp -R docs/assets docs/runtimes "$BUNDLE/docs/"
 ```
 

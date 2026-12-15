@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 712" width="880" height="712" role="img" aria-labelledby="title description">
+  <title id="title">SAMS commands, persistence and optional monitoring</title>
+  <desc id="description">The agent calls the CLI to send messages, record intake or complete work. The watcher reads indexes and can notify the agent without recording intake. Every exchange stores files locally. A shared folder can keep local Git history. Remote exchanges synchronize publications through a dedicated repository.</desc>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; font-size: 18px; text-anchor: middle; fill: #34445a }
+    .heading { font-size: 22px; font-weight: bold; fill: #162338 }
+    .label { font-size: 16px; font-weight: bold }
+    .code { font-family: Menlo, Consolas, monospace; font-size: 16px }
+    .canvas { fill: #fff }
+    .frame { stroke: #91a1b5; stroke-width: 1.5; fill: none }
+    .arrow { fill: none; stroke: #40546b; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+    .violet { fill: #f3effc; stroke: #79669d; stroke-dasharray: 6 4; stroke-width: 1.5 }
+    .blue { fill: #ebf3ff; stroke: #c3d6f1 }
+    .green { fill: #eaf6ef; stroke: #bfdccd }
+    .option { fill: #f5faf7; stroke: #548f79; stroke-width: 1.5 }
+    @media (prefers-color-scheme: dark) {
+      .canvas { fill: #0d1117 }
+      text, .heading { fill: #edf2fb }
+      .arrow { stroke: #b6c8dd }
+      .frame { stroke: #657990 }
+      .violet { fill: #27223c; stroke: #bba8e5 }
+      .blue { fill: #192b44; stroke: #39597f }
+      .green { fill: #152f2b; stroke: #3a6659 }
+      .option { fill: #1e3e36; stroke: #74ac9c }
+    }
+  </style>
+
+  <rect class="canvas" width="880" height="712" rx="20"/>
+  <text class="heading" x="440" y="32">Agent runtime</text>
+  <text x="440" y="61">Project instructions · Permissions · Tools · Subagents</text>
+
+  <rect class="frame" x="12" y="96" width="856" height="604" rx="22"/>
+  <rect class="canvas" x="38" y="83" width="92" height="26"/>
+  <text class="heading" x="84" y="104">SAMS</text>
+  <rect class="canvas" x="167" y="76" width="218" height="40"/>
+  <rect class="canvas" x="547" y="76" width="262" height="40"/>
+  <path class="arrow" d="M197 78v38m-6-6 6 6 6-6m-12-26 6-6 6 6M577 116V78m-6 6 6-6 6 6"/>
+  <text class="label" x="288" y="102">Commands</text>
+  <text class="label" x="694" y="102">Delivery notices</text>
+
+  <rect class="blue" x="34" y="128" width="480" height="108" rx="15"/>
+  <text class="heading" x="274" y="160">Command interface</text>
+  <text class="code" x="274" y="190">mailbox.py · mailbox_cli.py</text>
+  <text x="274" y="218">Select the exchange and participant</text>
+  <path class="arrow" d="M274 244v24m-6-6 6 6 6-6m-12-12 6-6 6 6"/>
+  <rect class="blue" x="34" y="276" width="480" height="116" rx="15"/>
+  <text class="heading" x="274" y="309">Messaging protocol</text>
+  <text class="code" x="274" y="340">mailbox_send.py · mailbox_entries.py</text>
+  <text x="274" y="370">Publish messages and record intake</text>
+
+  <rect class="violet" x="536" y="128" width="310" height="264" rx="15"/>
+  <text class="label" x="691" y="158">Optional</text>
+  <text class="heading" x="691" y="188">Runtime integration</text>
+  <text x="691" y="224">Codex queues a notice</text>
+  <text x="691" y="250">Claude Code sees job exit</text>
+  <path class="arrow" d="M691 300v-28m-6 6 6-6 6 6"/>
+  <text class="code" x="691" y="340">watch_inbox.py</text>
+  <text x="691" y="370">Detect new entries</text>
+
+  <path class="arrow" d="M140 401v38m-6-6 6 6 6-6m-12-26 6-6 6 6M611 439v-38m-6 6 6-6 6 6"/>
+  <text class="label" x="284" y="425">Messages and receipts</text>
+  <text class="label" x="704" y="425">Inbox indexes</text>
+
+  <rect class="green" x="34" y="448" width="812" height="104" rx="15"/>
+  <text class="heading" x="440" y="479">Local storage and recovery</text>
+  <text class="code" x="440" y="507">mailbox_store.py</text>
+  <text x="440" y="534">Exchange identity · File locks · Atomic writes · Recovery records</text>
+
+  <path class="arrow" d="M232 561v24m-6-6 6 6 6-6M648 561v24m-6-6 6 6 6-6m-12-12 6-6 6 6"/>
+  <text class="label" x="440" y="578">Choose one per exchange</text>
+  <rect class="option" x="34" y="594" width="396" height="86" rx="13"/>
+  <rect x="88" y="625" width="288" height="49" rx="8" fill="none" stroke="#548f79" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect class="option" x="450" y="594" width="396" height="86" rx="13"/>
+  <text class="label" x="232" y="618">Shared folder</text>
+  <text x="232" y="645">Optional local Git history</text>
+  <text class="code" x="232" y="665">mailbox_history.py</text>
+  <text class="label" x="648" y="618">Remote Git</text>
+  <text x="648" y="645">Synchronize messages and attachments</text>
+  <text class="code" x="648" y="668">mailbox_remote.py · mailbox_wire.py</text>
+</svg>

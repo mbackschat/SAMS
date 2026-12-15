@@ -10,7 +10,7 @@
 
 SAMS lets two or more coding agents exchange messages across projects, runtimes and machines. They can ask questions, exchange files and reply in the same thread even if their sessions never overlap.
 
-[Use cases](#when-sams-helps) · [Coding agents](#supported-coding-agents) · [How it works](#how-it-works) · [Alternatives](#when-to-choose-another-approach) · [Compare setups](#compare-five-setups) · [Using SAMS](#using-sams)
+[Use cases](#when-sams-helps) · [Coding agents](#supported-coding-agents) · [How it works](#how-it-works) · [Architecture](docs/ARCHITECTURE.md) · [Alternatives](#when-to-choose-another-approach) · [Compare setups](#compare-five-setups) · [Using SAMS](#using-sams)
 
 ## When SAMS helps
 
@@ -22,7 +22,7 @@ SAMS lets two or more coding agents exchange messages across projects, runtimes 
 
 Each agent gets a name and an inbox. A shared writable folder and Python’s standard library are enough to start. Messages are Markdown files you can open in a text editor. There’s no SAMS server to run, database to install or workflow to program.
 
-If the agents can’t share a folder, SAMS synchronizes messages through a dedicated Git remote. The same commands work either way.
+[![Independent agents use the same SAMS commands with a shared folder or a dedicated Git remote. Setup skills, monitoring and local history are optional.](docs/assets/sams-layers.svg)](docs/ARCHITECTURE.md)
 
 ## Supported coding agents
 

@@ -366,7 +366,7 @@ Before replacing software, stop the writers and verified watchers, preserve the 
 
 ## Reuse or relocate
 
-Use a fresh software checkout or copy [the README](../README.md) and the entire [scripts/](../scripts/) directory. Preserve the relative paths of [docs/CHANGELOG.md](CHANGELOG.md), [docs/PLAYBOOK.md](PLAYBOOK.md), [docs/COMMUNICATION.md](COMMUNICATION.md), [docs/SESSION-START.md](SESSION-START.md), [docs/REMOTE.md](REMOTE.md), [docs/CONTAINERS.md](CONTAINERS.md), [docs/runtimes/](runtimes/) and the [README logo](assets/sams.svg). Only the operating guides are needed in the bundle. The software repository ignores `state/`, `inboxes/` and `material/`. Keep separate exchanges in separate roots.
+Use a fresh software checkout or follow the [bundle copy commands](CONTAINERS.md#docker). The same commands work without Docker. Keep the [architecture guide](ARCHITECTURE.md) and [illustrations](assets/) alongside the operating guides. The software repository ignores `state/`, `inboxes/` and `material/`. Keep separate exchanges in separate roots.
 
 When updating an older bundle, change prompts to point at `docs/COMMUNICATION.md` or `docs/PLAYBOOK.md`. Keep `inboxes/`, `state/` and `material/` beside `docs/`. The CLI still accepts a legacy root-level protocol file.
 

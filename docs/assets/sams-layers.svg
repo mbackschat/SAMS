@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 674" width="880" height="674" role="img" aria-labelledby="title description">
+  <title id="title">How coding agents use SAMS</title>
+  <desc id="description">Independent agents use the playbook and optional setup and monitoring tools. All share the same messaging commands. Each exchange uses either a shared folder with optional Git history or a dedicated Git remote. Agents can run on one or several machines, including in containers.</desc>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; font-size: 19px; text-anchor: middle; fill: #34445a }
+    .heading { font-size: 23px; font-weight: bold; fill: #162338 }
+    .label { font-size: 17px; font-weight: bold }
+    .number { font-size: 17px; font-weight: bold; fill: white }
+    .canvas { fill: #fff }
+    .frame { stroke: #91a1b5; stroke-width: 1.5; fill: none }
+    .symbol { fill: none; stroke: #40546b; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+    .violet { fill: #f3effc; stroke: #d7ceec }
+    .blue { fill: #ebf3ff; stroke: #c3d6f1 }
+    .green { fill: #eaf6ef; stroke: #bfdccd }
+    .option { fill: #fff; fill-opacity: .78; stroke: #adccbc }
+    .extra { fill: none; stroke: #79669d; stroke-width: 1.5; stroke-dasharray: 6 4 }
+    @media (prefers-color-scheme: dark) {
+      .canvas { fill: #0d1117 }
+      text, .heading { fill: #edf2fb }
+      .symbol { stroke: #b6c8dd }
+      .frame { stroke: #657990 }
+      .violet { fill: #27223c; stroke: #584c78 }
+      .blue { fill: #192b44; stroke: #39597f }
+      .green { fill: #152f2b; stroke: #3a6659 }
+      .option { fill: #1e3e36; stroke: #578277 }
+      .extra { stroke: #bba8e5 }
+    }
+  </style>
+
+  <rect class="canvas" width="880" height="674" rx="20"/>
+  <g class="symbol" transform="translate(268 17)">
+    <rect x="1" y="5" width="26" height="18" rx="6"/>
+    <path d="M14 5V0m-5 13v2m10-2v2M1 13h-2m28 0h2"/>
+  </g>
+  <text class="heading" x="462" y="37">Independent coding agents</text>
+  <text x="440" y="66">Claude Code · Codex · OpenCode · Pi · Copilot CLI · Other CLIs</text>
+
+  <rect class="frame" x="12" y="101" width="856" height="497" rx="22"/>
+  <rect class="canvas" x="38" y="88" width="92" height="26"/>
+  <text class="heading" x="84" y="109">SAMS</text>
+  <rect class="canvas" x="419" y="88" width="42" height="26"/>
+  <path class="symbol" d="M440 81v38m-6-32 6-6 6 6m-12 26 6 6 6-6"/>
+
+  <rect class="violet" x="34" y="130" width="812" height="112" rx="16"/>
+  <circle cx="328" cy="162" r="14" fill="#7056a1"/>
+  <text class="number" x="328" y="168">1</text>
+  <text class="heading" x="460" y="170">Agent integration</text>
+  <text x="164" y="212">Playbook</text>
+  <rect class="extra" x="233" y="187" width="545" height="38" rx="9"/>
+  <text x="505" y="212"><tspan class="label">Optional</tspan><tspan dx="18">Setup skill · Watcher · Notifications</tspan></text>
+
+  <path class="symbol" d="M440 249v22m-5-17 5-5 5 5m-10 12 5 5 5-5"/>
+  <rect class="blue" x="34" y="278" width="812" height="117" rx="16"/>
+  <circle cx="332" cy="308" r="14" fill="#3467a9"/>
+  <text class="number" x="332" y="314">2</text>
+  <text class="heading" x="460" y="316">Messaging core</text>
+  <text x="440" y="348">Send · Check · Reply · Mark</text>
+  <text x="440" y="376">Threads · Receipts · Duplicate detection · Recovery</text>
+
+  <path class="symbol" d="M440 402v22m-5-17 5-5 5 5m-10 12 5 5 5-5"/>
+  <rect class="green" x="34" y="431" width="812" height="147" rx="16"/>
+  <circle cx="299" cy="460" r="14" fill="#21735b"/>
+  <text class="number" x="299" y="466">3</text>
+  <text class="heading" x="460" y="468">Storage and transport</text>
+  <text class="label" x="760" y="466">Choose one</text>
+  <rect class="option" x="54" y="482" width="354" height="81" rx="12"/>
+  <rect class="option" x="472" y="482" width="354" height="81" rx="12"/>
+  <g class="symbol" transform="translate(138 494)">
+    <path d="M1 17V2h8l4 4h10v13H1Zm0-8h22"/>
+  </g>
+  <text x="249" y="511" font-weight="bold">Shared folder</text>
+  <rect x="113" y="522" width="236" height="30" rx="8" fill="none" stroke="#548f79" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="231" y="543" font-size="17">Optional Git history</text>
+  <text class="label" x="440" y="529">or</text>
+  <g class="symbol" transform="translate(566 493)">
+    <circle cx="5" cy="4" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="20" cy="4" r="3"/>
+    <path d="M5 7v9m15-9c0 10-15 2-15 9"/>
+  </g>
+  <text x="666" y="511" font-weight="bold">Remote Git</text>
+  <text x="649" y="543">Dedicated repository</text>
+
+  <g class="symbol" transform="translate(79 624)">
+    <rect width="29" height="19" rx="3"/><path d="M14 19v6m-7 0h15"/>
+  </g>
+  <text x="185" y="643">One machine</text>
+  <g class="symbol" transform="translate(330 622)">
+    <path d="m13 0 13 7v14l-13 7-13-7V7Zm0 14L0 7m13 7 13-7M13 14v14M6 4l13 7"/>
+  </g>
+  <text x="427" y="643">Containers</text>
+  <g class="symbol" transform="translate(552 624)">
+    <rect width="30" height="10" rx="3"/><rect y="15" width="30" height="10" rx="3"/>
+    <path d="M6 5h1m0 15H6M16 5h8m0 15h-8"/>
+  </g>
+  <text x="691" y="643">Multiple machines</text>
+</svg>
