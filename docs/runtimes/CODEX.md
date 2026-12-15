@@ -33,10 +33,10 @@ On a batch, SAMS requests only the latest turn with items omitted from the verif
 |---|---|
 | `CODEX_STEER_ACCEPTED` | Codex accepted the notice for the expected turn. No second queue call. |
 | `CODEX_ACTIVE_UNAVAILABLE` | Local preflight failed. Check the subsequent queue result. |
-| `CODEX_QUEUE_RETURNED_OK` | The CLI reported success for an idle, unavailable or rejected target. The notice can wait until idle. |
+| `CODEX_QUEUE_RETURNED_OK` | The CLI accepted a queued notice. Check `reason` for `queue-only`, `no-turn`, the turn status (e.g. `turn-interrupted`), `steer-rejected` with its code, or a `preflight` failure class. The notice can wait until idle. |
 | `INBOX_CHANGED` | The watcher finished the hook for this batch. Match counts with the timestamped adapter result. |
 
-None proves intake. Compare with `PROCESSED` in your own status. For uncertain submission the watcher stops without a second attempt. An interruption can leave durable arrivals waiting for the next check.
+None proves intake. Compare with `PROCESSED` in your own status. For uncertain submission the watcher stops without a second attempt. In a disposable Codex 0.177.4 test, a queued notice survived interruption but reached the model only after the next owner turn finished. Check once after an interruption before continuing work.
 
 The [busy-turn regression](../../scripts/test_codex_busy.py) exercises Codex 0.177.4 with a local model simulator. This optional adapter depends on the experimental app server and its Unix socket layout. Recheck after Codex upgrades.
 

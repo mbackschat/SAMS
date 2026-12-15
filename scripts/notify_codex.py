@@ -57,7 +57,7 @@ def response(client, number):
 
 
 def steer(thread, notice):
-    """Return False only when it is safe to submit the notice to the idle queue."""
+    """Return None on acceptance or a safe reason to use the idle queue."""
     submitted = False
     try:
         with connect_local() as client:
@@ -73,8 +73,11 @@ def steer(thread, notice):
             send("initialized", {})
             send("thread/turns/list", dict(threadId=thread, limit=1, sortDirection="desc", itemsView="notLoaded"), 2)
             turns = response(client, 2)["result"]["data"]
-            if not turns or turns[0]["status"] != "inProgress":
-                return False
+            if not turns:
+                return "no-turn"
+            status = turns[0]["status"]
+            if status != "inProgress":
+                return "turn-" + (status if status in ("completed", "interrupted", "failed") else "unknown")
             turn = turns[0]["id"]
             if not turn or turns[0]["itemsView"] != "notLoaded":
                 raise ValueError
@@ -84,16 +87,16 @@ def steer(thread, notice):
                                     input=[dict(type="text", text=notice)]), 3)
             reply = response(client, 3)
             if "result" not in reply and reply.get("error", {}).get("code") in (-32600, -32601, -32602):
-                return False
+                return f"steer-rejected:{reply['error']['code']}"
             if reply["result"]["turnId"] != turn:
                 raise ValueError
-            return True
+            return None
     except Exception as error:
         # A dropped connection after send can mean the server accepted the notice.
         if submitted:
             raise RuntimeError("Codex steer outcome uncertain. Inspect the target session before retrying.") from error
         print(f"CODEX_ACTIVE_UNAVAILABLE\t{type(error).__name__}\tusing idle queue", flush=True)
-        return False
+        return "preflight-" + type(error).__name__
 
 
 def check_prefix(log, count):
@@ -159,12 +162,15 @@ def main(argv=None):
         )
     else:
         notice += f"Follow {protocol} and reconcile your processing record before acting."
-    def report(event):
+
+    def report(event, reason=None):
         stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        print(f"{event}\t{stamp}\t{args.counts}\tintake unconfirmed", flush=True)
+        detail = f"\treason={reason}" if reason else ""
+        print(f"{event}\t{stamp}\t{args.counts}{detail}\tintake unconfirmed", flush=True)
 
     try:
-        if args.active and steer(thread, notice):
+        reason = steer(thread, notice) if args.active else "queue-only"
+        if reason is None:
             report("CODEX_STEER_ACCEPTED")
             return 0
     except RuntimeError as error:
@@ -190,7 +196,7 @@ def main(argv=None):
         if diagnostics:
             print(diagnostics, file=sys.stderr)
         return 1
-    report("CODEX_QUEUE_RETURNED_OK")
+    report("CODEX_QUEUE_RETURNED_OK", reason)
     return 0
 
 

@@ -62,7 +62,7 @@ Run this separately from idle acceptance. In the [active-turn environment](runti
 env SAMS_TEST_CODEX=1 nice -n 10 "$HOME/.local/share/sams/codex/bin/python" -I -B scripts/test_codex_busy.py -v
 ```
 
-The test sends one message before a shell command and one while it runs. It checks model input in the original turn, command completion, empty queue, payload exclusion and intake exactly once. It does not measure a live model’s reaction.
+The tests cover arrivals before and during a command, plus a queued notice across interruption and a subsequent owner turn. Check the original turn, queued item, model input, payload exclusion and intake exactly once. The simulator cannot measure a live model’s reaction.
 
 Repeat with real agents. Start a long editing turn. Send before the build, then again during a yielded build with several waits. Record watcher result, first visible notice, first intake and turn end separately. Verify a later check is empty. Repeat with an interrupted wait and recover without repeating work. In queue-only Codex expect deferral. In Claude Code compare a foreground build with Background Bash and send a second message between watcher exit and re-arming. Never count an owner nudge as automatic delivery.
 

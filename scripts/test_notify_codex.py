@@ -119,7 +119,7 @@ class AdapterTests(unittest.TestCase):
         client.recv.side_effect = [
             json.dumps({"id": 1, "result": {}}),
             json.dumps({"method": "unrelated"}),
-            json.dumps({"id": 2, "result": {"data": [turn]}}),
+            json.dumps({"id": 2, "result": {"data": [turn] if status else []}}),
             response if isinstance(response, Exception) else json.dumps(response),
         ]
         settings = dict(self.env, CODEX_THREAD_ID=self.thread)
@@ -145,12 +145,15 @@ class AdapterTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_idle_or_rejected_turn_queues_once(self):
-        for status in ("completed", "interrupted", "inProgress"):
-            code, calls, run, output = self.active({"id": 3, "error": {"code": -32600}}, status=status)
+        for status, reason in ((None, "no-turn"), ("completed", "turn-completed"),
+                               ("interrupted", "turn-interrupted"), ("inProgress", "steer-rejected:-32600")):
+            code, calls, run, output = self.active({"id": 3, "error": {"code": -32600, "message": "PRIVATE"}}, status=status)
             self.assertEqual(code, 0, output)
             self.assertEqual(len(calls), 4 if status == "inProgress" else 3)
             run.assert_called_once()
             self.assertIn("CODEX_QUEUE_RETURNED_OK", output)
+            self.assertIn("reason=" + reason, output)
+            self.assertNotIn("PRIVATE", output)
             self.assertIn(f"\t{self.log.stat().st_size}\t", output)
 
     def test_uncertain_steer_never_queues_a_second_copy(self):
