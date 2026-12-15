@@ -17,13 +17,18 @@ def append(path, data):
         os.fsync(f.fileno())
 
 
-def reply_thread(store, args):
+def resolve_reply(store, args):
     if not args.reply_to:
         require(not args.thread, "--thread requires --reply-to")
         return None
     key = args.reply_to
     item = store.incoming.get(key) or store.done.get(("incoming", key))
     require(item and ID.fullmatch(key), "Take the original message before replying")
+    if args.to is None:
+        args.to = store.sender(item)
+    if args.subject is None:
+        subject = item["subject"]
+        args.subject = subject if subject.lower().startswith("re:") else "Re: " + subject
     name = key + ".md"
     require(store.sender(item) == args.to, "Reply must go to the original sender")
     message = read(store.inbox(args.to).parent / name)
@@ -37,8 +42,7 @@ def reply_thread(store, args):
     return thread
 
 
-def prepare(store, args, source, mid, stamp):
-    thread = reply_thread(store, args) or mid
+def prepare(store, args, source, mid, stamp, thread):
     subject = args.subject
     require(subject.strip() and subject.isprintable(), "Invalid subject")
     message = mid + ".md"
@@ -52,7 +56,7 @@ def prepare(store, args, source, mid, stamp):
     index = f"- {stamp} | {mid} | " + " ".join([f"[{subject}]({message})", *links]) + "\n"
     require(parse(index.encode(), store.who) == (subject, [message, *files]), "Ambiguous links")
     headers = [f"# {subject}\n", f"- Message ID: `{mid}`", f"- From: `{store.who}`",
-               f"- To: `{args.to}`", f"- Sent: {stamp}", f"- Thread: `{thread}`"]
+               f"- To: `{args.to}`", f"- Sent: {stamp}", f"- Thread: `{thread or mid}`"]
     if args.reply_to:
         headers.append(f"- In reply to: `{args.reply_to}`")
     if links:
@@ -96,6 +100,7 @@ def new_id(store, now, data):
 
 
 def send(store, args, source):
+    thread = resolve_reply(store, args)
     log = stream_log(store.outbox(args.to))
     now = datetime.now(timezone.utc)
     data = read(log) if log.exists() else b""
@@ -109,7 +114,7 @@ def send(store, args, source):
     require(not prior or prior.get("status") != "cancelled", "ID was cancelled")
     require(not prior or store.destination(prior) == args.to, "Retry recipient mismatch")
     stamp = prior["stamp"] if prior else now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    line, files = prepare(store, args, source, mid, stamp)
+    line, files = prepare(store, args, source, mid, stamp, thread)
     hashes = {name: digest(data) for name, data in files.items()}
     path = log.parent / (mid + ".md")
     if prior:

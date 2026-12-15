@@ -32,7 +32,8 @@ def arguments(argv):
     help_text = {"take": "record complete incoming entries", "status": "list outstanding work",
                  "check": "take new messages and show counts with up to ten changes",
                  "checkpoint": "save a prepared snapshot or repair optional history",
-                 "send": "publish a Markdown body from stdin", "mark": "record a disposition"}
+                 "send": "publish a Markdown body from stdin", "reply": "reply to a recorded incoming message",
+                 "mark": "record a disposition"}
     for name, description in help_text.items():
         cmd = commands.add_parser(name, help=description)
         cmd.add_argument("--self", dest="who", type=participant_id, required=True)
@@ -43,11 +44,15 @@ def arguments(argv):
             cmd.add_argument("--after", help="continue a local page using its NEXT token")
         if name == "checkpoint":
             cmd.add_argument("--snapshot", type=Path, help="replace your recovery note with this UTF-8 file")
-        if name == "send":
-            cmd.add_argument("--to", type=participant_id, required=True)
-            cmd.add_argument("--subject", required=True)
+        if name in ("send", "reply"):
+            if name == "reply":
+                cmd.add_argument("reply_to", metavar="ID", help="incoming ID already recorded by take or check")
+                cmd.set_defaults(command="send", to=None)
+            else:
+                cmd.add_argument("--to", type=participant_id, required=True)
+                cmd.add_argument("--reply-to", help="incoming ID already recorded by take or check")
+            cmd.add_argument("--subject", help="required for a new thread, otherwise defaults to Re: original subject")
             cmd.add_argument("--attach", type=Path, action="append", default=[], help="attach a file (repeatable)")
-            cmd.add_argument("--reply-to", help="incoming ID already recorded by take")
             cmd.add_argument("--thread", help="original thread ID for legacy replies")
             cmd.add_argument("--id", help="retry an existing SAMS send with identical inputs")
         if name == "mark":
@@ -55,6 +60,8 @@ def arguments(argv):
             cmd.add_argument("--status", choices=("pending", "blocked", "completed", "cancelled"), required=True)
             cmd.add_argument("--ref", default="", help="next action, result reference or cancellation reason")
     args = parser.parse_args(argv)
+    if args.command == "send" and not args.reply_to and (not args.to or args.subject is None):
+        parser.error("A new message requires --to and --subject")
     if args.command == "status":
         if args.limit is not None and not 1 <= args.limit <= 100:
             parser.error("--limit must be between 1 and 100")
@@ -125,7 +132,7 @@ def execute(args, source):
         elif args.command == "mark":
             changed = (cancel if args.status == "cancelled" else mark)(store, args)
         elif args.command == "send":
-            if remote and args.to != store.who and args.to not in store.peers:
+            if remote and args.to and args.to != store.who and args.to not in store.peers:
                 synchronize(store, receive=False)
             changed, mid, path = send(store, args, source or sys.stdin.buffer)
             if remote:

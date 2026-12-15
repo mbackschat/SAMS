@@ -194,6 +194,22 @@ class InboxTests(ManualExchange):
 
 
 class SendTests(Exchange):
+    def test_reply_defaults_follow_the_recorded_sender_and_thread(self):
+        mid = self.send().split("\t")[1]
+        self.action("reply", mid, body=b"answer", code=1)
+        self.action("take")
+        self.action("mark", "--id", mid, "--status", "completed")
+        sent = self.action("reply", mid, body=b"answer")
+        _, reply, path = sent.strip().split("\t")
+        self.assertIn("# Re: Request\n", Path(path).read_text())
+        self.assertEqual(self.action("reply", mid, "--id", reply, body=b"answer"), sent)
+        self.action("take", who="a")
+        sent = self.action("send", "--reply-to", reply, "--to", "b", who="a", body=b"thanks")
+        message = Path(sent.strip().split("\t")[2]).read_text()
+        self.assertTrue(message.startswith("# Re: Request\n"))
+        self.assertIn(f"- Thread: `{mid}`", message)
+        self.assertIn(f"- In reply to: `{reply}`", message)
+
     def test_confirm_disposition_and_snapshot_without_another_status(self):
         mid = self.send().split("\t")[1]
         self.action("take")

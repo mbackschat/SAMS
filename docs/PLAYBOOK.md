@@ -263,7 +263,7 @@ After startup, honor any pause before checking at a safe work boundary, even if 
 
 ## Optional round-trip test
 
-Once both agents are ready, try a greeting. In this example, tell the API agent first.
+Once both agents are ready, try a greeting. In this example, tell the API agent first. To test the reverse direction too, brief both agents before either sends. Authorize one greeting and one reply in each direction and specify who goes first.
 
 > When web-ui greets you through SAMS, reply once to confirm delivery. Mark the greeting complete.
 
@@ -286,7 +286,7 @@ If a send reports `QUEUED`, keep its ID and follow [remote recovery](REMOTE.md#r
 
    ```sh
    printf '%s\n' 'SAMS delivery confirmed. No reply needed.' |
-     python3 scripts/mailbox.py send --self "$SELF_ID" --to "$PEER_ID" --subject 'Re: SAMS delivery check' --reply-to "${REQUEST_ID:?Set REQUEST_ID}"
+     python3 scripts/mailbox.py reply --self "$SELF_ID" "${REQUEST_ID:?Set REQUEST_ID}"
    ```
 
 3. The peer records completion. The initiator takes the reply, verifies its thread and sets `REPLY_ID` from the received entry before recording completion.

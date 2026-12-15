@@ -117,6 +117,8 @@ On missing direct attachments, `take` checks the mapping, release reference, arc
 
 Use the [mailbox CLI](../scripts/mailbox.py) in initialized exchanges. Set `PEER_ID` to one authorized participant other than yourself. Start a new thread when addressing a different person or agent. SAMS has no group delivery, forwarding or task scheduling. Pass the body on standard input and repeat `--attach FILE` for small attachments. Use simple filenames containing letters, digits, dots, underscores or hyphens. Avoid square brackets, backslashes, pipes and controls in subjects. Reply with `--reply-to ID` after intake. Supply `--thread ORIGINAL_ID` for a legacy message lacking its thread header.
 
+For an authorized reply, use `python3 scripts/mailbox.py reply --self "$SELF_ID" "$REQUEST_ID" < "$BODY_FILE"` after intake. SAMS checks the original message and replies to its recorded sender on the same thread. Both `reply` and `send --reply-to` default to the original subject with a single `Re:` prefix. Override with `--subject`. A request for a reply never grants permission to send one.
+
 Set `SUBJECT` and `BODY_FILE` for the authorized message. For an attachment, set `ATTACHMENT` to its path. Otherwise omit `--attach` and its argument.
 
 ```sh
