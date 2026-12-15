@@ -2,13 +2,14 @@
 """Notice complete inbox log entries without invoking a model or reading payloads."""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack, nullcontext
 import fcntl
 import json
 import math
 import os
 from pathlib import Path
 import re
+import select
 import shlex
 import subprocess
 import sys
@@ -20,6 +21,47 @@ def poll_interval(storage, requested):
     if requested is not None:
         return requested
     return 2 if storage in ("local", "git") else 30
+
+
+@contextmanager
+def local_events(paths):
+    """Arm before scanning so publication during or immediately after a scan also wakes us."""
+    with ExitStack() as stack:
+        events = None
+        if hasattr(select, "kqueue"):
+            try:
+                events = select.kqueue()
+                stack.callback(events.close)
+                registered = set()
+                for path in paths:
+                    # A stream may have no log or even no sender directory until its first message.
+                    while not path.exists():
+                        if path == path.parent:
+                            raise FileNotFoundError(path)
+                        path = path.parent
+                    if path in registered:
+                        continue
+                    registered.add(path)
+                    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+                    stack.callback(os.close, fd)
+                    changes = select.KQ_NOTE_WRITE | select.KQ_NOTE_RENAME | select.KQ_NOTE_DELETE
+                    event = select.kevent(fd, filter=select.KQ_FILTER_VNODE,
+                                          flags=select.KQ_EV_ADD | select.KQ_EV_CLEAR, fflags=changes)
+                    events.control([event], 0, 0)
+            except OSError:
+                stack.close()
+                events = None
+        yield events
+
+
+def wait_for_change(events, interval):
+    if events is not None:
+        try:
+            events.control(None, 1, interval)
+            return
+        except OSError:
+            pass
+    sleep(interval)
 
 
 class LogChanged(RuntimeError):
@@ -379,13 +421,15 @@ def watch(root, args, hook, binding=None):
             if interval < 30:
                 for monitor in monitors.values():
                     monitor.fast = True
-            if len(monitors) == 1:
-                next(iter(monitors.values())).poll(deliver)
-            elif poll_streams(monitors, inbox, hook):
-                delivered = True
-            if args.once or (args.until_notice and delivered is not None):
-                break
-            sleep(interval)
+            paths = [root / "state/exchange/config.json", *(m.log for m in monitors.values())]
+            with local_events(paths) if interval < 30 and not args.once else nullcontext() as events:
+                if len(monitors) == 1:
+                    next(iter(monitors.values())).poll(deliver)
+                elif poll_streams(monitors, inbox, hook):
+                    delivered = True
+                if args.once or (args.until_notice and delivered is not None):
+                    break
+                wait_for_change(events, interval)
     except KeyboardInterrupt:
         pass
     # A job-exit wake-up must not look like delivery when the owner vanished or the wait was interrupted.

@@ -2,6 +2,7 @@ from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
 import io
 from pathlib import Path
+import select
 import shlex
 import shutil
 import subprocess
@@ -26,6 +27,28 @@ class MonitorTests(unittest.TestCase):
 
     def poll(self):
         self.monitor.poll(self.notify)
+
+    @unittest.skipUnless(hasattr(select, "kqueue"), "native kqueue")
+    def test_native_arrival_wakes_before_safety_poll_even_for_lazy_stream(self):
+        log = Path(self.directory.name).resolve() / "inboxes" / "receiver" / "sender" / "MESSAGE_LOG.md"
+        monitor = watch.Monitor(log)
+        for create in (True, False):
+            with watch.local_events([log]) as events:
+                monitor.poll(self.notify)
+                if create:
+                    log.parent.mkdir(parents=True)
+                with log.open("ab") as out:
+                    out.write(b"- event\n")
+                self.assertTrue(events.control(None, 1, 0.5))
+            monitor.poll(self.notify)
+        self.assertEqual(self.notify.call_count, 2)
+
+    def test_event_failure_falls_back_to_bounded_poll(self):
+        with patch.object(watch.select, "kqueue", create=True, side_effect=OSError), \
+                patch.object(watch, "sleep") as pause:
+            with watch.local_events([self.log]) as events:
+                watch.wait_for_change(events, 2)
+            pause.assert_called_once_with(2)
 
     def test_absent_empty_and_header_only_logs_are_silent(self):
         self.poll()
