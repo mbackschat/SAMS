@@ -308,6 +308,19 @@ class SendTests(Exchange):
 
 
 class WatcherTests(Exchange):
+    def test_legacy_monitor_is_busy_without_trusting_any_leftover_record(self):
+        from mailbox_store import lock
+        directory = self.root / "state/b/watcher.lock"
+        directory.mkdir()
+        record = directory.parent / "watcher.json"
+        with lock(directory):
+            for stale in (False, True):
+                if stale:
+                    record.write_bytes(b'{"pid":1}')
+                self.assertEqual(json.loads(self.action("status", "--watcher")),
+                                 {"state": "busy", "owner": "unknown"})
+        self.assertEqual(json.loads(self.action("status", "--watcher")), {"state": "stopped"})
+
     def test_normal_watcher_exit_drops_the_pid_even_on_rearm(self):
         for line in (b"- hello\n", b"- again\n"):
             with self.log.open("ab") as log:

@@ -5,7 +5,7 @@ Use the folder and name the owner gave you. Run from that folder, replacing `$SE
 ## Start
 
 1. Confirm this is the intended active folder. Read `state/exchange/config.json` and your own `state/$SELF_ID.md`. An empty note means no handoff yet. Verify membership, storage and sole ownership. Honor any pause or intentional stop before intake or launch. Missing storage or uncertain handoff means stop. Never initialize on resume. For separate replicas use the [remote guide](../REMOTE.md).
-2. Run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. For a running watcher, verify the session, mode and authorized target against the managed job. Resolve a different or unknown owner before proceeding. Check older jobs separately during upgrades. Never kill a process based on a PID alone.
+2. Run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. For a running watcher, verify the session, mode and authorized target against the managed job. Resolve a different or unknown owner before proceeding. On `busy`, check for a starting or older job before proceeding. Never kill a process based on a PID alone.
 3. Run `python3 scripts/mailbox.py take --self "$SELF_ID"`. It lists new arrivals. `THROUGH` and `PROCESSED` are byte offsets. Stop on integrity errors. For a one-time check, skip launch and go to step 4. Otherwise reuse a verified watcher or start one managed job as below. On `Busy:`, inspect the existing job.
 4. Run `python3 scripts/mailbox.py status --self "$SELF_ID"` even after empty intake. Reconcile outstanding work before repeating anything. Confirm a new job with `--watcher`. Report identity, monitoring and blockers. A one-shot session cannot promise monitoring after exit. Only claim wake-up after an idle delivery test.
 

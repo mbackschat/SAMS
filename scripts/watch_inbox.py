@@ -195,9 +195,30 @@ def register_watcher(store, args):
             handle.flush()
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
             os.replace(handle.name, path)
-            yield
         finally:
             Path(handle.name).unlink(missing_ok=True)
+        try:
+            yield
+        finally:
+            path.unlink(missing_ok=True)
+
+
+def unregistered_status(store):
+    """Distinguish a free slot from an older watcher or launch in progress."""
+    from mailbox_store import require
+    directory = store.directory / "watcher.lock"
+    require(directory.resolve() == directory, "Unexpected watcher lock link")
+    try:
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    except FileNotFoundError:
+        return {"state": "stopped"}
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return {"state": "stopped"}
+    except BlockingIOError:
+        return {"state": "busy", "owner": "unknown"}
+    finally:
+        os.close(fd)
 
 
 def watcher_status(store):
@@ -207,14 +228,14 @@ def watcher_status(store):
     try:
         handle = path.open("rb")
     except FileNotFoundError:
-        return {"state": "stopped"}
+        return unregistered_status(store)
     with handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
             record = json.load(handle)
         else:
-            return {"state": "stopped"}
+            return unregistered_status(store)
     require(record["exchange"] == store.exchange_id and record["recipient"] == store.who,
             "Misplaced watcher record")
     mode = record["mode"]
