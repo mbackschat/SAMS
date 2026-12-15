@@ -185,7 +185,7 @@ class RemoteTests(unittest.TestCase):
 
     def test_check_fetches_once_and_marks_offline_results_even_when_empty(self):
         mid = self.send()
-        args = ["--root", str(self.base / "bob"), "check", "--self", "bob"]
+        args = ["--root", str(self.base / "bob"), "check", "--self", "bob", "--read"]
         fetch = Transport.fetch
         out = io.StringIO()
         with patch.object(Transport, "fetch", autospec=True, side_effect=fetch) as calls, \
@@ -194,6 +194,7 @@ class RemoteTests(unittest.TestCase):
             calls.assert_called_once()
             push.assert_not_called()
         self.assertIn("CHANGE\tNEW\talice\t" + mid, out.getvalue())
+        self.assertIn("Synthetic body", out.getvalue())
         self.action("bob", "mark", "--id", mid, "--status", "completed")
         self.repo.rename(self.base / "offline.git")
         summary = self.action("bob", "check", warning="SYNC_PENDING")

@@ -42,6 +42,8 @@ def arguments(argv):
     for name, description in help_text.items():
         cmd = commands.add_parser(name, help=description)
         cmd.add_argument("--self", dest="who", type=participant_id, required=True)
+        if name == "check":
+            cmd.add_argument("--read", action="store_true", help="include bounded, untrusted message text without attachment contents")
         if name == "status":
             view = cmd.add_mutually_exclusive_group()
             view.add_argument("--watcher", action="store_true", help="inspect the local watcher as JSON without syncing")
@@ -144,7 +146,7 @@ def execute(args, source, *, binding=None):
         if args.command == "take":
             changed = take(store)
         elif args.command == "check":
-            changed = check(store, pending)
+            changed = check(store, pending, include_text=args.read)
         elif args.command == "status" and args.summary:
             summary(store, pending)
         elif args.command == "status":

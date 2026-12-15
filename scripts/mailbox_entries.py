@@ -1,5 +1,6 @@
 """Parse the shared LF-delimited index and reconcile inbound deliveries."""
 
+import codecs
 from datetime import datetime
 import json
 import re
@@ -10,6 +11,7 @@ from mailbox_retirement import archived
 
 ID = re.compile(r"[a-z0-9][a-z0-9_-]*-[A-Za-z0-9_-]+")
 LINK = re.compile(r"\[([^\[\]\\|\x00-\x1f]+)\]\(([\w.-]+)\)")
+PREVIEW_BYTES = 1024
 
 
 class UnsafeLink(ValueError):
@@ -63,7 +65,13 @@ def parse(line, sender):
     return links[0][0], names
 
 
-def inspect_entry(store, sender, offset, line):
+def message_fingerprint(path):
+    """Keep only the hashed message's prefix and one byte to detect truncation."""
+    data = read(path)
+    return digest(data), data[:PREVIEW_BYTES + 1]
+
+
+def inspect_entry(store, sender, offset, line, record):
     key = entry_id(line) or f"offset:{offset}"
     previous = store.incoming.get(key) or store.done.get(("incoming", key))
     item = {"entrySha256": digest(line), "files": {}, "subject": "", "ref": "", "status": "pending"}
@@ -85,10 +93,13 @@ def inspect_entry(store, sender, offset, line):
         item.update(status="blocked", ref=str(exc))
     else:
         errors = []
+        message = None
         for name in names:
             try:
                 path = safe(folder / name)
-                if name != names[0] and not path.exists():
+                if name == names[0]:
+                    item["files"][name], message = message_fingerprint(path)
+                elif not path.exists():
                     checksum, ref = archived(store, sender, key, name)
                     item["files"][name] = checksum
                     item.setdefault("archives", {})[name] = ref
@@ -106,10 +117,12 @@ def inspect_entry(store, sender, offset, line):
         result = "BLOCKED"
     store.incoming[key] = item
     if result == "NEW":
+        row = (result, key, item["subject"], folder / (key + ".md"))
         if "archives" in item:
-            return result, key, item["subject"], folder / (key + ".md"), json.dumps(item["archives"])
-        return (result, key, item["subject"], folder / (key + ".md"))
-    return result, key, json.dumps(item["ref"])
+            row += (json.dumps(item["archives"]),)
+        record(sender, row, message)
+    else:
+        record(sender, (result, key, json.dumps(item["ref"])), None)
 
 
 def report_boundaries(store, label):
@@ -132,9 +145,7 @@ def intake(store, record):
         prefix = complete(data)
         if len(prefix) > start or boundary is None:
             for offset, line in lines(prefix, start):
-                row = inspect_entry(store, sender, offset, line)
-                if row:
-                    record(sender, row)
+                inspect_entry(store, sender, offset, line, record)
             current = {"through": len(prefix), "sha256": digest(prefix)}
             if store.multi:
                 store.state["intake"][sender] = current
@@ -148,34 +159,58 @@ def intake(store, record):
 
 def take(store):
     rows = []
-    changed = intake(store, lambda sender, row: rows.append(row))
+    changed = intake(store, lambda sender, row, message: rows.append(row))
     for row in rows:
         print(*row, sep="\t")
     report_boundaries(store, "THROUGH")
     return changed
 
 
-def check(store, pending):
+def message_preview(data):
+    """Keep the original verified prefix, excluding any partial UTF-8 character at the cut."""
+    truncated = len(data) > PREVIEW_BYTES
+    try:
+        text, _ = codecs.utf_8_decode(data[:PREVIEW_BYTES], "strict", not truncated)
+    except UnicodeDecodeError:
+        return "NON_UTF8", "null"
+    return "TRUNCATED" if truncated else "FULL", json.dumps(text)
+
+
+def check(store, pending, *, include_text=False):
     preview = []
     arrivals = changes = 0
 
-    def record(sender, row):
+    def record(sender, row, message):
         nonlocal arrivals, changes
         outcome, key = row[:2]
         changes += 1
         if outcome == "NEW":
             arrivals += 1
         if len(preview) < 10:
-            path = row[3:4] if outcome == "NEW" else ()
-            preview.append((outcome, sender, key, *path))
+            fields = row[3:4] if outcome == "NEW" else ()
+            if include_text and message is not None:
+                fields = (json.dumps(str(row[3])), "UNTRUSTED", *message_preview(message))
+            preview.append((outcome, sender, key, *fields))
 
     changed = intake(store, record)
     print("NEW", arrivals, sep="\t")
     summary(store, pending)
-    for row in preview:
-        print("CHANGE", *row, sep="\t")
-    if changes > len(preview):
-        print("MORE", changes - len(preview), sep="\t")
+    # Reserve room for the six counts and MORE. JSON escapes control characters
+    # and non-ASCII text, so the read-mode row length is also its byte count.
+    remaining = 8192 - 256
+    shown = 0
+    for outcome, sender, key, *fields in preview:
+        if include_text and outcome == "NEW" and store.incoming[key]["status"] == "blocked":
+            outcome, fields = "BLOCKED", []
+        line = "\t".join(("CHANGE", outcome, sender, key, *map(str, fields)))
+        if include_text:
+            remaining -= len(line) + 1
+            if remaining < 0:
+                break
+        print(line)
+        shown += 1
+    if changes > shown:
+        print("MORE", changes - shown, sep="\t")
     return changed
 
 

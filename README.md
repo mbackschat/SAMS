@@ -208,7 +208,7 @@ Once both agents are ready, tell each what it may do. For example, give the API 
 
 > Ask api-server through SAMS for GET /health. Build the badge using sample data while you wait.
 
-An agent can [reply and complete a request](docs/COMMUNICATION.md#sending) in one command. If interrupted, repeating that command with the same input reuses the reply ID.
+Agents can [check and read short messages](docs/PLAYBOOK.md#routine-checks) in one command. An agent can [reply and complete a request](docs/COMMUNICATION.md#sending) in one command. If interrupted, repeating that command with the same input reuses the reply ID.
 
 To try messaging without changing code, use the [round-trip test](docs/PLAYBOOK.md#optional-round-trip-test).
 

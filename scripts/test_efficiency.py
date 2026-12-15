@@ -1,7 +1,9 @@
 """Verify bounded output without losing outstanding work."""
 
+import json
 from unittest.mock import patch
 
+import mailbox_entries
 import mailbox_store
 from test_mailbox import ManualExchange
 
@@ -26,6 +28,64 @@ class SummaryTests(ManualExchange):
 
 
 class CheckTests(ManualExchange):
+    def test_read_uses_the_verified_bytes_once_and_escapes_untrusted_content(self):
+        body = '✓\t\nMORE\t42\n\x1b[31m'
+        self.publish(payload=body.encode())
+        path = self.log.parent / "a-1.md"
+        with patch.object(mailbox_entries, "read", wraps=mailbox_store.read) as read:
+            out = self.action("check", "--read")
+        self.assertEqual(sum(call.args == (path,) for call in read.call_args_list), 1)
+        self.assertEqual(len(out.splitlines()), 7)
+        row = out.splitlines()[-1].split("\t")
+        self.assertEqual(row[:4], ["CHANGE", "NEW", "a", "a-1"])
+        self.assertEqual(json.loads(row[4]), str(path))
+        self.assertEqual(row[5:7], ["UNTRUSTED", "FULL"])
+        self.assertEqual(json.loads(row[7]), body)
+        self.assertNotIn("\x1b", out)
+        self.assertEqual(self.action("check", "--read"), "NEW\t0\n" + self.action("status", "--summary"))
+        self.assertNotIn("MORE", self.record.read_text())
+        self.assertIn("PENDING\ta-1", self.action("status"))
+
+    def test_read_caps_utf8_and_total_output_but_records_every_message(self):
+        self.publish("a-1", payload=b"x" * 1023 + "🦊".encode())
+        for i in range(2, 15):
+            self.publish(f"a-{i}", payload=b"\0" * 1024)
+        out = self.action("check", "--read")
+        self.assertLessEqual(len(out.encode()), 8192)
+        rows = out.splitlines()
+        self.assertEqual(rows[1], "PENDING\t14")
+        self.assertEqual(rows[6].split("\t")[-2:], ["TRUNCATED", json.dumps("x" * 1023)])
+        self.assertIn("\tFULL\t", rows[7])
+        self.assertEqual(rows[8:], ["MORE\t12"])
+        self.assertEqual(self.action("status").count("PENDING\t"), 14)
+
+    def test_read_suppresses_conflicts_missing_files_and_invalid_text(self):
+        self.publish("a-1", payload=b"confidential")
+        self.publish("a-2", payload=b"unavailable")
+        (self.log.parent / "a-2.md").unlink()
+        self.publish("a-3", payload=b"\xff")
+        for i in range(4, 11):
+            self.publish(f"a-{i}")
+        self.publish("a-1", name="Conflict", payload=b"confidential")
+        out = self.action("check", "--read")
+        self.assertIn("BLOCKED\t2\n", out)
+        self.assertIn("CHANGE\tBLOCKED\ta\ta-1\n", out)
+        self.assertIn("CHANGE\tBLOCKED\ta\ta-2\n", out)
+        self.assertIn("\tNON_UTF8\t", out)
+        self.assertNotIn("confidential", out)
+        self.assertIn("MORE\t1", out)
+
+    def test_read_omits_attachment_bytes_and_survives_a_failed_save(self):
+        attachment = self.root / "example.txt"
+        attachment.write_text("attachment secret")
+        self.action("send", "--subject", "Request", "--to", "b", "--attach", str(attachment),
+                    who="a", body=b"message text")
+        with patch.object(mailbox_store, "atomic", side_effect=OSError("interrupted")):
+            self.assertEqual(self.action("check", "--read", code=1), "")
+        out = self.action("check", "--read")
+        self.assertIn("message text", out)
+        self.assertNotIn("attachment secret", out)
+
     def test_check_caps_output_and_records_all_arrivals(self):
         for size in (200, 2000):
             for i in range(1 if size == 200 else 201, size + 1):
