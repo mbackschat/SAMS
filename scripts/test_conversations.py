@@ -242,3 +242,9 @@ class ConversationTests(ContextFixture):
         self.route("security", "check")
         self.assertNotEqual(before[0], contents(repo))
         self.assertIn("QUEUED\t0", self.route("security", "status", "--summary"))
+
+    def test_changing_working_directory_cannot_give_one_session_two_roles(self):
+        self.named(self.first, "alpha")
+        self.project = self.project / "subdirectory"
+        self.project.mkdir()
+        self.named(self.first, "other", who="a", code=1)

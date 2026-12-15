@@ -113,7 +113,8 @@ def bind(args, records, current, session):
     else:
         for other in records:
             folder = Path(other["root"])
-            same_scope = other["runtime"] == args.runtime and other["project"] == os.getcwd()
+            same_scope = other["runtime"] == args.runtime and (
+                other["project"] == os.getcwd() or other["session"] == session)
             if other["exchange"] == identity and (same_scope or other["who"] == args.who):
                 raise ValueError("Participant or conversation already bound in this profile")
             if (root in folder.parents or folder in root.parents
