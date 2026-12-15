@@ -9,7 +9,7 @@
 
 SAMS lets two or more coding agents exchange messages across projects, runtimes and machines. They can ask questions, exchange files and reply in the same thread even if their sessions never overlap.
 
-[Use cases](#when-sams-helps) · [How it works](#how-it-works) · [Alternatives](#when-to-choose-another-approach) · [Compare setups](#compare-five-setups) · [Using SAMS](#using-sams)
+[Use cases](#when-sams-helps) · [Coding agents](#supported-coding-agents) · [How it works](#how-it-works) · [Alternatives](#when-to-choose-another-approach) · [Compare setups](#compare-five-setups) · [Using SAMS](#using-sams)
 
 ## When SAMS helps
 
@@ -22,6 +22,19 @@ SAMS lets two or more coding agents exchange messages across projects, runtimes 
 Each agent gets a name and an inbox. A shared writable folder and Python’s standard library are enough to start. Messages are Markdown files you can open in a text editor. There’s no SAMS server to run, database to install or workflow to program.
 
 If the agents can’t share a folder, SAMS synchronizes messages through a dedicated Git remote. The same commands work either way.
+
+## Supported coding agents
+
+**SAMS is vendor-neutral.** Mix CLIs in one conversation. Every agent uses the same [playbook](docs/PLAYBOOK.md) and Python scripts. The agent needs permission to run them and write to its SAMS folder. A plugin is optional.
+
+| Coding CLI | Setup today | How the agent learns about messages |
+|---|---|---|
+| [Claude Code](docs/runtimes/CLAUDE-CODE.md) | ✅ Playbook or setup skill | Background job completion woke an idle agent in a live test. |
+| [Codex CLI](docs/runtimes/CODEX.md) | ✅ Playbook or setup skill | Detection with explicit checks in the live test. Optional delivery to an authorized thread. |
+| **OpenCode**, **Pi**, **GitHub Copilot CLI**, **Google Antigravity CLI**, **Hermes Agent** | 📁 Shared playbook | Check between tasks. These five CLIs are [candidates for shared skill support](docs/runtimes/CLI-SUPPORT.md) and await live SAMS tests. |
+| [Other command-line agents](docs/runtimes/OTHER.md) | 📁 Shared playbook | Check between tasks. A managed watcher can also report changes. |
+
+A watcher can detect a message even when the CLI cannot wake its agent. The message waits until the next check.
 
 ## How it works
 
@@ -145,15 +158,30 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 
 ### Start the agents
 
-Open each agent in its own project. Each needs Python 3.9+ on macOS or Linux.
+Open each agent in its own project. Each needs Python 3.9+ on macOS or Linux. For [separate machines](docs/PLAYBOOK.md#separate-machines-or-isolated-containers), use the full remote invitation. [Containers](docs/CONTAINERS.md) can use either setup.
 
-**Starting fresh?** [Install the setup skill](docs/PLAYBOOK.md#install-the-setup-skill) and type just `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. Tell the first agent what you want to connect.
+**Any CLI with a shared folder** — give the creator a [fresh SAMS folder](docs/PLAYBOOK.md#reuse-or-relocate). Replace `<ROOT>` with its path, `<SELF_ID>` with the creator’s name and `<PARTICIPANTS>` with all names separated by spaces.
+
+```text
+Follow <ROOT>/docs/PLAYBOOK.md. Create a shared-folder exchange as <SELF_ID>
+with participants <PARTICIPANTS>. Report readiness and give me the invitations.
+```
+
+> Follow /shared/sams/docs/PLAYBOOK.md. Create a shared-folder exchange as web-ui with participants web-ui api-server. Report readiness and give me the invitations.
+
+Once the creator reports `READY`, paste each invitation into the corresponding agent’s session. To join or resume without a skill, use the same path and set `<SELF_ID>` to the receiving agent’s assigned name.
+
+```text
+Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
+```
+
+> Follow /shared/sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server.
+
+**Shortcut for Claude Code and Codex** — [install the setup skill](docs/PLAYBOOK.md#install-the-setup-skill) and type `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. For a new exchange, describe what you want to connect.
 
 > I’m building a status badge here. A second agent works on the API on this Mac. Help us exchange messages.
 
-Confirm the suggested names and folder. When the first agent reports `READY`, paste its invitation into the other session.
-
-**Already have a shared folder?** With the skill installed, replace `<folder>` with the SAMS folder and `<name>` with the name assigned to this agent.
+Confirm the suggested names and folder. When the creator reports `READY`, paste its invitation into the other session. If the recipient also has the skill, it needs just the folder and its assigned name.
 
 ```text
 Join SAMS in <folder> as <name>.
@@ -162,28 +190,6 @@ Join SAMS in <folder> as <name>.
 > Join SAMS in /shared/sams as api-server.
 
 The skill uses a [one-page guide](docs/runtimes/QUICKSTART.md) for shared folders. SAMS tracks the watcher automatically, so agents can resume without copying process IDs.
-
-For [separate machines](docs/PLAYBOOK.md#separate-machines-or-isolated-containers), use the full invitation from the first agent. [Containers](docs/CONTAINERS.md) can use either setup.
-
-<details>
-<summary>Using a shared folder without the skill</summary>
-
-Give the first agent a [fresh SAMS folder](docs/PLAYBOOK.md#reuse-or-relocate). For example, `<ROOT>` is `/shared/sams`, `<PARTICIPANTS>` is `web-ui api-server` and `<SELF_ID>` is the name of the agent receiving the prompt.
-
-```text
-Follow <ROOT>/docs/PLAYBOOK.md. Create a shared-folder exchange as <SELF_ID>
-with participants <PARTICIPANTS>. Report readiness and give me the invitations.
-```
-
-After setup, paste each invitation into its agent’s session or use this template.
-
-```text
-Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
-```
-
-> Follow /shared/sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server.
-
-</details>
 
 ### Give them a task
 
@@ -203,7 +209,7 @@ To try messaging without changing code, use the [round-trip test](docs/PLAYBOOK.
 
 ### Resume after a restart
 
-Messages and unfinished work stay in the folder. After a restart or `/clear`, use the original folder and agent name. Make sure the previous session has stopped using that name.
+Messages and unfinished work stay in the folder. After a restart or `/clear`, make sure the previous session has stopped using that name. Reuse the [playbook invitation](#start-the-agents) or, with the skill installed, use the short prompt.
 
 ```text
 Resume SAMS in <folder> as <name>.

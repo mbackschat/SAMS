@@ -35,7 +35,7 @@ Lead with what to tell the agent. Give one short prompt per action and a filled-
 | Log detection | [watch_inbox.py](scripts/watch_inbox.py) polls all of one recipient’s indexes using the Python standard library. |
 | Codex delivery | [Codex](docs/runtimes/CODEX.md) uses a long-running watcher with the executable [notify_codex.py](scripts/notify_codex.py) hook bound to an explicit thread UUID. |
 | Claude Code delivery | [Claude Code](docs/runtimes/CLAUDE-CODE.md) wakes on background job exit and re-arms `--until-notice` after recording the entries. |
-| Other runtimes | [Other](docs/runtimes/OTHER.md) describes detection alone. Keep runtime-specific behavior out of the shared protocol. |
+| Other runtimes | [CLI compatibility](docs/runtimes/CLI-SUPPORT.md) distinguishes skill discovery from live delivery. Keep one setup skill and one protocol. Use [detection and explicit checks](docs/runtimes/OTHER.md) as the portable baseline. |
 | Verification coverage | The [implementation plan](docs/PLAN.md) maps the mailbox guarantees to regression tests. |
 
 ## Invariants to test

@@ -6,7 +6,9 @@ Use this playbook to create, join or resume a Simple Agent Messaging System exch
 
 ## What to tell your agent
 
-**New exchange** — [install the setup skill](#install-the-setup-skill) and enter `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. The agent will ask what each teammate does, suggest names and give you an invitation for each one.
+**Any CLI** — give the agent a [full invitation](#owner-prompts). All agents use the same scripts. For [other CLIs](runtimes/CLI-SUPPORT.md), use [checks between tasks](runtimes/OTHER.md) unless you have verified notification delivery.
+
+**New exchange with Claude Code or Codex** — [install the setup skill](#install-the-setup-skill) and enter `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. The agent will ask what each teammate does, suggest names and give you an invitation for each one.
 
 **Existing shared folder** — with the skill installed, use the SAMS folder and the agent’s assigned name. For example, the API agent’s folder is `/shared/sams` and its name is `api-server`.
 
