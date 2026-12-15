@@ -1,6 +1,6 @@
 {
   "name": "sams",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "author": { "name": "Martin Backschat" },
   "description": "Guide agents through SAMS setup using the existing mailbox scripts.",
   "homepage": "https://github.com/mbackschat/SAMS",
