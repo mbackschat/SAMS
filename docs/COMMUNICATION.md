@@ -146,7 +146,9 @@ Set `SUBJECT` and `BODY_FILE` for the authorized message. For an attachment, set
 python3 scripts/mailbox.py send --self "${SELF_ID:?Set SELF_ID}" --to "${PEER_ID:?Set PEER_ID}" --subject "${SUBJECT:?Set SUBJECT}" --attach "${ATTACHMENT:?Set ATTACHMENT}" < "${BODY_FILE:?Set BODY_FILE}"
 ```
 
-The sender supplies the authorization and body. SAMS generates the ID, writes headers and payloads and appends the index entry. Apply the same publication rules to a manual sender.
+**Stop verifying publication once you see `SENT` and the ID.** Save the ID. The printed path points to your own message under the recipient’s inbox. Leave the inbox alone. To check intake, use [`status --sent`](#check-a-sent-message). Only a reply or other evidence can confirm the result of the work.
+
+SAMS generates the ID, writes headers and payloads and appends the index entry. Apply the same publication rules to a manual sender.
 
 1. Confirm the request is authorized and has not already been sent or settled. Prefer references to canonical project records over duplicated findings.
 2. Assign a unique message ID formed from `SELF_ID`, a UTC timestamp, and a collision-free suffix. Use it as the Markdown filename and prefix attachment filenames with it.
@@ -163,7 +165,7 @@ Never rewrite a published message or earlier index entry. Corrections use a new 
 
 In remote mode, `SENT` means the remote accepted publication. `QUEUED` means the local publication is durable and remote confirmation is outstanding. Preserve its ID. A later `send`, `check`, `take`, unpaged `status` or watcher poll can publish it without another prompt. Follow [remote recovery](REMOTE.md#recover-after-interruption). Never cancel a locally published message.
 
-Each destination may have one unfinished send. If confirmation is lost, consult `status` and your outgoing log for that recipient. A complete matching entry means publication succeeded. Retry with `--id ID`, the original recipient and identical inputs. Identical retries return the same ID without duplicating the entry. Conflicts stop the retry. Omitting `--id` requests a new publication.
+Each destination may have one unfinished send. If confirmation is lost, run regular `status` first to reconcile publication, then `status --sent` to check your recorded IDs. Only if the result remains uncertain, inspect your own outgoing index for that recipient. A complete matching entry proves local publication. Preserve ambiguous results for reconciliation. Retry with `--id ID`, the original recipient and identical inputs. Identical retries return the same ID without duplicating the entry. Conflicts stop the retry. Omitting `--id` requests a new publication.
 
 If authority was withdrawn or input was lost, use `mark --self "$SELF_ID" --id "$MESSAGE_ID" --status cancelled --ref "$REASON"` only for a verified unpublished intention. Cancellation reserves its ID. Preserve uncertain tails and investigate any conflict. A history warning never justifies a new send.
 

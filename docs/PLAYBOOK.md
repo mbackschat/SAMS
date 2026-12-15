@@ -298,7 +298,7 @@ Then tell the UI agent.
 
 If a send reports `QUEUED`, keep its ID and follow [remote recovery](REMOTE.md#recover-after-interruption) before continuing. Run only when the owner authorizes one request and one reply between two named participants. Each sets `PEER_ID` to the other’s ID for this test. For example, `web-ui` sets `PEER_ID=api-server` and `api-server` sets `PEER_ID=web-ui`. Other participants need take no action. The entries remain in the exchange. For an offline rehearsal, use the [two-agent example](#example-session) or the [three-agent example](#three-agent-example).
 
-1. With both sides ready, the initiator sends once and records the ID from `SENT`.
+1. With both sides ready, the initiator sends once and records the ID from `SENT`. This confirms publication. Wait for the reply without inspecting the peer’s inbox.
 
    ```sh
    printf '%s\n' 'Please reply once to confirm SAMS delivery.' |
@@ -349,7 +349,7 @@ For an intentional pause, record it in the recovery note, stop and verify your o
 | Symptom | Action |
 |---|---|
 | No notice | Check the root and ID. Run `python3 scripts/watch_inbox.py --recipient "${SELF_ID:?Set SELF_ID}" --after-state --once`. A partial final line waits for LF. Use `status` for previously recorded work. |
-| Uncertain send | Check `status` and the recipient's index. Reuse the original ID with `send --id` and identical inputs. See [sending](COMMUNICATION.md#sending) for cancellation. |
+| Uncertain send | Run `status`, then `status --sent` as the sender. If still uncertain, follow [publication recovery](COMMUNICATION.md#sending). Preserve the ID and inputs. |
 | `QUEUED`, `SYNC_PENDING` or `SYNC_BLOCKED` | Preserve the ID and check [remote recovery](REMOTE.md#recover-after-interruption). |
 | `HISTORY_PENDING` | The mailbox result stands. Git or its lock timed out, failed or needs verification. Restore access and run `python3 scripts/mailbox.py checkpoint --self "${SELF_ID:?Set SELF_ID}"` for the affected writer. An explicit repair exits nonzero on failure. Check `status` again. |
 | Missing state or changed log | Preserve the files and reconcile with a trusted copy. Never clear the log, recreate receipts or reset an established exchange. |
