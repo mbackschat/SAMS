@@ -235,13 +235,17 @@ def main(argv=None):
     parser.add_argument("--owner-pid", type=int, default=os.getppid() or 1,
                         help="Stop when this process exits (parent, or PID 1 if the parent is invisible)")
     resume = parser.add_mutually_exclusive_group()
-    resume.add_argument("--after", type=int, default=0, help="Complete byte count already processed; only later entries are announced")
+    # Python 3.9 argparse treats an explicit zero as absent during mutual
+    # exclusion if zero is also the default (test_option_errors_exit_two).
+    resume.add_argument("--after", type=int, help="Complete byte count already processed; only later entries are announced")
     resume.add_argument("--after-state", action="store_true", help="Verify and resume recorded intake, required with three or more participants")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", help="Check once using the selected resume mode")
     mode.add_argument("--until-notice", action="store_true", help="Exit 0 after the first notice, for runtimes woken by job exit; exit 3 if stopped without one")
     parser.add_argument("--notify", type=Path, help="Executable receiving LOG BYTES or --streams INBOX COUNTS_JSON")
     args = parser.parse_args(argv)
+    if args.after is None:
+        args.after = 0
     if args.after < 0:
         parser.error("--after must not be negative")
     if not math.isfinite(args.interval) or args.interval < 30:

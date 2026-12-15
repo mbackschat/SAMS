@@ -98,7 +98,7 @@ class MonitorTests(unittest.TestCase):
 
     def test_dead_owner_stops_before_polling(self):
         with patch.object(watch, "owner_alive", return_value=False), patch.object(watch.Monitor, "poll") as poll:
-            self.assertEqual(watch.main(["--recipient", "project-one", "--owner-pid", "999999"]), 0)
+            self.assertEqual(watch.main(["--root", self.directory.name, "--recipient", "project-one", "--owner-pid", "999999"]), 0)
         poll.assert_not_called()
 
     def test_intervals_below_thirty_seconds_are_rejected(self):
@@ -157,10 +157,12 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(watch.main(["--once", "--root", str(root), "--recipient", "project-one"]), 1)
 
     def test_option_errors_exit_two(self):
-        for argv in (["--after", "-1"], ["--once", "--until-notice"]):
-            with self.subTest(argv=argv), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as result:
-                watch.main(["--recipient", "project-one", *argv])
-            self.assertEqual(result.exception.code, 2)
+        for argv in (["--after", "-1"], ["--once", "--until-notice"],
+                     ["--after", "0", "--after-state", "--once"], ["--after-state", "--after", "0", "--once"]):
+            with self.subTest(argv=argv):
+                with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as result:
+                    watch.main(["--root", self.directory.name, "--recipient", "project-one", *argv])
+                self.assertEqual(result.exception.code, 2)
 
     def test_relocated_install_uses_bundle_root_not_working_directory(self):
         root = Path(self.directory.name) / "arbitrary exchange folder"

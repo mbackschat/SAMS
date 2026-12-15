@@ -337,7 +337,7 @@ class WatcherTests(Exchange):
                 self.assertTrue(select.select([first.stdout], [], [], 5)[0])
                 self.assertIn("INBOX_CHANGED", first.stdout.readline())
                 for flags in (["--after-state", "--until-notice"], ["--after", "0", "--until-notice"],
-                              ["--after-state", "--once", "--notify", "/usr/bin/true"]):
+                              ["--after-state", "--once", "--notify", shutil.which("true")]):
                     with self.subTest(flags=flags):
                         second = subprocess.run([*command, "b", *flags], capture_output=True, text=True, timeout=5)
                         self.assertEqual(second.returncode, 1)
