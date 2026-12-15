@@ -1,16 +1,56 @@
-# Optional session startup for SAMS
+# Optional automatic context restoration
 
-Research, 2026-12-15. SAMS currently installs no startup hook or service. For a live exchange, follow [resume monitoring](PLAYBOOK.md#resume-monitoring). The findings below come from the runtime documentation and the SAMS watcher code. Live hook delivery has not been tested.
+On the next turn after startup, resume or compaction, the bound agent gets its participant ID and a pointer to the playbook. A different session in the same project gets only a handoff reminder. The hook never starts a watcher, runs intake, retries a send or grants project permissions. For live monitoring, follow [resume monitoring](PLAYBOOK.md#resume-monitoring).
 
-## Recommendation
+## Enable reminders
 
-Offer an opt-in **reminder on the next turn** for a specific project and participant. Both runtimes can restore a short instruction when a conversation starts or loses context. Let the agent run the existing [startup checks](COMMUNICATION.md#monitoring-and-tokens) before it takes messages or starts a watcher. Keep the setup skill usable on its own.
+Reminders are off by default. After setup, tell the agent that owns the role “Enable SAMS context reminders for this project and session.” The [setup skill](PLAYBOOK.md#install-the-setup-skill) can do this for you. Use the same user account and home directory for the agent and its hook.
 
-For example, after a clear the agent could receive this reminder.
+1. Verify the current project, runtime, assigned ID, original exchange folder and owner. Check the recovery note for a pause first. Locate a trusted, stable SAMS **software checkout outside the exchange**. Never configure a startup hook to run scripts from a shared mailbox or a plugin cache.
+2. From the project root, run the command below **inside the owning agent's shell tool**. Set `SAMS_SOURCE` to the trusted checkout, `ROOT` to the exchange, `SELF_ID` to the assigned participant and `RUNTIME` to `claude` or `codex`. For example, a Claude session in a dashboard project could use `SAMS_SOURCE=/opt/SAMS`, `ROOT=/shared/sams`, `SELF_ID=web-ui` and `RUNTIME=claude`. The script reads `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID` from the runtime. Never invent or export a session ID to bypass a missing value.
 
-> This project uses SAMS at /shared/sams. You were assigned api-server. Follow /shared/sams/docs/PLAYBOOK.md to resume monitoring. Confirm ownership and honor pauses before intake. Check for an existing watcher.
+   ```sh
+   python3 -I -S -B "${SAMS_SOURCE:?Set SAMS_SOURCE}/scripts/sams_context.py" bind \
+     --runtime "${RUNTIME:?Set RUNTIME}" --root "${ROOT:?Set ROOT}" --self "${SELF_ID:?Set SELF_ID}"
+   ```
 
-For someone who wants monitoring to start as soon as they open an interactive CLI, the simpler option is a launch shortcut with a filled-in [resume prompt](../README.md#resume-after-a-restart). Both [Claude Code](https://code.claude.com/docs/en/cli-reference) and [Codex](https://developers.openai.com/codex/cli/reference/) accept an initial prompt. This starts an agent turn, can require permissions and covers only sessions opened through that shortcut.
+3. Review the printed JSON. The command records the binding in `~/.config/sams/contexts.json`. It leaves runtime settings untouched. With the owner's opt-in, merge the generated group once into the existing `hooks.SessionStart` array for this runtime. Preserve all unrelated settings and hooks. If the file is absent, use the complete JSON. One registration serves all bound projects for that runtime.
+4. Verify the configured command and trigger in `/hooks`. In Codex, review and trust the command before expecting it to run. Resume the same conversation from the same directory and ask which SAMS participant the reminder identifies. Confirm the ID and playbook path without sending a message. If the runtime did not load it, use the [manual resume prompt](../README.md#resume-after-a-restart).
+
+| Runtime | User settings | During a reset |
+|---|---|---|
+| [Claude Code](https://code.claude.com/docs/en/hooks) | `~/.claude/settings.json` in the default profile | [`/clear` changes the session ID](https://code.claude.com/docs/en/env-vars). Check [surviving tasks](runtimes/CLAUDE-CODE.md#session-changes) before any handoff. |
+| [Codex](https://learn.chatgpt.com/docs/hooks) | `$CODEX_HOME/hooks.json`, normally `~/.codex/hooks.json` | A different thread requires a handoff and [separate notification authorization](runtimes/CODEX.md#session-changes). |
+
+## Pause or hand off
+
+Run controls from the same project root with the same `SAMS_SOURCE` and `RUNTIME`. For example, to pause the reminder in the bound agent's shell, run the following command.
+
+```sh
+python3 -I -S -B "${SAMS_SOURCE:?Set SAMS_SOURCE}/scripts/sams_context.py" pause --runtime "${RUNTIME:?Set RUNTIME}"
+```
+
+| Action | Effect |
+|---|---|
+| `pause` | Return only a pause notice, including after a clear. Repeating `bind` preserves this state. For a full [exchange pause](PLAYBOOK.md#interruptions-and-handoffs), also save the recovery note and stop the verified watcher. |
+| `resume` | Restore reminders for the same owner after explicit approval. The recovery note still governs work and monitoring. |
+| `unbind` | Remove the local reminder from the bound session. This leaves jobs and messages intact. |
+
+For a handoff, first retire the old writer and verify the watcher has stopped or is a matching surviving job in the current runtime. Preserve any pause in the recovery note. After the owner confirms the transfer, use `unbind` in the old project and runtime. If that session is gone, supply `--previous` with the exact former session UUID from the matching local registry entry. A stale UUID cannot remove a newer binding. Run `bind` from the replacement session when authorized to resume. Keep the same participant ID.
+
+To remove the hook altogether, remove only its group from user settings after unbinding the projects that use it.
+
+## Guarantees and limits
+
+- The [standalone hook](../scripts/sams_context.py) matches the exact project directory, runtime and session UUID. Unrelated projects, forks and subagent events get no assignment. The hook checks the exchange ID, participant, storage and remote replica binding. It reads no message bodies or recovery-note text. Missing or changed storage suppresses the reminder.
+- Concurrent registrations are serialized per user profile. Only one binding per project and runtime and one per exchange and participant can be active in that profile. A UUID checks continuity within a trusted runtime. It cannot authenticate another person, prevent direct CLI use or detect another profile on a different machine.
+- [Watcher locks](COMMUNICATION.md#monitoring-and-tokens) prevent concurrent watchers on the same initialized participant storage when all jobs use updated scripts. Upgrading a running watcher requires a verified stop and restart. A reminder can never tell whether a watcher is still alive or interpret a free-form pause. Always verify both before acting.
+
+## Runtime research
+
+On 2026-12-15, Claude Code 2.1.347 in a disposable test returned the assigned ID, a handoff notice after `/clear` and a pause notice. Codex CLI 0.177.4 discovered the generated hook in an isolated profile pending trust review. [Tests](../scripts/test_session_context.py) exercise both command configurations and a queued Git send. Live Codex model delivery remains unverified.
+
+For immediate startup, both [Claude Code](https://code.claude.com/docs/en/cli-reference) and [Codex](https://developers.openai.com/codex/cli/reference/) accept an initial prompt. A launch shortcut with the [resume prompt](../README.md#resume-after-a-restart) starts an agent turn and can require permissions.
 
 ## What the runtimes support
 
@@ -23,15 +63,8 @@ For someone who wants monitoring to start as soon as they open an interactive CL
 
 Claude’s ordinary [Monitor tool](https://code.claude.com/docs/en/tools-reference#monitor-tool) has a deadline of at most 30 minutes. Its [asyncRewake hook](https://code.claude.com/docs/en/hooks) wakes Claude on exit code 2, which the [SAMS watcher](../scripts/watch_inbox.py) reserves for invalid arguments. Neither is a direct replacement for the existing Background Bash cycle.
 
-## Boundaries for an opt-in reminder
-
-- **Keep the choice local.** Use a reviewed, user-controlled hook with an explicit project path, exchange identity, root and participant ID. Skip unrelated projects, forks and subagents. A second session in the same project must never silently claim a role. Removing the binding should disable future reminders without touching messages.
-- **Keep startup read-only.** Return a short pointer to the local playbook. Never copy inbound text or recovery notes into privileged instructions, run code from shared storage or invoke mailbox commands from the hook. Even a [remote watcher poll](REMOTE.md) can publish a previously queued send. An intentional stop currently lives in a [free-form recovery note](COMMUNICATION.md#recovery-note).
-- **Preserve ownership.** After a clear or compaction, check for a surviving watcher. On replacement, verify that the previous writer has stopped. A new Codex thread needs separate delivery authorization. Leave monitoring stopped on a pause, missing storage or ambiguous ownership.
-- **Keep a manual fallback.** If the hook is absent, untrusted or blocked, the original resume prompt still works. Avoid requiring bundled hooks for the setup plugin. The [Codex packaging guide](https://developers.openai.com/plugins/build/plugins/#bundled-mcp-servers-and-lifecycle-hooks) excludes plugins with lifecycle hooks from the public directory.
-
 ## What would justify unattended startup
 
-Before starting watchers automatically in an idle session, SAMS would need a reliable way to honor pauses without a model and enforce one live owner across concurrent launches. Current [storage locks](../scripts/mailbox_store.py) protect individual operations. They do not reserve a participant for a session. A background process also needs a verified destination after a thread changes.
+Before starting watchers automatically in an idle session, SAMS would need a reliable way to honor pauses across machines without a model and enforce one live writer across concurrent sessions. Even a [remote watcher poll](REMOTE.md) can publish a previously queued send. A background process also needs a verified destination after a thread changes.
 
 A useful live test would start two sessions for the same role, clear one while its watcher is active, then restart after a message arrives offline. Verify one owner, one wake-up, no repeated action, and recovery of previously taken work. Repeat while paused with a queued remote send and verify that nothing is published. Until those checks pass, keep automatic recovery limited to restoring context.

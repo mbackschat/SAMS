@@ -276,13 +276,15 @@ If a send reports `QUEUED`, keep its ID and follow [remote recovery](REMOTE.md#r
 
 ### Resume monitoring
 
-Use the [resume prompt](../README.md#resume-after-a-restart) after a handoff, restart or context loss. The setup skill installs no session hook. Messages can arrive while no watcher is running. A message taken before a crash can still need work even when intake reports nothing new.
+Use the [resume prompt](../README.md#resume-after-a-restart) after a handoff, restart or context loss. [Optional context reminders](SESSION-START.md) require a separate opt-in. They grant no authority to take over an ID. A message taken before a crash can still need work even when intake reports nothing new.
 
 1. Verify the original folder or persistent volume, roster and assigned ID. Confirm that no other session is acting as this participant. For an existing exchange, skip `init` and `join`. If storage is missing, restore it first.
 2. Follow [startup](#3-start-monitoring) in order. Read the recovery note and honor pauses, take new messages, verify or restore one watcher, then check full status. After a clear or compaction, check for a surviving job before launching another. See [Claude Code](runtimes/CLAUDE-CODE.md#session-changes) or [Codex](runtimes/CODEX.md#session-changes).
 3. Reconcile pending work by message ID before repeating any action. Report whether monitoring is running, detection only or stopped. Use [routine checks](#routine-checks) at safe boundaries even when no notice arrives.
 
 ### Interruptions and handoffs
+
+For an intentional pause, record it in the recovery note, stop and verify your own watcher and [pause any context reminder](SESSION-START.md#pause-or-hand-off). Leave intake and monitoring stopped until the owner explicitly resumes. On a change of sessions, check for surviving jobs before transferring the binding.
 
 | Situation | Action |
 |---|---|
@@ -308,7 +310,7 @@ Use the [resume prompt](../README.md#resume-after-a-restart) after a handoff, re
 
 ## Reuse or relocate
 
-Use a fresh software checkout or copy [the README](../README.md) and the entire [scripts/](../scripts/) directory. Preserve the relative paths of [docs/PLAYBOOK.md](PLAYBOOK.md), [docs/COMMUNICATION.md](COMMUNICATION.md), [docs/REMOTE.md](REMOTE.md), [docs/CONTAINERS.md](CONTAINERS.md), [docs/runtimes/](runtimes/) and the [README logo](assets/sams.svg). Only the operating guides are needed in the bundle. The software repository ignores `state/`, `inboxes/` and `material/`. Keep separate exchanges in separate roots.
+Use a fresh software checkout or copy [the README](../README.md) and the entire [scripts/](../scripts/) directory. Preserve the relative paths of [docs/PLAYBOOK.md](PLAYBOOK.md), [docs/COMMUNICATION.md](COMMUNICATION.md), [docs/SESSION-START.md](SESSION-START.md), [docs/REMOTE.md](REMOTE.md), [docs/CONTAINERS.md](CONTAINERS.md), [docs/runtimes/](runtimes/) and the [README logo](assets/sams.svg). Only the operating guides are needed in the bundle. The software repository ignores `state/`, `inboxes/` and `material/`. Keep separate exchanges in separate roots.
 
 When updating an older bundle, change prompts to point at `docs/COMMUNICATION.md` or `docs/PLAYBOOK.md`. Keep `inboxes/`, `state/` and `material/` beside `docs/`. The CLI still accepts a legacy root-level protocol file.
 

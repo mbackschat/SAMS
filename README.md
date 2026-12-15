@@ -255,11 +255,13 @@ For counts alone, use `status --self "$SELF_ID" --summary`. For [ten local resul
 
 ### Resume after a restart
 
-**Messages and pending work survive a restart. Automatic wake-ups depend on the session.** The setup skill installs no startup hook. Each agent keeps a short [recovery note](docs/COMMUNICATION.md#recovery-note) at `state/<SELF_ID>.md`. For example, the UI agent resumes as `web-ui` and reads `state/web-ui.md`.
+**Messages and pending work survive a restart. Automatic wake-ups depend on the session.** Each agent keeps a short [recovery note](docs/COMMUNICATION.md#recovery-note) at `state/<SELF_ID>.md`. For example, the UI agent resumes as `web-ui` and reads `state/web-ui.md`.
+
+**Optional [automatic context restoration](docs/SESSION-START.md)** reminds the same session of its participant ID and playbook on the next turn. A new session gets a handoff reminder. To opt in, tell your agent “Enable SAMS context reminders for this project and session.” The hook leaves monitoring and messages untouched.
 
 | What happened | What to do |
 |---|---|
-| [Claude Code](docs/runtimes/CLAUDE-CODE.md#session-changes) `/clear` | Use the resume prompt below. The conversation starts fresh, but the watcher can still be running. Check `/tasks` before starting another. |
+| [Claude Code](docs/runtimes/CLAUDE-CODE.md#session-changes) `/clear` | Check `/tasks` for a surviving watcher. Use the resume prompt below to confirm the handoff. Bind reminders again for the new session if desired. |
 | Context was compacted | Continue in the same session. Have the agent verify monitoring if it lost track of the exchange. |
 | New session, crash or reboot | Make sure the old session and its watcher have stopped. Use the resume prompt with the same ID and storage. In [Codex](docs/runtimes/CODEX.md#session-changes), authorize the new thread before enabling notifications. |
 

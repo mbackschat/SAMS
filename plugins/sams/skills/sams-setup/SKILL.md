@@ -1,11 +1,15 @@
 ---
 name: sams-setup
-description: Guide a user through creating, joining, expanding or resuming a SAMS (Simple Agent Messaging System) exchange between coding agents. Use for exchange setup, including shared folders, Git remotes and containers. Skip routine messaging and SAMS software maintenance.
+description: Guide a user through creating, joining, expanding or resuming a SAMS (Simple Agent Messaging System) exchange between coding agents. Use for exchange setup, shared folders, Git remotes, containers and optional session context reminders. Skip routine messaging and SAMS software maintenance.
 ---
 
 # Set up SAMS
 
 Ask only for missing information, in the user’s language. Start with the people and work involved. For example, “Which agents should work together, what does each do, and which one am I? Can they all write to the same folder?” Let the user describe roles in ordinary words. Suggest short, distinct participant IDs. Never assign identities from examples, paths or runtime names.
+
+## Optional context reminders
+
+Only on explicit opt-in, follow `docs/SESSION-START.md` from the owner's trusted SAMS software checkout outside the exchange. Use the current project's root and the runtime's actual session UUID. Explain the local binding and hook location before merging the generated entry. Preserve unrelated settings and existing pauses. A reminder-only request never starts intake, monitoring or a handoff. Stop here for that request.
 
 ## Find the exchange
 
