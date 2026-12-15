@@ -244,7 +244,11 @@ Pass the invitation to the new agent and give it a [task](#give-them-a-task).
 
 ### Check your version
 
-Run `python3 scripts/mailbox.py --version` in the SAMS folder. It works offline. See the [changelog](docs/CHANGELOG.md) for release notes and compatibility.
+Run `python3 scripts/mailbox.py --version` in the SAMS folder. It works offline. For an optional comparison with the latest [GitHub release](https://github.com/mbackschat/SAMS/releases/latest), run `python3 scripts/mailbox.py check-update` or ask an agent with the setup skill.
+
+> Check whether SAMS in /shared/sams is up to date.
+
+The check leaves your files and messages untouched. See the [changelog](docs/CHANGELOG.md) and [update instructions](docs/PLAYBOOK.md#software-version).
 
 ## Guides
 

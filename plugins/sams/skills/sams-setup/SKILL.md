@@ -1,11 +1,15 @@
 ---
 name: sams-setup
-description: Guide a user through creating, joining, expanding or resuming a SAMS (Simple Agent Messaging System) exchange between coding agents. Use for exchange setup, shared folders, Git remotes, containers, several conversations and optional session context reminders. Skip routine messaging and SAMS software maintenance.
+description: Guide a user through creating, joining, expanding or resuming a SAMS (Simple Agent Messaging System) exchange between coding agents. Use for exchange setup, shared folders, Git remotes, containers, several conversations, session reminders and SAMS version or update checks. Skip routine messaging and SAMS software maintenance.
 ---
 
 # Set up SAMS
 
 Ask only for missing information, in the owner’s language. Keep the owner’s steps short. Handle commands and monitoring details yourself.
+
+## Version and update checks
+
+Use the requested folder’s `python3 scripts/mailbox.py --version` for an offline version query. Only when the owner explicitly requests an update check, run `python3 scripts/mailbox.py check-update` there to compare with GitHub. Use `--via-gh` only for an owner-requested check with their GitHub CLI account. Report both versions or say the result is unknown. If `--version` is missing, report an unversioned bundle. Skip setup, intake and monitoring. Never install updates as part of a check.
 
 ## Join or resume
 

@@ -7,6 +7,7 @@ SAMS follows [Semantic Versioning](https://semver.org/). A major release can bre
 The first tagged SAMS release aligns the scripts with the Claude Code and Codex setup plugins. Earlier plugin versions did not identify a complete SAMS software release.
 
 - Identify a copied bundle offline with `python3 scripts/mailbox.py --version`.
+- Ask the setup skill to check for updates, or run `python3 scripts/mailbox.py check-update`. Only an explicit check contacts GitHub for release information.
 - Use independent conversations in separate folders. Claude Code and Codex can bind names, inspect recorded work together and suspend each conversation separately.
 - Share one setup skill across OpenCode, Pi and GitHub Copilot CLI. The playbook works without a plugin.
 - Reply in the original thread, retry a final reply without duplicating it and inspect watcher ownership.

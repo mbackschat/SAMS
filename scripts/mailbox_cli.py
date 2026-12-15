@@ -20,6 +20,8 @@ def arguments(argv):
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent,
                         help="bundle directory containing docs/COMMUNICATION.md")
     commands = parser.add_subparsers(dest="command", required=True)
+    update = commands.add_parser("check-update", allow_abbrev=False, help="compare SAMS with the latest GitHub release")
+    update.add_argument("--via-gh", action="store_true", help="use your configured GitHub CLI account")
     init = commands.add_parser("init", help="initialize or verify an exchange for two or more participants")
     init.add_argument("--participants", nargs="+", type=participant_id, required=True, metavar="ID",
                       help="initial roster of at least two distinct IDs")
@@ -182,6 +184,9 @@ def execute(args, source, *, binding=None):
 
 def main(argv=None, source=None):
     args = arguments(argv)
+    if args.command == "check-update":
+        from mailbox_version import check_update
+        return check_update(via_gh=args.via_gh)
     try:
         execute(args, source)
         return 0

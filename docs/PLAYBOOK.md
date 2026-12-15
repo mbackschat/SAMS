@@ -360,6 +360,8 @@ For an intentional pause, record it in the recovery note, stop and verify your o
 
 Run `python3 scripts/mailbox.py --version` from the folder you want to inspect. This reports the software that runs the command, even when `--root` points elsewhere. Older unversioned copies may reject this option. Never infer the software version from the plugin or the exchange. The `version` field in `state/exchange/config.json` identifies the storage layout, currently 1 for pairs and 2 for larger rosters.
 
+Only on an explicit update request, run `python3 scripts/mailbox.py check-update` in the requested folder. It sends a public request for [GitHub’s latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) without exchange data or credentials. It never installs anything. Report `CURRENT`, `UPDATE_AVAILABLE` or `AHEAD` with both versions. `UPDATE_UNKNOWN` exits with code 1 when the answer cannot be verified. If the owner wants to use a configured GitHub CLI account, `python3 scripts/mailbox.py check-update --via-gh` queries the same release through `gh`. Leave normal setup and messaging independent of release checks.
+
 Before replacing software, stop the writers and verified watchers, preserve the original bundle and review the [changelog](CHANGELOG.md). Update only scripts and guides from a trusted release. Keep all data directories intact. Verify the version and [resume](#resume-monitoring) with the existing IDs. Never run `init` to upgrade.
 
 ## Reuse or relocate
