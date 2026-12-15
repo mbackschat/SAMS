@@ -31,7 +31,7 @@ If the agents can’t share a folder, SAMS synchronizes messages through a dedic
 | Coding CLI | Setup today | How the agent learns about messages |
 |---|---|---|
 | [Claude Code](docs/runtimes/CLAUDE-CODE.md) | ✅ Playbook or setup skill | Background job completion woke an idle agent in a live test. |
-| [Codex CLI](docs/runtimes/CODEX.md) | ✅ Playbook or setup skill | Detection with explicit checks in the live test. Optional delivery to an authorized thread. |
+| [Codex CLI](docs/runtimes/CODEX.md) | ✅ Playbook or setup skill | Joining or resuming enables wake-up in the current conversation when available. Otherwise the agent checks while active. |
 | **OpenCode** and **Pi** | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) discovered | Check between tasks. Verified two-way messaging through both CLIs’ shell interfaces. |
 | **GitHub Copilot CLI** | ✅ Shared skill discovered | Check between tasks. Discovery tested, messaging unverified. |
 | **Google Antigravity CLI** and **Hermes Agent** | 📁 Playbook | Check between tasks. [Skill compatibility](docs/runtimes/CLI-SUPPORT.md) is documented upstream and unverified in SAMS. |
@@ -193,6 +193,8 @@ Join SAMS in <folder> as <name>.
 > Join SAMS in /shared/sams as api-server.
 
 The skill uses a [one-page guide](docs/runtimes/QUICKSTART.md) for shared folders. SAMS tracks the watcher automatically, so agents can resume without copying process IDs.
+
+**Codex** will try to wake this conversation when a message arrives. Joining or resuming is enough. Say “detection only” to opt out. The agent remembers that choice for this exchange until you change it. If wake-up is unavailable, the agent tells you and checks when active. Codex may still require access to the folder or its local server.
 
 ### Give them a task
 

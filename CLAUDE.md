@@ -38,7 +38,7 @@ Lead with what to tell the agent. Give one short prompt per action and a filled-
 | Optional history | [mailbox_history.py](scripts/mailbox_history.py) targets only a dedicated bare repository under each exchange's ignored state directory. Never use the SAMS software repository for messaging. |
 | Setup, examples and relocation | [README.md](README.md) shows the user workflow. Keep the [playbook examples](docs/PLAYBOOK.md#example-session), output and byte counts consistent with the protocol and scripts. |
 | Log detection | [watch_inbox.py](scripts/watch_inbox.py) polls all of one recipient’s indexes using the Python standard library. |
-| Codex delivery | [Codex](docs/runtimes/CODEX.md) uses a long-running watcher with the executable [notify_codex.py](scripts/notify_codex.py) hook bound to an explicit thread UUID. |
+| Codex delivery | [Codex](docs/runtimes/CODEX.md) uses a long-running watcher with the executable [notify_codex.py](scripts/notify_codex.py) hook bound to the current local thread on owner-requested join or resume. Honor pauses and opt-outs. Test the actual [quickstart command](docs/runtimes/QUICKSTART.md#codex) with an isolated queue. |
 | Claude Code delivery | [Claude Code](docs/runtimes/CLAUDE-CODE.md) wakes on background job exit and re-arms `--until-notice` after recording the entries. |
 | Other runtimes | [CLI compatibility](docs/runtimes/CLI-SUPPORT.md) distinguishes skill discovery from live delivery. Keep one setup skill and one protocol. Use [detection and explicit checks](docs/runtimes/OTHER.md) as the portable baseline. |
 | Verification coverage | The [implementation plan](docs/PLAN.md) maps the mailbox guarantees to regression tests. |

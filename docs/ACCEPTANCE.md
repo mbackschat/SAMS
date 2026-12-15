@@ -8,7 +8,7 @@ Use a [fresh disposable bundle](PLAYBOOK.md#reuse-or-relocate) with the version 
 
 ## Run
 
-Give each agent only the corresponding [join prompt](../README.md#start-the-agents). For example, if the new folder is `/tmp/sams-demo`, use “Join SAMS in /tmp/sams-demo as blue.” Start with an empty inbox. Observe actual runtime jobs and `status --watcher` separately. Never infer idle delivery from launch or queue success.
+Give each agent only the corresponding [join prompt](../README.md#start-the-agents). For example, if the new folder is `/tmp/sams-demo`, use “Join SAMS in /tmp/sams-demo as blue.” Start with an empty inbox. Observe actual runtime jobs and `status --watcher` separately. Never infer idle delivery from launch or queue success. For Codex, check that a direct join or resume needs no second wake-up question and targets only the current thread. Count sandbox approvals separately. In a separate run, opt out with “detection only”, resume and confirm that active checks work without queue calls.
 
 | Step | Owner action | Evidence |
 |---|---|---|

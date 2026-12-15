@@ -2,11 +2,58 @@
 
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 import unittest
+
+from test_mailbox import Exchange
+
+
+class CodexJoinTests(Exchange):
+    def test_quickstart_wakes_only_the_current_local_thread_and_resumes_after_intake(self):
+        source = Path(__file__).resolve().parents[1]
+        guide = (source / "docs/runtimes/QUICKSTART.md").read_text()
+        codex = guide.split("### Codex", 1)[1].split("### Other CLIs", 1)[0]
+        command, = re.findall(r"```sh\n(.*?)\n```", codex, re.S)
+        shutil.copytree(source / "scripts", self.root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+        fake = self.root / "codex"
+        fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> queue-args\n')
+        fake.chmod(0o755)
+        record = self.root / "queue-args"
+        thread = "01234567-89ab-4cde-8012-3456789abcde"
+        env = dict(SELF_ID="b", PATH=os.pathsep.join((str(self.root), str(Path(sys.executable).parent), os.defpath)),
+                   MAILBOX_CODEX_THREAD_ID="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                   MAILBOX_CODEX_REMOTE="unix:///tmp/stale.sock", MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV="OLD_TOKEN")
+
+        def poll(launch=command):
+            return subprocess.run(["sh", "-ec", launch + " --once"], cwd=self.root, env=env,
+                                  text=True, capture_output=True, timeout=5)
+
+        self.action("send", "--subject", "ping", "--to", "b", who="a", body=b"private")
+        env["CODEX_THREAD_ID"] = thread
+        result = poll()
+        self.assertEqual(result.returncode, 0, result)
+        self.assertTrue(record.exists(), "Codex printed a notice but never queued it")
+        args = record.read_text().splitlines()
+        self.assertEqual(args[:4], ["queue", "--thread", thread, "--message"])
+        self.assertEqual(args[-1], "--resume")
+        self.assertNotIn("--remote", args)
+        self.assertNotIn("--remote-auth-token-env", args)
+        self.assertIn("NEW\t", self.action("take"))
+        result = poll()
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result)
+        del env["CODEX_THREAD_ID"]
+        self.assertNotEqual(poll().returncode, 0)
+        detection, = re.findall(r"`(python3 scripts/watch_inbox.py [^`]+)`", codex)
+        self.action("send", "--subject", "next", "--to", "b", who="a", body=b"private")
+        result = poll(detection)
+        self.assertEqual(result.returncode, 0, result)
+        self.assertIn("INBOX_CHANGED", result.stdout)
+        self.assertEqual(record.read_text().splitlines(), args)
 
 
 class SetupSkillTests(unittest.TestCase):

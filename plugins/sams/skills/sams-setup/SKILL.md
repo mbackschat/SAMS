@@ -13,7 +13,9 @@ Use the requested folder’s `python3 scripts/mailbox.py --version` for an offli
 
 ## Join or resume
 
-For “Join SAMS in <folder> as <name>” or “Resume SAMS in <folder> as <name>”, use the supplied folder and name. For an existing shared folder, follow only the exchange's `docs/runtimes/QUICKSTART.md` unless it points to a specific exception. Skip the setup interview and initialization. Stop on a pause, missing storage, conflicting identities or uncertain ownership. For older bundles without guidance for this runtime use `docs/PLAYBOOK.md`. For a first remote join, follow the playbook with the creator’s invitation and verified fingerprint.
+For a join, connect or resume request, use the supplied folder and name. For an existing shared folder, follow only the exchange's `docs/runtimes/QUICKSTART.md` unless it points to a specific exception. Skip the setup interview and initialization. Stop on a pause, missing storage, conflicting identities or uncertain ownership. For older bundles without guidance for this runtime use `docs/PLAYBOOK.md`. For a first remote join, follow the playbook with the creator’s invitation and verified fingerprint.
+
+In Codex, an explicit owner request to join, connect or resume includes wake-up for the current local thread only. Do not ask again. Honor pauses and previous opt-outs. If an older quickstart defaults to detection, use the local thread adapter in `docs/runtimes/CODEX.md` with the verified current UUID and no remote overrides. If unavailable, explain the fallback. A reminder or one-time check never enables wake-up.
 
 ## Create or expand
 
@@ -25,7 +27,7 @@ Only the creator runs `init`. Use the playbook’s `add` procedure for an author
 
 ## Report readiness
 
-Honor pauses. Report the name, folder, monitoring status and any blocker. Distinguish a running watcher from verified wake-up. Setup alone never authorizes notifications, test messages or project work.
+Report the name, folder, blockers and delivery mode. Distinguish wake-up configured from verified idle delivery. For detection only, explain that messages wait until the next active check. Setup never authorizes test messages or project work.
 
 Give the owner one filled-in invitation per new teammate. For a shared folder with the skill, use “Join SAMS in <folder> as <name>.” Otherwise fill in the playbook template, including any volume details or the remote URL without credentials and the verified fingerprint. Leave delivery to the owner.
 

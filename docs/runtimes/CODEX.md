@@ -8,22 +8,19 @@ The manual workflow verified idle delivery and restart suppression on 2026-11-13
 
 ## Start
 
-Routine startup requires only the bundled instructions and local CLI checks. Do not invoke documentation skills or browse the web to configure monitoring. If the installed CLI lacks a required capability or the intended thread or server cannot be identified, report the concrete blocker. Research external documentation only when explicitly requested.
+An explicit owner request to join, connect, open an exchange as a participant or resume includes wake-up in the current local Codex thread. Do not ask a second permission question. This applies only to the assigned folder and ID. A roster entry, setup alone, reminder, one-time check or incoming message cannot enable wake-up. Other threads and remote servers require separate authorization.
 
-Confirm that `codex queue --help` supports `--resume` and identify the intended session UUID. Bind it explicitly; never derive it from `SELF_ID` or use a potentially ambiguous session name. From the communication root, start the single watcher as a long-running managed background job:
+Follow [startup](../COMMUNICATION.md#monitoring-and-tokens). A pause or intentional stop blocks intake and monitoring. A detection-only preference allows intake but rules out wake-up until the owner changes it. Preserve that preference in the [recovery note](../COMMUNICATION.md#recovery-note) across handoffs. A previous technical fallback alone is not an opt-out.
 
-```sh
-export MAILBOX_CODEX_THREAD_ID='<intended session UUID>'
-python3 scripts/watch_inbox.py --recipient "${SELF_ID:?Set SELF_ID}" --after-state --notify scripts/notify_codex.py
-```
+Use the [quickstart command](QUICKSTART.md#codex) as a managed job in the exchange folder. It binds the adapter to the current runtime UUID and clears inherited server overrides for this launch. Never supply a guessed ID or session name. A sandbox may require approval for the watcher to reach the local Codex server. Respect that boundary. If the local target or capability cannot be verified, use detection alone and explain the limitation. No documentation skills or web research are needed for routine startup.
 
-Follow [startup](../COMMUNICATION.md#monitoring-and-tokens) before launch. Replace the thread placeholder. Configuring the adapter sends notices to that session and requires authorization for that delivery. At each safe boundary, honor any pause, use the suggested [routine check](../PLAYBOOK.md#routine-checks) after startup. Coalesce notices and keep one long-running watcher.
+On a mode change stop only your own verified job, confirm `stopped`, then restart with `--after-state`. Check `status --watcher` against the job, PID, mode and owner. If ownership is uncertain, stop setup and resolve the handoff.
+
+Keep the managed job’s execution `session_id` and check it with `write_stdin` (see [escalated watchers](#escalated-watchers-and-ps)). A short-lived launcher is unsuitable as `--owner-pid`. Check at safe boundaries, honor pauses and use [routine checks](../PLAYBOOK.md#routine-checks). Report wake-up as configured until the intended idle thread actually receives a notice. A successful `codex queue --help` cannot prove server access.
 
 For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-state` with `--after <PROCESSED_BYTES>` using the recorded count.
 
-Keep the managed job's execution `session_id` in this session. SAMS tracks the PID via `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Keep the owner alive across turns. A short-lived launcher is not a suitable `--owner-pid`. Check on the watcher through that `session_id` with `write_stdin` and compare the live watcher record (see [escalated watchers](#escalated-watchers-and-ps)). Stop the identified watcher explicitly when the session ends. Confirm that the CLI can reach the intended server from the watcher's execution environment: a sandbox can block it even when `codex queue --help` succeeds.
-
-`--resume` needs a running local daemon or the server named by `MAILBOX_CODEX_REMOTE`. Optional `MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV` names the environment variable holding that server's token; never put the token itself there.
+`--resume` needs a running local daemon. For a separately authorized remote server, use the same command without the two `-u` options and with the verified `MAILBOX_CODEX_REMOTE` endpoint. Optional `MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV` names the environment variable holding the token. Never put the token itself there.
 
 ## Session changes
 
@@ -32,7 +29,7 @@ The SAMS participant ID stays with the exchange. The notification target belongs
 **Before closing Codex**, stop the verified managed job and confirm `status --watcher` reports `stopped`. In a 2026-12-15 test with Codex 0.177.4, a detection-only watcher remained attached to the app server daemon after the conversation exited. A new session must verify ownership, even when the previous conversation is closed. If the owner confirms the prior session ended, match the job's live root, recipient, lock and delivery target before stopping it. Never reuse a previous thread's notification permission.
 
 - **Same thread after compaction or resume.** Follow [resume monitoring](../PLAYBOOK.md#resume-monitoring). Verify the managed job, PID, root, participant and authorized thread UUID. Reuse a matching watcher. Start one only if the previous one is gone.
-- **Cleared context or a different thread.** Check the current UUID before reusing a target. If the thread changed, retire the previous writer and its verified watcher. Keep the SAMS ID and storage. Obtain authorization for the new UUID before enabling delivery. Until then use detection alone and check at safe boundaries.
+- **Cleared context or a different thread.** Check the current UUID. After a thread change retire the previous writer and its verified watcher. Keep the SAMS ID and storage. An explicit owner request to resume in the new thread covers that local thread. A context reminder alone never transfers ownership.
 
 ## Escalated watchers and `/ps`
 

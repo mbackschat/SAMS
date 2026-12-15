@@ -182,7 +182,7 @@ SAMS retains the original entry and file digests through completion and reopenin
 SAMS appends a first receipt under the participant lock and keeps a recovery transaction until the receipt and active record are durable. Completing a reopened delivery replaces its existing receipt. On interruption, resume with the same bundle. SAMS can finish a missing or partially written receipt and can read earlier full replacement transactions. If it reports a stale transaction or conflicting bytes, preserve the files for reconciliation. Never discard the transaction or truncate the receipt file.
 
 - Use `mark --self "$SELF_ID" --id "$MESSAGE_ID" --status "$STATUS" --ref "$TEXT"` with `STATUS` set to `pending`, `blocked` or `completed`. The reference identifies the owner and next step, blocker or durable result. For a missing or misattributed ID, use the reported `offset:BYTES` key in a pair or `offset:SENDER:BYTES` in a larger exchange. Format 2 matches the longest configured sender prefix followed by a hyphen. Keep unanswered decisions visible until settled.
-- Maintain a [recovery note](#recovery-note) at safe boundaries and before handoff. Preserve pauses, blockers, current task links, ordering constraints, user edits and approved delivery mode. SAMS tracks the live PID. Re-arming alone needs no checkpoint. Check live identity before reuse or termination. Move history to durable project records before removing it from the note.
+- Maintain a [recovery note](#recovery-note) at safe boundaries and before handoff. Preserve pauses, blockers, current task links, ordering constraints, user edits and explicit delivery preferences, including opt-outs. SAMS tracks the live PID. Re-arming alone needs no checkpoint. Check live identity before reuse or termination. Move history to durable project records before removing it from the note.
 - For a shared folder with [local Git history](#local-git-history), `HISTORY_PENDING` reports a separate checkpoint failure. Check the original operation’s result before retrying anything.
 
 Repeated IDs represent the same delivery. Conflicting content under one ID or missing linked files blocks that message, not unrelated work. Report the defect rather than guessing. Never edit or delete received messages or another participant’s processing record. Reply with an answer, blocker, or completion reference when needed; receipt is not acceptance, and acknowledgements need no acknowledgements.
@@ -241,11 +241,11 @@ In initialized exchanges at startup, restart or recovery, use this order.
 
 For manual exchanges, check once with `python3 scripts/watch_inbox.py --recipient "${SELF_ID:?Set SELF_ID}" --once`, record announced entries, then monitor using `--after BYTES` from the last recorded complete prefix. A missing log with zero manual offset is quiet. The original pair’s logs remain required after the roster expands.
 
-A printed notice alone does not wake an agent. Each participant follows its own runtime guide.
+A printed notice alone does not wake an agent. When the owner explicitly asks Codex to join, connect or resume, that request authorizes wake-up in the current local thread for that exchange and ID. Honor pauses and previous opt-outs. A reminder, roster change or one-time check grants no delivery permission. Other targets require separate authorization.
 
 | Runtime | Delivery | Status |
 |---|---|---|
-| Codex | [Codex](runtimes/CODEX.md) uses a long-running watcher with a `--notify` adapter bound to one thread | Manual workflow verified live. CLI intake tested with simulated delivery. |
+| Codex | [Codex](runtimes/CODEX.md) uses a long-running watcher with a `--notify` adapter bound to one thread | One idle delivery reported in a live three-participant exchange. Verify each session separately. |
 | Claude Code | [Claude Code](runtimes/CLAUDE-CODE.md) re-arms a single-notice watcher as a Background Bash task | Live delivery and state-based re-arming verified in a temporary shared folder. |
 | Other | [runtimes/OTHER.md](runtimes/OTHER.md): long-running managed job or session-lived shell | Detection only |
 

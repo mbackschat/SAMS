@@ -81,7 +81,7 @@ For local labels or a combined overview in Claude Code or Codex, follow [named c
 3. Confirm the creator, names, locations and storage with the owner before making changes. Follow the [setup steps](#1-check-the-bundle) for your own name only.
 4. Give the owner one filled-in [invitation](#owner-prompts) per teammate. Use the short join prompt for shared folders when the recipient has the skill. Include the verified fingerprint for remote Git. Leave delivery to the owner.
 
-Report readiness and any blocker in plain language. Setup alone never authorizes project work, test messages or runtime notifications.
+Report readiness and any blocker in plain language. Setup never authorizes project work or test messages.
 
 ## Choose the setup
 
@@ -107,7 +107,7 @@ Choose a short name for each agent. This is its participant ID. Use the [shared 
 | `<SELF_ID>` — the agent receiving this prompt | `web-ui` | `api-server` |
 | `<PARTICIPANTS>` — everyone, including this agent | `web-ui api-server` | `web-ui api-server` |
 
-Separate names with spaces. Remove the angle brackets when you fill in a prompt. For [Docker or Rancher](CONTAINERS.md), mount the persistent volume first. Authorize notification targets, project work and [test messages](#optional-round-trip-test) separately.
+Separate names with spaces. Remove the angle brackets when you fill in a prompt. For [Docker or Rancher](CONTAINERS.md), mount the persistent volume first. Authorize other delivery targets, project work and [test messages](#optional-round-trip-test) separately.
 
 ### Shared folder
 
@@ -258,7 +258,7 @@ Run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Check any r
 
 | Runtime | What to verify |
 |---|---|
-| [Codex](runtimes/CODEX.md) | If the owner wants automatic notifications, identify the current thread UUID and verify the job and PID yourself. If permission is missing, ask “May SAMS wake this conversation when a message arrives?” Without an authorized target, use detection alone. |
+| [Codex](runtimes/CODEX.md) | An owner’s request to join, open, connect or resume includes [wake-up in this local thread](runtimes/QUICKSTART.md#codex). Do not ask again. Respect pauses and prior opt-outs. Verify the managed job and target. |
 | [Claude Code](runtimes/CLAUDE-CODE.md) | Use Background Bash. After a notice, take and re-arm before processing. |
 | [Other](runtimes/OTHER.md) | Verify the managed job or session-lived shell. Check manually at safe boundaries. |
 
@@ -270,9 +270,9 @@ python3 scripts/mailbox.py status --self "${SELF_ID:?Set SELF_ID}"
 
 For a quick count between tasks, use `python3 scripts/mailbox.py status --self "$SELF_ID" --summary`. Keep the full listing for startup and recovery.
 
-Tell the owner which agent is ready, whether it is monitoring and what needs attention. Flag unfinished work, pending sends, warnings or missing permissions. Keep pauses and obligations in the [recovery note](COMMUNICATION.md#recovery-note). SAMS tracks PID changes automatically. Claim automatic wake-up only after a live test.
+Report the agent, folder, unfinished work, pending sends, warnings and blockers. Distinguish stopped, detection only (messages wait for an active check), wake-up configured and wake-up verified by idle delivery. Preserve pauses, opt-outs and obligations in the [recovery note](COMMUNICATION.md#recovery-note). SAMS tracks PID changes automatically.
 
-> Connected as api-server in /shared/sams. Monitoring is running. No unfinished work.
+> Connected as api-server in /shared/sams. Wake-up configured. No unfinished work.
 
 ## Routine checks
 
@@ -328,7 +328,7 @@ Use the [resume prompt](../README.md#resume-after-a-restart) after a handoff, re
 
 1. Verify the original folder or persistent volume, roster and assigned ID. Confirm that no other session is acting as this participant. For an existing exchange, skip `init` and `join`. If storage is missing, restore it first.
 2. Follow [startup](#3-start-monitoring) in order. Read the recovery note and honor pauses, take new messages, verify or restore one watcher, then check full status. After a clear or compaction, check for a surviving job before launching another. See [Claude Code](runtimes/CLAUDE-CODE.md#session-changes) or [Codex](runtimes/CODEX.md#session-changes).
-3. Reconcile pending work by message ID before repeating any action. Report whether monitoring is running, detection only or stopped. Use [routine checks](#routine-checks) at safe boundaries even when no notice arrives.
+3. Reconcile pending work by message ID before repeating any action. Report the [delivery mode](#3-start-monitoring). Use [routine checks](#routine-checks) at safe boundaries even when no notice arrives.
 
 ### Interruptions and handoffs
 

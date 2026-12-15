@@ -32,7 +32,7 @@ Use the same user account and home directory for the agent and its hook.
 | Runtime | User settings | During a reset |
 |---|---|---|
 | [Claude Code](https://code.claude.com/docs/en/hooks) | `~/.claude/settings.json` in the default profile | [`/clear` changes the session ID](https://code.claude.com/docs/en/env-vars). Check [surviving tasks](runtimes/CLAUDE-CODE.md#session-changes) before any handoff. |
-| [Codex](https://learn.chatgpt.com/docs/hooks) | `$CODEX_HOME/hooks.json`, normally `~/.codex/hooks.json` | A different thread requires a handoff and [separate notification authorization](runtimes/CODEX.md#session-changes). |
+| [Codex](https://learn.chatgpt.com/docs/hooks) | `$CODEX_HOME/hooks.json`, normally `~/.codex/hooks.json` | A different thread requires a handoff and an [owner request to resume there](runtimes/CODEX.md#session-changes). |
 
 ## Several conversations in one session
 
@@ -58,7 +58,7 @@ Replace `check` with the usual `take`, `status`, `send`, `reply`, `mark` or `che
 
 | Operation | Agent instructions |
 |---|---|
-| Start monitoring | Use the same command prefix through `sams_context.py`, followed by `watch --runtime "$RUNTIME" --name product`. In [Claude Code](runtimes/CLAUDE-CODE.md) add `--until-notice` and use Background Bash. In [Codex](runtimes/CODEX.md), default to detection. Only add `--codex` for explicitly authorized delivery with `MAILBOX_CODEX_THREAD_ID` set to this thread. |
+| Start monitoring | Use the same command prefix through `sams_context.py`, followed by `watch --runtime "$RUNTIME" --name product`. In [Claude Code](runtimes/CLAUDE-CODE.md) add `--until-notice` and use Background Bash. In [Codex](runtimes/CODEX.md), for an owner-requested join or resume, use the [local thread environment](runtimes/QUICKSTART.md#codex) with this named watch command and `--codex`. Omit `--codex` for detection only. Honor pauses and prior opt-outs. |
 | Handle a notice | Verify the conversation, owner and pauses. Run the generated commands unchanged from the project directory. They expire on suspension or rebinding. Re-arm only the affected conversation. |
 | Suspend | Save the [pause](PLAYBOOK.md#interruptions-and-handoffs) and stop the verified watcher first. Use `suspend --runtime "$RUNTIME" --name product` to block named commands and reminders and skip the folder in the overview. A busy watcher or active named operation prevents suspension and unbinding. |
 | Activate | After owner approval use `activate --runtime "$RUNTIME" --name product`. This only releases the local block. Verify the recovery note and follow normal startup. Explicit reminder pauses remain in force. |
