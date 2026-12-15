@@ -244,7 +244,7 @@ A printed notice alone does not wake an agent. Each participant follows its own 
 | Runtime | Delivery | Status |
 |---|---|---|
 | Codex | [Codex](runtimes/CODEX.md) uses a long-running watcher with a `--notify` adapter bound to one thread | Manual workflow verified live. CLI intake tested with simulated delivery. |
-| Claude Code | [Claude Code](runtimes/CLAUDE-CODE.md) re-arms a single-notice watcher as a Background Bash task | Manual workflow verified live. State-based re-arming tested automatically. |
+| Claude Code | [Claude Code](runtimes/CLAUDE-CODE.md) re-arms a single-notice watcher as a Background Bash task | Live delivery and state-based re-arming verified in a temporary shared folder. |
 | Other | [runtimes/OTHER.md](runtimes/OTHER.md): long-running managed job or session-lived shell | Detection only |
 
 Claim automatic delivery only after one new entry reached the intended idle session and repeated notices were deduplicated. If a runtime cannot keep a job alive across turns, report that limitation instead of claiming continuous monitoring. A notice asks for a check at the next safe boundary; it neither interrupts current work nor authorizes message contents.
