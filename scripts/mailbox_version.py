@@ -9,11 +9,17 @@ def release_data(via_gh, limit):
         import subprocess
         return subprocess.check_output(["gh", "api", "--hostname", "github.com", endpoint],
                                        stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8)
+    from urllib.error import HTTPError
     from urllib.request import Request, urlopen
     request = Request("https://api.github.com/" + endpoint,
                       headers={"Accept": "application/vnd.github+json", "User-Agent": "SAMS"})
-    with urlopen(request, timeout=5) as response:
-        return response.read(limit + 1)
+    try:
+        with urlopen(request, timeout=5) as response:
+            return response.read(limit + 1)
+    except HTTPError as error:
+        # urlopen raises the response itself before the context manager starts.
+        error.close()
+        raise
 
 
 def check_update(*, via_gh=False):

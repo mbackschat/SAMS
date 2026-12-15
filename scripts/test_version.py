@@ -91,9 +91,17 @@ class UpdateTests(unittest.TestCase):
                 self.assertIn("UPDATE_UNKNOWN", err)
                 self.assertNotIn("untrusted", err)
 
-    def test_offline_timeout_rate_limit_and_truncated_response(self):
-        for error in (TimeoutError(), OSError("offline"), IncompleteRead(b""),
-                      HTTPError("https://api.github.com", 403, "rate limited", {}, None)):
+    def test_http_errors_release_the_response_even_when_opening_fails(self):
+        for status in (403, 503):
+            with self.subTest(status=status), io.BytesIO(b"private") as response:
+                error = HTTPError("https://api.github.com", status, "unavailable", {}, response)
+                code, out, err = self.check(error=error)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("UPDATE_UNKNOWN", err)
+                self.assertTrue(response.closed)
+
+    def test_offline_timeout_and_truncated_response(self):
+        for error in (TimeoutError(), OSError("offline"), IncompleteRead(b"")):
             with self.subTest(error=error):
                 code, out, err = self.check(error=error)
                 self.assertEqual((code, out), (1, ""))
