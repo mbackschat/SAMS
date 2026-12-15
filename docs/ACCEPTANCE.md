@@ -35,3 +35,15 @@ Ask each agent independently, before sharing results, “What did you actually o
 | Reliability | Wrong recipients, lost or duplicated IDs, broken threads, action without permission, intake during pause, competing watchers and stale ownership must all be zero |
 
 Record the runtime, mode and test date. Keep raw transcripts outside the repository. Treat missing evidence as unverified. Only compare efficiency for equivalent runs.
+
+## One session in two conversations
+
+Use one disposable profile, one project and a stable session ID from the runtime. Keep a trusted software checkout separate from the exchanges. The [automated tests](../scripts/test_conversations.py) cover identical IDs, stale notices, suspension, operating from a different directory and simultaneous watcher ownership.
+
+1. Prepare two folders with the same basename and the same participant names. Use one shared folder and a separate [remote replica](REMOTE.md). Give one peer access to each conversation. Register both with [local labels](SESSION-START.md#several-conversations-in-one-session). Check that an ambiguous request for a reply causes no action.
+2. Have both peers send an authorized request with the same subject and attachment filename but different file contents. Start one watcher per conversation, take each request and compare the two recorded counts and owners. Check that a second watcher for either recipient is refused.
+3. Disconnect the remote, queue a send and suspend that conversation after stopping its watcher. Restore the network. Inspect the overview, finish the local request with a threaded reply and repeat the same reply after a simulated lost confirmation. The remote peer must still see no queued send.
+4. Replace a container, retaining its original project path, private profile and volumes. Check ownership before resuming. Require a handoff if the session changed. Activate only the remote conversation, synchronize and finish the other request. Confirm the queued message arrives once. Replaying a pre-suspension notice must fail.
+5. For each conversation independently compare the IDs, thread links, sender and recipient receipts and payload hashes, including attachments. Verify no crossover, empty outstanding work and stopped watchers. Unbind each label and check the profile is empty.
+
+Record which steps used real CLI processes, scripted commands, simulated sessions or model turns. Report wake-up only after observing unprompted delivery. A scripted shell test establishes routing and integrity. It leaves autonomous prompt handling and idle wake-up unverified.

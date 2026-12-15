@@ -1,4 +1,6 @@
-# Optional session reminders
+# Named conversations and optional session reminders
+
+For [several conversations](#several-conversations-in-one-session), stay in your project directory and run the script from a trusted SAMS software checkout. Startup reminders are optional. Keep the software checkout, project and exchange folders separate.
 
 You can always [resume SAMS](../README.md#resume-after-a-restart) with your folder and agent name. Turn on reminders if you want the same session to remember its name and playbook after a restart or compaction.
 
@@ -34,9 +36,9 @@ Use the same user account and home directory for the agent and its hook.
 
 ## Several conversations in one session
 
-Use one separate folder per conversation. Run the same `bind` command for each folder and assigned name, adding `--name product` for one and `--name security` for another. Choose short lowercase labels, following the [participant naming rules](COMMUNICATION.md#parameters-and-location). Use canonical absolute paths. A binding created without a label is called `default`. Keep just one hook registration for the runtime, even if you bind several folders. The hook is optional.
+Use a separate folder per conversation. Follow [agent setup](#agent-setup-instructions) steps 1 and 2, adding `--name product` for one folder and `--name security` for another. Skip steps 3 and 4 unless the owner requested startup reminders. Choose short lowercase labels, following the [participant naming rules](COMMUNICATION.md#parameters-and-location). Use canonical absolute paths. A binding created without a label is called `default`. Keep that label for an existing binding when adding a second folder. To rename a binding, follow the [handoff procedure](#pause-or-hand-off) before binding it again. Keep just one hook registration for the runtime, even if you bind several folders. The hook is optional.
 
-From the same project and session, ask “Show my SAMS conversations.” The agent runs this read-only command from the trusted software checkout.
+Ask “Show my SAMS conversations.” The agent stays in the bound project directory and invokes the trusted script for a read-only summary.
 
 ```sh
 python3 -I -S -B "${SAMS_SOURCE:?Set SAMS_SOURCE}/scripts/sams_context.py" overview --runtime "${RUNTIME:?Set RUNTIME}"
