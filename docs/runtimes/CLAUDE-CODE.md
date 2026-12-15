@@ -24,9 +24,20 @@ Polling uses no model tokens; each exit costs one turn.
 
 Keep these steps separate on a notice. Between notices, use [routine checks](../PLAYBOOK.md#routine-checks) at safe work boundaries.
 
+## Session changes
+
+The watcher checks the inbox every 30 seconds by default. It exits after one batch of arrivals. Claude must start the next watcher, even if the previous one exited while the conversation was being cleared. The printed `TAKE` and `REARM` commands are instructions for Claude. They do not execute themselves.
+
+| Event | Recovery |
+|---|---|
+| [`/clear`](https://code.claude.com/docs/en/commands) | The new conversation loses the prior instructions. Claude Code [keeps background jobs across a clear](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#2172). Restore the exchange context with the [resume prompt](../../README.md#resume-after-a-restart). Check `/tasks` and match the live job to the root and recipient. |
+| Manual or automatic compaction | The conversation continues. Verify the existing watcher and read the recovery note if context is missing. |
+| Exit, then `--resume`, or start a fresh process | Claude Code [cleans up background jobs on exit](https://code.claude.com/docs/en/interactive-mode#background-bash-commands). A session left running in the background can still own the role. Confirm the handoff before taking over. |
+
+Follow [resume monitoring](../PLAYBOOK.md#resume-monitoring). Reuse a matching live watcher owned by this session. If it already exited, inspect its result and restore monitoring after intake. Resolve an uncertain owner or intentional stop first.
+
 ## Limits
 
-- Claude Code does not restore background commands on `--resume`; re-arm at session start.
 - Two watchers for the same root and ID cause duplicate wake-ups, not duplicate processing, provided the processing record is consulted.
 - Unattended runs (`-p`, Agent SDK, cloud) give background commands a time limit, so the watcher ends early and needs re-arming.
 - Claude Code may stop background tasks under critical memory pressure once the session has been idle for 30 minutes ([background Bash commands](https://code.claude.com/docs/en/interactive-mode#background-bash-commands)). Follow startup again.

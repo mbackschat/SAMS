@@ -274,12 +274,22 @@ If a send reports `QUEUED`, keep its ID and follow [remote recovery](REMOTE.md#r
 
 ## 4. Recover, relocate or close
 
+### Resume monitoring
+
+Use the [resume prompt](../README.md#resume-after-a-restart) after a handoff, restart or context loss. The setup skill installs no session hook. Messages can arrive while no watcher is running. A message taken before a crash can still need work even when intake reports nothing new.
+
+1. Verify the original folder or persistent volume, roster and assigned ID. Confirm that no other session is acting as this participant. For an existing exchange, skip `init` and `join`. If storage is missing, restore it first.
+2. Follow [startup](#3-start-monitoring) in order. Read the recovery note and honor pauses, take new messages, verify or restore one watcher, then check full status. After a clear or compaction, check for a surviving job before launching another. See [Claude Code](runtimes/CLAUDE-CODE.md#session-changes) or [Codex](runtimes/CODEX.md#session-changes).
+3. Reconcile pending work by message ID before repeating any action. Report whether monitoring is running, detection only or stopped. Use [routine checks](#routine-checks) at safe boundaries even when no notice arrives.
+
+### Interruptions and handoffs
+
 | Situation | Action |
 |---|---|
 | Interrupted send or history warning | Follow [troubleshooting](#troubleshooting). Reuse the original send ID. Repair history separately. |
 | Network interruption | Preserve queued IDs. Follow [remote recovery](REMOTE.md#recover-after-interruption). Report pending synchronization separately from recorded work. |
 | Container or pod replacement | Stop the old writer and watcher. Reattach the same volume, restore credential access and verify the binding before resuming. |
-| Session replacement | Save the recovery note and stop the departing session's verified watcher. Resume with the same IDs from [step 2](#2-create-or-join). |
+| Planned session replacement | Update the recovery note, stop the departing session’s verified watcher and hand off the ID. The replacement [resumes monitoring](#resume-monitoring). |
 | Relocation | Stop all writers and watchers, [move the entire bundle](#reuse-or-relocate) and update every prompt. Resume from the new root. |
 | Closure | Reconcile open obligations, stop the verified watchers and preserve durable decisions and replay inputs. Follow [release and teardown rules](COMMUNICATION.md#exchange-material). Closing does not authorize deletion. |
 

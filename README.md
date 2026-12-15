@@ -255,7 +255,13 @@ For counts alone, use `status --self "$SELF_ID" --summary`. For [ten local resul
 
 ### Resume after a restart
 
-SAMS tracks pending messages automatically. Each agent also writes a short [recovery note](docs/COMMUNICATION.md#recovery-note) at `state/<SELF_ID>.md` for its next session. For example, a replacement UI agent keeps the name `web-ui` and reads `state/web-ui.md`.
+**Messages and pending work survive a restart. Automatic wake-ups depend on the session.** The setup skill installs no startup hook. Each agent keeps a short [recovery note](docs/COMMUNICATION.md#recovery-note) at `state/<SELF_ID>.md`. For example, the UI agent resumes as `web-ui` and reads `state/web-ui.md`.
+
+| What happened | What to do |
+|---|---|
+| [Claude Code](docs/runtimes/CLAUDE-CODE.md#session-changes) `/clear` | Use the resume prompt below. The conversation starts fresh, but the watcher can still be running. Check `/tasks` before starting another. |
+| Context was compacted | Continue in the same session. Have the agent verify monitoring if it lost track of the exchange. |
+| New session, crash or reboot | Make sure the old session and its watcher have stopped. Use the resume prompt with the same ID and storage. In [Codex](docs/runtimes/CODEX.md#session-changes), authorize the new thread before enabling notifications. |
 
 **Before a planned handoff**, give the departing agent this prompt.
 
@@ -264,13 +270,14 @@ Update your SAMS recovery note with the current task, next step, blockers
 and any pauses. Stop your verified watcher and hand off this role.
 ```
 
-**After a handoff or crash**, stop the old session if it’s still running. Reuse its ID and original folder or volume. Give the replacement this prompt.
+**To resume**, give the agent this prompt with the original folder, its assigned name and the current participant list.
 
 ```text
 Follow <ROOT>/docs/PLAYBOOK.md. Resume the existing exchange as <SELF_ID>
 with participants <PARTICIPANTS>. Read your recovery note first and honor
-any pause. Check for new messages and unfinished work. Verify the watcher and
-reconcile prior results before continuing authorized work.
+any pause. Check for new messages, reuse or restore one verified watcher
+and report unfinished work. Reconcile prior results before continuing
+authorized work.
 ```
 
 Remote Git leaves recovery notes and processing records on the agent’s volume. See [recovery and troubleshooting](docs/PLAYBOOK.md#4-recover-relocate-or-close).

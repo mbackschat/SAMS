@@ -25,6 +25,13 @@ Record the managed job's execution `session_id` and the watcher's OS PID, and ke
 
 `--resume` needs a running local daemon or the server named by `MAILBOX_CODEX_REMOTE`. Optional `MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV` names the environment variable holding that server's token; never put the token itself there.
 
+## Session changes
+
+The SAMS participant ID stays with the exchange. The notification target belongs to a particular Codex thread. The adapter’s [`codex queue --resume`](https://developers.openai.com/codex/cli/reference/#codex-queue) can resume that target only when a running watcher calls it. Opening a conversation does not launch a SAMS watcher.
+
+- **Same thread after compaction or resume.** Follow [resume monitoring](../PLAYBOOK.md#resume-monitoring). Verify the managed job, PID, root, participant and authorized thread UUID. Reuse a matching watcher. Start one only if the previous one is gone.
+- **Cleared context or a different thread.** Check the current UUID before reusing a target. If the thread changed, retire the previous writer and its verified watcher. Keep the SAMS ID and storage. Obtain authorization for the new UUID before enabling delivery. Until then use detection alone and check at safe boundaries.
+
 ## Escalated watchers and `/ps`
 
 On macOS with Codex CLI 0.167.2, a controlled test on 2026-11-13 isolated `sandbox_permissions: "require_escalated"` as the trigger for a running command being absent from `/ps`. Commands were launched through `tools.exec_command` inside `functions.exec`, with `yield_time_ms: 1000` and `tty: false`; changing startup output did not affect visibility:
