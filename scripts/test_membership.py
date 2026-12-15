@@ -133,7 +133,7 @@ class MembershipTests(Exchange):
             self.send("reviewer")
 
         with patch.object(watch_inbox, "owner_alive", side_effect=[True, True, False]), \
-                patch.object(watch_inbox.time, "sleep", side_effect=invite), redirect_stdout(out):
+                patch.object(watch_inbox, "sleep", side_effect=invite), redirect_stdout(out):
             rc = watch_inbox.main(["--root", str(self.root), "--recipient", "b", "--after-state"])
         self.assertEqual(rc, 0)
         notices = out.getvalue().splitlines()

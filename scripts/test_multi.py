@@ -240,7 +240,7 @@ class MultiWatcherTests(Team):
                 self.send("c")
 
         with patch.object(watch_inbox, "owner_alive", side_effect=[True, True, True, False]), \
-                patch.object(watch_inbox.time, "sleep", side_effect=publish), redirect_stdout(out):
+                patch.object(watch_inbox, "sleep", side_effect=publish), redirect_stdout(out):
             code = watch_inbox.main(["--recipient", "b", "--root", str(self.root), "--after-state"])
         self.assertEqual(code, 0)
         self.assertEqual(out.getvalue().count("INBOX_CHANGED"), 1)

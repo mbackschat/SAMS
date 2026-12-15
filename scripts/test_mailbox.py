@@ -461,7 +461,7 @@ class WatcherTests(Exchange):
         import watch_inbox
         err = io.StringIO()
         with patch.object(watch_inbox, "owner_alive", side_effect=[True, True, False]), \
-                patch.object(watch_inbox.time, "sleep", side_effect=lambda _: self.log.unlink(missing_ok=True)), \
+                patch.object(watch_inbox, "sleep", side_effect=lambda _: self.log.unlink(missing_ok=True)), \
                 redirect_stderr(err):
             code = watch_inbox.main(["--root", str(self.root), "--recipient", "b", "--after-state"])
         self.assertEqual(code, 1)

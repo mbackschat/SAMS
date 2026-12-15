@@ -13,7 +13,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
-import time
+from time import sleep
 
 
 class LogChanged(RuntimeError):
@@ -330,7 +330,7 @@ def watch(root, args, hook):
                 delivered = True
             if args.once or (args.until_notice and delivered is not None):
                 break
-            time.sleep(args.interval)
+            sleep(args.interval)
     except KeyboardInterrupt:
         pass
     # A job-exit wake-up must not look like delivery when the owner vanished or the wait was interrupted.

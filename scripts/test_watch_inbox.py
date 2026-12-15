@@ -207,7 +207,7 @@ class ProcessedPrefixTests(unittest.TestCase):
                 raise KeyboardInterrupt
 
         out, err = io.StringIO(), io.StringIO()
-        with patch.object(watch.time, "sleep", side_effect=fake_sleep), patch.object(watch, "owner_alive", return_value=True), redirect_stdout(out), redirect_stderr(err):
+        with patch.object(watch, "sleep", side_effect=fake_sleep), patch.object(watch, "owner_alive", return_value=True), redirect_stdout(out), redirect_stderr(err):
             code = watch.main(["--root", str(self.root), "--recipient", "project-one", *options])
         return code, out.getvalue(), err.getvalue(), sleeps
 
@@ -228,7 +228,7 @@ class ProcessedPrefixTests(unittest.TestCase):
         # resume after `size`, and therefore wait silently instead of replaying processed entries.
         self.assertEqual(argv[:2], ["python3", str(Path(watch.__file__).resolve())])
         self.assertEqual(argv[argv.index("--after") + 1], str(size))
-        with patch.object(watch.time, "sleep", side_effect=KeyboardInterrupt), patch.object(watch, "owner_alive", return_value=True), redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
+        with patch.object(watch, "sleep", side_effect=KeyboardInterrupt), patch.object(watch, "owner_alive", return_value=True), redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
             code = watch.main(argv[2:])
         self.assertEqual((code, out.getvalue()), (3, ""))
 
@@ -289,7 +289,7 @@ class ProcessedPrefixTests(unittest.TestCase):
             sleeps.append(seconds)
             self.log.write_bytes(next(writes))
 
-        with patch.object(watch.time, "sleep", side_effect=fake_sleep), patch.object(watch, "owner_alive", return_value=True), redirect_stdout(io.StringIO()) as out:
+        with patch.object(watch, "sleep", side_effect=fake_sleep), patch.object(watch, "owner_alive", return_value=True), redirect_stdout(io.StringIO()) as out:
             code = watch.main(["--root", str(self.root), "--recipient", "project-one", "--after", str(len(self.first)), "--until-notice"])
         self.assertEqual((code, len(sleeps)), (0, 2))
         self.until_notice_output(out.getvalue(), len(self.first) + 9)
