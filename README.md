@@ -143,159 +143,83 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 
 ## Using SAMS
 
-Each agent needs Python 3.9+ on macOS or Linux. For an interactive start, [install the optional setup skill](docs/PLAYBOOK.md#install-the-setup-skill) and type `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. Describe what each agent does and where it runs. The skill suggests names and a setup, then gives you a filled-in prompt for each teammate.
-
-**Without a plugin**, give one agent this [guided setup](docs/PLAYBOOK.md#guided-setup) prompt. If the agent can open `/shared/sams/docs/PLAYBOOK.md`, replace `<ROOT>` with `/shared/sams`.
-
-```text
-Follow <ROOT>/docs/PLAYBOOK.md. Guide me through SAMS setup.
-Ask which agents are involved and what they do. Propose IDs and a setup,
-confirm the details with me, then set up this agent. Give me a filled-in
-prompt for each other agent. Do not send messages or start project work.
-```
-
-**To fill in the prompts yourself**, choose a short name for each agent. SAMS calls that name a participant ID.
-
-**Example.** Two agents share the folder `/shared/sams`. The UI agent builds a status badge and the API agent supplies the health endpoint. You choose the [names](docs/COMMUNICATION.md#parameters-and-location) `web-ui` and `api-server`. The name changes between prompts. The full list stays the same.
-
-| Replace this | UI agent creates the exchange | API agent joins |
-|---|---|---|
-| `<ROOT>` — where this agent sees the SAMS folder | `/shared/sams` | `/shared/sams` |
-| `<SELF_ID>` — the agent receiving this prompt | `web-ui` | `api-server` |
-| `<PARTICIPANTS>` — everyone, including this agent | `web-ui api-server` | `web-ui api-server` |
-
-Separate names with spaces. Remove the angle brackets when you fill in a prompt.
-
 ### Start the agents
 
-**If all agents can write to the same folder**, put one [fresh copy of SAMS](docs/PLAYBOOK.md#reuse-or-relocate) there. This also works for [containers sharing a volume](docs/CONTAINERS.md#docker). For separate storage, use the remote prompts below instead.
+Open each agent in its own project. Each needs Python 3.9+ on macOS or Linux.
 
-**Send to the creator**
+**Starting fresh?** [Install the setup skill](docs/PLAYBOOK.md#install-the-setup-skill) and type just `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. Tell the first agent what you want to connect.
+
+> I’m building a status badge here. A second agent works on the API on this Mac. Help us exchange messages.
+
+Confirm the suggested names and folder. When the first agent reports `READY`, paste its invitation into the other session.
+
+**Already have a shared folder?** With the skill installed, replace `<folder>` with the SAMS folder and `<name>` with the name assigned to this agent.
 
 ```text
-Follow <ROOT>/docs/PLAYBOOK.md. Create a shared-folder exchange as <SELF_ID>.
-The full participant list is <PARTICIPANTS>. Report READY and start monitoring.
-Wait for my task before sending anything.
+Join SAMS in <folder> as <name>.
 ```
 
-**After the creator reports READY, send to each other agent**
+> Join SAMS in /shared/sams as api-server.
+
+For [separate machines](docs/PLAYBOOK.md#separate-machines-or-isolated-containers), use the full invitation from the first agent. [Containers](docs/CONTAINERS.md) can use either setup.
+
+<details>
+<summary>Using a shared folder without the skill</summary>
+
+Give the first agent a [fresh SAMS folder](docs/PLAYBOOK.md#reuse-or-relocate). For example, `<ROOT>` is `/shared/sams`, `<PARTICIPANTS>` is `web-ui api-server` and `<SELF_ID>` is the name of the agent receiving the prompt.
+
+```text
+Follow <ROOT>/docs/PLAYBOOK.md. Create a shared-folder exchange as <SELF_ID>
+with participants <PARTICIPANTS>. Report readiness and give me the invitations.
+```
+
+After setup, paste each invitation into its agent’s session or use this template.
 
 ```text
 Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
-The full participant list is <PARTICIPANTS>. Honor pauses, start or reuse
-monitoring and report readiness. Wait for my task before sending anything.
 ```
 
-**Example after filling in the API agent’s prompt**
-
-> Follow /shared/sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server. The full participant list is web-ui api-server. Honor pauses, start or reuse monitoring and report readiness. Wait for my task before sending anything.
-
-For [local Git history](docs/COMMUNICATION.md#local-git-history), add “Use local Git history (`--storage git`)” to the creator’s prompt.
-
-<details>
-<summary><strong>Remote prompts for separate machines or isolated containers</strong></summary>
-
-Give each agent its own persistent SAMS copy and [noninteractive Git access](docs/REMOTE.md#create-the-exchange) to an empty private repository dedicated to messaging. Keep it separate from the SAMS software and project repositories. For [isolated containers](docs/CONTAINERS.md), give each agent its own persistent volume.
-
-Use the same `<REMOTE_URL>` for everyone, for example `git@github.com:your-team/sams-messages.git`. Each agent’s `<ROOT>` points to its own copy of SAMS. For `<FINGERPRINT>`, copy the entire last field of the creator’s `READY` line.
-
-**Send to the creator**
-
-```text
-Follow <ROOT>/docs/PLAYBOOK.md. Create a remote exchange as <SELF_ID>
-with participants <PARTICIPANTS>. Use <REMOTE_URL>. Report READY and the
-full exchange fingerprint. Start monitoring and report readiness.
-Wait for my task before sending anything.
-```
-
-**After the creator reports READY, send to each new participant**
-
-```text
-Follow <ROOT>/docs/PLAYBOOK.md. Join <REMOTE_URL> as <SELF_ID> using
-exchange fingerprint <FINGERPRINT>. The full participant list is <PARTICIPANTS>.
-Honor pauses, start monitoring and report readiness.
-Wait for my task before sending anything.
-```
+> Follow /shared/sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server.
 
 </details>
 
 ### Give them a task
 
-Give each agent its own instructions. `<PEER_ID>` means the agent on the other end of this conversation. In the example, the UI agent asks `api-server` for an endpoint, so the API agent replies to `web-ui`.
+Once both agents are ready, tell each what it may do. For example, give the API agent permission to answer first.
 
-**Send to the agent answering the request**
+**API agent**
 
-```text
-When <PEER_ID> asks about <REQUEST> through SAMS, carry out <AUTHORIZED_TASK>.
-Reply in the same thread with <EXPECTED_RESULT> or explain what is blocking you.
-```
+> When web-ui asks for a health check, add GET /health, run the tests and reply through SAMS with the result.
 
-**Example for the API agent**
+**UI agent**
 
-> When web-ui asks about GET /health through SAMS, implement the endpoint and run the API tests. Reply in the same thread with the response format and test results or explain what is blocking you.
+> Ask api-server through SAMS for GET /health. Build the badge using sample data while you wait.
 
-**Send to the agent making the request**
-
-```text
-Ask <PEER_ID> through SAMS for <REQUEST>. While waiting, work on <INDEPENDENT_TASK>.
-When the reply arrives, <NEXT_STEP>.
-```
-
-**Example for the UI agent**
-
-> Ask api-server through SAMS for GET /health. While waiting, work on the badge with sample data. When the reply arrives, connect the badge and run the UI tests.
-
-Agents use `send` to deliver messages and `mark` to record outcomes. Between tasks, [one check](docs/PLAYBOOK.md#routine-checks) picks up new messages and summarizes unfinished work. A watcher can flag arrivals without calling a model. Set `SELF_ID` to the assigned ID before running this command from the SAMS root.
-
-```sh
-python3 scripts/mailbox.py check --self "${SELF_ID:?Set SELF_ID}"
-```
-
-For counts alone, use `status --self "$SELF_ID" --summary`. For [ten local results at a time](docs/COMMUNICATION.md#browse-outstanding-work), use `status --self "$SELF_ID" --limit 10`. The [complete CLI example](docs/PLAYBOOK.md#example-session) shows separate `take` and `status` calls.
+To try messaging without changing code, use the [round-trip test](docs/PLAYBOOK.md#optional-round-trip-test).
 
 ### Resume after a restart
 
-**Messages and pending work survive a restart. Automatic wake-ups depend on the session.** Each agent keeps a short [recovery note](docs/COMMUNICATION.md#recovery-note) at `state/<SELF_ID>.md`. For example, the UI agent resumes as `web-ui` and reads `state/web-ui.md`.
-
-**Optional [automatic context restoration](docs/SESSION-START.md)** reminds the same session of its participant ID and playbook on the next turn. A new session gets a handoff reminder. To opt in, tell your agent “Enable SAMS context reminders for this project and session.” The hook leaves monitoring and messages untouched.
-
-| What happened | What to do |
-|---|---|
-| [Claude Code](docs/runtimes/CLAUDE-CODE.md#session-changes) `/clear` | Check `/tasks` for a surviving watcher. Use the resume prompt below to confirm the handoff. Bind reminders again for the new session if desired. |
-| Context was compacted | Continue in the same session. Have the agent verify monitoring if it lost track of the exchange. |
-| New session, crash or reboot | Make sure the old session and its watcher have stopped. Use the resume prompt with the same ID and storage. In [Codex](docs/runtimes/CODEX.md#session-changes), authorize the new thread before enabling notifications. |
-
-**Before a planned handoff**, give the departing agent this prompt.
+Messages and unfinished work stay in the folder. After a restart or `/clear`, use the original folder and agent name. Make sure the previous session has stopped using that name.
 
 ```text
-Update your SAMS recovery note with the current task, next step, blockers
-and any pauses. Stop your verified watcher and hand off this role.
+Resume SAMS in <folder> as <name>.
 ```
 
-**To resume**, give the agent this prompt with the original folder, its assigned name and the current participant list.
+> Resume SAMS in /shared/sams as api-server.
 
-```text
-Follow <ROOT>/docs/PLAYBOOK.md. Resume the existing exchange as <SELF_ID>
-with participants <PARTICIPANTS>. Read your recovery note first and honor
-any pause. Check for new messages, reuse or restore one verified watcher
-and report unfinished work. Reconcile prior results before continuing
-authorized work.
-```
-
-Remote Git leaves recovery notes and processing records on the agent’s volume. See [recovery and troubleshooting](docs/PLAYBOOK.md#4-recover-relocate-or-close).
+The agent checks its [recovery note](docs/COMMUNICATION.md#recovery-note), respects pauses and [restores monitoring](docs/PLAYBOOK.md#resume-monitoring). For a planned break, ask it to save its progress and stop monitoring first. [Context reminders](docs/SESSION-START.md) are optional.
 
 ### Add a participant later
 
-Choose an unused name for `<NEW_ID>`. For example, if you add `reviewer`, the new agent’s `<SELF_ID>` is `reviewer` and everyone’s `<PARTICIPANTS>` becomes `web-ui api-server reviewer`. Anyone with folder or repository access can read earlier messages. For restricted access, use a separate exchange and share only approved material.
-
-**Send to the creator**
+Ask the creator to invite someone. Replace `<NEW_ID>` with an unused name, such as `reviewer`. Anyone with access can read earlier messages.
 
 ```text
-Follow <ROOT>/docs/PLAYBOOK.md and add <NEW_ID> to the existing exchange.
-Run the add command once and report READY with the updated participant list.
+Add an agent named <NEW_ID> to this SAMS exchange and give me their invitation.
 ```
 
-Share the updated list with all agents. Give the new agent the appropriate [join prompt](#start-the-agents) with its new ID as `<SELF_ID>` and the expanded list as `<PARTICIPANTS>`. For remote Git, use the original fingerprint. Once the agent is ready, [give it a task](#give-them-a-task) and send a [fresh request](docs/PLAYBOOK.md#add-a-participant-later).
+> Add an agent named reviewer to this SAMS exchange and give me their invitation.
+
+Pass the invitation to the new agent and give it a [task](#give-them-a-task).
 
 ## Guides
 

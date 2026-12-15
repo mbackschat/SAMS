@@ -633,6 +633,19 @@ class RecoveryTests(ManualExchange):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_short_shared_folder_prompts_need_only_a_folder_and_name(self):
+        import re
+        source = Path(__file__).resolve().parents[1]
+        for path in ("README.md", "docs/PLAYBOOK.md"):
+            guide = (source / path).read_text()
+            prompts = re.findall(r"^```text\n(.*?)^```", guide, re.M | re.S)
+            for action in ("Join", "Resume"):
+                with self.subTest(path=path, action=action):
+                    template = f"{action} SAMS in <folder> as <name>."
+                    self.assertIn(template, [prompt.strip() for prompt in prompts])
+                    example = template.replace("<folder>", "/shared/sams").replace("<name>", "api-server")
+                    self.assertIn("> " + example, guide.splitlines())
+
     def test_worked_join_prompt_matches_the_reusable_template(self):
         import re
         source = Path(__file__).resolve().parents[1]

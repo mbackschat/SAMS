@@ -1,10 +1,20 @@
-# Optional automatic context restoration
+# Optional session reminders
 
-On the next turn after startup, resume or compaction, the bound agent gets its participant ID and a pointer to the playbook. A different session in the same project gets only a handoff reminder. The hook never starts a watcher, runs intake, retries a send or grants project permissions. For live monitoring, follow [resume monitoring](PLAYBOOK.md#resume-monitoring).
+You can always [resume SAMS](../README.md#resume-after-a-restart) with your folder and agent name. Turn on reminders if you want the same session to remember its name and playbook after a restart or compaction.
 
 ## Enable reminders
 
-Reminders are off by default. After setup, tell the agent that owns the role “Enable SAMS context reminders for this project and session.” The [setup skill](PLAYBOOK.md#install-the-setup-skill) can do this for you. Use the same user account and home directory for the agent and its hook.
+Reminders are off by default. After setup, ask the agent with the [setup skill](PLAYBOOK.md#install-the-setup-skill) to enable them.
+
+```text
+Enable SAMS context reminders for this project and session.
+```
+
+The agent needs a trusted copy of SAMS outside the shared folder and permission to update your settings. A new session, including after Claude Code’s `/clear`, gets a handoff reminder. Reminders leave monitoring and messages untouched.
+
+## Agent setup instructions
+
+Use the same user account and home directory for the agent and its hook.
 
 1. Verify the current project, runtime, assigned ID, original exchange folder and owner. Check the recovery note for a pause first. Locate a trusted, stable SAMS **software checkout outside the exchange**. Never configure a startup hook to run scripts from a shared mailbox or a plugin cache.
 2. From the project root, run the command below **inside the owning agent's shell tool**. Set `SAMS_SOURCE` to the trusted checkout, `ROOT` to the exchange, `SELF_ID` to the assigned participant and `RUNTIME` to `claude` or `codex`. For example, a Claude session in a dashboard project could use `SAMS_SOURCE=/opt/SAMS`, `ROOT=/shared/sams`, `SELF_ID=web-ui` and `RUNTIME=claude`. The script reads `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID` from the runtime. Never invent or export a session ID to bypass a missing value.
@@ -24,7 +34,9 @@ Reminders are off by default. After setup, tell the agent that owns the role “
 
 ## Pause or hand off
 
-Run controls from the same project root with the same `SAMS_SOURCE` and `RUNTIME`. For example, to pause the reminder in the bound agent's shell, run the following command.
+Ask the agent to “Pause SAMS reminders” or “Resume SAMS reminders.” To stop checking for messages as well, ask it to [pause monitoring](PLAYBOOK.md#interruptions-and-handoffs).
+
+Run controls from the same project root with the same `SAMS_SOURCE` and `RUNTIME`.
 
 ```sh
 python3 -I -S -B "${SAMS_SOURCE:?Set SAMS_SOURCE}/scripts/sams_context.py" pause --runtime "${RUNTIME:?Set RUNTIME}"

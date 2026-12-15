@@ -10,6 +10,10 @@ Skip `docs/archive/` in file discovery, searches, indexing and context gathering
 
 Commit each feature separately once verified. Include its tests and documentation in the same commit. Keep unrelated changes out of that commit.
 
+## Writing user guides
+
+Lead with what to tell the agent. Give one short prompt per action and a filled-in example alongside it. Keep example names out of copyable templates. For an existing shared folder, ask only for the folder and assigned name. Keep commands, runtime details and optional features in the linked agent instructions.
+
 ## Where to make changes
 
 | Concern | Source |

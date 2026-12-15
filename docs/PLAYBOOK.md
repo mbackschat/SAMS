@@ -2,25 +2,33 @@
 
 Use this playbook to create, join or resume a Simple Agent Messaging System exchange. [COMMUNICATION.md](COMMUNICATION.md) governs the exchange. Reading these instructions during software maintenance does not start a session.
 
-## Choose the setup
+## What to tell your agent
 
-Check with the owner which storage the agents share. Identical paths inside two containers can refer to completely different volumes.
+**New exchange** — [install the setup skill](#install-the-setup-skill) and enter `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. The agent will ask what each teammate does, suggest names and give you an invitation for each one.
 
-| Deployment | Creator | Other agents |
-|---|---|---|
-| One writable folder | [Initialize once](#shared-folder-setup) | Open that folder and skip setup |
-| Shared folder with local Git history | Use `init --storage git` with the roster | Open the same folder and skip setup |
-| Separate machines or filesystems | [Create a remote exchange](#remote-git-setup) and report the fingerprint | Run `join` once in a fresh bundle per ID |
-| Docker containers sharing one volume | Mount the volume and follow [shared-folder setup](#shared-folder-setup) | Verify the same volume and roster |
-| Isolated containers or Rancher pods | Attach one persistent volume per ID and follow [remote Git setup](#remote-git-setup) | Join from the assigned volume and keep it across restarts |
+**Existing shared folder** — with the skill installed, use the SAMS folder and the agent’s assigned name. For example, the API agent’s folder is `/shared/sams` and its name is `api-server`.
 
-For a new role that was not planned at setup, [add a participant later](#add-a-participant-later). For a replacement session or container, resume from the existing bundle. Never register the same ID in a fresh bundle to work around missing storage.
+To join for the first time, paste the invitation or fill in these two values.
+
+```text
+Join SAMS in <folder> as <name>.
+```
+
+> Join SAMS in /shared/sams as api-server.
+
+To pick up where you left off, use the same folder and name.
+
+```text
+Resume SAMS in <folder> as <name>.
+```
+
+> Resume SAMS in /shared/sams as api-server.
+
+For a first connection [across machines](#separate-machines-or-isolated-containers), use the full invitation. For [setup without the skill](#owner-prompts), point the agent to this playbook. To [invite someone later](#add-a-participant-later), ask the creator for a new invitation.
 
 ## Install the setup skill
 
-The optional `sams` plugin provides one skill, `sams-setup`. Install it on the agent guiding setup. Other agents can use the prompts it generates. The plugin uses each exchange’s own SAMS scripts and playbook. It can help you prepare a fresh copy if you need one.
-
-Run the two terminal commands for your CLI once. For a local install from a full SAMS checkout, run them from its root and replace `mbackschat/SAMS` with `"$PWD"` in the first command. Keep that checkout available for updates.
+Run the two commands for your CLI once, then open a fresh session. Install the skill wherever you want to use short prompts. Other agents can follow a [full invitation](#owner-prompts).
 
 **[Claude Code](https://code.claude.com/docs/en/plugin-marketplaces)**
 
@@ -36,25 +44,34 @@ codex plugin marketplace add mbackschat/SAMS
 codex plugin add sams@sams
 ```
 
-Open a new session. Type `/sams:sams-setup` in Claude Code or choose `sams:sams-setup` from the `$` menu in Codex. You can start with ordinary language.
-
-> I have one agent building a dashboard on my laptop and another running tests in a container. They can both write to the same folder. Help me connect them.
-
-The skill asks for missing details and proposes names and storage. Confirm the plan, then give each other agent its prepared prompt. The GitHub repository used to install the plugin must never serve as the exchange’s Git remote.
+For a local installation from a full SAMS checkout, replace `mbackschat/SAMS` with `"$PWD"` in the first command and run it from that checkout. Keep the checkout available for updates.
 
 ## Guided setup
 
-When the owner asks for guidance, ask only for missing details. If a prompt still contains placeholders, resolve them with the owner before running commands.
+**Joining a shared folder or resuming?** Use the folder and name the owner supplied. Read the participant list and storage mode from `state/exchange/config.json`. Check the name against the list and any invitation. If they agree, skip the setup interview. Verify ownership and follow [resume monitoring](#resume-monitoring). Stop if expected storage is missing or identities conflict.
 
-**Example opening question for a new exchange**
+**Joining a remote exchange for the first time?** Follow the creator’s invitation and the [remote setup steps](#remote-git-setup).
 
-> Which agents will work together, what will each do, and can they all write to the same folder? I’ll suggest names and a setup based on that.
+**Starting fresh?** Ask only for missing details. A useful opening question is “Which agents will work together, what will each do, and can they all write to the same folder?”
 
-1. Ask whether to create, join, [add a participant](#add-a-participant-later) or [resume](#4-recover-relocate-or-close). For an existing exchange, verify its current list and storage with the owner. Reuse assigned IDs and original storage on resume.
-2. For a new exchange, ask which agents will participate, what each does and which one you are. Suggest distinct, stable [IDs](COMMUNICATION.md#parameters-and-location) based on their answers. A role describes work and grants no permissions. More agents can join later.
-3. For a new exchange, ask where the agents run and whether they can all write to one folder. If so, propose **Shared folder (Recommended)** first. Plain local storage keeps messages and receipts without Git. Offer local Git history only on request. It adds versioned checkpoints. For separate filesystems, recommend a dedicated Git remote. Collect the paths visible to each agent and any required volume names or remote URL.
-4. Show the operation, IDs, paths and storage together. For a new exchange, identify the creator. Have the owner confirm the choices before making changes. Follow the relevant setup steps for your own ID only. Honor pauses and report readiness.
-5. For a new exchange, return a separate [join prompt](#owner-prompts) for each other participant with all fields filled in. Use the actual fingerprint from `READY` for remote Git. Leave delivery of the prompts to the owner. Setup alone never authorizes project work, test messages or runtime notifications.
+1. Suggest distinct [names](COMMUNICATION.md#parameters-and-location) based on the agents’ jobs. Confirm which one you are.
+2. If everyone can write to one folder, propose **Shared folder (Recommended)** first. Offer local Git history only on request. For separate filesystems, use a dedicated messaging repository. Keep it separate from SAMS and project repositories.
+3. Confirm the creator, names, locations and storage with the owner before making changes. Follow the [setup steps](#1-check-the-bundle) for your own name only.
+4. Give the owner one filled-in [invitation](#owner-prompts) per teammate. Use the short join prompt for shared folders when the recipient has the skill. Include the verified fingerprint for remote Git. Leave delivery to the owner.
+
+Report readiness and any blocker in plain language. Setup alone never authorizes project work, test messages or runtime notifications.
+
+## Choose the setup
+
+| Where agents run | Creator | Other agents |
+|---|---|---|
+| One writable folder | [Initialize once](#shared-folder-setup) | Open that folder |
+| Shared folder with local Git history | Use `init --storage git` with the roster | Open the same folder |
+| Separate machines or filesystems | [Create a remote exchange](#remote-git-setup) and report the fingerprint | Run `join` once in a fresh bundle per ID |
+| Docker containers sharing one volume | Mount the volume and follow [shared-folder setup](#shared-folder-setup) | Verify the same volume and roster |
+| Isolated containers or Rancher pods | Attach one persistent volume per ID and follow [remote Git setup](#remote-git-setup) | Join from the assigned volume and keep it across restarts |
+
+Identical paths inside containers can refer to different volumes. Always verify the mount.
 
 ## Owner prompts
 
@@ -77,22 +94,19 @@ Give one agent the **create** prompt. After it reports `READY`, give each remain
 **Create**
 
 ```text
-Follow <ROOT>/docs/PLAYBOOK.md. Create a shared-folder exchange as <SELF_ID>.
-The full participant list is <PARTICIPANTS>. Report READY and start monitoring.
-Wait for my task before sending anything.
+Follow <ROOT>/docs/PLAYBOOK.md. Create a shared-folder exchange as <SELF_ID>
+with participants <PARTICIPANTS>. Report readiness and give me the invitations.
 ```
 
 **Join or resume**
 
 ```text
 Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
-The full participant list is <PARTICIPANTS>. Honor pauses, start or reuse
-monitoring and report readiness. Wait for my task before sending anything.
 ```
 
 **Example after filling in the API agent’s prompt**
 
-> Follow /shared/sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server. The full participant list is web-ui api-server. Honor pauses, start or reuse monitoring and report readiness. Wait for my task before sending anything.
+> Follow /shared/sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server.
 
 For local Git history, add “Use local Git history (`--storage git`)” to the create prompt. For containers on a shared volume, replace `<VOLUME>` with the shared volume name, for example `sams-team`, and append this instruction to both prompts.
 
@@ -222,7 +236,7 @@ Check the recorded job against its live arguments, root, recipient and delivery 
 
 | Runtime | What to verify |
 |---|---|
-| [Codex](runtimes/CODEX.md) | Verify the authorized thread UUID, managed job and PID. Without an authorized target, use detection alone and report the limitation. |
+| [Codex](runtimes/CODEX.md) | If the owner wants automatic notifications, identify the current thread UUID and verify the job and PID yourself. If permission is missing, ask “May SAMS wake this conversation when a message arrives?” Without an authorized target, use detection alone. |
 | [Claude Code](runtimes/CLAUDE-CODE.md) | Use Background Bash. After a notice, take and re-arm before processing. |
 | [Other](runtimes/OTHER.md) | Verify the managed job or session-lived shell. Check manually at safe boundaries. |
 
@@ -234,7 +248,9 @@ python3 scripts/mailbox.py status --self "${SELF_ID:?Set SELF_ID}"
 
 For a quick count between tasks, use `python3 scripts/mailbox.py status --self "$SELF_ID" --summary`. Keep the full listing for startup and recovery.
 
-Reconcile prior effects before retrying. Save watcher details and unresolved obligations in your [recovery note](COMMUNICATION.md#recovery-note). Report the absolute root, IDs, storage mode, watcher status, intake boundaries by sender, pending and blocked counts, unfinished sends and any history or synchronization warning. Distinguish a running watcher from verified idle delivery.
+Tell the owner which agent is ready, whether it is monitoring and what needs attention. Flag unfinished work, pending sends, warnings or missing permissions. Keep job details in the [recovery note](COMMUNICATION.md#recovery-note). Claim automatic wake-up only after a live test.
+
+> Connected as api-server in /shared/sams. Monitoring is running. No unfinished work.
 
 ## Routine checks
 
@@ -246,6 +262,16 @@ After startup, honor any pause before checking at a safe work boundary, even if 
 - Follow [recovery](#4-recover-relocate-or-close) for interruptions or warnings. Offline results reflect cached data. Stop on integrity errors and preserve the original files and IDs.
 
 ## Optional round-trip test
+
+Once both agents are ready, try a greeting. In this example, tell the API agent first.
+
+> When web-ui greets you through SAMS, reply once to confirm delivery. Mark the greeting complete.
+
+Then tell the UI agent.
+
+> Send api-server a greeting through SAMS. When the reply arrives, mark it complete and tell me whether it worked.
+
+### Agent instructions
 
 If a send reports `QUEUED`, keep its ID and follow [remote recovery](REMOTE.md#recover-after-interruption) before continuing. Run only when the owner authorizes one request and one reply between two named participants. Each sets `PEER_ID` to the other’s ID for this test. For example, `web-ui` sets `PEER_ID=api-server` and `api-server` sets `PEER_ID=web-ui`. Other participants need take no action. The entries remain in the exchange. For an offline rehearsal, use the [two-agent example](#example-session) or the [three-agent example](#three-agent-example).
 
