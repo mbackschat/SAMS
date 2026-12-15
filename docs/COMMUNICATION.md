@@ -42,7 +42,9 @@ Use [owner-authorized setup](PLAYBOOK.md#2-create-or-join) once for a fresh root
 
 ### Reading an inbox
 
-Read `inboxes/<recipient>/<sender>/` as “to this recipient, from this sender.” The sender folder groups `MESSAGE_LOG.md`, the messages it lists and their attachments. It can contain many threads. One `take` or `check` covers all senders.
+Use `send --to` with the recipient ID and `reply` with the incoming message ID. One `take` or `check` covers all senders. For a truncated [preview](#receiving-and-resuming), open the path in the result. For omitted rows, use full `status` to find outstanding messages.
+
+Read `inboxes/<recipient>/<sender>/` as “to this recipient, from this sender.” The sender folder groups `MESSAGE_LOG.md`, the messages it lists and their attachments. It can contain many threads.
 
 | How the conversation started | Where to look |
 |---|---|

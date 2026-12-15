@@ -123,7 +123,7 @@ You decide which agents run and what they may do. Each runtime manages its own s
 
 ### Folder layout
 
-Read inbox paths **recipient first, sender second**. In this example, `web-ui` and `api-server` started as a pair. Then `reviewer` joined.
+Agents address messages by name and reply by ID. SAMS finds the files. If you browse the folder yourself, read inbox paths **recipient first, sender second**. In this example, `web-ui` and `api-server` started as a pair. Then `reviewer` joined.
 
 ```text
 inboxes/
