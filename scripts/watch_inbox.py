@@ -134,9 +134,12 @@ def poll_streams(monitors, inbox, hook):
     sizes = {sender: len(data) for sender, (data, changed) in scanned.items() if changed}
     if sizes:
         counts = json.dumps(sizes, separators=(",", ":"))
-        if hook:
-            run_hook(hook, "--streams", str(inbox), counts)
-        print(f"INBOX_CHANGED\t{counts}\t{inbox}", flush=True)
+        if callable(hook):
+            hook(sizes)
+        else:
+            if hook:
+                run_hook(hook, "--streams", str(inbox), counts)
+            print(f"INBOX_CHANGED\t{counts}\t{inbox}", flush=True)
     # A failed scan or hook leaves the whole batch eligible for replay.
     for sender, (data, _) in scanned.items():
         monitors[sender].observed = data
@@ -162,6 +165,28 @@ def resume_monitors(root, recipient):
                 raise LogChanged(f"{path}: {exc}") from exc
         monitors[sender] = monitor
     return monitors, store
+
+
+def stream_notice(counts):
+    """Wait for the local bridge to accept the batch before advancing detection."""
+    print(json.dumps(dict(event="arrival", counts=counts)), flush=True)
+    buffer = b""
+    deadline = monotonic() + 60
+    while select.select([sys.stdin], [], [], max(0, deadline - monotonic()))[0]:
+        chunk = os.read(sys.stdin.fileno(), 128)
+        if not chunk:
+            break
+        buffer += chunk
+        while b"\n" in buffer:
+            line, buffer = buffer.split(b"\n", 1)
+            if line == b"ok" and not buffer:
+                return
+            if line != b"waiting":
+                raise RuntimeError("Unexpected bridge response")
+            deadline = monotonic() + 60
+        if len(buffer) > 7:
+            break
+    raise RuntimeError("Notice acceptance uncertain. Inspect the target session before restarting")
 
 
 def run_hook(hook, *arguments):
@@ -214,7 +239,7 @@ def watcher_lock(root, args, binding=None):
     store = Store(root, args.recipient, configuration(root))
     if store.cfg["storage"] == "remote":
         store.require_replica()
-    elif args.once and not args.notify:
+    elif args.once and not args.notify and not args.notice_json:
         yield
         return
     # State files can be replaced during recovery. Use a separate stable inode
@@ -236,6 +261,9 @@ def session_key(store, mode, *, launching=False):
     from mailbox_store import digest, encode
     claude = os.environ.get("CLAUDE_CODE_SESSION_ID")
     codex = os.environ.get("CODEX_THREAD_ID")
+    if mode in ("pi", "opencode"):
+        owner = os.environ.get("SAMS_SESSION_ID")
+        return digest(encode([store.exchange_id, store.who, mode, owner])) if owner else None
     if mode == "codex":
         target = os.environ.get("MAILBOX_CODEX_THREAD_ID") if launching else codex
         if not target or (launching and codex and target != codex):
@@ -251,13 +279,19 @@ def register_watcher(store, args):
     """Lock a fresh record before publication so a restart never revives a stale PID."""
     from mailbox_store import encode, safe
     mode = "exit" if args.until_notice else "detection"
-    if args.notify:
+    if args.notice_json:
+        mode = args.runtime
+    elif args.notify:
         builtin = Path(__file__).resolve().with_name("notify_codex.py")
         mode = "codex" if args.notify.resolve() == builtin else "hook"
     record = dict(exchange=store.exchange_id, recipient=store.who, pid=os.getpid(),
                   mode=mode, session=session_key(store, mode, launching=True))
-    if args.codex_active:
+    if args.notice_json:
+        record["generation"] = args.generation
+    if args.codex_active or args.runtime == "codex":
         record["activeTurn"] = True
+    if args.runtime == "codex":
+        record["supervised"] = True
     path = safe(store.directory / "watcher.json")
     with tempfile.NamedTemporaryFile(dir=store.directory, prefix=".watcher-", delete=False) as handle:
         try:
@@ -291,7 +325,7 @@ def unregistered_status(store):
         os.close(fd)
 
 
-def watcher_status(store):
+def watcher_status(store, *, generation=None):
     """Inspect only this bundle's watcher, without taking messages or contacting a remote."""
     from mailbox_store import require, safe
     path = safe(store.directory / "watcher.json")
@@ -308,6 +342,8 @@ def watcher_status(store):
             return unregistered_status(store)
     require(record["exchange"] == store.exchange_id and record["recipient"] == store.who,
             "Misplaced watcher record")
+    if generation is not None:
+        require(generation == record.get("generation"), "Stale notice. Watcher changed")
     mode = record["mode"]
     key = session_key(store, mode)
     owner = "unknown"
@@ -317,6 +353,8 @@ def watcher_status(store):
                   wake="detection-only" if mode == "detection" else "configured")
     if record.get("activeTurn"):
         result["activeTurn"] = True
+    if record.get("supervised"):
+        result["supervised"] = True
     return result
 
 
@@ -339,7 +377,21 @@ def main(argv=None, *, binding=None):
     delivery = parser.add_mutually_exclusive_group()
     delivery.add_argument("--notify", type=Path, help="Executable receiving LOG BYTES or --streams INBOX COUNTS_JSON")
     delivery.add_argument("--codex-active", action="store_true", help="Notify the current local Codex turn or use the idle queue")
+    delivery.add_argument("--notice-json", action="store_true", help="Stream notices to a local runtime bridge over stdio")
+    parser.add_argument("--runtime", choices=["pi", "opencode", "codex"])
     args = parser.parse_args(argv)
+    if args.notice_json or args.runtime:
+        args.generation = os.urandom(16).hex()
+        if not (args.notice_json and args.runtime and args.after_state) or args.until_notice or binding or args.interval:
+            parser.error("Use --notice-json --runtime with --after-state and default polling")
+        if args.runtime == "codex":
+            from notify_codex import active_target
+            try:
+                active_target()
+            except ValueError as error:
+                parser.error(str(error))
+        elif not os.environ.get("SAMS_SESSION_ID"):
+            parser.error("Missing SAMS_SESSION_ID")
     if args.after is None:
         args.after = 0
     if args.after < 0:
@@ -388,6 +440,13 @@ def watch(root, args, hook, binding=None):
         if args.after_state:
             from mailbox_store import configuration, require
             monitors, store = resume_monitors(root, args.recipient)
+            if args.notice_json:
+                require(store.cfg["storage"] != "remote", "Notice streams require local storage")
+                hook = stream_notice
+                ready = dict(event="ready")
+                if not args.once:
+                    ready["generation"] = args.generation
+                print(json.dumps(ready), flush=True)
             if binding:
                 binding.validate(store)
                 print(f"CONVERSATION\t{binding.tag}", flush=True)
@@ -410,8 +469,15 @@ def watch(root, args, hook, binding=None):
                     quiet = watcher_sync(store, quiet)
                 cfg = configuration(root)
                 require(cfg["exchangeId"] == store.exchange_id, "Exchange identity changed")
+                if args.notice_json:
+                    require(cfg["storage"] != "remote", "Notice streams require local storage")
                 if set(cfg["participants"]) != set(monitors) | {args.recipient}:
-                    refreshed, store = resume_monitors(root, args.recipient)
+                    store.refresh()
+                    refreshed, updated = resume_monitors(root, args.recipient)
+                    require(updated.exchange_id == store.exchange_id, "Exchange identity changed")
+                    if args.notice_json:
+                        require(updated.cfg["storage"] != "remote", "Notice streams require local storage")
+                    store = updated
                     # Already delivered notices may still be awaiting intake.
                     for sender, monitor in monitors.items():
                         require(sender in refreshed and refreshed[sender].log == monitor.log,
@@ -423,12 +489,14 @@ def watch(root, args, hook, binding=None):
                     monitor.fast = True
             paths = [root / "state/exchange/config.json", *(m.log for m in monitors.values())]
             with local_events(paths) if interval < 30 and not args.once else nullcontext() as events:
-                if len(monitors) == 1:
+                if len(monitors) == 1 and not args.notice_json:
                     next(iter(monitors.values())).poll(deliver)
                 elif poll_streams(monitors, inbox, hook):
                     delivered = True
                 if args.once or (args.until_notice and delivered is not None):
                     break
+                if args.notice_json:
+                    print('{"event":"heartbeat"}', flush=True)
                 wait_for_change(events, interval)
     except KeyboardInterrupt:
         pass

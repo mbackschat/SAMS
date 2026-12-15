@@ -205,6 +205,40 @@ class MultiHistoryTests(MultiDeliveryTests):
 
 
 class MultiWatcherTests(Team):
+    def test_notice_stream_revokes_old_check_after_stop_or_replacement(self):
+        import select
+        self.send("a")
+        previous = None
+        for _ in range(2):
+            with subprocess.Popen([sys.executable, "-B", str(Path(__file__).with_name("watch_inbox.py")),
+                                   "--root", str(self.root), "--recipient", "b", "--after-state",
+                                   "--notice-json", "--runtime", "opencode"], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, env=dict(os.environ, SAMS_SESSION_ID="session")) as job:
+                try:
+                    self.assertTrue(select.select([job.stdout], [], [], 5)[0])
+                    generation = json.loads(job.stdout.readline())["generation"]
+                    self.assertRegex(generation, "^[0-9a-f]{32}$")
+                    if previous:
+                        self.action("check", "--if-watcher", previous, code=1)
+                        self.assertIn("NEW\t1", self.action("check", "--if-watcher", generation))
+                    previous = generation
+                finally:
+                    job.terminate()
+                    job.wait(timeout=5)
+            self.action("check", "--if-watcher", previous, code=1)
+
+    def test_notice_stream_requires_acceptance_and_emits_no_peer_text(self):
+        self.send("c")
+        for ack, expected in (("", 1), ("bad\n", 1), ("ok\n", 0)):
+            with self.subTest(ack=ack):
+                result = self.run_script("watch_inbox.py", "--recipient", "b", "--after-state",
+                                         "--once", "--notice-json", "--runtime", "pi", input=ack,
+                                         env=dict(os.environ, SAMS_SESSION_ID="pi-session"))
+                self.assertEqual(result.returncode, expected, result)
+                self.assertEqual([json.loads(line) for line in result.stdout.splitlines()],
+                                 [{"event": "ready"}, {"event": "arrival", "counts": {"c": self.stream("c").stat().st_size}}])
+        self.assertIn("NEW\t1", self.action("check"))
+
     def watch(self, *args, code=0, **kwargs):
         result = self.run_script("watch_inbox.py", "--recipient", "b", *args, **kwargs)
         self.assertEqual(result.returncode, code, result.stderr)

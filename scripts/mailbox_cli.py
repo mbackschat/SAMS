@@ -43,6 +43,7 @@ def arguments(argv):
         cmd = commands.add_parser(name, help=description)
         cmd.add_argument("--self", dest="who", type=participant_id, required=True)
         if name == "check":
+            cmd.add_argument("--if-watcher", metavar="GENERATION", help="reject a notice from a stopped or replaced watcher")
             cmd.add_argument("--read", action="store_true", help="include bounded, untrusted message text without attachment contents")
         if name == "status":
             view = cmd.add_mutually_exclusive_group()
@@ -139,6 +140,9 @@ def execute(args, source, *, binding=None):
     with lock(store.directory, timeout=31 if remote else 0):
         if binding:
             binding.validate(store)
+        if args.command == "check" and args.if_watcher is not None:
+            require(not remote and watcher_status(store, generation=args.if_watcher)["state"] == "running",
+                    "Stale notice. Verify monitoring before intake")
         store.load()
         if args.command == "send" or (args.command in ("status", "check") and not remote):
             reconcile(store)
