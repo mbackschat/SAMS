@@ -85,11 +85,32 @@ class MonitorTests(unittest.TestCase):
                     monitor.poll(self.notify)
 
     def test_failed_notification_does_not_advance_progress(self):
+        self.monitor.fast = True
         self.log.write_bytes(b"- first\n")
         with self.assertRaises(RuntimeError):
             self.monitor.poll(Mock(side_effect=RuntimeError("delivery failed")))
         self.poll()
         self.notify.assert_called_once_with(self.log, 8)
+
+    def test_fast_local_checks_skip_unchanged_bytes_but_reverify_periodically(self):
+        self.log.write_bytes(b"- first\n")
+        self.monitor.fast = True
+        read = Path.read_bytes
+        with patch.object(watch, "monotonic", side_effect=[0, 2, 30, 32]), \
+                patch.object(Path, "read_bytes", autospec=True, side_effect=read) as reads:
+            self.poll()
+            self.poll()
+            self.assertEqual(reads.call_count, 1)
+            self.poll()
+            self.assertEqual(reads.call_count, 2)
+            self.log.write_bytes(b"- first\n- second\n")
+            self.poll()
+            self.assertEqual(self.notify.call_count, 2)
+
+    def test_short_polling_is_limited_to_default_local_state_watchers(self):
+        for storage, interval, expected in (("local", None, 2), ("git", None, 2),
+                                            ("remote", None, 30), ("local", 60, 60), (None, None, 30)):
+            self.assertEqual(watch.poll_interval(storage, interval), expected)
 
     def test_explicit_hook_receives_arguments_without_shell_execution(self):
         with patch.object(watch.subprocess, "run") as run, patch("builtins.print"):

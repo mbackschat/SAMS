@@ -235,7 +235,8 @@ class MultiWatcherTests(Team):
         import watch_inbox
         out = io.StringIO()
 
-        def publish(_):
+        def publish(seconds):
+            self.assertEqual(seconds, 2)
             if not self.stream("c").exists():
                 self.send("c")
 

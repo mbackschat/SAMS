@@ -13,7 +13,13 @@ import shlex
 import subprocess
 import sys
 import tempfile
-from time import sleep
+from time import monotonic, sleep
+
+
+def poll_interval(storage, requested):
+    if requested is not None:
+        return requested
+    return 2 if storage in ("local", "git") else 30
 
 
 class LogChanged(RuntimeError):
@@ -26,6 +32,9 @@ class Monitor:
         self.target = log.resolve()
         self.required = required
         self.observed = b""
+        self.fast = False
+        self.signature = None
+        self.verify_at = 0
 
     def skip(self, processed):
         """Treat the first `processed` bytes as observed; they must be a complete-entry prefix of the log."""
@@ -43,6 +52,13 @@ class Monitor:
         if self.log.resolve() != self.target:
             raise LogChanged(f"Unexpected link: {self.log}")
         try:
+            if self.fast:
+                info = self.log.stat()
+                signature = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+                now = monotonic()
+                # Never skip an uncommitted append after a failed hook or another stream's failure.
+                if signature == self.signature and info.st_size == len(self.observed) and now < self.verify_at:
+                    return self.observed, False
             data = self.log.read_bytes()
         except FileNotFoundError:
             if self.required or self.observed:
@@ -51,6 +67,9 @@ class Monitor:
         self.required = True
         if not data.startswith(self.observed):
             raise LogChanged(f"Append-only log was rewritten or truncated: {self.log}")
+        if self.fast:
+            self.signature = signature
+            self.verify_at = now + 30
         complete = data[:data.rfind(b"\n") + 1]
         added = complete[len(self.observed):]
         # Split on LF only, like the completeness and --after checks: splitlines() would also
@@ -263,7 +282,7 @@ def main(argv=None, *, binding=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--recipient", type=participant_id, required=True, help="Your participant ID, covering all incoming streams")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
-    parser.add_argument("--interval", type=float, default=30, help="Seconds between checks, minimum 30")
+    parser.add_argument("--interval", type=float, help="Override default polling (2s local with --after-state, 30s otherwise) with a slower interval of at least 30s")
     # docker exec can report PPID 0 when its parent is outside the PID namespace.
     parser.add_argument("--owner-pid", type=int, default=os.getppid() or 1,
                         help="Stop when this process exits (parent, or PID 1 if the parent is invisible)")
@@ -283,7 +302,7 @@ def main(argv=None, *, binding=None):
         args.after = 0
     if args.after < 0:
         parser.error("--after must not be negative")
-    if not math.isfinite(args.interval) or args.interval < 30:
+    if args.interval is not None and (not math.isfinite(args.interval) or args.interval < 30):
         parser.error("--interval must be finite and at least 30 seconds")
     if args.owner_pid <= 0:
         parser.error("--owner-pid must be positive")
@@ -341,6 +360,7 @@ def watch(root, args, hook, binding=None):
             monitors = {None: monitor}
             store = None
         quiet = False
+        interval = poll_interval(store.cfg["storage"] if store else None, args.interval)
         while args.once or owner_alive(args.owner_pid):
             if store:
                 if store.cfg["storage"] == "remote":
@@ -356,13 +376,16 @@ def watch(root, args, hook, binding=None):
                                 "An established stream changed")
                         refreshed[sender] = monitor
                     monitors = refreshed
+            if interval < 30:
+                for monitor in monitors.values():
+                    monitor.fast = True
             if len(monitors) == 1:
                 next(iter(monitors.values())).poll(deliver)
             elif poll_streams(monitors, inbox, hook):
                 delivered = True
             if args.once or (args.until_notice and delivered is not None):
                 break
-            sleep(args.interval)
+            sleep(interval)
     except KeyboardInterrupt:
         pass
     # A job-exit wake-up must not look like delivery when the owner vanished or the wait was interrupted.

@@ -14,6 +14,8 @@ The [portable installer](../PLAYBOOK.md#portable-skill) exposes the same skill t
 
 All three discovered one user-level symlink. The OpenCode and Pi shell test exchanged requests and replies in both directions in a local folder, repeating both final replies. The [checker](../../scripts/acceptance.py) matched four unique messages, two threads and eight receipts with no outstanding work. The test supplied the commands directly. Model-driven setup, session restoration and idle wake-up remain unverified for these CLIs.
 
+In separate busy-shell tests, both Pi and OpenCode picked up a message sent during a command on the first explicit check after it returned. A second check reported zero new messages. SAMS currently uses [explicit checks](OTHER.md) on both, even though [Pi extensions](https://docs.pi.dev/latest/extensions) and [OpenCode](https://opencode.ai/docs/build/api) expose steering APIs.
+
 For Antigravity and Hermes use the playbook until skill discovery is verified locally. Keep Hermes on the portable workflow. Its optional external skill directory can be writable by the runtime, and its session ID alone cannot distinguish the intended owner from delegated execution. A dedicated adapter would need additional ownership checks.
 
 ## Five-CLI evaluation order

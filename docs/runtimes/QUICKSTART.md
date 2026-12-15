@@ -30,7 +30,7 @@ On preference changes, pause or handoff, pipe the full [note](../COMMUNICATION.m
 
 ### Claude Code
 
-Start in Background Bash.
+Use Background Bash for the watcher and long builds.
 
 ```sh
 python3 "$ROOT/scripts/watch_inbox.py" --root "$ROOT" --recipient "$SELF_ID" --after-state --until-notice
@@ -52,4 +52,4 @@ Check `mode=codex`, `owner=match` and `wake=configured`. Verify wake-up by idle 
 
 ### Other CLIs
 
-Check between tasks. Use [detection only](OTHER.md) if a managed job can survive across turns.
+Check between tasks and after long waits. Use [detection only](OTHER.md) if a managed job can survive across turns.

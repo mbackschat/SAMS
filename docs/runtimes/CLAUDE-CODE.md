@@ -4,7 +4,9 @@ Claude Code-only delivery for the [shared watcher](../COMMUNICATION.md#monitorin
 
 Claude Code wakes an idle session when a [background command](https://code.claude.com/docs/en/tools-reference#background-commands) exits, not when it prints. In interactive local sessions such commands have no time limit and stop when the session ends. Claude Code therefore re-arms a watcher that exits after one notice, instead of keeping one running. No `--notify` hook is involved.
 
-The manual workflow woke an idle Claude Code 2.1.323 session on 2026-11-13 against a temporary mailbox. On 2026-12-15 a disposable shared-folder test with Claude Code 2.1.347 verified idle delivery, state-based re-arming and a second wake after a restart and `/clear`. Busy-session delivery remains unverified.
+The manual workflow woke an idle Claude Code 2.1.323 session on 2026-11-13 against a temporary mailbox. On 2026-12-15 a disposable shared-folder test with Claude Code 2.1.347 verified idle delivery, state-based re-arming and a second wake after a restart and `/clear`. A disposable Claude Code 2.1.348 test collected two arrivals after a foreground command returned, including one sent after watcher exit. With the build in Background Bash, intake and re-arming both happened before the build finished.
+
+Use Background Bash for long builds when possible. A foreground command can hold up the completion notice. After a blocking wait, check for a completed watcher and follow the cycle before starting more work.
 
 ## Cycle
 
@@ -27,7 +29,7 @@ Keep these steps separate on a notice. Between notices, use [routine checks](../
 
 ## Session changes
 
-The watcher checks the inbox every 30 seconds by default. It exits after one batch of arrivals. Claude must start the next watcher, even if the previous one exited while the conversation was being cleared. The printed `TAKE` and `REARM` commands are instructions for Claude. They do not execute themselves.
+By default the watcher checks the shared folder every two seconds with `--after-state` and remote Git every 30 seconds. It exits after one batch of arrivals. Claude must start the next watcher, even if the previous one exited while the conversation was being cleared. The printed `TAKE` and `REARM` commands are instructions for Claude. They do not execute themselves.
 
 | Event | Recovery |
 |---|---|
