@@ -287,7 +287,7 @@ def main(argv=None, *, binding=None):
     try:
         with watcher_lock(root, args, binding):
             if binding and hook:
-                hook = [hook, "--context-check", binding.command("run", "check")]
+                hook = [hook, "--context-check", binding.command("run", "check", "--read")]
             return watch(root, args, hook, binding)
     except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError, TypeError, argparse.ArgumentTypeError) as error:
         print(f"Watcher stopped: {error}", file=sys.stderr)

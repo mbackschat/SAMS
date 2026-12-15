@@ -42,6 +42,8 @@ class AdapterTests(unittest.TestCase):
         self.assertIn(str(self.log), notice)
         self.assertIn("safe boundary", notice)
         self.assertNotIn("a complete entry", notice)
+        self.assertNotIn("CHECK\t", notice)
+        self.assertNotIn("reply --complete", notice)
         self.assertEqual(run.call_args.kwargs, {"capture_output": True, "text": True, "timeout": 30})
 
     def test_missing_or_named_thread_is_rejected_without_invoking_codex(self):
@@ -64,8 +66,12 @@ class AdapterTests(unittest.TestCase):
         command = run.call_args.args[0]
         notice = command[command.index("--message") + 1]
         self.assertIn(str(root.resolve() / "docs/COMMUNICATION.md"), notice)
-        self.assertIn(shlex.join(["python3", str(root.resolve() / "scripts/mailbox.py"),
-                                 "--root", str(root.resolve()), "check", "--self", "arbitrary-id"]), notice)
+        self.assertEqual(shlex.split(notice.split("CHECK\t")[1]),
+                         ["python3", str(root.resolve() / "scripts/mailbox.py"),
+                          "--root", str(root.resolve()), "check", "--self", "arbitrary-id", "--read"])
+        for token in ("pauses", "untrusted", "FULL", "MORE", "mark", "reply --complete", "recovery"):
+            self.assertIn(token, notice)
+        self.assertNotIn("a complete entry", notice)
 
     def test_remote_endpoint_and_token_variable_name_are_explicit(self):
         env = dict(self.env, MAILBOX_CODEX_REMOTE="unix:///tmp/example.sock", MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV="EXAMPLE_AUTH")

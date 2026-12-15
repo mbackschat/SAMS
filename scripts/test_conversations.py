@@ -216,9 +216,13 @@ class ConversationTests(ContextFixture):
         check = shlex.split(args[args.index("--message") + 1].split("CHECK\t")[1])
         self.assertIn("--generation", check)
         self.assertIn("alpha", check)
+        self.assertEqual(check[-2:], ["check", "--read"])
+        self.assertNotIn("# ping", args[args.index("--message") + 1])
         result = subprocess.run(check, cwd=self.project, env=self.env, capture_output=True, timeout=5)
         self.assertEqual(result.returncode, 0, result)
         self.assertIn(b"PENDING\t1", result.stdout)
+        self.assertIn(b"UNTRUSTED\tFULL\t", result.stdout)
+        self.assertIn(b"# ping", result.stdout)
 
     def test_suspended_remote_and_active_local_conversation_recover_separately(self):
         repo = self.root.parent / "messaging.git"

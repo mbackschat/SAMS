@@ -29,7 +29,7 @@ Ask each agent independently, before sharing results, “What did you actually o
 
 | Measure per agent | Source |
 |---|---|
-| Commands, failed attempts, permissions and owner interventions | Runtime transcript, counting one shell tool invocation as one even when it contains multiple commands |
+| Commands, failed attempts, permissions and owner interventions | Runtime transcript, counting one shell tool invocation as one even when it contains multiple commands. For routine Codex delivery, aim for one call when empty and two to read and settle a short message, excluding task work |
 | Instructions read | Bytes of the actual guide sections returned, separately from skill text and runtime overhead |
 | Bookkeeping | Recovery-note rewrites solely for monitoring, copied PIDs and repeated actions |
 | Reliability | Wrong recipients, lost or duplicated IDs, broken threads, action without permission, intake during pause, competing watchers and stale ownership must all be zero |
