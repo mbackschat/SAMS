@@ -189,7 +189,7 @@ Check at session start and safe work or commit boundaries. Process requests at t
 
 ## Recovery note
 
-Write a short handoff for the next session using your ID. Prepare a complete UTF-8 draft outside the shared mailbox. Replace old progress entries with current facts. A paused example might contain the following.
+Write a short handoff for the next session using your ID. An empty initial note means there is no handoff yet. Pipe the complete replacement in UTF-8 to `python3 scripts/mailbox.py checkpoint --self "$SELF_ID" --stdin`. SAMS rejects blank input and replaces the note atomically. Preserve obligations and pauses. Never redirect directly into a state file. A paused example might contain the following.
 
 ```markdown
 - Paused by owner. Keep monitoring stopped until explicitly resumed.
@@ -198,7 +198,7 @@ Write a short handoff for the next session using your ID. Prepare a complete UTF
 - Monitoring stopped. Verify the root and recipient before starting a replacement.
 ```
 
-Set `DRAFT` to the path of your completed note. Publish it atomically with `python3 scripts/mailbox.py checkpoint --self "${SELF_ID:?Set SELF_ID}" --snapshot "${DRAFT:?Set DRAFT}"`. After the server is available, remove the resolved blocker. Preserve other obligations and keep any pause until released. The command warns above 8,192 UTF-8 bytes and keeps the full content. If essential context exceeds this soft limit, keep it and report the size and reason.
+If you already have a draft outside the exchange, set `DRAFT` to its path. Publish it atomically with `python3 scripts/mailbox.py checkpoint --self "${SELF_ID:?Set SELF_ID}" --snapshot "${DRAFT:?Set DRAFT}"`. After the server is available, remove the resolved blocker. Preserve other obligations and keep any pause until released. The command warns above 8,192 UTF-8 bytes and keeps the full content. If essential context exceeds this soft limit, keep it and report the size and reason.
 
 ## Local Git history
 

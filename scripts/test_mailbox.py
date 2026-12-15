@@ -210,6 +210,17 @@ class SendTests(Exchange):
         self.assertIn(f"- Thread: `{mid}`", message)
         self.assertIn(f"- In reply to: `{reply}`", message)
 
+    def test_checkpoint_from_stdin_preserves_old_note_on_bad_input(self):
+        note = self.root / "state/b.md"
+        data = "Paused by owner. Wait for explicit release. 💤\n".encode()
+        self.assertEqual(self.action("checkpoint", "--stdin", body=data), f"CHECKPOINT\t{len(data)}\n")
+        for bad in (b"", b" \n", b"\xff"):
+            self.assertEqual(self.action("checkpoint", "--stdin", body=bad, code=1), "")
+            self.assertEqual(note.read_bytes(), data)
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.action("checkpoint", "--stdin", "--snapshot", str(note), body=b"change")
+        self.assertEqual(note.read_bytes(), data)
+
     def test_confirm_disposition_and_snapshot_without_another_status(self):
         mid = self.send().split("\t")[1]
         self.action("take")
@@ -297,6 +308,14 @@ class SendTests(Exchange):
 
 
 class WatcherTests(Exchange):
+    def test_normal_watcher_exit_drops_the_pid_even_on_rearm(self):
+        for line in (b"- hello\n", b"- again\n"):
+            with self.log.open("ab") as log:
+                log.write(line)
+            self.assertIn("REARM", self.watch("--until-notice"))
+            self.assertFalse((self.root / "state/b/watcher.json").exists())
+            self.action("take")
+
     def test_watcher_status_tracks_the_job_across_crash_rearm_and_session_change(self):
         import select
         import uuid

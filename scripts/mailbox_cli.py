@@ -45,7 +45,9 @@ def arguments(argv):
             view.add_argument("--limit", type=int, help="show 1 to 100 locally recorded rows without syncing")
             cmd.add_argument("--after", help="continue a local page using its NEXT token")
         if name == "checkpoint":
-            cmd.add_argument("--snapshot", type=Path, help="replace your recovery note with this UTF-8 file")
+            note = cmd.add_mutually_exclusive_group()
+            note.add_argument("--snapshot", type=Path, help="replace your recovery note with this UTF-8 file")
+            note.add_argument("--stdin", action="store_true", help="replace your recovery note with UTF-8 from stdin")
         if name in ("send", "reply"):
             if name == "reply":
                 cmd.add_argument("reply_to", metavar="ID", help="incoming ID already recorded by take or check")
@@ -116,6 +118,9 @@ def execute(args, source):
     if args.command == "status" and args.watcher:
         print(json.dumps(watcher_status(store)))
         return
+    draft = None
+    if args.command == "checkpoint" and args.stdin:
+        draft = (source or sys.stdin.buffer).read()
     with lock(store.directory, timeout=31 if remote else 0):
         store.load()
         if args.command == "send" or (args.command in ("status", "check") and not remote):
@@ -145,9 +150,9 @@ def execute(args, source):
             result = "QUEUED" if any(key == mid for key, _ in pending) else "SENT"
             print(result, mid, path, sep="\t")
         elif args.command == "checkpoint":
-            data = (args.snapshot or store.snapshot).read_bytes()
+            data = draft if draft is not None else (args.snapshot or store.snapshot).read_bytes()
             data.decode("utf-8")
-            if args.snapshot:
+            if args.snapshot or args.stdin:
                 require(data.strip(), "Refusing an empty recovery note")
                 atomic(store.snapshot, data)
             if len(data) > 8192:
