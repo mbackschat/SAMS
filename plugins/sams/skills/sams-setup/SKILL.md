@@ -5,15 +5,15 @@ description: Guide a user through creating, joining, expanding or resuming a SAM
 
 # Set up SAMS
 
-Ask only for missing information, in the owner’s language. Use the exchange’s `docs/PLAYBOOK.md` and communication rules. Keep the owner’s steps short. Handle commands and monitoring details yourself.
+Ask only for missing information, in the owner’s language. Keep the owner’s steps short. Handle commands and monitoring details yourself.
 
 ## Join or resume
 
-For “Join SAMS in <folder> as <name>” or “Resume SAMS in <folder> as <name>”, use the supplied folder and name. For an existing shared folder or returning participant, verify the roster, assigned ID and storage in `state/exchange/config.json`. Skip the setup interview and initialization. Stop on missing storage, conflicting identities or uncertain ownership. For a first remote join, use the creator’s invitation and verified fingerprint.
+For “Join SAMS in <folder> as <name>” or “Resume SAMS in <folder> as <name>”, use the supplied folder and name. For an existing shared folder in Claude Code or Codex, follow only the exchange's `docs/runtimes/QUICKSTART.md` unless it points to a specific exception. Skip the setup interview and initialization. Stop on a pause, missing storage, conflicting identities or uncertain ownership. For older bundles without this guide or other runtimes use `docs/PLAYBOOK.md`. For a first remote join, follow the playbook with the creator’s invitation and verified fingerprint.
 
 ## Create or expand
 
-For a new exchange, ask “Which agents will work together, what will each do, and can they all write to the same folder?” Suggest distinct names based on their jobs. Confirm the creator, names, locations and storage before making changes. Never infer an assignment from an example or directory name.
+Use the exchange’s `docs/PLAYBOOK.md` for creation and additions. For a new exchange, ask “Which agents will work together, what will each do, and can they all write to the same folder?” Suggest distinct names based on their jobs. Confirm the creator, names, locations and storage before making changes. Never infer an assignment from an example or directory name.
 
 If everyone can write to one folder, propose **Shared folder (Recommended)** first. Offer local Git history only on request. For separate filesystems, use a dedicated messaging remote separate from SAMS and project repositories. Verify container mounts. If a fresh bundle is needed, offer to copy a trusted checkout or clone [SAMS](https://github.com/mbackschat/SAMS) into a new agreed folder outside the plugin cache and development checkout.
 
@@ -21,7 +21,7 @@ Only the creator runs `init`. Use the playbook’s `add` procedure for an author
 
 ## Report readiness
 
-Follow the playbook’s startup order and runtime guide for this ID. Honor pauses. Report the name, folder, monitoring status and any blocker. Distinguish a running watcher from verified wake-up. Setup alone never authorizes notifications, test messages or project work.
+Honor pauses. Report the name, folder, monitoring status and any blocker. Distinguish a running watcher from verified wake-up. Setup alone never authorizes notifications, test messages or project work.
 
 Give the owner one filled-in invitation per new teammate. For a shared folder with the skill, use “Join SAMS in <folder> as <name>.” Otherwise fill in the playbook template, including any volume details or the remote URL without credentials and the verified fingerprint. Leave delivery to the owner.
 

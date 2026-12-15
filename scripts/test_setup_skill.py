@@ -6,6 +6,19 @@ import unittest
 
 
 class SetupSkillTests(unittest.TestCase):
+    def test_returning_agents_have_a_short_path_to_safe_monitoring(self):
+        root = Path(__file__).resolve().parents[1]
+        path = "docs/runtimes/QUICKSTART.md"
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        self.assertIn(path, skill.partition("## Create or expand")[0])
+        guide = (root / path).read_text()
+        self.assertLessEqual(len(guide.encode()), 4096)
+        self.assertLess(guide.index("pause"), guide.index("take --self"))
+        for token in ("--watcher", "--after-state", "--until-notice", "detection", "authorized", "status --self"):
+            self.assertIn(token, guide)
+        for file in ("QUICKSTART.md", "CLAUDE-CODE.md", "CODEX.md"):
+            self.assertNotIn("pgrep", (root / "docs/runtimes" / file).read_text())
+
     def test_guided_setup_recommends_plain_storage_before_optional_history(self):
         root = Path(__file__).resolve().parents[1]
         for guide in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/PLAYBOOK.md"):

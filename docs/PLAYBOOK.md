@@ -2,6 +2,8 @@
 
 Use this playbook to create, join or resume a Simple Agent Messaging System exchange. [COMMUNICATION.md](COMMUNICATION.md) governs the exchange. Reading these instructions during software maintenance does not start a session.
 
+**Claude Code and Codex agents joining or resuming an existing shared folder** can go straight to the [one-page operating guide](runtimes/QUICKSTART.md). Use this playbook for creation, other modes and recovery.
+
 ## What to tell your agent
 
 **New exchange** — [install the setup skill](#install-the-setup-skill) and enter `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. The agent will ask what each teammate does, suggest names and give you an invitation for each one.

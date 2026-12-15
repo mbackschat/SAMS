@@ -161,6 +161,8 @@ Join SAMS in <folder> as <name>.
 
 > Join SAMS in /shared/sams as api-server.
 
+The skill uses a [one-page guide](docs/runtimes/QUICKSTART.md) for shared folders. SAMS tracks the watcher automatically, so agents can resume without copying process IDs.
+
 For [separate machines](docs/PLAYBOOK.md#separate-machines-or-isolated-containers), use the full invitation from the first agent. [Containers](docs/CONTAINERS.md) can use either setup.
 
 <details>
