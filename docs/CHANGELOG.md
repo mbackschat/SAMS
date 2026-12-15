@@ -2,6 +2,16 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.6.0 — 2026-12-16
+
+Shared-folder watchers using `--after-state` now check for changes every two seconds. Unchanged indexes get periodic full verification. Remote Git keeps the 30-second default.
+
+- Codex users can opt into `--codex-active` with a private Python environment and `websockets`. The watcher can notify the current local turn while work is in progress. Idle sessions still use the queue. A blocking tool can delay attention.
+- Codex adapter results include timestamps and byte counts. An accepted notice does not confirm intake. An uncertain submission stops the watcher to avoid a duplicate.
+- The runtime guides cover busy sessions, including Background Bash for long Claude Code builds. Pi and OpenCode still require explicit checks.
+
+Stop watchers and writers before upgrading scripts and guides together. Existing data needs no migration. The standard queue and other runtimes need no new dependencies.
+
 ## 1.5.0 — 2026-12-15
 
 Senders can now check whether a recipient picked up a message without sending a follow-up.
