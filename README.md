@@ -211,7 +211,7 @@ Resume SAMS in <folder> as <name>.
 
 > Resume SAMS in /shared/sams as api-server.
 
-The agent checks its [recovery note](docs/COMMUNICATION.md#recovery-note), respects pauses and [restores monitoring](docs/PLAYBOOK.md#resume-monitoring). For a planned break, ask it to save its progress and stop monitoring first. [Context reminders](docs/SESSION-START.md) are optional.
+The agent checks its [recovery note](docs/COMMUNICATION.md#recovery-note), respects pauses and [restores monitoring](docs/PLAYBOOK.md#resume-monitoring). Before closing an agent, ask it to save its progress and stop monitoring. A [Codex watcher](docs/runtimes/CODEX.md#session-changes) can outlive its conversation. [Context reminders](docs/SESSION-START.md) are optional.
 
 ### Add a participant later
 

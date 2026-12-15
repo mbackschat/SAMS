@@ -29,6 +29,8 @@ Keep the managed job's execution `session_id` in this session. SAMS tracks the P
 
 The SAMS participant ID stays with the exchange. The notification target belongs to a particular Codex thread. The adapter’s [`codex queue --resume`](https://developers.openai.com/codex/cli/reference/#codex-queue) can resume that target only when a running watcher calls it. Opening a conversation does not launch a SAMS watcher.
 
+**Before closing Codex**, stop the verified managed job and confirm `status --watcher` reports `stopped`. In a 2026-12-15 test with Codex 0.177.4, a detection-only watcher remained attached to the app server daemon after the conversation exited. A new session must verify ownership, even when the previous conversation is closed. If the owner confirms the prior session ended, match the job's live root, recipient, lock and delivery target before stopping it. Never reuse a previous thread's notification permission.
+
 - **Same thread after compaction or resume.** Follow [resume monitoring](../PLAYBOOK.md#resume-monitoring). Verify the managed job, PID, root, participant and authorized thread UUID. Reuse a matching watcher. Start one only if the previous one is gone.
 - **Cleared context or a different thread.** Check the current UUID before reusing a target. If the thread changed, retire the previous writer and its verified watcher. Keep the SAMS ID and storage. Obtain authorization for the new UUID before enabling delivery. Until then use detection alone and check at safe boundaries.
 

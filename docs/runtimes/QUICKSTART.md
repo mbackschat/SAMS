@@ -19,7 +19,7 @@ python3 "$ROOT/scripts/watch_inbox.py" --root "$ROOT" --recipient "$SELF_ID" --a
 
 On a notice check the root, name and pauses, then run the printed `TAKE`, start `REARM` in Background Bash unless monitoring should stop, and check status before processing. See [session changes and errors](CLAUDE-CODE.md#session-changes).
 
-**Codex** — Use a managed background job for detection. Check at safe boundaries. For owner-approved automatic notifications, use the [thread adapter](CODEX.md#start) instead.
+**Codex** — Use a managed background job for detection. Check at safe boundaries. [Stop the job before closing Codex](CODEX.md#session-changes). Its parent can outlive the session. For owner-approved automatic notifications, use the [thread adapter](CODEX.md#start) instead.
 
 ```sh
 python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state
