@@ -9,7 +9,7 @@ import sys
 
 from mailbox_entries import ID, entry_id, lines, parse
 from mailbox_retirement import archived
-from mailbox_store import atomic, digest, read, require, safe, stream_log, verified_prefix
+from mailbox_store import Store, atomic, digest, empty_boundary, read, require, safe, stream_log, verified_prefix
 
 
 def append(path, data):
@@ -83,6 +83,53 @@ def publication(data, mid, item):
         return True
     require(line.startswith(rest), f"Uncertain log tail for {mid}. Reconcile before appending.")
     return False
+
+
+def recipient_snapshot(store, recipient):
+    # A peer's writer must never contend with this query. The sealed state
+    # binds both the receipt digest and the consumed prefix to one snapshot.
+    peer = Store(store.root, recipient, store.cfg)
+    peer.load(recover=False)
+    boundary = peer.boundaries(peer.state).get(store.who, empty_boundary())
+    data = read(store.outbox(recipient))
+    return peer, data, verified_prefix(boundary, data)
+
+
+def disposition(snapshot, sender, mid, item):
+    peer, data, through = snapshot
+    require(publication(data, mid, item), "Published entry missing")
+    if through <= item["before"]["through"]:
+        return "NOT_TAKEN"
+    # A reopened delivery still has its previous completion receipt.
+    record = peer.incoming.get(mid) or peer.done.get(("incoming", mid))
+    require(record and peer.sender(record) == sender and record["entrySha256"] == digest(item["line"].encode()),
+            "Recipient record missing or mismatched")
+    if record["status"] != "blocked":
+        require(record["files"] == item["files"], "Recipient recorded different files")
+    return record["status"].upper()
+
+
+def sent_status(store, message_id):
+    """Report only the caller's settled publications without recovery or synchronization."""
+    store.load(recover=False)
+    sent = [(key, item) for (direction, key), item in reversed(store.done.items())
+            if direction == "outgoing" and item["status"] == "published" and (not message_id or key == message_id)]
+    require(not message_id or sent, "No such recorded publication. Check regular status for unfinished sends.")
+    snapshots = {}
+    rows = []
+    for mid, item in sent[:10]:
+        recipient = store.destination(item)
+        label = "UNKNOWN"
+        if store.cfg["storage"] != "remote":
+            if recipient not in snapshots:
+                snapshots[recipient] = recipient_snapshot(store, recipient)
+            label = disposition(snapshots[recipient], store.who, mid, item)
+        rows.append((label, mid, recipient))
+    print("LOCAL", len(sent), sep="\t")
+    for row in rows:
+        print(*row, sep="\t")
+    if len(sent) > len(rows):
+        print("MORE", len(sent) - len(rows), sep="\t")
 
 
 def reconcile(store):

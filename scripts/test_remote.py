@@ -21,6 +21,18 @@ from mailbox_remote import Offline, Transport
 class RemoteTests(unittest.TestCase):
     roster = ("alice", "bob")
 
+    def test_sent_never_syncs_or_infers_intake_from_remote_publication(self):
+        first = self.send()
+        self.action("bob", "take")
+        self.action("bob", "mark", "--id", first, "--status", "completed")
+        offline = self.repo.rename(self.base / "offline.git")
+        second = self.send(label="QUEUED", warning="SYNC_PENDING")
+        offline.rename(self.repo)
+        self.assertEqual(self.action("alice", "status", "--sent"),
+                         f"LOCAL\t2\nUNKNOWN\t{second}\tbob\nUNKNOWN\t{first}\tbob\n")
+        self.assertNotIn(second, self.action("bob", "take"))
+        self.run_cli("alice", "status", "--self", "bob", "--sent", code=1)
+
     def test_watcher_status_never_retries_queued_messages(self):
         offline = self.repo.rename(self.base / "offline.git")
         mid = self.send(label="QUEUED", warning="SYNC_PENDING")

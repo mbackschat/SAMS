@@ -5,7 +5,112 @@ from unittest.mock import patch
 
 import mailbox_entries
 import mailbox_store
-from test_mailbox import ManualExchange
+from test_mailbox import Exchange, ManualExchange, contents
+
+
+class SentTests(Exchange):
+    def send(self, to="b"):
+        return self.action("send", "--to", to, "--subject", "Request", who="a", body=b"private").split("\t")[1]
+
+    def sent(self, *args, **kw):
+        return self.action("status", "--sent", *args, who="a", **kw)
+
+    def test_receipt_follows_reopened_work_without_disclosing_references(self):
+        self.assertEqual(self.sent(), "LOCAL\t0\n")
+        mid = self.send()
+        self.assertEqual(self.sent(), f"LOCAL\t1\nNOT_TAKEN\t{mid}\tb\n")
+        self.action("take")
+        for state in ("pending", "blocked", "completed", "pending", "completed"):
+            self.action("mark", "--id", mid, "--status", state, "--ref", "private result")
+            before = contents(self.root)
+            with patch("mailbox_store.read", wraps=mailbox_store.read) as read:
+                self.assertEqual(self.sent(mid), f"LOCAL\t1\n{state.upper()}\t{mid}\tb\n")
+            self.assertFalse(any(c.args[0].name.endswith(".md") and c.args[0].name != "MESSAGE_LOG.md"
+                                 for c in read.call_args_list))
+            self.assertEqual(contents(self.root), before)
+
+    def test_expanded_pair_and_new_route_have_independent_receipts(self):
+        first = self.send()
+        self.action("take")
+        self.call("add", "--participants", "c")
+        second = self.send("c")
+        self.assertEqual(self.sent(), f"LOCAL\t2\nNOT_TAKEN\t{second}\tc\nPENDING\t{first}\tb\n")
+        self.action("take", who="c")
+        self.action("mark", "--id", second, "--status", "completed", who="c")
+        self.assertIn(f"COMPLETED\t{second}\tc", self.sent())
+        self.action("status", "--sent", second, who="b", code=1)
+
+    def test_bounded_listing_and_exact_lookup_ignore_cancelled_intentions(self):
+        ids = [self.send() for _ in range(12)]
+        with patch("mailbox_send.append", side_effect=OSError("interrupted")):
+            self.action("send", "--to", "b", "--subject", "stop", who="a", body=b"stop", code=1)
+        key, = json.loads((self.root / "state/a.json").read_bytes())["outgoing"]
+        self.action("mark", "--id", key, "--status", "cancelled", "--ref", "stop", who="a")
+        rows = self.sent().splitlines()
+        self.assertEqual(rows[0], "LOCAL\t12")
+        self.assertEqual([row.split("\t")[1] for row in rows[1:-1]], list(reversed(ids[-10:])))
+        self.assertEqual(rows[-1], "MORE\t2")
+        self.assertIn(ids[0], self.sent(ids[0]))
+        self.sent(key, code=1)
+
+    def test_never_repairs_either_side_or_reports_success_on_corruption(self):
+        mid = self.send()
+        self.action("take")
+        self.action("mark", "--id", mid, "--status", "completed")
+        for path in (self.root / "state/a/transaction.json", self.root / "state/b/transaction.json",
+                     self.receipts, self.log, self.record):
+            with self.subTest(path=path):
+                original = path.read_bytes() if path.exists() else None
+                path.write_bytes(b"damaged")
+                before = contents(self.root)
+                self.assertEqual(self.sent(code=1), "")
+                self.assertEqual(contents(self.root), before)
+                if original is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(original)
+
+    def test_peer_alone_recovers_a_real_interrupted_completion(self):
+        mid = self.send()
+        self.action("take")
+        with patch("mailbox_store.append_receipt", side_effect=OSError("interrupted")):
+            self.action("mark", "--id", mid, "--status", "completed", code=1)
+        before = contents(self.root)
+        self.assertEqual(self.sent(code=1), "")
+        self.assertIn("Unfinished transaction for b", self.err)
+        self.assertEqual(contents(self.root), before)
+        self.action("status")
+        self.assertIn("COMPLETED", self.sent())
+
+    def test_conflict_after_completion_and_changed_payload_do_not_imply_success(self):
+        mid = self.send()
+        self.action("take")
+        self.action("mark", "--id", mid, "--status", "completed")
+        (self.log.parent / (mid + ".md")).write_bytes(b"changed")
+        self.log.write_bytes(self.log.read_bytes() * 2)
+        self.action("take")
+        self.assertIn("BLOCKED", self.sent())
+        self.assertNotIn("COMPLETED", self.sent())
+        second = self.send()
+        (self.log.parent / (second + ".md")).write_bytes(b"changed")
+        self.action("take")
+        self.assertEqual(self.sent(code=1), "")
+        self.assertIn("different files", self.err)
+
+    def test_unsettled_publication_recovery_requires_normal_status(self):
+        with patch.object(mailbox_store.Store, "settle", side_effect=OSError("interrupted")):
+            self.action("send", "--to", "b", "--subject", "test", who="a", body=b"ok", code=1)
+        before = contents(self.root)
+        self.assertEqual(self.sent(), "LOCAL\t0\n")
+        self.assertEqual(contents(self.root), before)
+        self.action("status", who="a")
+        self.assertIn("NOT_TAKEN", self.sent())
+
+    def test_read_only_lookup_never_checkpoints_history_or_locks_the_recipient(self):
+        self.call("init", "--participants", "a", "b", "--storage", "git")
+        mid = self.send()
+        with mailbox_store.lock(self.receipts.parent), patch("subprocess.run", side_effect=AssertionError):
+            self.assertIn(mid, self.sent())
 
 
 class SummaryTests(ManualExchange):

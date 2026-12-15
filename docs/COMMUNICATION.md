@@ -151,6 +151,21 @@ If authority was withdrawn or input was lost, use `mark --self "$SELF_ID" --id "
 
 For agreed work, name the decision, pinned inputs, expected result and stopping conditions. Lead the handback with the result, exceptions and any decision still needed. Link the evidence. Keep an owner and next action for a pending decision until the peer settles it.
 
+### Check a sent message
+
+Run `python3 scripts/mailbox.py status --self "$SELF_ID" --sent` for the ten most recent publications or append `"$MESSAGE_ID"` to look up one. This read-only view works offline. It skips unfinished and cancelled sends, makes no repairs and never triggers delivery. Use regular `status` for interrupted sends and transport confirmation.
+
+`LOCAL` gives the number of matching local publication receipts. Rows show the recorded disposition, message ID and recipient, separated by tabs, newest receipt first. `MORE` counts older rows. No message bodies, recovery notes or result references appear.
+
+| Result | What the sender can conclude |
+|---|---|
+| `NOT_TAKEN` | The recipient’s saved intake boundary has yet to reach this message. |
+| `PENDING` or `BLOCKED` | Intake recorded the message. Work remains open or needs attention. |
+| `COMPLETED` | The recipient marked it complete. Reopening it changes the reported status. |
+| `UNKNOWN` | Remote Git keeps recipient records private. Even a queued local publication appears here. |
+
+Each recipient’s record is a snapshot. Intake alone proves neither human attention nor execution. If a write overlaps the check, retry after it finishes. If an error persists, have the affected participant follow [recovery](PLAYBOOK.md#4-recover-relocate-or-close).
+
 ## Receiving and resuming
 
 Use `status --self "$SELF_ID" --summary` for counts of pending and blocked work, interrupted sends, queued publications and uncertain confirmations. It performs the same synchronization and checks as full `status`, including warnings. Neither form takes new messages. Use full `status` for IDs, paths and references.

@@ -8,7 +8,7 @@ import sys
 
 import mailbox_history
 from mailbox_entries import check, mark, status, summary, take
-from mailbox_send import cancel, reconcile, send
+from mailbox_send import cancel, reconcile, send, sent_status
 from mailbox_store import Store, add_local, atomic, configuration, initialize, lock, require, safe
 from mailbox_version import VERSION
 from watch_inbox import participant_id, watcher_status
@@ -47,6 +47,8 @@ def arguments(argv):
         if name == "status":
             view = cmd.add_mutually_exclusive_group()
             view.add_argument("--watcher", action="store_true", help="inspect the local watcher as JSON without syncing")
+            view.add_argument("--sent", nargs="?", const="", metavar="ID",
+                              help="check recipient records for one or the last ten publications without syncing")
             view.add_argument("--summary", action="store_true", help="show outstanding counts without details")
             view.add_argument("--limit", type=int, help="show 1 to 100 locally recorded rows without syncing")
             cmd.add_argument("--after", help="continue a local page using its NEXT token")
@@ -123,10 +125,13 @@ def execute(args, source, *, binding=None):
     if remote:
         from mailbox_remote import local_queue, synchronize
         store.require_replica()
-    if args.command == "status" and args.watcher:
+    if args.command == "status" and (args.watcher or args.sent is not None):
         if binding:
             binding.validate(store)
-        print(json.dumps(watcher_status(store)))
+        if args.watcher:
+            print(json.dumps(watcher_status(store)))
+        else:
+            sent_status(store, args.sent)
         return
     draft = None
     if args.command == "checkpoint" and args.stdin:

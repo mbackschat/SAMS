@@ -344,12 +344,13 @@ class Store:
                     or (self.cfg["storage"], cfg["storage"]) == ("local", "git"), "Storage changed unexpectedly")
         self.set_roster(cfg)
 
-    def load(self):
+    def load(self, *, recover=True):
         if self.cfg["storage"] != "remote" or self.cfg["ready"]:
             self.refresh()
         for path in (self.path, self.snapshot, self.receipts):
             require(safe(path).is_file(), f"Missing established file: {path}")
         if safe(self.transaction).exists():
+            require(recover, f"Unfinished transaction for {self.who}. Resume that participant first.")
             self._recover(json.loads(read(self.transaction)))
         self.state = load_current(self.root, self.who, self.exchange_id)
         data = read(self.receipts)

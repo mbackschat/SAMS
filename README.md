@@ -117,6 +117,8 @@ flowchart TB
 
 SAMS remembers which messages are new, which still need work and which request each reply belongs to. After a restart, an agent can have **no new messages and still have unfinished work**. Its [recovery note](#resume-after-a-restart) supplies the context for picking up where it left off.
 
+In a shared folder, ask the sender “Has the API agent picked up my last message?” SAMS can [check the recipient’s record](docs/COMMUNICATION.md#check-a-sent-message) without sending a follow-up. Remote Git keeps those records private.
+
 You decide which agents run and what they may do. Each runtime manages its own subagents. Your filesystem or [containers](docs/CONTAINERS.md) enforce workspace isolation. Anyone with access to the shared folder or messaging repository can read the message history.
 
 ## When to choose another approach
