@@ -21,7 +21,7 @@ Follow [startup](../COMMUNICATION.md#monitoring-and-tokens) before launch. Repla
 
 For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-state` with `--after <PROCESSED_BYTES>` using the recorded count.
 
-Record the managed job's execution `session_id` and the watcher's OS PID, and keep its owner alive across turns; a short-lived launcher is not a suitable `--owner-pid`. Check on the watcher through that `session_id` with `write_stdin` or through the PID, not through `/ps` (see [escalated watchers](#escalated-watchers-and-ps)). Stop the identified watcher explicitly when the session ends. Confirm that the CLI can reach the intended server from the watcher's execution environment: a sandbox can block it even when `codex queue --help` succeeds.
+Keep the managed job's execution `session_id` in this session. SAMS tracks the PID via `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Keep the owner alive across turns. A short-lived launcher is not a suitable `--owner-pid`. Check on the watcher through that `session_id` with `write_stdin` and compare the live watcher record (see [escalated watchers](#escalated-watchers-and-ps)). Stop the identified watcher explicitly when the session ends. Confirm that the CLI can reach the intended server from the watcher's execution environment: a sandbox can block it even when `codex queue --help` succeeds.
 
 `--resume` needs a running local daemon or the server named by `MAILBOX_CODEX_REMOTE`. Optional `MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV` names the environment variable holding that server's token; never put the token itself there.
 

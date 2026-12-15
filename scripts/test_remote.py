@@ -21,6 +21,15 @@ from mailbox_remote import Offline, Transport
 class RemoteTests(unittest.TestCase):
     roster = ("alice", "bob")
 
+    def test_watcher_status_never_retries_queued_messages(self):
+        offline = self.repo.rename(self.base / "offline.git")
+        mid = self.send(label="QUEUED", warning="SYNC_PENDING")
+        offline.rename(self.repo)
+        self.assertEqual(json.loads(self.action("alice", "status", "--watcher")), {"state": "stopped"})
+        self.assertNotIn(mid, self.action("bob", "take"))
+        self.action("alice", "status")
+        self.assertIn(mid, self.action("bob", "take"))
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

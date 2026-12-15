@@ -297,6 +297,35 @@ class SendTests(Exchange):
 
 
 class WatcherTests(Exchange):
+    def test_watcher_status_tracks_the_job_across_crash_rearm_and_session_change(self):
+        import select
+        import uuid
+        watcher = Path(__file__).with_name("watch_inbox.py")
+        command = [sys.executable, "-B", str(watcher), "--root", str(self.root),
+                   "--recipient", "b", "--after-state"]
+        session = str(uuid.uuid4())
+        self.log.write_bytes(b"- first\n")
+        with patch.dict(os.environ, {"CODEX_THREAD_ID": session, "CLAUDE_CODE_SESSION_ID": ""}):
+            self.assertEqual(json.loads(self.action("status", "--watcher"))["state"], "stopped")
+            for attempt in range(2):
+                with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as job:
+                    try:
+                        self.assertTrue(select.select([job.stdout], [], [], 5)[0])
+                        self.assertIn("INBOX_CHANGED", job.stdout.readline())
+                        before = contents(self.root)
+                        info = json.loads(self.action("status", "--watcher"))
+                        self.assertEqual(info, dict(state="running", pid=job.pid, owner="match",
+                                                    mode="detection", wake="detection-only"))
+                        self.assertNotIn(session.encode(), (self.root / "state/b/watcher.json").read_bytes())
+                        with patch.dict(os.environ, {"CODEX_THREAD_ID": str(uuid.uuid4())}):
+                            self.assertEqual(json.loads(self.action("status", "--watcher"))["owner"], "different")
+                        self.assertEqual(json.loads(self.action("status", "--watcher", who="a"))["state"], "stopped")
+                        self.assertEqual(contents(self.root), before)
+                    finally:
+                        job.kill()
+                        job.wait(timeout=5)
+                self.assertEqual(json.loads(self.action("status", "--watcher"))["state"], "stopped")
+
     def test_only_one_live_watcher_per_recipient_until_process_exit(self):
         import select
         watcher = Path(__file__).with_name("watch_inbox.py")

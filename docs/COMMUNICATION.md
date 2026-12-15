@@ -32,6 +32,7 @@ Use one logical inbox per recipient. Only the sender writes a message stream. Fi
 | `state/exchange/history.git/` | Optional bare repository bound to this exchange. Never use the SAMS software repository or a project repository as mailbox history. |
 | `state/<SELF_ID>.json` | Your intake boundaries, pending and blocked work and unfinished sends, written by SAMS |
 | `state/<SELF_ID>/receipts.jsonl` | Your compact completion, publication and cancellation records, written by SAMS |
+| `state/<SELF_ID>/watcher.json` | Local job metadata. Only a locked record is current. Use `status --watcher` to check it. |
 | `state/<SELF_ID>/watcher.lock/` | Stable directory for the live watcher’s advisory lock. Leave it in place after exit. |
 | `state/<SELF_ID>.md` | Your recovery snapshot, or the processing ledger in a legacy exchange |
 | `material/<SELF_ID>/` | [Exchange material](#exchange-material) and its index, written only by you |
@@ -179,7 +180,7 @@ SAMS retains the original entry and file digests through completion and reopenin
 SAMS appends a first receipt under the participant lock and keeps a recovery transaction until the receipt and active record are durable. Completing a reopened delivery replaces its existing receipt. On interruption, resume with the same bundle. SAMS can finish a missing or partially written receipt and can read earlier full replacement transactions. If it reports a stale transaction or conflicting bytes, preserve the files for reconciliation. Never discard the transaction or truncate the receipt file.
 
 - Use `mark --self "$SELF_ID" --id "$MESSAGE_ID" --status "$STATUS" --ref "$TEXT"` with `STATUS` set to `pending`, `blocked` or `completed`. The reference identifies the owner and next step, blocker or durable result. For a missing or misattributed ID, use the reported `offset:BYTES` key in a pair or `offset:SENDER:BYTES` in a larger exchange. Format 2 matches the longest configured sender prefix followed by a hyphen. Keep unanswered decisions visible until settled.
-- Maintain a [recovery note](#recovery-note) at safe boundaries and before handoff. Preserve pauses, blockers, current task links, ordering constraints, user edits, process handles, watcher identity and delivery binding. Check live identity before reuse or termination. Move history to durable project records before removing it from the note.
+- Maintain a [recovery note](#recovery-note) at safe boundaries and before handoff. Preserve pauses, blockers, current task links, ordering constraints, user edits and approved delivery mode. SAMS tracks the live PID. Re-arming alone needs no checkpoint. Check live identity before reuse or termination. Move history to durable project records before removing it from the note.
 - For a shared folder with [local Git history](#local-git-history), `HISTORY_PENDING` reports a separate checkpoint failure. Check the original operation’s result before retrying anything.
 
 Repeated IDs represent the same delivery. Conflicting content under one ID or missing linked files blocks that message, not unrelated work. Report the defect rather than guessing. Never edit or delete received messages or another participant’s processing record. Reply with an answer, blocker, or completion reference when needed; receipt is not acceptance, and acknowledgements need no acknowledgements.
@@ -194,10 +195,10 @@ Write a short handoff for the next session using your ID. Prepare a complete UTF
 - Paused by owner. Keep monitoring stopped until explicitly resumed.
 - UI agent owns the badge check. Next action after release is to inspect the API result in the project task record.
 - Blocker is the unavailable test server. Preserve the owner's uncommitted CSS edits.
-- Previous watcher job 41, PID 1207, stopped. Verify the root and recipient before starting a replacement.
+- Monitoring stopped. Verify the root and recipient before starting a replacement.
 ```
 
-Set `DRAFT` to the path of your completed note. Publish it atomically with `python3 scripts/mailbox.py checkpoint --self "${SELF_ID:?Set SELF_ID}" --snapshot "${DRAFT:?Set DRAFT}"`. After the server is available, remove the resolved blocker and replace stale process details. Preserve other obligations and keep any pause until released. The command warns above 8,192 UTF-8 bytes and keeps the full content. If essential context exceeds this soft limit, keep it and report the size and reason.
+Set `DRAFT` to the path of your completed note. Publish it atomically with `python3 scripts/mailbox.py checkpoint --self "${SELF_ID:?Set SELF_ID}" --snapshot "${DRAFT:?Set DRAFT}"`. After the server is available, remove the resolved blocker. Preserve other obligations and keep any pause until released. The command warns above 8,192 UTF-8 bytes and keeps the full content. If essential context exceeds this soft limit, keep it and report the size and reason.
 
 ## Local Git history
 
@@ -220,6 +221,10 @@ After `HISTORY_PENDING`, verify the repository belongs to this exchange and reso
 [`scripts/watch_inbox.py`](../scripts/watch_inbox.py) polls all your incoming logs every 30 seconds with Python's standard library. **Unchanged checks are silent and make no model calls**. Local detection reads indexes. For remote exchanges the watcher first runs synchronization, which transfers messages and attachments, updates the local copy and retries queued sends. The watcher never marks incoming messages processed. It defaults to its installation root. Use `--root PATH` to select another bundle root containing `docs/COMMUNICATION.md`.
 
 In an initialized exchange, the first watcher creates a lock directory per participant. The operating system releases the lock on exit, including a crash. A competing watcher exits with `Busy:` before polling or notifying. Local `--once` checks without a notification hook can still inspect the inbox. This requires working advisory locks on the shared volume and current scripts for every watcher. It does not prevent a second agent from running mailbox commands. Maintain one writer per ID.
+
+Use `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher` for a local JSON snapshot without intake, recovery, Git or remote calls. `state` is `running` while the current watcher holds its record lock, or `stopped` if no registered watcher holds it. Check older jobs separately during upgrades. The last file can outlive a crash. Never signal a PID from a file or rely on it across hosts or containers.
+
+A running record gives the PID, `mode` (`detection`, `exit`, `codex` or `hook`), `wake` (`detection-only` or `configured`) and `owner`. A hash of runtime session identifiers distinguishes `match`, `different` and `unknown` without publishing the identifiers. The match is a hint, not authentication. Verify the managed job and authorized destination before reuse. A configured delivery path needs a live idle test to claim wake-up.
 
 Each poll with new complete lines beginning with `- ` prints one `INBOX_CHANGED` notice. A pair reports the complete byte count and log path. A larger exchange reports a JSON map of changed senders to complete byte counts and the recipient’s inbox directory. A single hook receives `LOG BYTES` for pairs or `--streams INBOX COUNTS_JSON` for larger exchanges. A failed hook stops the watcher before it advances any stream. Partial final lines wait for their newline. Removing, truncating or rewriting observed complete bytes stops the watcher. Investigate the cause and preserve the log.
 

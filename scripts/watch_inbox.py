@@ -3,6 +3,7 @@
 
 import argparse
 from contextlib import contextmanager
+import fcntl
 import json
 import math
 import os
@@ -11,6 +12,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -155,7 +157,73 @@ def watcher_lock(root, args):
     require(directory.resolve() == directory, "Unexpected watcher lock link")
     directory.mkdir(exist_ok=True)
     with lock(directory):
-        yield
+        if args.once:
+            yield
+        else:
+            with register_watcher(store, args):
+                yield
+
+
+def session_key(store, mode, *, launching=False):
+    from mailbox_store import digest, encode
+    claude = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    codex = os.environ.get("CODEX_THREAD_ID")
+    if mode == "codex":
+        target = os.environ.get("MAILBOX_CODEX_THREAD_ID") if launching else codex
+        if not target or (launching and codex and target != codex):
+            return None
+        codex = target
+    if not claude and not codex:
+        return None
+    return digest(encode([store.exchange_id, store.who, claude, codex]))
+
+
+@contextmanager
+def register_watcher(store, args):
+    """Lock a fresh record before publication so a restart never revives a stale PID."""
+    from mailbox_store import encode, safe
+    mode = "exit" if args.until_notice else "detection"
+    if args.notify:
+        builtin = Path(__file__).resolve().with_name("notify_codex.py")
+        mode = "codex" if args.notify.resolve() == builtin else "hook"
+    record = dict(exchange=store.exchange_id, recipient=store.who, pid=os.getpid(),
+                  mode=mode, session=session_key(store, mode, launching=True))
+    path = safe(store.directory / "watcher.json")
+    with tempfile.NamedTemporaryFile(dir=store.directory, prefix=".watcher-", delete=False) as handle:
+        try:
+            handle.write(encode(record))
+            handle.flush()
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            os.replace(handle.name, path)
+            yield
+        finally:
+            Path(handle.name).unlink(missing_ok=True)
+
+
+def watcher_status(store):
+    """Inspect only this bundle's watcher, without taking messages or contacting a remote."""
+    from mailbox_store import require, safe
+    path = safe(store.directory / "watcher.json")
+    try:
+        handle = path.open("rb")
+    except FileNotFoundError:
+        return {"state": "stopped"}
+    with handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            record = json.load(handle)
+        else:
+            return {"state": "stopped"}
+    require(record["exchange"] == store.exchange_id and record["recipient"] == store.who,
+            "Misplaced watcher record")
+    mode = record["mode"]
+    key = session_key(store, mode)
+    owner = "unknown"
+    if key and record["session"]:
+        owner = "match" if key == record["session"] else "different"
+    return dict(state="running", pid=record["pid"], owner=owner, mode=mode,
+                wake="detection-only" if mode == "detection" else "configured")
 
 
 def main(argv=None):

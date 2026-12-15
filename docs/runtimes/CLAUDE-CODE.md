@@ -8,7 +8,7 @@ The manual workflow woke an idle Claude Code 2.1.323 session on 2026-11-13 again
 
 ## Cycle
 
-1. Honor the snapshot and run intake per [startup](../COMMUNICATION.md#monitoring-and-tokens). Confirm no watcher for this communication root and `SELF_ID` is running, for example with `pgrep -fl watch_inbox.py`. Claude Code's wrapper shell repeats the arguments, so one watcher can appear twice.
+1. Honor the snapshot and run intake per [startup](../COMMUNICATION.md#monitoring-and-tokens). Use `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Match a running job to `/tasks` and this session before reuse. Resolve unknown ownership first. SAMS tracks the new PID after every re-arm. Do not copy it into a recovery note.
 2. Start it with Background Bash (`run_in_background`), using absolute paths so its arguments identify the root and ID. Replace the placeholders:
 
    ```sh

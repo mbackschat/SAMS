@@ -232,7 +232,7 @@ A new ID has no prior intake or assignments. Send a fresh, authorized request na
 python3 scripts/mailbox.py take --self "${SELF_ID:?Set SELF_ID}"
 ```
 
-Check the recorded job against its live arguments, root, recipient and delivery binding. Reuse a match or launch one watcher with `--after-state` using your runtime’s guide. It covers every sender for this recipient. Resolve an ambiguous identity before replacing or stopping a process.
+Run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Check any running job against your runtime, root, recipient and authorized delivery binding. Reuse a match or launch one watcher with `--after-state` using your runtime’s guide. It covers every sender for this recipient. Resolve an ambiguous identity before replacing or stopping a process.
 
 | Runtime | What to verify |
 |---|---|
@@ -248,7 +248,7 @@ python3 scripts/mailbox.py status --self "${SELF_ID:?Set SELF_ID}"
 
 For a quick count between tasks, use `python3 scripts/mailbox.py status --self "$SELF_ID" --summary`. Keep the full listing for startup and recovery.
 
-Tell the owner which agent is ready, whether it is monitoring and what needs attention. Flag unfinished work, pending sends, warnings or missing permissions. Keep job details in the [recovery note](COMMUNICATION.md#recovery-note). Claim automatic wake-up only after a live test.
+Tell the owner which agent is ready, whether it is monitoring and what needs attention. Flag unfinished work, pending sends, warnings or missing permissions. Keep pauses and obligations in the [recovery note](COMMUNICATION.md#recovery-note). SAMS tracks PID changes automatically. Claim automatic wake-up only after a live test.
 
 > Connected as api-server in /shared/sams. Monitoring is running. No unfinished work.
 
@@ -331,7 +331,7 @@ For an intentional pause, record it in the recovery note, stop and verify your o
 | `HISTORY_PENDING` | The mailbox result stands. Git or its lock timed out, failed or needs verification. Restore access and run `python3 scripts/mailbox.py checkpoint --self "${SELF_ID:?Set SELF_ID}"` for the affected writer. An explicit repair exits nonzero on failure. Check `status` again. |
 | Missing state or changed log | Preserve the files and reconcile with a trusted copy. Never clear the log, recreate receipts or reset an established exchange. |
 | Interrupted receipt write | Resume from the original bundle with the same or newer SAMS scripts. Let SAMS [recover the receipt](COMMUNICATION.md#delivery-records). Stop on a stale transaction or conflicting bytes. |
-| No Codex watcher in `/ps` | Check the recorded execution session and PID. See [escalated watchers](runtimes/CODEX.md#escalated-watchers-and-ps). |
+| No Codex watcher in `/ps` | Compare `status --watcher` with the managed job. See [escalated watchers](runtimes/CODEX.md#escalated-watchers-and-ps). |
 | `Busy:` on `watcher.lock` | A watcher holds this participant’s lock. Check the existing job, root, ID and notification target. Never remove the directory or stop an unidentified job. The lock releases on exit. |
 
 ## Reuse or relocate

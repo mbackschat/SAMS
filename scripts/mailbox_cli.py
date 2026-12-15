@@ -1,6 +1,7 @@
 """SAMS — Simple Agent Messaging System. Publish messages and recover outstanding work."""
 
 import argparse
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -9,7 +10,7 @@ import mailbox_history
 from mailbox_entries import check, mark, status, summary, take
 from mailbox_send import cancel, reconcile, send
 from mailbox_store import Store, add_local, atomic, configuration, initialize, lock, require, safe
-from watch_inbox import participant_id
+from watch_inbox import participant_id, watcher_status
 
 
 def arguments(argv):
@@ -39,6 +40,7 @@ def arguments(argv):
         cmd.add_argument("--self", dest="who", type=participant_id, required=True)
         if name == "status":
             view = cmd.add_mutually_exclusive_group()
+            view.add_argument("--watcher", action="store_true", help="inspect the local watcher as JSON without syncing")
             view.add_argument("--summary", action="store_true", help="show outstanding counts without details")
             view.add_argument("--limit", type=int, help="show 1 to 100 locally recorded rows without syncing")
             cmd.add_argument("--after", help="continue a local page using its NEXT token")
@@ -111,6 +113,9 @@ def execute(args, source):
     if remote:
         from mailbox_remote import local_queue, synchronize
         store.require_replica()
+    if args.command == "status" and args.watcher:
+        print(json.dumps(watcher_status(store)))
+        return
     with lock(store.directory, timeout=31 if remote else 0):
         store.load()
         if args.command == "send" or (args.command in ("status", "check") and not remote):
