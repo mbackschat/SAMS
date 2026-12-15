@@ -1,6 +1,8 @@
 """Exercise multiple conversations in the same project and disposable runtime profile."""
 
 import json
+import os
+import stat
 from pathlib import Path
 import shutil
 import shlex
@@ -248,3 +250,24 @@ class ConversationTests(ContextFixture):
         self.project = self.project / "subdirectory"
         self.project.mkdir()
         self.named(self.first, "other", who="a", code=1)
+
+    def test_interrupted_registry_replacement_preserves_every_previous_binding(self):
+        import sams_context
+        self.named(self.first, "alpha")
+        self.named(self.second, "beta")
+        registry = self.home / ".config/sams/contexts.json"
+        before = contents(registry.parent)
+        with patch.object(sams_context, "REGISTRY", registry):
+            with patch.object(sams_context.os, "replace", side_effect=OSError("interrupted")):
+                with self.assertRaises(OSError):
+                    sams_context.save([])
+            self.assertEqual(contents(registry.parent), before)
+            synced = []
+
+            def capture(fd):
+                synced.append(stat.S_ISDIR(os.fstat(fd).st_mode))
+
+            with patch.object(sams_context.os, "fsync", side_effect=capture):
+                sams_context.save(sams_context.registry())
+            self.assertEqual(synced, [False, True])
+        self.assertEqual(contents(registry.parent), before)

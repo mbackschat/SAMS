@@ -44,6 +44,11 @@ def save(records):
             out.flush()
             os.fsync(out.fileno())
             os.replace(temp, REGISTRY)
+            directory = os.open(REGISTRY.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
         finally:
             temp.unlink(missing_ok=True)
 
