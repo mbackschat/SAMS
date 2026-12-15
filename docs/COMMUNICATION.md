@@ -20,7 +20,7 @@ The owner gives [each agent](../README.md#start-the-agents) its own identity and
 
 ## Layout and initialization
 
-Use one logical inbox per recipient. Only the sender writes a message stream. First publication creates each new stream in a larger exchange. The CLI keeps the original pair layout for all two-participant exchanges. With remote delivery, SAMS also installs verified incoming streams from the remote in the recipient’s local bundle.
+Each recipient has one logical inbox. Each sender owns its own log in that inbox. With remote delivery, SAMS installs verified incoming messages in the recipient’s local bundle.
 
 | Relative path | Purpose and writer |
 |---|---|
@@ -39,6 +39,22 @@ Use one logical inbox per recipient. Only the sender writes a message stream. Fi
 | [scripts/](../scripts/) | Shared CLI, watcher, runtime adapter and tests |
 
 Use [owner-authorized setup](PLAYBOOK.md#2-create-or-join) once for a fresh root. Run the examples below from that root with the supplied IDs. Preserve existing files. Never hand-edit CLI-managed records. Repeating setup accepts the same roster in any order. Use [the addition procedure](PLAYBOOK.md#add-a-participant-later) for new IDs. Removing or renaming an ID requires a separate exchange. If configuration, an established log or a processing record disappears, stop affected operations and reconcile the damage before continuing.
+
+### Reading an inbox
+
+Read `inboxes/<recipient>/<sender>/` as “to this recipient, from this sender.” The sender folder groups `MESSAGE_LOG.md`, the messages it lists and their attachments. It can contain many threads. One `take` or `check` covers all senders.
+
+| How the conversation started | Where to look |
+|---|---|
+| Two participants | Setup creates `inboxes/<recipient>/MESSAGE_LOG.md` for each partner. Only one sender is possible in each direction. |
+| A pair later expanded | The original two keep using their flat logs. Every other direction gets a sender folder on first publication. |
+| Three or more participants | Every direction uses a sender folder. The first send creates the corresponding log. Even `inboxes/` can be absent before anyone sends. |
+
+For example, if `reviewer` joins `web-ui` and `api-server`, the API agent receives messages from `web-ui` directly under `inboxes/api-server/` and from `reviewer` under `inboxes/api-server/reviewer/`. Its replies to the reviewer go under `inboxes/reviewer/api-server/`. Adding someone alone creates no sender folders.
+
+**Why separate logs?** If a sender stops midway through an entry, the next sender can still publish a complete entry in its own log. The first sender can resume at the exact byte it reached. Keeping each log with its files also preserves relative links. See [the recovery trade-off](ARCHITECTURE.md#why-separate-sender-logs).
+
+**Where is `material/`?** Setup and ordinary sends leave it absent. The producer creates `material/<producer-ID>/` only when sharing [separate reference material](#exchange-material). Sending an attachment puts it beside the message, even when `material/` exists.
 
 ### Adding participants
 

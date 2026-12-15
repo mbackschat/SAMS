@@ -79,14 +79,27 @@ class MembershipTests(Exchange):
         self.assertEqual(contents(self.root), before)
 
     def test_preexisting_partial_send_keeps_original_destination(self):
-        with patch("mailbox_send.append", side_effect=OSError("interrupted")):
+        def partial(path, data):
+            with path.open("ab") as log:
+                log.write(data[:12])
+            raise OSError("interrupted")
+
+        with patch("mailbox_send.append", partial):
             self.send(code=1)
+        tail = self.log.read_bytes()
         self.add("reviewer")
+        self.assertFalse((self.log.parent / "reviewer").exists())
+        other = self.send("reviewer")
+        self.assertEqual(self.log.read_bytes(), tail)
+        self.assertIn(other, self.action("take"))
         row = next(line for line in self.action("status", who="a").splitlines() if line.startswith("OUTGOING"))
         mid = row.split("\t")[1]
         self.send("a", "reviewer", "--id", mid, code=1)
         self.assertEqual(self.send("a", "b", "--id", mid), mid)
-        self.assertIn(mid, self.action("take"))
+        received = self.action("take")
+        self.assertIn(mid, received)
+        self.assertNotIn(other, received)
+        self.assertNotIn("NEW", self.action("take"))
         self.assertNotIn(mid, self.action("take", who="reviewer"))
 
     def test_waiting_intake_refreshes_roster_before_loading_newer_state(self):

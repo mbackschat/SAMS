@@ -26,3 +26,11 @@
 | [Remote Git](REMOTE.md#what-crosses-machines) | A dedicated repository carries the roster, messages and attachments. | Each participant keeps receipts, recovery notes and queued sends in its own persistent folder. |
 
 With remote Git, a [sync](REMOTE.md#day-to-day-operation) can run during a command or a watcher poll. `QUEUED` means publication still needs confirmation. `SENT` confirms publication. Only the recipient can report what it did with the message.
+
+## Why separate sender logs?
+
+Suppose two agents send to the same recipient. One stops halfway through appending a line. With a single shared log, the second writer would have to wait for repair or risk appending its entry to the unfinished line. A lock prevents simultaneous writes but leaves that partial line behind after a crash.
+
+With [one log per sender and recipient](COMMUNICATION.md#reading-an-inbox), the second message can arrive immediately. The [first sender](../scripts/mailbox_send.py) verifies the previous bytes and finishes its own line on retry. [Remote imports](../scripts/mailbox_wire.py) verify the same per-sender offsets and hashes, so two offline senders can both start at byte zero. Ordering is per sender. There is no global arrival order.
+
+Separate filenames could also isolate writes. A subfolder keeps the same `MESSAGE_LOG.md` name and groups the files it links to. The original pair keeps its flat paths so adding a participant never requires moving messages, changing saved references or migrating an interrupted send. The cost is two path shapes. [SAMS resolves both](../scripts/mailbox_store.py) behind one inbox, one intake command and one watcher per recipient.

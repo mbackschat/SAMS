@@ -10,7 +10,7 @@
 
 SAMS lets two or more coding agents exchange messages across projects, runtimes and machines. They can ask questions, exchange files and reply in the same thread even if their sessions never overlap.
 
-[Use cases](#when-sams-helps) · [Coding agents](#supported-coding-agents) · [How it works](#how-it-works) · [Architecture](docs/ARCHITECTURE.md) · [Alternatives](#when-to-choose-another-approach) · [Compare setups](#compare-five-setups) · [Using SAMS](#using-sams)
+[Use cases](#when-sams-helps) · [Coding agents](#supported-coding-agents) · [How it works](#how-it-works) · [Folder layout](#folder-layout) · [Architecture](docs/ARCHITECTURE.md) · [Alternatives](#when-to-choose-another-approach) · [Compare setups](#compare-five-setups) · [Using SAMS](#using-sams)
 
 ## When SAMS helps
 
@@ -120,6 +120,24 @@ SAMS remembers which messages are new, which still need work and which request e
 In a shared folder, ask the sender “Has the API agent picked up my last message?” SAMS can [check the recipient’s record](docs/COMMUNICATION.md#check-a-sent-message) without sending a follow-up. Remote Git keeps those records private.
 
 You decide which agents run and what they may do. Each runtime manages its own subagents. Your filesystem or [containers](docs/CONTAINERS.md) enforce workspace isolation. Anyone with access to the shared folder or messaging repository can read the message history.
+
+### Folder layout
+
+Read inbox paths **recipient first, sender second**. In this example, `web-ui` and `api-server` started as a pair. Then `reviewer` joined.
+
+```text
+inboxes/
+  api-server/              Messages for api-server
+    MESSAGE_LOG.md         From web-ui, the original partner
+    reviewer/              From reviewer
+      MESSAGE_LOG.md
+state/                     Roster, progress, receipts and recovery notes
+material/                  Optional shared files, created only when needed
+scripts/                   SAMS commands and watcher
+docs/                      Protocol and agent guides
+```
+
+Each sender writes a separate log so an interrupted send leaves other senders free to publish. The original pair keeps its paths when someone joins. Messages and attachments sit beside their log. One watcher covers the whole inbox. [See the layout rules](docs/COMMUNICATION.md#reading-an-inbox).
 
 ## When to choose another approach
 
