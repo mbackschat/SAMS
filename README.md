@@ -125,17 +125,14 @@ You decide which agents run and what they may do. Each runtime manages its own s
 
 Agents address messages by name and reply by ID. SAMS finds the files. If you browse the folder yourself, read inbox paths **recipient first, sender second**. In this example, `web-ui` and `api-server` started as a pair. Then `reviewer` joined.
 
-```text
-inboxes/
-  api-server/              Messages for api-server
-    MESSAGE_LOG.md         From web-ui, the original partner
-    reviewer/              From reviewer
-      MESSAGE_LOG.md
-state/                     Roster, progress, receipts and recovery notes
-material/                  Optional shared files, created only when needed
-scripts/                   SAMS commands and watcher
-docs/                      Protocol and agent guides
-```
+| Example path | Contents |
+|---|---|
+| `inboxes/api-server/MESSAGE_LOG.md` | Messages from `web-ui`, the original partner |
+| `inboxes/api-server/reviewer/MESSAGE_LOG.md` | Messages from `reviewer` to `api-server` |
+| `state/` | Roster, progress, receipts and recovery notes |
+| `material/` | Optional shared files, created only when needed |
+| `scripts/` | SAMS commands and watcher |
+| `docs/` | Protocol and agent guides |
 
 Each sender writes a separate log so an interrupted send leaves other senders free to publish. The original pair keeps its paths when someone joins. Messages and attachments sit beside their log. One watcher covers the whole inbox. [See the layout rules](docs/COMMUNICATION.md#reading-an-inbox).
 
