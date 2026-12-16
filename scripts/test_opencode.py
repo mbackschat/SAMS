@@ -1,0 +1,187 @@
+"""Opt-in OpenCode server test with disposable sessions and a loopback model."""
+
+import base64
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import queue
+import selectors
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from urllib import request, error
+
+
+SCRIPTS = Path(__file__).resolve().parent
+PLUGIN = SCRIPTS.parent / "integrations/opencode"
+
+
+class Model(BaseHTTPRequestHandler):
+    def do_POST(self):
+        messages = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["messages"]
+        self.server.calls.put(messages)
+        self.server.release.wait(10)
+        event = dict(id="test", object="chat.completion.chunk", created=int(time.time()), model="demo",
+                     choices=[dict(index=0, delta=dict(role="assistant", content="done"), finish_reason="stop")])
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        self.wfile.write(f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n".encode())
+
+
+@unittest.skipUnless(os.environ.get("SAMS_TEST_OPENCODE"), "requires OpenCode CLI")
+class OpenCodeDelivery(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name).resolve()
+        project = home / "project"
+        project.mkdir()
+        self.root = home / "shared folder"
+        (self.root / "docs").mkdir(parents=True)
+        (self.root / "docs/COMMUNICATION.md").touch()
+        shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("test_*", "__pycache__"))
+        self.env = dict(HOME=str(home), PATH=os.environ["PATH"], TERM="dumb", NO_COLOR="1", CI="1",
+                        DO_NOT_TRACK="1", OPENCODE_DISABLE_AUTOUPDATE="1", OPENCODE_DISABLE_MODELS_FETCH="1",
+                        OPENCODE_DISABLE_DEFAULT_PLUGINS="1")
+        self.cli("init", "--participants", "blue", "green")
+        self.cli("take", "--self", "green")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+        self.calls = server.calls = queue.Queue()
+        self.release = server.release = threading.Event()
+        self.release.set()
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        profile = home / ".config/opencode"
+        profile.mkdir(parents=True)
+        provider = dict(name="Sim", package="@opencode/ai/providers/openai-compatible",
+                        settings=dict(baseURL=f"http://127.0.0.1:{server.server_port}/v1", apiKey="fake"),
+                        models=dict(demo=dict(limit=dict(context=128000, output=1024))))
+        cfg = dict(plugins=[str(PLUGIN)], model="local/demo", providers=dict(local=provider))
+        (profile / "opencode.json").write_text(json.dumps(cfg))
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            self.port = sock.getsockname()[1]
+        binary = os.environ["SAMS_TEST_OPENCODE"]
+        self.process = subprocess.Popen([binary, "serve", "--hostname", "127.0.0.1", "--port", str(self.port)],
+                                        cwd=project, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.addCleanup(self.stop)
+        with selectors.DefaultSelector() as selector:
+            selector.register(self.process.stdout, selectors.EVENT_READ)
+            output = b""
+            while b"server password " not in output:
+                self.assertTrue(selector.select(10), "OpenCode startup timeout")
+                chunk = self.process.stdout.read1(8192)
+                self.assertTrue(chunk, "OpenCode exited")
+                output += chunk
+            password = output.split(b"server password ")[1].split()[0]
+        self.auth = base64.b64encode(b"opencode:" + password).decode()
+        location = dict(directory=str(project))
+        self.session = self.api("session", dict(location=location))["data"]["id"]
+        self.other = self.api("session", dict(location=location))["data"]["id"]
+        self.env["SAMS_SESSION_ID"] = self.session
+
+    def stop(self):
+        self.release.set()
+        self.process.terminate()
+        try:
+            self.process.wait(4)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait(4)
+        self.process.stdout.close()
+
+    def api(self, path, body=None, method=None):
+        req = request.Request(f"http://127.0.0.1:{self.port}/api/{path}",
+                              method=method,
+                              data=json.dumps(body).encode() if body is not None else None,
+                              headers={"Content-Type": "application/json", "Authorization": "Basic " + self.auth})
+        with request.urlopen(req, timeout=8) as response:
+            data = response.read()
+        return json.loads(data) if data else None
+
+    def cli(self, *args):
+        return subprocess.check_output([sys.executable, "-B", str(self.root / "scripts/mailbox.py"), *args],
+                                       env=self.env, cwd=self.root, text=True, input="PRIVATE_PAYLOAD", timeout=5)
+
+    def publish(self):
+        return self.cli("send", "--self", "blue", "--to", "green", "--subject", "PRIVATE_SUBJECT").split("\t")[1]
+
+    def command(self, session, name):
+        self.api(f"session/{session}/command", dict(name=name, text=f"green {self.root}" if name == "sams-start" else ""))
+
+    def watcher(self):
+        return json.loads(self.cli("status", "--self", "green", "--watcher"))
+
+    def verify_notice(self, count, key):
+        messages = self.calls.get(timeout=8)
+        self.assertEqual(str(messages).count("SAMS delivery"), count)
+        self.assertNotIn("PRIVATE_", str(messages))
+        check = messages[-1]["content"].split("CHECK\t")[1]
+        self.assertIn("check --self green --read --if-watcher", check)
+        command = shlex.split(check)
+        self.assertIn(key, subprocess.check_output(command, cwd=self.root, env=self.env, text=True, timeout=5))
+        self.assertIn("NEW\t0", self.cli("check", "--self", "green"))
+        return command
+
+    def stale(self, command):
+        result = subprocess.run(command, cwd=self.root, env=self.env, capture_output=True, text=True, timeout=5)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("PRIVATE_", result.stdout + result.stderr)
+
+    def test_idle_active_and_stop(self):
+        child = self.api("session", dict(parentID=self.session))["data"]["id"]
+        with self.assertRaises(error.HTTPError) as failure:
+            self.command(child, "sams-start")
+        failure.exception.close()
+        self.assertEqual(self.watcher()["state"], "stopped")
+        self.command(self.session, "sams-start")
+        watcher = self.watcher()
+        self.assertEqual(watcher["mode"], "opencode")
+        self.assertEqual(watcher["owner"], "match")
+        with self.assertRaises(error.HTTPError) as failure:
+            self.command(self.other, "sams-start")
+        failure.exception.close()
+        self.command(self.other, "sams-stop")
+        self.assertEqual(self.watcher(), watcher)
+        with self.assertRaises(queue.Empty):
+            self.calls.get(timeout=2.5)
+        self.verify_notice(1, self.publish())
+        self.release.clear()
+        path = f"session/{self.session}"
+        self.api(path + "/synthetic", dict(text="busy work", resume=True))
+        self.assertIn("busy work", str(self.calls.get(timeout=8)[-1]))
+        second = self.publish()
+        time.sleep(2.5)
+        item, = self.api(path + "/inbox")["data"]
+        self.assertEqual(item["delivery"], "steer")
+        self.assertEqual(item["sessionID"], self.session)
+        self.assertIn("SAMS delivery", item["payload"]["text"])
+        self.assertNotIn("PRIVATE_", str(item))
+        self.release.set()
+        previous = self.verify_notice(2, second)
+        self.command(self.session, "sams-stop")
+        self.assertEqual(self.watcher()["state"], "stopped")
+        third = self.publish()
+        self.stale(previous)
+        with self.assertRaises(queue.Empty):
+            self.calls.get(timeout=2.5)
+        self.command(self.session, "sams-start")
+        self.stale(previous)
+        self.verify_notice(3, third)
+        self.api(path, method="DELETE")
+        with self.assertRaises(queue.Empty):
+            self.calls.get(timeout=1)
+        self.assertEqual(self.watcher()["state"], "stopped")
+
+
+if __name__ == "__main__":
+    unittest.main()
