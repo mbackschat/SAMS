@@ -24,16 +24,36 @@ PLUGIN = SCRIPTS.parent / "integrations/opencode"
 
 
 class Model(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/build":
+            return self.send_error(404)
+        self.server.build_started.set()
+        self.server.release.wait(10)
+        self.send_response(200)
+        self.end_headers()
+
     def do_POST(self):
         messages = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["messages"]
         self.server.calls.put(messages)
         self.server.release.wait(10)
-        event = dict(id="test", object="chat.completion.chunk", created=int(time.time()), model="demo",
-                     choices=[dict(index=0, delta=dict(role="assistant", content="done"), finish_reason="stop")])
+        if "start build" in str(messages[-1].get("content")):
+            self.server.release.clear()
+            url = f"http://127.0.0.1:{self.server.server_port}/build"
+            code = f"import urllib.request; urllib.request.urlopen('{url}', timeout=12); print('BUILD_FINISHED')"
+            args = dict(command="nice -n 10 python3 -c " + shlex.quote(code), description="Simulate a build")
+            tool = dict(name="shell", arguments=json.dumps(args))
+            delta = dict(tool_calls=[dict(index=0, type="function", id="build", function=tool)])
+            reason = "tool_calls"
+        else:
+            delta, reason = dict(content="done"), "stop"
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        self.wfile.write(f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n".encode())
+        for change, finish in ((dict(role="assistant", **delta), None), ({}, reason)):
+            event = dict(id="test", object="chat.completion.chunk", created=int(time.time()), model="demo",
+                         choices=[dict(index=0, delta=change, finish_reason=finish)])
+            self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
+        self.wfile.write(b"data: [DONE]\n\n")
 
 
 @unittest.skipUnless(os.environ.get("SAMS_TEST_OPENCODE"), "requires OpenCode CLI")
@@ -56,6 +76,7 @@ class OpenCodeDelivery(unittest.TestCase):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
         self.calls = server.calls = queue.Queue()
         self.release = server.release = threading.Event()
+        self.build_started = server.build_started = threading.Event()
         self.release.set()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
@@ -121,8 +142,11 @@ class OpenCodeDelivery(unittest.TestCase):
     def watcher(self):
         return json.loads(self.cli("status", "--self", "green", "--watcher"))
 
-    def verify_notice(self, count, key):
+    def verify_notice(self, count, key, *, after_build=False):
         messages = self.calls.get(timeout=8)
+        if after_build:
+            self.assertEqual(messages[-2]["role"], "tool")
+            self.assertIn("BUILD_FINISHED", str(messages[-2]))
         self.assertEqual(str(messages).count("SAMS delivery"), count)
         self.assertNotIn("PRIVATE_", str(messages))
         check = messages[-1]["content"].split("CHECK\t")[1]
@@ -136,6 +160,21 @@ class OpenCodeDelivery(unittest.TestCase):
         result = subprocess.run(command, cwd=self.root, env=self.env, capture_output=True, text=True, timeout=5)
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("PRIVATE_", result.stdout + result.stderr)
+
+    def test_arrival_during_shell_reaches_first_model_call_after_tool(self):
+        self.command(self.session, "sams-start")
+        path = f"session/{self.session}"
+        self.api(path + "/synthetic", dict(text="start build", resume=True))
+        self.assertIn("start build", str(self.calls.get(timeout=8)[-1]))
+        self.assertTrue(self.build_started.wait(8))
+        mid = self.publish()
+        with self.assertRaises(queue.Empty):
+            self.calls.get(timeout=2.5)
+        item, = self.api(path + "/inbox")["data"]
+        self.assertEqual(item["delivery"], "steer")
+        self.release.set()
+        self.verify_notice(1, mid, after_build=True)
+        self.command(self.session, "sams-stop")
 
     def test_idle_active_and_stop(self):
         child = self.api("session", dict(parentID=self.session))["data"]["id"]
