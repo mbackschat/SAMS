@@ -1,0 +1,194 @@
+"""Opt-in Pi integration test using a disposable RPC session and a local model simulator."""
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import queue
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+
+SCRIPTS = Path(__file__).resolve().parent
+EXTENSION = SCRIPTS.parent / "integrations/pi/index.ts"
+
+
+class Model(BaseHTTPRequestHandler):
+    def do_POST(self):
+        messages = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["messages"]
+        self.server.requests.put(messages)
+        if "simulate build" in str(messages[-1].get("content")):
+            tool = dict(name="bash", arguments=json.dumps(dict(command="nice -n 10 sleep 4")))
+            delta = dict(tool_calls=[dict(index=0, type="function", id="build", function=tool)])
+            reason = "tool_calls"
+        else:
+            delta, reason = dict(content="done"), "stop"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        for change, finish in ((dict(role="assistant", **delta), None), ({}, reason)):
+            event = dict(id="test", object="chat.completion.chunk", model="mock",
+                         choices=[dict(index=0, delta=change, finish_reason=finish)])
+            self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
+        self.wfile.write(b"data: [DONE]\n\n")
+
+
+@unittest.skipUnless(os.environ.get("SAMS_TEST_PI") == "1", "requires Pi CLI")
+class PiDelivery(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name).resolve()
+        project = home / "project"
+        project.mkdir()
+        self.root = home / "shared folder"
+        (self.root / "docs").mkdir(parents=True)
+        (self.root / "docs/COMMUNICATION.md").touch()
+        shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("test_*", "__pycache__"))
+        self.env = dict(HOME=str(home), PATH=os.environ["PATH"], PI_OFFLINE="1", SAMS_TEST_PRIVATE="do not forward")
+        self.cli("init", "--participants", "blue", "green")
+        self.cli("take", "--self", "green")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+        self.calls = server.requests = queue.Queue()
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        profile = home / ".pi/agent"
+        profile.mkdir(parents=True)
+        provider = dict(api="openai-completions", apiKey="dummy", models=[dict(id="mock")],
+                        baseUrl=f"http://127.0.0.1:{server.server_port}/v1")
+        (profile / "models.json").write_text(json.dumps(dict(providers=dict(local=provider))))
+        self.pi = subprocess.Popen(["pi", "--mode", "rpc", "--offline", "--no-session", "--no-extensions",
+                                    "--no-approve", "--no-mcp", "--no-skills", "--no-context-files", "--tools", "bash",
+                                    "--model", "local/mock", "-e", str(EXTENSION)],
+                                   cwd=project, env=self.env, stdout=subprocess.PIPE, stdin=subprocess.PIPE, text=True)
+        self.addCleanup(self.stop)
+        self.events = queue.Queue()
+
+        def read():
+            for line in self.pi.stdout:
+                self.events.put(json.loads(line))
+            self.events.put(None)
+
+        self.reader = threading.Thread(target=read, daemon=True)
+        self.reader.start()
+        self.start = f"/sams-start green {self.root}"
+
+    def stop(self):
+        self.pi.stdin.close()
+        try:
+            self.pi.wait(4)
+        except subprocess.TimeoutExpired:
+            self.pi.kill()
+            self.pi.wait(4)
+        self.reader.join(1)
+        self.pi.stdout.close()
+
+    def cli(self, *args):
+        return subprocess.check_output([sys.executable, "-B", str(SCRIPTS / "mailbox.py"), "--root", str(self.root), *args],
+                                       env=self.env, cwd=self.root, text=True, input="PRIVATE_PAYLOAD", timeout=5)
+
+    def publish(self):
+        return self.cli("send", "--self", "blue", "--to", "green", "--subject", "PRIVATE_SUBJECT").split("\t")[1]
+
+    def rpc(self, command, **params):
+        self.pi.stdin.write(json.dumps(dict(type=command, **params)) + "\n")
+        self.pi.stdin.flush()
+
+    def event(self, kind, timeout=10, **fields):
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            item = self.events.get(timeout=max(0, end - time.monotonic()))
+            self.assertIsNotNone(item, "Pi exited")
+            self.assertNotEqual(item["type"], "extension_error", item)
+            self.assertIsNot(item.get("success"), False, item)
+            if item["type"] == kind and fields.items() <= item.items():
+                return item
+        self.fail(f"No {kind} event")
+
+    def command(self, prompt, expected):
+        self.rpc("prompt", message=prompt)
+        notice = self.event("extension_ui_request", method="notify")
+        self.assertIn(expected, notice["message"])
+
+    def watcher(self):
+        return json.loads(self.cli("status", "--self", "green", "--watcher"))
+
+    def verify_notice(self, count):
+        messages = self.calls.get(timeout=10)
+        self.assertEqual(str(messages).count("SAMS delivery"), count)
+        self.assertIn("check --self green --read", str(messages))
+        self.assertRegex(str(messages), r"--if-watcher [0-9a-f]{32}")
+        self.assertNotIn("PRIVATE_", str(messages))
+        self.event("agent_end")
+        return messages
+
+    def test_idle_active_and_session_switch(self):
+        self.command(self.start, "SAMS ready")
+        watcher = self.watcher()
+        self.assertEqual(watcher["mode"], "pi")
+        self.command(self.start, "already")
+        self.assertEqual(self.watcher(), watcher)
+        first = self.publish()
+        self.verify_notice(1)
+        self.assertIn(first, self.cli("check", "--self", "green"))
+        self.assertIn("NEW\t0", self.cli("check", "--self", "green"))
+        with self.assertRaises(queue.Empty):
+            self.calls.get(timeout=2.5)
+        self.rpc("prompt", message="simulate build")
+        self.calls.get(timeout=8)
+        self.event("tool_execution_start", toolName="bash")
+        second = self.publish()
+        messages = self.verify_notice(2)
+        self.assertTrue(any(message["role"] == "tool" for message in messages))
+        self.assertIn(second, self.cli("check", "--self", "green"))
+        self.assertIn("NEW\t0", self.cli("check", "--self", "green"))
+        self.command("/sams-stop", "SAMS stopped")
+        self.assertEqual(self.watcher()["state"], "stopped")
+        self.publish()
+        with self.assertRaises(queue.Empty):
+            self.calls.get(timeout=2.5)
+        self.command(self.start, "SAMS ready")
+        self.verify_notice(1)
+        self.rpc("new_session")
+        self.event("response", command="new_session")
+        self.assertEqual(self.watcher()["state"], "stopped")
+        self.command("/sams-status", "SAMS stopped")
+
+    def test_stop_revokes_a_steer_queued_during_a_tool(self):
+        self.command(self.start, "SAMS ready")
+        self.rpc("prompt", message="simulate build")
+        self.calls.get(timeout=8)
+        self.event("tool_execution_start", toolName="bash")
+        mid = self.publish()
+        with self.assertRaises(queue.Empty):
+            self.calls.get(timeout=2.3)
+        self.command("/sams-status", "SAMS waiting")
+        self.command("/sams-stop", "SAMS stopped")
+        messages = self.calls.get(timeout=8)
+        self.assertNotIn("SAMS delivery", str(messages))
+        self.event("agent_end")
+        self.assertIn(mid, self.cli("check", "--self", "green"))
+
+    def test_isolated_watcher_cannot_see_profile_secrets_and_lost_heartbeats_stop_it(self):
+        watcher = self.root / "scripts/watch_inbox.py"
+        watcher.write_text('''import os, time
+assert "SAMS_TEST_PRIVATE" not in os.environ
+assert os.environ["SAMS_SESSION_ID"]
+print('{"event":"ready","generation":"0123456789abcdef0123456789abcdef"}', flush=True)
+time.sleep(25)
+''')
+        self.command(self.start, "SAMS ready")
+        notice = self.event("extension_ui_request", timeout=18, method="notify")
+        self.assertIn("missing watcher", notice["message"])
+        self.command("/sams-status", "SAMS stopped")
+        self.assertTrue(self.calls.empty())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,21 @@
+# Pi notifications
+
+Use this optional [Pi extension](../../integrations/pi/index.ts) with a shared folder, including one with local Git history. Remote Git replicas use [explicit checks](OTHER.md). The extension requires a trusted SAMS checkout and matching exchange scripts. It installs no global hooks.
+
+## Start
+
+1. Launch Pi from your project with `pi -e "$SAMS_SOURCE/integrations/pi/index.ts"`, where `SAMS_SOURCE` is the absolute path to the trusted checkout. Loading the extension leaves monitoring off.
+2. Tell Pi `Join SAMS in <FOLDER> as <ID> without starting a watcher. Verify the handoff and report any pause.` For example, “Join SAMS in /shared/team as green without starting a watcher. Verify the handoff and report any pause.” Follow [startup](QUICKSTART.md). Resolve pauses, ownership conflicts and prior work first.
+3. In that session enter `/sams-start <ID> <ABSOLUTE_FOLDER>`. For example, `/sams-start green /shared/team`. Use a full path without shell quotes, even with spaces. Repeat for another folder if needed.
+
+Use `/sams-status` to see which folders this session monitors. **Ready** means the watcher started. **Waiting** means Pi has a pending notice. Confirm wake-up with an authorized idle test. The shell's `status --watcher` can show `owner=unknown` outside the extension. Never start a second watcher to resolve uncertainty.
+
+## Delivery and pauses
+
+The [watcher](../../scripts/watch_inbox.py) signals new entries. The extension sends a [custom Pi message](https://docs.pi.dev/latest/extensions) to wake an idle session or reach the next model call after tools finish. Quiet scans make no model calls. Only the owner-supplied route and check instructions enter the notice. Honor pauses, verify the folder and identity, then run the printed check once with its `--if-watcher` guard intact. Follow the [quickstart](QUICKSTART.md#work) for untrusted text and pending work.
+
+Use `/sams-stop` to stop all SAMS watchers in this session before a pause or handoff. Record the pause in the [recovery note](../COMMUNICATION.md#recovery-note). Switching sessions, reloading or quitting also releases monitoring. After a failure or restart, check the handoff and reconcile intake by message ID before explicitly starting again. No automatic retry occurs.
+
+## Verification
+
+With Pi on PATH, run `nice -n 10 env SAMS_TEST_PI=1 python3 -B scripts/test_pi.py -v` from the checkout. The [test](../../scripts/test_pi.py) uses a disposable Pi profile and a loopback model simulator. On 2026-12-16, Pi 1.10.0 on macOS delivered notices when idle and after a busy shell call, suppressed a queued notice after stop and released monitoring on session switch. The simulator verifies model input. A real model's response remains unverified.
