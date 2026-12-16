@@ -43,7 +43,7 @@ class Model(BaseHTTPRequestHandler):
 class BusyTurn(unittest.TestCase):
     def setUp(self):
         from websockets.sync.client import unix_connect
-        tmp = tempfile.TemporaryDirectory()
+        tmp = tempfile.TemporaryDirectory(dir="/private/tmp" if sys.platform == "darwin" else None)
         self.addCleanup(tmp.cleanup)
         self.root = root = Path(tmp.name).resolve()
         home = root / ".codex"
@@ -66,7 +66,7 @@ name = "simulator"
 base_url = "http://127.0.0.1:{server.server_port}/v1"
 wire_api = "responses"
 ''')
-        app = subprocess.Popen(["codex", "app-server", "--listen", "unix://"], cwd=root, env=self.env,
+        self.app = app = subprocess.Popen(["codex", "app-server", "--listen", "unix://"], cwd=root, env=self.env,
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
         def stop():
@@ -133,6 +133,76 @@ wire_api = "responses"
         self.server.ready.set()
         self.receive(lambda event: event.get("method") == "item/started"
                      and event["params"]["item"]["type"] == "commandExecution")
+
+    def login_watcher(self):
+        self.server.build_seconds = 0
+        self.server.ready.set()
+        self.assertEqual(self.completed_turn(), self.turn)
+
+        def manage(action):
+            return subprocess.check_output([sys.executable, "-I", "-B", str(SCRIPTS / "codex_watch.py"),
+                                            action, "--root", str(self.root), "--self", "green"],
+                                           cwd=self.root, env=self.env, text=True, timeout=30)
+
+        try:
+            output = manage("start")
+        except subprocess.CalledProcessError:
+            for path in (self.root / ".local/state/sams").glob("*.log"):
+                print(path.read_text()[-1000:], file=sys.stderr)
+            raise
+        self.addCleanup(manage, "stop")
+        self.assertIn('"supervised": true', output)
+        return Path(output.split(" log ", 1)[1].strip())
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
+                         "requires a disposable macOS login job")
+    def test_supervisor_waits_for_daemon_replacement(self):
+        self.login_watcher()
+        watcher = self.mailbox("status", "--self", "green", "--watcher")
+        self.client.close()
+        self.app.terminate()
+        self.app.wait(6)
+        self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "offline")
+        with self.assertRaises(queue.Empty):
+            self.server.requests.get(timeout=2.5)
+        self.assertEqual(self.mailbox("status", "--self", "green", "--watcher"), watcher)
+        with subprocess.Popen(["codex", "app-server", "--listen", "unix://"], cwd=self.root,
+                              env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL) as replacement:
+            try:
+                inputs = self.server.requests.get(timeout=15)
+                self.assertEqual(str(inputs).count("SAMS delivery"), 1)
+                self.assertIn("--if-watcher", str(inputs))
+                self.assertNotIn("PRIVATE_PAYLOAD", str(inputs))
+                self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
+                self.assertIn("NEW\t0", self.mailbox("check", "--self", "green"))
+                self.assertEqual(self.mailbox("status", "--self", "green", "--watcher"), watcher)
+            finally:
+                replacement.terminate()
+                try:
+                    replacement.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    replacement.kill()
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
+                         "requires a disposable macOS login job")
+    def test_launchd_does_not_repeat_an_uncertain_queue_call(self):
+        fake = self.root / "codex"
+        fake.write_text('#!/bin/sh\necho submit >> "$HOME/attempts"\necho warning >&2\n')
+        fake.chmod(0o755)
+        self.env["PATH"] = str(self.root) + os.pathsep + self.env["PATH"]
+        log = self.login_watcher()
+        self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "uncertain")
+        deadline = time.monotonic() + 8
+        while "may already be queued" not in log.read_text() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        self.assertIn("may already be queued", log.read_text(), self.mailbox("status", "--self", "green", "--watcher"))
+        # Cross launchd's default ten-second restart throttle.
+        with self.assertRaises(queue.Empty):
+            self.server.requests.get(timeout=12)
+        self.assertEqual((self.root / "attempts").read_text().splitlines(), ["submit"])
+        self.assertEqual(json.loads(self.mailbox("status", "--self", "green", "--watcher")), {"state": "stopped"})
+        self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
 
     def test_delivery_before_and_during_a_command(self):
         def publish(sender):

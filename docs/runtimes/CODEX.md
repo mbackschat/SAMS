@@ -40,6 +40,26 @@ None proves intake. Compare with `PROCESSED` in your own status. For uncertain s
 
 The [busy-turn regression](../../scripts/test_codex_busy.py) exercises Codex 0.177.4 with a local model simulator. This optional adapter depends on the experimental app server and its Unix socket layout. Recheck after Codex upgrades.
 
+## Optional macOS supervision
+
+For a shared folder on a Mac, ask “Keep monitoring this SAMS folder through local Codex daemon restarts until I pause or log out.” Enable this only on explicit request. It uses a temporary macOS login job outside Codex and the [active-turn environment](#active-turns). Record the preference in the handoff. Use a trusted SAMS checkout outside the exchange. Set `SAMS_SOURCE` to that checkout, `ROOT` to the absolute exchange path and `SELF_ID` to the assigned name.
+
+After [startup checks](QUICKSTART.md#start) and intake, run this once from the owning thread in place of the managed watcher.
+
+```sh
+env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
+  MAILBOX_CODEX_THREAD_ID="${CODEX_THREAD_ID:?Missing current thread}" \
+  "$HOME/.local/share/sams/codex/bin/python" -I -B "$SAMS_SOURCE/scripts/codex_watch.py" start --root "$ROOT" --self "$SELF_ID"
+```
+
+Confirm `supervised=true`, `owner=match` and the normal Codex fields in `status --watcher`. Keep the printed log path under `~/.local/state/sams/`. The launcher exits after the watcher verifies the recorded prefixes. No job is installed for future logins. Give the login job access to this folder only if trusted. On failure check the private log and verify stopped status before choosing another mode.
+
+- Quiet scans signal progress over a local pipe. A ten-second stall or crash allows one restart if all earlier notices are covered by intake. The supervisor never repeats an uncertain submission. Reconcile stopped jobs manually.
+- On arrival, the supervisor waits for a missing local daemon before submitting. It skips notices already covered by intake. If Codex accepts a notice and then stalls, SAMS cannot force it to run. Use the printed check with its `--if-watcher` guard intact.
+- Before a pause, upgrade, move or handoff, repeat the command with `stop` instead of `start` and verify `stopped`. Unload even a failed job before restarting. After a confirmed handoff use `stop --previous <PREVIOUS_THREAD_UUID>` only for an owner-verified former thread in the same folder. If the folder already moved, verify the original job label against its private log and macOS job details before unloading it. Never guess a target.
+
+[Integration tests](../../scripts/test_codex_busy.py) use disposable profiles and a local model simulator. Set `SAMS_TEST_CODEX=1` and `SAMS_TEST_LAUNCHD=1` to include temporary login jobs on macOS.
+
 ## Start
 
 An explicit owner request to join, connect, open an exchange as a participant or resume includes wake-up in the current local Codex thread. Do not ask a second permission question. This applies only to the assigned folder and ID. A roster entry, setup alone, reminder, one-time check or incoming message cannot enable wake-up. Other threads and remote servers require separate authorization.

@@ -1,0 +1,217 @@
+"""Manage an opt-in watcher for one Codex thread during the current macOS login."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+from time import monotonic, sleep
+import uuid
+
+if __name__ == "__main__" and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from mailbox_store import Store, configuration, load_current, require, safe
+from notify_codex import active_target, connect_local, main as notify
+from watch_inbox import participant_id, watcher_status
+
+
+def local_store(root, who):
+    store = Store(root, who, configuration(root))
+    require(store.cfg["storage"] != "remote", "Supervision requires a shared folder")
+    return store
+
+
+def label(store, previous=None):
+    thread = str(uuid.UUID(os.environ.get("CODEX_THREAD_ID", "") if previous is None else previous))
+    scope = [str(store.root), store.exchange_id, store.who, thread]
+    return "dev.sams.watch." + hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+
+
+def dispatch(store, counts, job, generation=None):
+    """Wait for a replacement daemon only before any submission has been attempted."""
+    while True:
+        try:
+            connection = connect_local()
+            break
+        except (FileNotFoundError, ConnectionError, TimeoutError):
+            require(job.poll() is None, "Watcher stopped during daemon recovery")
+            job.stdin.write(b"waiting\n")
+            sleep(1)
+    with connection:
+        require(job.poll() is None, "Watcher stopped before dispatch")
+        if covered(store, counts):
+            return
+        for sender in counts:
+            safe(store.inbox(sender))
+        if store.multi:
+            target = ["--streams", str(store.root / "inboxes" / store.who), json.dumps(counts)]
+        else:
+            sender, = counts
+            target = [str(store.inbox(sender)), str(counts[sender])]
+        guard = ["--if-watcher", generation] if generation else []
+        require(not notify(["--active", *guard, *target], connection=connection),
+                "Inspect the target before restarting")
+
+
+def covered(store, counts):
+    if not counts:
+        return True
+    store.refresh()
+    boundaries = store.boundaries(load_current(store.root, store.who, store.exchange_id))
+    return all((boundaries.get(sender) or {}).get("through", 0) >= size for sender, size in counts.items())
+
+
+def events(pipe, timeout):
+    buffer = b""
+    while True:
+        deadline = monotonic() + timeout
+        while b"\n" not in buffer:
+            left = deadline - monotonic()
+            if left <= 0 or not select.select([pipe], [], [], left)[0]:
+                raise TimeoutError("Watcher stalled")
+            data = os.read(pipe.fileno(), 8192)
+            if not data:
+                require(not buffer, "Incomplete watcher output")
+                return
+            buffer += data
+            require(len(buffer) <= 1024 * 1024, "Oversized watcher output")
+        line, buffer = buffer.split(b"\n", 1)
+        yield json.loads(line)
+
+
+def supervise(store, command, timeout=10, ready=None):
+    """Wait for local progress without invoking Codex or polling the model."""
+    pending = {}
+    for attempt in range(2):
+        generation = None
+        store.refresh()
+        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as job:
+            try:
+                for event in events(job.stdout, timeout):
+                    if event["event"] == "ready":
+                        generation = event.get("generation")
+                        if ready is not None:
+                            ready.write_text(generation)
+                            ready = None
+                    elif event["event"] == "arrival":
+                        pending.update(event["counts"])
+                        dispatch(store, event["counts"], job, generation)
+                        job.stdin.write(b"ok\n")
+                    else:
+                        require(event["event"] == "heartbeat", "Unexpected watcher output")
+                code = job.wait(timeout=5)
+            except TimeoutError:
+                print("Watcher stalled", file=sys.stderr)
+                job.kill()
+                code = job.wait(timeout=5)
+            finally:
+                if job.poll() is None:
+                    job.kill()
+                    job.wait(timeout=5)
+        if code == 0:
+            return 0
+        # A previous prompt may still be queued. Never replay it on a blind restart.
+        if attempt or code not in (-signal.SIGKILL, -signal.SIGSEGV, -signal.SIGABRT) or not covered(store, pending):
+            print("Watcher stopped. Inspect the session before restarting.", file=sys.stderr)
+            return 1
+        print("Restarting failed idle watcher", file=sys.stderr)
+
+
+def job_config(name, command, log):
+    # launchctl submit implicitly restarts failed jobs, including uncertain submissions.
+    return dict(Label=name, ProgramArguments=command, RunAtLoad=True, KeepAlive=False,
+                StandardOutPath=str(log), StandardErrorPath=str(log), ProcessType="Adaptive")
+
+
+def unload(name):
+    subprocess.run(["/bin/launchctl", "bootout", f"gui/{os.getuid()}/{name}"], check=True, timeout=10)
+
+
+def confirm(store, name, ready, timeout=15):
+    """A watcher holds its lock before it verifies the saved prefix."""
+    deadline = monotonic() + timeout
+    try:
+        while monotonic() < deadline:
+            generation = ready.read_text()
+            if generation:
+                info = watcher_status(store, generation=generation)
+                require(info.get("supervised") and info.get("owner") == "match", "Unexpected watcher")
+                return info
+            sleep(0.1)
+        raise RuntimeError(f"Unconfirmed start. Inspect {name}.log")
+    except BaseException:
+        unload(name)
+        raise
+
+
+def launch(store, name):
+    from websockets.sync.client import unix_connect
+    require(watcher_status(store)["state"] == "stopped", "Resolve the current watcher before starting")
+    codex = shutil.which("codex")
+    require(codex and os.path.isabs(codex), "Missing Codex CLI")
+    home = Path.home()
+    folder = home / ".local/state/sams"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    require(folder.resolve() == folder and folder.stat().st_uid == os.getuid()
+            and not folder.stat().st_mode & 0o077, "Expected private SAMS log directory")
+    log = folder / (name + ".log")
+    require(not log.is_symlink(), "Unexpected log link")
+    thread = active_target()
+    command = ["/usr/bin/env", "-i", f"HOME={home}", f"PATH={Path(codex).parent}:/usr/bin:/bin",
+               f"CODEX_HOME={os.environ.get('CODEX_HOME') or home / '.codex'}", f"CODEX_THREAD_ID={thread}",
+               f"MAILBOX_CODEX_THREAD_ID={thread}", sys.executable, "-I", "-B", str(Path(__file__).resolve()),
+               "run", "--root", str(store.root), "--self", store.who, "--job", name]
+    with tempfile.NamedTemporaryFile(dir=folder, suffix=".plist") as profile, \
+            tempfile.NamedTemporaryFile(dir=folder) as ready:
+        command.extend(["--ready", ready.name])
+        plistlib.dump(job_config(name, command, log), profile)
+        profile.flush()
+        subprocess.run(["/bin/launchctl", "bootstrap", f"gui/{os.getuid()}", profile.name],
+                       check=True, timeout=10)
+        info = confirm(store, name, Path(ready.name))
+        print(json.dumps(info), "log", log)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("action", choices=("start", "stop", "run"))
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--self", dest="who", required=True, type=participant_id)
+    parser.add_argument("--job", help=argparse.SUPPRESS)
+    parser.add_argument("--ready", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--previous", metavar="UUID", help="stop a verified former thread after an authorized handoff")
+    args = parser.parse_args()
+    if args.previous is not None and args.action != "stop":
+        parser.error("--previous is only valid for stop")
+    store = local_store(args.root.resolve(strict=True), args.who)
+    name = label(store, args.previous)
+    if args.action == "run":
+        require(args.job == name and args.ready and args.ready.parent == Path.home() / ".local/state/sams"
+                and safe(args.ready).is_file(), "Changed exchange, thread or startup path")
+        active_target()
+        return supervise(store, [sys.executable, "-I", "-B", str(Path(__file__).with_name("watch_inbox.py")),
+                                 "--root", str(store.root), "--recipient", store.who, "--after-state",
+                                 "--notice-json", "--runtime", "codex", "--owner-pid", str(os.getpid())],
+                         ready=args.ready)
+    require(sys.platform == "darwin", "Login-session jobs require macOS")
+    if args.action == "start":
+        launch(store, name)
+    else:
+        unload(name)
+        print("Stop requested. Verify status --watcher before handoff.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, RuntimeError, ValueError, ImportError, subprocess.SubprocessError) as error:
+        sys.exit(f"SAMS supervision failed: {error}")
