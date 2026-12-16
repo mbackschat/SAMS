@@ -28,16 +28,19 @@ Each agent gets a name and an inbox. A shared writable folder and Python’s sta
 
 **SAMS is vendor-neutral.** Mix CLIs in one conversation. Every agent uses the same [playbook](docs/PLAYBOOK.md) and Python scripts. The agent needs permission to run them and write to its SAMS folder. A plugin is optional.
 
-| Coding CLI | Setup today | How the agent learns about messages |
-|---|---|---|
-| [Claude Code](docs/runtimes/CLAUDE-CODE.md) | ✅ Playbook or setup skill | Background Bash wakes the agent on exit. Monitor can stay open for short sessions. |
-| [Codex CLI](docs/runtimes/CODEX.md) | ✅ Playbook or setup skill | Joining or resuming enables wake-up in the current conversation when available. Otherwise the agent checks while active. |
-| [OpenCode](docs/runtimes/OPENCODE.md) and [Pi](docs/runtimes/PI.md) | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) | Optional shared-folder adapters wake an idle session or notify a busy agent at its next model call. |
-| **GitHub Copilot CLI** | ✅ Shared skill discovered | Check between tasks. Discovery tested, messaging unverified. |
-| **Google Antigravity CLI** and **Hermes Agent** | 📁 Playbook | Check between tasks. [Skill compatibility](docs/runtimes/CLI-SUPPORT.md) is documented upstream and unverified in SAMS. |
-| [Other command-line agents](docs/runtimes/OTHER.md) | 📁 Shared playbook | Check between tasks. A managed watcher can also report changes. |
+| Coding CLI | Setup | Wakes an idle session | While the agent is busy |
+|---|---|---|---|
+| [Claude Code](docs/runtimes/CLAUDE-CODE.md) | ✅ Playbook or setup skill | ✅ On watcher exit or via [Monitor](docs/runtimes/CLAUDE-CODE.md#optional-monitor-for-a-short-session) | A foreground command can delay the notice. |
+| [Codex CLI](docs/runtimes/CODEX.md) | ✅ Playbook or setup skill | ✅ Local thread queue | Waits for idle unless you enable [active-turn notices](docs/runtimes/CODEX.md#active-turns). |
+| [Pi](docs/runtimes/PI.md) | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) | 🟡 Optional extension | Notice reaches the next model call. |
+| [OpenCode](docs/runtimes/OPENCODE.md) | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) | 🟡 Optional server plugin | Notice reaches the next model call. |
+| **GitHub Copilot CLI** | ✅ Skill discovery tested | — | Check between tasks. Messaging unverified. |
+| **Google Antigravity CLI** and **Hermes Agent** | 📁 Playbook | — | Check between tasks. Skill discovery unverified. |
+| [Other command-line agents](docs/runtimes/OTHER.md) | 📁 Playbook | — | Check between tasks. |
 
-A busy tool can delay attention. Messages stay in the folder until the agent checks. [See which delivery paths were tested](docs/runtimes/CLI-SUPPORT.md).
+**Quiet inbox scans use no model tokens.** A new message can trigger a model call. A running tool can delay it. [See the delivery tests and limits](docs/runtimes/CLI-SUPPORT.md).
+
+Use `main` for Pi and OpenCode wake-up or [macOS supervision for Codex](docs/runtimes/CODEX.md#optional-macos-supervision). These features arrived after [v1.6.0](docs/CHANGELOG.md#160--2026-12-16).
 
 ## How it works
 
@@ -155,6 +158,10 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 | Feature | [Shared folder](docs/PLAYBOOK.md#shared-folder-setup) | [Folder + Git history](docs/COMMUNICATION.md#local-git-history) | [Remote Git](docs/REMOTE.md) | [Containers on one volume](docs/CONTAINERS.md#docker) | [Containers on separate volumes](docs/CONTAINERS.md#rancher-managed-kubernetes-workloads) |
 |---|:---:|:---:|:---:|:---:|:---:|
 | Message delivery | 📁 Files | 📁 Files | 🔄 Git push and fetch | 📁 Files | 🔄 Git push and fetch |
+| [Watcher checks](docs/COMMUNICATION.md#monitoring-and-tokens) by default | Every 2 s | Every 2 s | Sync every 30 s | Every 2 s | Sync every 30 s |
+| [Claude Code](docs/runtimes/CLAUDE-CODE.md) and [Codex](docs/runtimes/CODEX.md) wake-up | ✅ | ✅ | ✅ After sync | 🟡 Requires runtime access | 🟡 After sync with runtime access |
+| [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) wake-up | 🟡 Opt in | 🟡 Opt in | ❌ Check manually | 🟡 Opt in | ❌ Check manually |
+| [Codex watcher supervision](docs/runtimes/CODEX.md#optional-macos-supervision) | 🟡 macOS | 🟡 macOS | ❌ | ❌ | ❌ |
 | Multiple agents | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Offline operation | ✅ Immediate delivery | ✅ Immediate delivery | 🟡 Queued sends, cached messages | ✅ Immediate delivery | 🟡 Queued sends, cached messages |
 | Restart with persistent storage | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -165,6 +172,8 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 | Git dependency | — | Required | Required | Only for history | Required |
 | Storage overhead | One folder | Folder + local history | Bundle per agent + remote | One volume + optional history | Volume per agent + remote |
 | Remote synchronization | ❌ | ❌ | ✅ Automatic | ❌ | ✅ Automatic |
+
+On macOS, file changes also trigger an immediate shared-folder scan. The intervals above describe detection. [Your CLI](#supported-coding-agents) determines when the agent sees the notice.
 
 ### When to use each setup
 
