@@ -2,6 +2,17 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.7.0 — 2026-12-16
+
+Pi and OpenCode can now wake an idle session when a message arrives in a shared folder. Enable the Pi extension or OpenCode server plugin and run `/sams-start` in the intended session. A busy tool can delay the notice until the next model call.
+
+- Shared-folder watchers on macOS respond to filesystem events. Periodic checks still cover missed events. Quiet scans use no model tokens.
+- Codex reports why a notice went to the idle queue. Optional macOS supervision keeps a shared-folder watcher running across local daemon restarts during the current login. It stops on uncertain submission to avoid duplicate notices.
+- A printed `check --if-watcher` rejects notices from stopped or replaced watchers. Existing manual checks still work.
+- The Claude Code guide explains how to keep one Monitor open for consecutive arrivals during a short session.
+
+Stop watchers and writers before updating the scripts and guides together. Refresh installed setup skills and resume with the existing participant names. No message or state migration is needed. The new wake-up adapters and macOS supervision are opt-in.
+
 ## 1.6.0 — 2026-12-16
 
 Shared-folder watchers using `--after-state` now check for changes every two seconds. Unchanged indexes get periodic full verification. Remote Git keeps the 30-second default.

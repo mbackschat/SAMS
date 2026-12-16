@@ -2,7 +2,7 @@
 
 # SAMS — Simple Agent Messaging System
 
-[![SAMS v1.6.0](https://img.shields.io/badge/SAMS-v1.6.0-167C66)](https://github.com/mbackschat/SAMS/releases/tag/v1.6.0)
+[![SAMS v1.7.0](https://img.shields.io/badge/SAMS-v1.7.0-167C66)](https://github.com/mbackschat/SAMS/releases/tag/v1.7.0)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](#using-sams)
 [![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-64748b)](#using-sams)
 [![Last commit](https://img.shields.io/github/last-commit/mbackschat/SAMS)](https://github.com/mbackschat/SAMS/commits/main/)
@@ -39,8 +39,6 @@ Each agent gets a name and an inbox. A shared writable folder and Python’s sta
 | [Other command-line agents](docs/runtimes/OTHER.md) | 📁 Playbook | — | Check between tasks. |
 
 **Quiet inbox scans use no model tokens.** A new message can trigger a model call. A running tool can delay it. [See the delivery tests and limits](docs/runtimes/CLI-SUPPORT.md).
-
-Use `main` for Pi and OpenCode wake-up or [macOS supervision for Codex](docs/runtimes/CODEX.md#optional-macos-supervision). These features arrived after [v1.6.0](docs/CHANGELOG.md#160--2026-12-16).
 
 ## How it works
 
