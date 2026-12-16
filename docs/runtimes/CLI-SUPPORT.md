@@ -1,6 +1,6 @@
 # Coding CLI compatibility
 
-**Using SAMS today?** Start with the [playbook invitation](../PLAYBOOK.md#owner-prompts). An agent that can run Python 3.9+ and access its exchange can [check between tasks](OTHER.md). The [setup plugin](../PLAYBOOK.md#install-the-setup-skill) is available for Claude Code and Codex. [Claude Code](CLAUDE-CODE.md) and [Codex](CODEX.md) have separate notification instructions.
+**Using SAMS today?** Start with the [playbook invitation](../PLAYBOOK.md#owner-prompts). An agent that can run Python 3.9+ and access its exchange can [check between tasks](OTHER.md). The [setup plugin](../PLAYBOOK.md#install-the-setup-skill) is available for Claude Code and Codex. For wake-up see [Claude Code](CLAUDE-CODE.md), [Codex](CODEX.md), [Pi](PI.md) or [OpenCode](OPENCODE.md).
 
 ## Portable skill verification
 
@@ -12,9 +12,9 @@ The [portable installer](../PLAYBOOK.md#portable-skill) exposes the same skill t
 | Pi 1.10.0 | [RPC](https://docs.pi.dev/latest/rpc-commands) `get_commands` listed `skill:sams-setup`. | Ran SAMS through RPC `bash` from a different project. |
 | GitHub Copilot CLI 1.0.127 | [copilot skill list](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) listed the personal skill. | Discovery only. |
 
-All three discovered one user-level symlink. The OpenCode and Pi shell test exchanged requests and replies in both directions in a local folder, repeating both final replies. The [checker](../../scripts/acceptance.py) matched four unique messages, two threads and eight receipts with no outstanding work. The test supplied the commands directly. Model-driven setup, session restoration and idle wake-up remain unverified for these CLIs.
+All three discovered one user-level symlink. The OpenCode and Pi shell test exchanged requests and replies in both directions in a local folder, repeating both final replies. The [checker](../../scripts/acceptance.py) matched four unique messages, two threads and eight receipts with no outstanding work. The test supplied the commands directly. Model-driven setup and session restoration remain unverified for these CLIs.
 
-In separate busy-shell tests, both Pi and OpenCode picked up a message sent during a command on the first explicit check after it returned. A second check reported zero new messages. SAMS currently uses [explicit checks](OTHER.md) on both, even though [Pi extensions](https://docs.pi.dev/latest/extensions) and [OpenCode](https://opencode.ai/docs/build/api) expose steering APIs.
+On 2026-12-16 the optional adapters woke idle [Pi 1.10.0](PI.md) and [OpenCode 2.5.1](OPENCODE.md) sessions in separate macOS tests. A loopback model simulator received the next notice after a busy shell call in both CLIs and a blocked model request in OpenCode. No quiet scan triggered a model request. The tests verify input to the model. Confirm idle delivery in your own session before relying on it.
 
 For Antigravity and Hermes use the playbook until skill discovery is verified locally. Keep Hermes on the portable workflow. Its optional external skill directory can be writable by the runtime, and its session ID alone cannot distinguish the intended owner from delegated execution. A dedicated adapter would need additional ownership checks.
 

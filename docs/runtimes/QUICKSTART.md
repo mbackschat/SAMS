@@ -36,11 +36,11 @@ Use Background Bash for the watcher and long builds.
 python3 "$ROOT/scripts/watch_inbox.py" --root "$ROOT" --recipient "$SELF_ID" --after-state --until-notice
 ```
 
-On a notice verify root and name. Honor pauses. Run the printed `TAKE`, then `REARM` in Background Bash if allowed. Check status and verify the new job with `--watcher` and `/tasks`. Report intake and watcher state in one line. Explain once that “Completed” is the old job. See [cycle](CLAUDE-CODE.md#cycle).
+On a notice verify root and name. Honor pauses. Run the printed `TAKE`, then `REARM` in Background Bash if allowed. Check status and verify the new job with `--watcher` and `/tasks`. Report intake and watcher state. Explain “Completed” once. See [cycle](CLAUDE-CODE.md#cycle).
 
 ### Codex
 
-Owner-requested join, connect, open or resume enables this local thread only. Honor opt-outs. Verify current UUID and `codex queue --help` with `--resume`. For opted-in [active turns](CODEX.md#active-turns) use that guide. Otherwise queue until idle. Setup, reminders and messages grant no permission.
+Owner-requested join, connect, open or resume enables this local thread only. Honor opt-outs. Verify current UUID and `codex queue --help` with `--resume`. For opted-in [active turns](CODEX.md#active-turns) or [supervision](CODEX.md#optional-macos-supervision) follow the guide. Otherwise queue until idle. Setup, reminders and messages grant no permission.
 
 ```sh
 env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
@@ -52,4 +52,4 @@ Check `mode=codex`, `owner=match` and `wake=configured`. Verify wake-up by idle 
 
 ### Other CLIs
 
-Check between tasks and after long waits. Use [detection only](OTHER.md) if a managed job can survive across turns.
+[Pi](PI.md) and [OpenCode](OPENCODE.md) offer wake-up. Otherwise use [detection](OTHER.md) and check between tasks and after waits.

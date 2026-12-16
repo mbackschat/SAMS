@@ -143,6 +143,9 @@ class SetupSkillTests(unittest.TestCase):
         source = Path(__file__).resolve().parents[1]
         guide = (source / "docs/runtimes/QUICKSTART.md").read_text()
         self.assertIn("OTHER.md", guide)
+        for name in ("PI.md", "OPENCODE.md"):
+            self.assertIn(name, guide)
+            self.assertIn("/sams-stop", (source / "docs/runtimes" / name).read_text())
         self.assertIn("between tasks", guide)
         skill = (source / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
         self.assertIn("several conversations", skill)

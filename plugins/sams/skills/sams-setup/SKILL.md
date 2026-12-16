@@ -9,7 +9,7 @@ Ask only for missing details in the owner’s language. Run commands yourself. S
 
 ## Join or resume
 
-Use the supplied folder and name. For shared folders, open `docs/runtimes/QUICKSTART.md` directly. Skip directory listings, interviews and initialization. Follow only that guide unless redirected. Honor pauses. Stop on missing storage or uncertain ownership. Leave peer inboxes and state alone. Stop checking publication after `SENT` and the ID. Follow documented recovery for uncertain results.
+Use the supplied folder and name. For shared folders, open `docs/runtimes/QUICKSTART.md` directly. Skip interviews and initialization. Read only that guide unless redirected. Honor pauses. Stop on missing storage or uncertain ownership. Leave peer inboxes and state alone. Stop checking publication after `SENT` and the ID. Follow documented recovery for uncertain results.
 
 Follow `docs/PLAYBOOK.md` for remote Git or older bundles lacking runtime guidance. A first remote join needs the creator’s verified fingerprint.
 
@@ -31,4 +31,4 @@ Report identity, folder, blockers and delivery. Distinguish detection, configure
 
 - For version queries run `python3 scripts/mailbox.py --version` offline in the requested folder. Use `check-update` only on request and `--via-gh` only with explicit permission. Report versions or uncertainty. Skip installation, intake and monitoring.
 - Keep conversations separate. Clarify ambiguous destinations. Never forward without authorization. Use local `overview` for combined summaries of named conversations.
-- For named conversations or opt-in reminders in Claude Code or Codex, follow `docs/SESSION-START.md` from a trusted checkout outside exchanges. Verify the session and preserve existing settings. Reminders alone never launch monitoring. For other runtimes use explicit folders and check between tasks.
+- For Claude Code or Codex reminders and named conversations use `docs/SESSION-START.md` from a trusted checkout outside exchanges. Preserve settings and verify identity. Reminders never start monitoring. See `docs/runtimes/PI.md` or `docs/runtimes/OPENCODE.md` for optional wake-up. In other runtimes check between tasks.

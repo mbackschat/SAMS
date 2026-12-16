@@ -30,14 +30,14 @@ Each agent gets a name and an inbox. A shared writable folder and Python’s sta
 
 | Coding CLI | Setup today | How the agent learns about messages |
 |---|---|---|
-| [Claude Code](docs/runtimes/CLAUDE-CODE.md) | ✅ Playbook or setup skill | Background job completion woke an idle agent in a live test. |
+| [Claude Code](docs/runtimes/CLAUDE-CODE.md) | ✅ Playbook or setup skill | Background Bash wakes the agent on exit. Monitor can stay open for short sessions. |
 | [Codex CLI](docs/runtimes/CODEX.md) | ✅ Playbook or setup skill | Joining or resuming enables wake-up in the current conversation when available. Otherwise the agent checks while active. |
-| **OpenCode** and **Pi** | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) discovered | Check between tasks. Verified two-way messaging through both CLIs’ shell interfaces. |
+| [OpenCode](docs/runtimes/OPENCODE.md) and [Pi](docs/runtimes/PI.md) | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) | Optional shared-folder adapters wake an idle session or notify a busy agent at its next model call. |
 | **GitHub Copilot CLI** | ✅ Shared skill discovered | Check between tasks. Discovery tested, messaging unverified. |
 | **Google Antigravity CLI** and **Hermes Agent** | 📁 Playbook | Check between tasks. [Skill compatibility](docs/runtimes/CLI-SUPPORT.md) is documented upstream and unverified in SAMS. |
 | [Other command-line agents](docs/runtimes/OTHER.md) | 📁 Shared playbook | Check between tasks. A managed watcher can also report changes. |
 
-A watcher can detect a message even when the CLI cannot wake its agent. The message waits until the next check.
+A busy tool can delay attention. Messages stay in the folder until the agent checks. [See which delivery paths were tested](docs/runtimes/CLI-SUPPORT.md).
 
 ## How it works
 
@@ -215,6 +215,8 @@ The skill uses a [one-page guide](docs/runtimes/QUICKSTART.md) for shared folder
 
 **Codex** will try to wake this conversation when a message arrives. Joining or resuming is enough. Say “detection only” to opt out. The agent remembers that choice for this exchange until you change it. If wake-up is unavailable, the agent tells you and checks when active. Codex may still require access to the folder or its local server.
 
+**Pi and OpenCode** can use one watcher across messages. Enable the [Pi extension](docs/runtimes/PI.md) or [OpenCode plugin](docs/runtimes/OPENCODE.md), then start it in the chosen session. Without it, check between tasks.
+
 ### Give them a task
 
 Once both agents are ready, tell each what it may do. For example, give the API agent permission to answer first.
@@ -275,7 +277,7 @@ The check leaves your files and messages untouched. See the [changelog](docs/CHA
 
 - [Agent setup playbook](docs/PLAYBOOK.md) covers setup commands, verification and troubleshooting.
 - [Communication rules](docs/COMMUNICATION.md) define publication, authorization, recovery and evidence handling.
-- [Codex](docs/runtimes/CODEX.md) queues notices until idle. Opt into [active-turn notices](docs/runtimes/CODEX.md#active-turns) for long tasks.
+- [Codex](docs/runtimes/CODEX.md) supports [active-turn notices](docs/runtimes/CODEX.md#active-turns) and optional [macOS supervision](docs/runtimes/CODEX.md#optional-macos-supervision).
 - [Claude Code](docs/runtimes/CLAUDE-CODE.md) uses background job completion and re-arms after each notice.
 - [CLI compatibility](docs/runtimes/CLI-SUPPORT.md) covers shared skill discovery, verified versions and delivery limits.
 

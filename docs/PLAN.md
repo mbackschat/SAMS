@@ -30,6 +30,8 @@ Folder separation protects routing and bookkeeping. The same model session can s
 
 The [shared installer](../scripts/install_skill.py) supports the [portable workflow](runtimes/CLI-SUPPORT.md). OpenCode, Pi and Copilot CLI discovered one shared skill. OpenCode and Pi also passed the scripted two-way shell check. Antigravity and Hermes use the playbook pending runtime verification. Keep the existing setup skill and scripts shared. Run the [live acceptance checks](ACCEPTANCE.md) with one new CLI at a time. A CLI can pass the messaging checks before it supports session reminders or automatic wake-up.
 
+[Pi](../scripts/test_pi.py) and [OpenCode](../scripts/test_opencode.py) exercise idle and busy wake-up with loopback model simulators. [Codex tests](../scripts/test_codex_busy.py) cover interruption, local daemon replacement and uncertain queue outcomes. Keep [live acceptance](ACCEPTANCE.md) separate from automated model-input checks.
+
 ## Completed milestones
 
 **Original sequence completed 2026-12-14.** The [protocol](COMMUNICATION.md) governs exchanges. The [playbook](PLAYBOOK.md) covers setup, monitoring and recovery. The [full suite](../CLAUDE.md#verification) passed the regression checks on macOS with Python 3.15.2 and Git 2.54.0, including resumption after moving the protocol under `docs/`. The suite uses temporary roots and simulated notification targets.
