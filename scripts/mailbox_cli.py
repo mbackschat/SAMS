@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 import mailbox_history
-from mailbox_entries import check, mark, status, summary, take
+from mailbox_entries import PREVIEW_SIZES, check, mark, status, summary, take
 from mailbox_send import cancel, reconcile, send, sent_status
 from mailbox_store import Store, add_local, atomic, configuration, initialize, lock, require, safe
 from mailbox_version import VERSION
@@ -44,7 +44,8 @@ def arguments(argv):
         cmd.add_argument("--self", dest="who", type=participant_id, required=True)
         if name == "check":
             cmd.add_argument("--if-watcher", metavar="GENERATION", help="reject a notice from a stopped or replaced watcher")
-            cmd.add_argument("--read", action="store_true", help="include bounded, untrusted message text without attachment contents")
+            cmd.add_argument("--read", nargs="?", type=int, choices=PREVIEW_SIZES, const=PREVIEW_SIZES[0],
+                             help="include untrusted Markdown (default 1024 bytes per message, 8 KiB per check)")
         if name == "status":
             view = cmd.add_mutually_exclusive_group()
             view.add_argument("--watcher", action="store_true", help="inspect the local watcher as JSON without syncing")
@@ -155,7 +156,7 @@ def execute(args, source, *, binding=None):
         if args.command == "take":
             changed = take(store)
         elif args.command == "check":
-            changed = check(store, pending, include_text=args.read)
+            changed = check(store, pending, preview_bytes=args.read)
         elif args.command == "status" and args.summary:
             summary(store, pending)
         elif args.command == "status":

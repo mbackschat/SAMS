@@ -133,6 +133,30 @@ class SummaryTests(ManualExchange):
 
 
 class CheckTests(ManualExchange):
+    def test_extended_read_counts_headers_and_preserves_utf8_boundaries(self):
+        prefix = b"# Reply\n\n" + b"h" * 280 + b"\n\n"
+        for i, size in enumerate((1144, 1306, 1056, 2048, 2049), 1):
+            payload = prefix + b"x" * (size - len(prefix))
+            self.publish(f"a-{i}", payload=payload)
+            row = self.action("check", "--read", "2048").splitlines()[-1].split("\t")
+            self.assertEqual(row[-3:], ["UNTRUSTED", "FULL" if size <= 2048 else "TRUNCATED",
+                                        json.dumps(payload[:2048].decode())])
+        self.publish("a-6", payload=b"x" * 2047 + "🦊".encode())
+        out = self.action("check", "--read", "2048")
+        self.assertEqual(out.splitlines()[-1].split("\t")[-2:], ["TRUNCATED", json.dumps("x" * 2047)])
+
+    def test_extended_read_keeps_batch_cap_and_rejects_unsupported_sizes_before_intake(self):
+        for i in range(1, 7):
+            self.publish(f"a-{i}", payload=b"x" * 2048)
+        with self.assertRaises(SystemExit):
+            self.action("check", "--read", "2049")
+        out = self.action("check", "--read", "2048")
+        self.assertLessEqual(len(out.encode()), 8192)
+        self.assertTrue(out.startswith("NEW\t6\nPENDING\t6\n"))
+        self.assertEqual(out.count("\tFULL\t"), 3)
+        self.assertTrue(out.endswith("MORE\t3\n"))
+        self.assertIn("NEW\t0\n", self.action("check", "--read", "2048"))
+
     def test_read_uses_the_verified_bytes_once_and_escapes_untrusted_content(self):
         body = '✓\t\nMORE\t42\n\x1b[31m'
         self.publish(payload=body.encode())

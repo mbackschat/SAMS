@@ -11,7 +11,7 @@ from mailbox_retirement import archived
 
 ID = re.compile(r"[a-z0-9][a-z0-9_-]*-[A-Za-z0-9_-]+")
 LINK = re.compile(r"\[([^\[\]\\|\x00-\x1f]+)\]\(([\w.-]+)\)")
-PREVIEW_BYTES = 1024
+PREVIEW_SIZES = (1024, 2048)
 
 
 class UnsafeLink(ValueError):
@@ -68,7 +68,7 @@ def parse(line, sender):
 def message_fingerprint(path):
     """Keep only the hashed message's prefix and one byte to detect truncation."""
     data = read(path)
-    return digest(data), data[:PREVIEW_BYTES + 1]
+    return digest(data), data[:max(PREVIEW_SIZES) + 1]
 
 
 def inspect_entry(store, sender, offset, line, record):
@@ -166,17 +166,17 @@ def take(store):
     return changed
 
 
-def message_preview(data):
+def message_preview(data, limit=PREVIEW_SIZES[0]):
     """Keep the original verified prefix, excluding any partial UTF-8 character at the cut."""
-    truncated = len(data) > PREVIEW_BYTES
+    truncated = len(data) > limit
     try:
-        text, _ = codecs.utf_8_decode(data[:PREVIEW_BYTES], "strict", not truncated)
+        text, _ = codecs.utf_8_decode(data[:limit], "strict", not truncated)
     except UnicodeDecodeError:
         return "NON_UTF8", "null"
     return "TRUNCATED" if truncated else "FULL", json.dumps(text)
 
 
-def check(store, pending, *, include_text=False):
+def check(store, pending, *, preview_bytes=None):
     preview = []
     arrivals = changes = 0
 
@@ -188,8 +188,8 @@ def check(store, pending, *, include_text=False):
             arrivals += 1
         if len(preview) < 10:
             fields = row[3:4] if outcome == "NEW" else ()
-            if include_text and message is not None:
-                fields = (json.dumps(str(row[3])), "UNTRUSTED", *message_preview(message))
+            if preview_bytes and message is not None:
+                fields = (json.dumps(str(row[3])), "UNTRUSTED", *message_preview(message, preview_bytes))
             preview.append((outcome, sender, key, *fields))
 
     changed = intake(store, record)
@@ -200,10 +200,10 @@ def check(store, pending, *, include_text=False):
     remaining = 8192 - 256
     shown = 0
     for outcome, sender, key, *fields in preview:
-        if include_text and outcome == "NEW" and store.incoming[key]["status"] == "blocked":
+        if preview_bytes and outcome == "NEW" and store.incoming[key]["status"] == "blocked":
             outcome, fields = "BLOCKED", []
         line = "\t".join(("CHANGE", outcome, sender, key, *map(str, fields)))
-        if include_text:
+        if preview_bytes:
             remaining -= len(line) + 1
             if remaining < 0:
                 break
