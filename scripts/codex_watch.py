@@ -12,7 +12,7 @@ import signal
 import subprocess
 import sys
 import tempfile
-from time import monotonic, sleep
+from time import gmtime, monotonic, sleep, strftime
 import uuid
 
 if __name__ == "__main__" and sys.flags.isolated:
@@ -69,6 +69,10 @@ def covered(store, counts):
     return all((boundaries.get(sender) or {}).get("through", 0) >= size for sender, size in counts.items())
 
 
+class WatcherStalled(TimeoutError):
+    """Only silence on the child's event pipe permits stall recovery."""
+
+
 def events(pipe, timeout):
     buffer = b""
     while True:
@@ -76,7 +80,7 @@ def events(pipe, timeout):
         while b"\n" not in buffer:
             left = deadline - monotonic()
             if left <= 0 or not select.select([pipe], [], [], left)[0]:
-                raise TimeoutError("Watcher stalled")
+                raise WatcherStalled("Watcher stalled")
             data = os.read(pipe.fileno(), 8192)
             if not data:
                 require(not buffer, "Incomplete watcher output")
@@ -108,8 +112,10 @@ def supervise(store, command, timeout=10, ready=None):
                     else:
                         require(event["event"] == "heartbeat", "Unexpected watcher output")
                 code = job.wait(timeout=5)
-            except TimeoutError:
-                print("Watcher stalled", file=sys.stderr)
+            except WatcherStalled:
+                stamp = strftime("%Y-%m-%dT%H:%M:%SZ", gmtime())
+                phase = "scan" if generation else "startup"
+                print(f"{stamp} Watcher stalled pid={job.pid} phase={phase} timeout={timeout}s", file=sys.stderr)
                 job.kill()
                 code = job.wait(timeout=5)
             finally:
@@ -127,8 +133,10 @@ def supervise(store, command, timeout=10, ready=None):
 
 def job_config(name, command, log):
     # launchctl submit implicitly restarts failed jobs, including uncertain submissions.
+    # Adaptive relies on XPC transactions (launchd.plist(5)). Pipe heartbeats cannot
+    # promote a throttled watcher, so it can miss its own deadline under load.
     return dict(Label=name, ProgramArguments=command, RunAtLoad=True, KeepAlive=False,
-                StandardOutPath=str(log), StandardErrorPath=str(log), ProcessType="Adaptive")
+                StandardOutPath=str(log), StandardErrorPath=str(log), ProcessType="Standard")
 
 
 def unload(name):

@@ -1,5 +1,7 @@
 """Guard the opt-in local watcher without invoking models or the real user daemon."""
 
+from contextlib import redirect_stderr
+import io
 import os
 import subprocess
 import sys
@@ -99,6 +101,35 @@ os.kill(os.getpid(),signal.SIGKILL)
         config = codex_watch.job_config("dev.sams.test", ["python3"], self.root / "job.log")
         self.assertIs(config["RunAtLoad"], True)
         self.assertIs(config["KeepAlive"], False)
+
+    def test_pipe_watcher_uses_standard_scheduling_without_xpc_transactions(self):
+        config = codex_watch.job_config("dev.sams.test", ["python3"], self.root / "job.log")
+        self.assertEqual(config.get("ProcessType", "Standard"), "Standard")
+
+    def test_delivery_timeout_is_never_treated_as_a_missed_heartbeat(self):
+        source = """import json
+print(json.dumps(dict(event="arrival", counts={"a":12})), flush=True)
+input()
+"""
+        with patch.object(codex_watch, "dispatch", side_effect=TimeoutError("delivery uncertain")) as submit:
+            with self.assertRaisesRegex(TimeoutError, "delivery uncertain"):
+                codex_watch.supervise(self.store, [sys.executable, "-c", source])
+            submit.assert_called_once()
+
+    def test_stall_log_distinguishes_startup_from_missed_scans(self):
+        log = io.StringIO()
+        with redirect_stderr(log), patch.object(codex_watch, "events") as events:
+            def delayed_scan():
+                yield {"event": "ready", "generation": "initial"}
+                raise codex_watch.WatcherStalled()
+
+            events.side_effect = [delayed_scan(), codex_watch.WatcherStalled()]
+            self.assertEqual(codex_watch.supervise(self.store, [sys.executable, "-c", "import time; time.sleep(5)"]), 1)
+        stalls = [line for line in log.getvalue().splitlines() if "Watcher stalled" in line]
+        self.assertEqual(len(stalls), 2)
+        for line, phase in zip(stalls, ("scan", "startup")):
+            self.assertRegex(line, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ Watcher stalled pid=\d+ "
+                                   rf"phase={phase} timeout=10s$")
 
     def test_start_requires_verified_ready_and_unloads_an_unconfirmed_job(self):
         running = dict(state="running", supervised=True, owner="match")

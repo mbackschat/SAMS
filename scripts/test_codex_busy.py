@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import signal
 import subprocess
 import sys
 import tempfile
@@ -183,6 +184,38 @@ wire_api = "responses"
                     replacement.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     replacement.kill()
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
+                         "requires a disposable macOS login job")
+    def test_message_published_during_an_idle_stall_wakes_the_replacement_once(self):
+        log = self.login_watcher()
+
+        def watcher():
+            return json.loads(self.mailbox("status", "--self", "green", "--watcher"))
+
+        first = watcher()
+        self.assertEqual(first["owner"], "match")
+        self.assertTrue(first["supervised"])
+        pid = first["pid"]
+        command = subprocess.check_output(["ps", "-ww", "-p", str(pid), "-o", "command="], text=True)
+        self.assertIn(f"/watch_inbox.py --root {self.root} --recipient green --after-state --notice-json --runtime codex", command)
+        os.kill(pid, signal.SIGSTOP)
+        try:
+            self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "during stall")
+            inputs = self.server.requests.get(timeout=20)
+            self.assertEqual(str(inputs).count("SAMS delivery"), 1)
+            replacement = watcher()
+            self.assertNotEqual(replacement["pid"], pid)
+            self.assertEqual(replacement["owner"], "match")
+            self.assertIn(f"Watcher stalled pid={pid} phase=scan", log.read_text())
+            self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
+            self.assertIn("NEW\t0", self.mailbox("check", "--self", "green"))
+            with self.assertRaises(queue.Empty):
+                self.server.requests.get(timeout=2.5)
+            self.assertEqual(watcher(), replacement)
+        finally:
+            if watcher().get("pid") == pid:
+                os.kill(pid, signal.SIGCONT)
 
     @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
                          "requires a disposable macOS login job")

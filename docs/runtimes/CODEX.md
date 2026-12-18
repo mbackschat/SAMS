@@ -54,7 +54,8 @@ env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
 
 Confirm `supervised=true`, `owner=match` and the normal Codex fields in `status --watcher`. Keep the printed log path under `~/.local/state/sams/`. The launcher exits after the watcher verifies the recorded prefixes. No job is installed for future logins. Give the login job access to this folder only if trusted. On failure check the private log and verify stopped status before choosing another mode.
 
-- Quiet scans signal progress over a local pipe. A ten-second stall or crash allows one restart if all earlier notices are covered by intake. The supervisor never repeats an uncertain submission. Reconcile stopped jobs manually.
+- Quiet scans signal progress over a local pipe. SAMS uses standard macOS scheduling because adaptive jobs can be throttled while waiting for XPC activity that this pipe never generates. The watcher makes no model calls while idle.
+- After ten seconds without a complete event, the private log records the UTC time, PID and phase (`startup` before readiness or `scan` after it). A stall or crash allows one restart if all earlier notices are covered by intake. Delivery timeouts stop the job for reconciliation. Never retry an uncertain submission automatically.
 - On arrival, the supervisor waits for a missing local daemon before submitting. It skips notices already covered by intake. If Codex accepts a notice and then stalls, SAMS cannot force it to run. Use the printed check with its `--if-watcher` guard intact.
 - Before a pause, upgrade, move or handoff, repeat the command with `stop` instead of `start` and verify `stopped`. Unload even a failed job before restarting. After a confirmed handoff use `stop --previous <PREVIOUS_THREAD_UUID>` only for an owner-verified former thread in the same folder. If the folder already moved, verify the original job label against its private log and macOS job details before unloading it. Never guess a target.
 
