@@ -2,6 +2,13 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.8.0 — 2026-12-18
+
+- Supervised Codex watchers now use standard macOS scheduling. This fixes a failure under load where the watcher and its replacement could both miss their heartbeat deadlines. Stall logs include the UTC time, PID and startup or scan phase. Delivery timeouts require reconciliation.
+- Use `check --self "$SELF_ID" --read 2048` for longer replies. The default `--read` preview remains 1,024 bytes per message including headers. Both modes keep the 8 KiB batch limit. Only `FULL` covers the whole message.
+
+Stop watchers and writers before updating the scripts and guides. For macOS supervision update the private SAMS source too, then restart from the owning Codex thread. No exchange data migration is needed.
+
 ## 1.7.0 — 2026-12-16
 
 Pi and OpenCode can now wake an idle session when a message arrives in a shared folder. Enable the Pi extension or OpenCode server plugin and run `/sams-start` in the intended session. A busy tool can delay the notice until the next model call.
