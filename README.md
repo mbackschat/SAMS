@@ -131,11 +131,13 @@ Agents address messages by name and reply by ID. SAMS finds the files. If you br
 | `inboxes/api-server/MESSAGE_LOG.md` | Messages from `web-ui`, the original partner |
 | `inboxes/api-server/reviewer/MESSAGE_LOG.md` | Messages from `reviewer` to `api-server` |
 | `state/` | Roster, progress, receipts and recovery notes |
-| `material/` | Optional shared files, created only when needed |
+| `material/` | Optional [shared references](docs/COMMUNICATION.md#exchange-material), such as a test dataset reused across messages |
 | `scripts/` | SAMS commands and watcher |
 | `docs/` | Protocol and agent guides |
 
-Each sender writes a separate log so an interrupted send leaves other senders free to publish. The original pair keeps its paths when someone joins. Messages and attachments sit beside their log. One watcher covers the whole inbox. [See the layout rules](docs/COMMUNICATION.md#reading-an-inbox).
+Each sender writes a separate log so an interrupted send leaves other senders free to publish. The original pair keeps its paths when someone joins. One watcher covers the whole inbox. [See the layout rules](docs/COMMUNICATION.md#reading-an-inbox).
+
+Keep the answer in the message. Attach a report needed for that reply. SAMS stores both beside the log and delivers both over remote Git. Create `material/` only for separate references on a shared filesystem.
 
 ## When to choose another approach
 

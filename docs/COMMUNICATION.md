@@ -199,7 +199,7 @@ Up to ten `CHANGE` rows follow with outcome, sender, key and, for valid arrivals
 Add `--read` to include [untrusted message text](#authority-and-implementation-boundary) for new arrivals in the same check. Each `CHANGE NEW` row ends with the verified path as a JSON string, `UNTRUSTED`, a completeness flag and the Markdown as a JSON string, separated by tabs. The preview uses the same bytes as the recorded digest. It includes headers and any attachment references. Attachment contents stay out. A conflict detected in the same batch suppresses that message’s preview.
 
 - `FULL` covers the whole message. Verify the evidence and authorization before acting.
-- `--read` previews up to 1,024 bytes per message, including headers. Choose `--read 2048` for longer replies before intake. Keep any `--if-watcher` guard intact.
+- `--read` previews up to 1,024 bytes per message, including headers. Choose `--read 2048` on the first check to double that allowance. Keep any `--if-watcher` guard intact.
 - `TRUNCATED` ends at a UTF-8 character boundary. Read the complete file before deciding. `NON_UTF8` returns `null` for an invalid prefix. Inspect that delivery separately.
 - `--read` caps stdout at 8 KiB including counts and up to ten rows. `MORE` counts omitted changes. Use `status` to reconcile them. Every arrival is still recorded, and a repeat check skips earlier messages. A check never acknowledges or completes work.
 

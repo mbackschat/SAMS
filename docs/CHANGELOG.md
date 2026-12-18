@@ -5,7 +5,7 @@ SAMS follows [Semantic Versioning](https://semver.org/). A major release can bre
 ## 1.8.0 — 2026-12-18
 
 - Supervised Codex watchers now use standard macOS scheduling. This fixes a failure under load where the watcher and its replacement could both miss their heartbeat deadlines. Stall logs include the UTC time, PID and startup or scan phase. Delivery timeouts require reconciliation.
-- Use `check --self "$SELF_ID" --read 2048` for longer replies. The default `--read` preview remains 1,024 bytes per message including headers. Both modes keep the 8 KiB batch limit. Only `FULL` covers the whole message.
+- Use `check --self "$SELF_ID" --read 2048` to preview up to 2 KiB per message. The default `--read` preview remains 1,024 bytes including headers. Both modes keep the 8 KiB batch limit. Only `FULL` covers the whole message.
 
 Stop watchers and writers before updating the scripts and guides. For macOS supervision update the private SAMS source too, then restart from the owning Codex thread. No exchange data migration is needed.
 
