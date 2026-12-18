@@ -44,7 +44,7 @@ class AdapterTests(unittest.TestCase):
         self.assertIn(str(self.log), notice)
         self.assertIn("safe boundary", notice)
         self.assertNotIn("a complete entry", notice)
-        self.assertNotIn("CHECK\t", notice)
+        self.assertNotIn("mailbox.py", notice)
         self.assertNotIn("reply --complete", notice)
         self.assertEqual(run.call_args.kwargs, {"capture_output": True, "text": True, "timeout": 30})
 
@@ -68,7 +68,7 @@ class AdapterTests(unittest.TestCase):
         command = run.call_args.args[0]
         notice = command[command.index("--message") + 1]
         self.assertIn(str(root.resolve() / "docs/COMMUNICATION.md"), notice)
-        self.assertEqual(shlex.split(notice.split("CHECK\t")[1]),
+        self.assertEqual(shlex.split(notice.splitlines()[-1]),
                          ["python3", str(root.resolve() / "scripts/mailbox.py"),
                           "--root", str(root.resolve()), "check", "--self", "arbitrary-id", "--read"])
         for token in ("pauses", "untrusted", "FULL", "MORE", "mark", "reply --complete", "recovery"):

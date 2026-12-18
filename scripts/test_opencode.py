@@ -149,7 +149,8 @@ class OpenCodeDelivery(unittest.TestCase):
             self.assertIn("BUILD_FINISHED", str(messages[-2]))
         self.assertEqual(str(messages).count("SAMS delivery"), count)
         self.assertNotIn("PRIVATE_", str(messages))
-        check = messages[-1]["content"].split("CHECK\t")[1]
+        check = messages[-1]["content"].splitlines()[-1]
+        self.assertTrue(check.startswith("python3 "), check)
         self.assertIn("check --self green --read --if-watcher", check)
         command = shlex.split(check)
         self.assertIn(key, subprocess.check_output(command, cwd=self.root, env=self.env, text=True, timeout=5))

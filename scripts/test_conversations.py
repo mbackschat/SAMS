@@ -213,7 +213,7 @@ class ConversationTests(ContextFixture):
                 p.wait(4)
         args = json.loads(record.read_text())
         self.assertEqual(args[1:4], ["queue", "--thread", self.session])
-        check = shlex.split(args[args.index("--message") + 1].split("CHECK\t")[1])
+        check = shlex.split(args[args.index("--message") + 1].splitlines()[-1])
         self.assertIn("--generation", check)
         self.assertIn("alpha", check)
         self.assertEqual(check[-2:], ["check", "--read"])
