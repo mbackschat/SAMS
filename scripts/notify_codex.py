@@ -132,7 +132,7 @@ def notice_target(args):
     return path, f"{path} with complete byte counts by sender {json.dumps(counts)}"
 
 
-def main(argv=None, *, connection=None):
+def main(argv=None, *, connection=None, preview_bytes=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--context-check", help=argparse.SUPPRESS)
     parser.add_argument("--if-watcher", help=argparse.SUPPRESS)
@@ -160,6 +160,8 @@ def main(argv=None, *, connection=None):
     if (root / "state/exchange/config.json").is_file():
         check = args.context_check or shlex.join(["python3", str(root / "scripts/mailbox.py"), "--root", str(root),
                                                 "check", "--self", inbox.name, "--read"])
+        if preview_bytes is not None:
+            check += " " + shlex.quote(str(preview_bytes))
         if args.if_watcher:
             check += " --if-watcher " + shlex.quote(args.if_watcher)
         notice += (

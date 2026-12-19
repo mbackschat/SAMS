@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import shlex
 import signal
 import subprocess
 import sys
@@ -126,27 +127,27 @@ wire_api = "responses"
                                         "--root", str(self.root), "--recipient", "green", "--after-state", "--once", *delivery],
                                        cwd=self.root, env=self.env, text=True, timeout=12)
 
-    def mailbox(self, *args):
+    def mailbox(self, *args, body="PRIVATE_PAYLOAD"):
         return subprocess.check_output([sys.executable, "-B", str(SCRIPTS / "mailbox.py"), "--root", str(self.root), *args],
-                                       cwd=self.root, env=self.env, input="PRIVATE_PAYLOAD", text=True, timeout=10)
+                                       cwd=self.root, env=self.env, input=body, text=True, timeout=10)
 
     def start_build(self):
         self.server.ready.set()
         self.receive(lambda event: event.get("method") == "item/started"
                      and event["params"]["item"]["type"] == "commandExecution")
 
-    def login_watcher(self):
+    def login_watcher(self, *options):
         self.server.build_seconds = 0
         self.server.ready.set()
         self.assertEqual(self.completed_turn(), self.turn)
 
-        def manage(action):
+        def manage(action, *args):
             return subprocess.check_output([sys.executable, "-I", "-B", str(SCRIPTS / "codex_watch.py"),
-                                            action, "--root", str(self.root), "--self", "green"],
+                                            action, "--root", str(self.root), "--self", "green", *args],
                                            cwd=self.root, env=self.env, text=True, timeout=30)
 
         try:
-            output = manage("start")
+            output = manage("start", *options)
         except subprocess.CalledProcessError:
             for path in (self.root / ".local/state/sams").glob("*.log"):
                 print(path.read_text()[-1000:], file=sys.stderr)
@@ -173,7 +174,7 @@ wire_api = "responses"
             try:
                 inputs = self.server.requests.get(timeout=15)
                 self.assertEqual(str(inputs).count("SAMS delivery"), 1)
-                self.assertIn("--if-watcher", str(inputs))
+                self.assertIn("--read --if-watcher", str(inputs))
                 self.assertNotIn("PRIVATE_PAYLOAD", str(inputs))
                 self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
                 self.assertIn("NEW\t0", self.mailbox("check", "--self", "green"))
@@ -188,7 +189,7 @@ wire_api = "responses"
     @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
                          "requires a disposable macOS login job")
     def test_message_published_during_an_idle_stall_wakes_the_replacement_once(self):
-        log = self.login_watcher()
+        log = self.login_watcher("--preview-bytes", "2048")
 
         def watcher():
             return json.loads(self.mailbox("status", "--self", "green", "--watcher"))
@@ -201,14 +202,24 @@ wire_api = "responses"
         self.assertIn(f"/watch_inbox.py --root {self.root} --recipient green --after-state --notice-json --runtime codex", command)
         os.kill(pid, signal.SIGSTOP)
         try:
-            self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "during stall")
+            body = "PRIVATE_PAYLOAD" * 90
+            self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "during stall", body=body)
             inputs = self.server.requests.get(timeout=20)
             self.assertEqual(str(inputs).count("SAMS delivery"), 1)
+            self.assertNotIn("PRIVATE_PAYLOAD", str(inputs))
+            notice, = [part["text"] for item in inputs if item.get("role") == "user"
+                       for part in item["content"] if "SAMS delivery" in part.get("text", "")]
+            command = shlex.split(notice.splitlines()[-1])
+            self.assertEqual(command[:4], ["python3", str(self.root / "scripts/mailbox.py"), "--root", str(self.root)])
+            self.assertEqual(command[-4:-1], ["--read", "2048", "--if-watcher"])
             replacement = watcher()
             self.assertNotEqual(replacement["pid"], pid)
             self.assertEqual(replacement["owner"], "match")
             self.assertIn(f"Watcher stalled pid={pid} phase=scan", log.read_text())
-            self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
+            intake = self.mailbox(*command[4:])
+            self.assertIn("NEW\t1", intake)
+            self.assertIn("UNTRUSTED\tFULL\t", intake)
+            self.assertIn(body, intake)
             self.assertIn("NEW\t0", self.mailbox("check", "--self", "green"))
             with self.assertRaises(queue.Empty):
                 self.server.requests.get(timeout=2.5)

@@ -52,6 +52,10 @@ env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
   "$HOME/.local/share/sams/codex/bin/python" -I -B "$SAMS_SOURCE/scripts/codex_watch.py" start --root "$ROOT" --self "$SELF_ID"
 ```
 
+For a 2 KiB preview, append `--preview-bytes 2048` to `start`. The suggested command then includes `--read 2048` instead of the default 1 KiB `--read`. Notices still omit message text. This setting survives automatic watcher recovery. Record the preference in the handoff and pass it again on each new start. Omit it on stop.
+
+On an existing job, apply the chosen size to the **first** check and keep `--if-watcher` intact. A repeat check skips earlier messages. Read the indicated file for a [truncated preview](../COMMUNICATION.md#receiving-and-resuming).
+
 Confirm `supervised=true`, `owner=match` and the normal Codex fields in `status --watcher`. Keep the printed log path under `~/.local/state/sams/`. The launcher exits after the watcher verifies the recorded prefixes. No job is installed for future logins. Give the login job access to this folder only if trusted. On failure check the private log and verify stopped status before choosing another mode.
 
 - Quiet scans signal progress over a local pipe. SAMS uses standard macOS scheduling because adaptive jobs can be throttled while waiting for XPC activity that this pipe never generates. The watcher makes no model calls while idle.

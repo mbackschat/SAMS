@@ -3,6 +3,7 @@
 from contextlib import redirect_stderr
 import io
 import os
+import shlex
 import subprocess
 import sys
 import unittest
@@ -31,6 +32,34 @@ class GuardTests(Exchange):
             os.environ["CODEX_THREAD_ID"] = ""
             with self.assertRaises(ValueError):
                 codex_watch.label(self.store)
+
+    def test_preview_choice_changes_only_the_guarded_command(self):
+        self.action("send", "--subject", "test", "--to", "b", who="a", body=b"private" * 180)
+        job = MagicMock()
+        job.poll.return_value = None
+        generation = uuid.uuid4().hex
+        env = dict(self.env, MAILBOX_CODEX_THREAD_ID=self.thread)
+        with patch.dict(os.environ, env, clear=True), patch.object(codex_watch, "connect_local"), \
+                patch("notify_codex.steer", return_value=None) as steer:
+            for size, expected in ((None, []), (2048, ["2048"]), (1024, ["1024"])):
+                with self.subTest(size=size):
+                    codex_watch.dispatch(self.store, {"a": self.log.stat().st_size}, job, generation,
+                                         preview_bytes=size)
+                    notice = steer.call_args.args[1]
+                    self.assertNotIn("privateprivate", notice)
+                    self.assertEqual(shlex.split(notice.splitlines()[-1]),
+                                     ["python3", str(self.root / "scripts/mailbox.py"), "--root", str(self.root),
+                                      "check", "--self", "b", "--read", *expected, "--if-watcher", generation])
+        self.assertIn("NEW\t1", self.action("check"))
+
+    def test_preview_size_rejected_before_launch_or_stop(self):
+        for action, size in (("start", "2049"), ("start", "0"), ("stop", "2048")):
+            with self.subTest(action=action, size=size), redirect_stderr(io.StringIO()), \
+                    patch.object(sys, "argv", ["codex_watch.py", action, "--self", "b", "--preview-bytes", size]), \
+                    patch.object(codex_watch, "local_store") as store, self.assertRaises(SystemExit) as error:
+                codex_watch.main()
+            self.assertEqual(error.exception.code, 2)
+            store.assert_not_called()
 
     def test_health_checks_do_not_invoke_the_adapter(self):
         message = "import json; print(json.dumps(dict(event='heartbeat')),flush=True)"

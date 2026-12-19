@@ -18,6 +18,7 @@ import uuid
 if __name__ == "__main__" and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from mailbox_entries import PREVIEW_SIZES
 from mailbox_store import Store, configuration, load_current, require, safe
 from notify_codex import active_target, connect_local, main as notify
 from watch_inbox import participant_id, watcher_status
@@ -35,7 +36,7 @@ def label(store, previous=None):
     return "dev.sams.watch." + hashlib.sha256(json.dumps(scope).encode()).hexdigest()
 
 
-def dispatch(store, counts, job, generation=None):
+def dispatch(store, counts, job, generation=None, *, preview_bytes=None):
     """Wait for a replacement daemon only before any submission has been attempted."""
     while True:
         try:
@@ -57,7 +58,7 @@ def dispatch(store, counts, job, generation=None):
             sender, = counts
             target = [str(store.inbox(sender)), str(counts[sender])]
         guard = ["--if-watcher", generation] if generation else []
-        require(not notify(["--active", *guard, *target], connection=connection),
+        require(not notify(["--active", *guard, *target], connection=connection, preview_bytes=preview_bytes),
                 "Inspect the target before restarting")
 
 
@@ -91,7 +92,7 @@ def events(pipe, timeout):
         yield json.loads(line)
 
 
-def supervise(store, command, timeout=10, ready=None):
+def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None):
     """Wait for local progress without invoking Codex or polling the model."""
     pending = {}
     for attempt in range(2):
@@ -107,7 +108,7 @@ def supervise(store, command, timeout=10, ready=None):
                             ready = None
                     elif event["event"] == "arrival":
                         pending.update(event["counts"])
-                        dispatch(store, event["counts"], job, generation)
+                        dispatch(store, event["counts"], job, generation, preview_bytes=preview_bytes)
                         job.stdin.write(b"ok\n")
                     else:
                         require(event["event"] == "heartbeat", "Unexpected watcher output")
@@ -160,7 +161,7 @@ def confirm(store, name, ready, timeout=15):
         raise
 
 
-def launch(store, name):
+def launch(store, name, *, preview_bytes=None):
     from websockets.sync.client import unix_connect
     require(watcher_status(store)["state"] == "stopped", "Resolve the current watcher before starting")
     codex = shutil.which("codex")
@@ -177,6 +178,8 @@ def launch(store, name):
                f"CODEX_HOME={os.environ.get('CODEX_HOME') or home / '.codex'}", f"CODEX_THREAD_ID={thread}",
                f"MAILBOX_CODEX_THREAD_ID={thread}", sys.executable, "-I", "-B", str(Path(__file__).resolve()),
                "run", "--root", str(store.root), "--self", store.who, "--job", name]
+    if preview_bytes is not None:
+        command.extend(["--preview-bytes", str(preview_bytes)])
     with tempfile.NamedTemporaryFile(dir=folder, suffix=".plist") as profile, \
             tempfile.NamedTemporaryFile(dir=folder) as ready:
         command.extend(["--ready", ready.name])
@@ -196,9 +199,13 @@ def main():
     parser.add_argument("--job", help=argparse.SUPPRESS)
     parser.add_argument("--ready", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--previous", metavar="UUID", help="stop a verified former thread after an authorized handoff")
+    parser.add_argument("--preview-bytes", type=int, choices=PREVIEW_SIZES,
+                        help="preview size for the suggested check command on start")
     args = parser.parse_args()
     if args.previous is not None and args.action != "stop":
         parser.error("--previous is only valid for stop")
+    if args.preview_bytes is not None and args.action == "stop":
+        parser.error("--preview-bytes is not valid for stop")
     store = local_store(args.root.resolve(strict=True), args.who)
     name = label(store, args.previous)
     if args.action == "run":
@@ -208,10 +215,10 @@ def main():
         return supervise(store, [sys.executable, "-I", "-B", str(Path(__file__).with_name("watch_inbox.py")),
                                  "--root", str(store.root), "--recipient", store.who, "--after-state",
                                  "--notice-json", "--runtime", "codex", "--owner-pid", str(os.getpid())],
-                         ready=args.ready)
+                         ready=args.ready, preview_bytes=args.preview_bytes)
     require(sys.platform == "darwin", "Login-session jobs require macOS")
     if args.action == "start":
-        launch(store, name)
+        launch(store, name, preview_bytes=args.preview_bytes)
     else:
         unload(name)
         print("Stop requested. Verify status --watcher before handoff.")
