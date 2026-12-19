@@ -71,6 +71,9 @@ class SetupSkillTests(unittest.TestCase):
         self.assertIn(path, skill.partition("## Create or expand")[0])
         guide = (root / path).read_text()
         self.assertLess(guide.index("pause"), guide.index("take --self"))
+        ownership = guide.split("\n2. ", 1)[1].split("\n", 1)[0]
+        self.assertIn("owner=different", ownership)
+        self.assertIn("(CODEX.md#optional-macos-supervision)", ownership)
         for token in ("--watcher", "--after-state", "--until-notice", "detection", "authorized", "status --self"):
             self.assertIn(token, guide)
         for file in ("QUICKSTART.md", "CLAUDE-CODE.md", "CODEX.md"):
