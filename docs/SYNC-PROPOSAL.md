@@ -73,6 +73,8 @@ On the receiving Mac, a new workspace-write session with Codex CLI 0.179.0 read 
 
 With **Ask for approval** selected, the agent then requested approval for one temporary write in the SAMS state directory. Codex rejected the request before execution because `sandbox_approval` was false. The owner saw no prompt. The agent reported no folder permission tool even though `request_permissions` was true.
 
+After the owner selected **Approve for me** in the same session, the agent reported that command escalation was available. The sandbox stayed in workspace-write mode with restricted networking. Automatic review approved one temporary write in the same state directory. The operation succeeded. The owner saw the review still running at 25 seconds. No persistent rule was requested. This comparison cannot isolate the effect of the reviewer because the effective command policy also changed.
+
 ### Recommendation
 
 One successful round trip per provider gives no reliability estimate. Pinning alone did not establish OneDrive read access. Verify both a fresh arrival and publication from the intended agent session. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
