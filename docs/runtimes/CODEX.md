@@ -41,6 +41,7 @@ Omit `--add-dir` for a bundle already inside the writable workspace. Repeat it o
 
 - **Network denied.** Request approval for the specific authorized Git operation when allowed. If the session forbids requests, use an approved workspace that permits Git access or ask the administrator. Folder grants leave the network policy unchanged.
 - **Credentials unavailable.** Verify the approved Git account, noninteractive credential helper or SSH agent in this environment. Keep secrets out of prompts and repository URLs.
+- **No approval prompt appeared.** Check whether the agent actually requested permission. A failed sandboxed operation alone tells you nothing about review. If the request was blocked, check the [granular approval policy](https://learn.chatgpt.com/docs/config-file/config-reference). It controls sandbox escalation and scoped permission prompts separately. Changing the reviewer alone cannot enable a blocked category.
 - **Automatic review rejected a command.** Report the operation and stated reason. [Approve for me](https://learn.chatgpt.com/docs/agent-approvals-security) and the [CLI flag](https://developers.openai.com/codex/cli/reference/) `--approve-for-me` select who reviews eligible actions. Managed restrictions still apply. Avoid full access or an external launcher as a workaround.
 
 If the agent cannot start the diagnostic, share the runtime's actual error and this guide. A successful command alone cannot identify who approved it. Check the approval record. Manual and automatic review can both allow eligible actions.

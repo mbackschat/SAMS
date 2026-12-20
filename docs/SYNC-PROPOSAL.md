@@ -65,7 +65,11 @@ After the owner dragged the pinned parent into Terminal, a new Terminal window c
 
 The existing Codex session then listed both directories and read the same greeting under normal sandbox permissions. The sender published a new 47-byte greeting in a new subdirectory of the same pinned parent. Finder showed the [checkmark and cloud together](SYNC-PROBE.md#onedrive-on-mac-and-windows). Prompted by the owner, the same agent listed the new directory and returned the expected greeting on its first attempt without elevation or manual download.
 
-The next trial tested both directions. The peer reported a scheduling warning from `nice` and a separate `Operation not permitted` from the probe during normal preflight. The probe did not identify the failing operation. Both Macs used scoped approval for the successful run. The peer joined once. No one changed settings or downloaded files manually. Automatic wake-up, offline availability and access in a fresh session remain unverified.
+The next trial tested both directions. The peer reported a scheduling warning from `nice` and a separate `Operation not permitted` from the probe during normal preflight. The probe did not identify the failing operation. Both Macs used scoped approval for the successful run. The peer joined once. No one changed settings or downloaded files manually. Automatic wake-up and offline availability remain unverified.
+
+### Fresh Codex session
+
+On the receiving Mac, a new workspace-write session with Codex CLI 0.179.0 read the existing 47-byte greeting. Temporary file creation failed with `errno 1` in both the OneDrive trial folder and the SAMS state directory, both outside the writable workspace. Git could not resolve the remote host, so authentication was untested. The baseline explicitly excluded elevation. No [approval request](runtimes/CODEX.md#folder-and-network-access) was made. A fresh arrival in that session remains untested.
 
 ### Recommendation
 
