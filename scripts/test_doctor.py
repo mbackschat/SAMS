@@ -86,6 +86,16 @@ class AccessTests(unittest.TestCase):
         with patch.object(Transport, "network", side_effect=AssertionError):
             self.assertIn("fingerprint", self.cli("doctor", "--self", "alice", code=1))
 
+    def test_denied_writes_name_the_required_root_and_keep_the_failed_path(self):
+        self.cli("init", "--participants", "alice", "bob")
+        trial = self.base / "sync folder"
+        trial.mkdir()
+        with patch("tempfile.TemporaryFile", side_effect=PermissionError(errno.EPERM, "denied")):
+            text = self.cli("doctor", "--self", "alice", "--test-dir", str(trial), code=1)
+        self.assertIn(f"FAIL\tBUNDLE\t{self.root / 'state'} (denied).", text)
+        self.assertIn(f"write access to the whole bundle: {self.root}\n", text)
+        self.assertIn(f"write access to the test folder: {trial}\n", text)
+
     def test_probe_rejects_misplaced_test_directory_and_wrong_identity(self):
         self.cli("init", "--participants", "alice", "bob")
         before = contents(self.root)

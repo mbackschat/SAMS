@@ -71,8 +71,11 @@ def diagnose(root, args):
         except (OSError, ValueError) as error:
             failed = True
             reason = error.strerror if isinstance(error, OSError) else str(error)
-            action = (f"Allow the {label} directory in this session." if denied(error)
-                      else "Verify the existing directory and available space.")
+            if denied(error):
+                target = f"whole bundle: {root}" if label == "BUNDLE" else f"test folder: {path}"
+                action = f"Check this session's write access to the {target}"
+            else:
+                action = "Verify the existing directory and available space."
             print("FAIL", label, f"{path} ({reason}). {action}", sep="\t")
         else:
             print("OK", label, "temporary write", sep="\t")

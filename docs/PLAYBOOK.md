@@ -44,7 +44,8 @@ Run in the agent session that will do the work, using its usual permissions. Ver
 
 | Result | Next step for the owner |
 |---|---|
-| `BUNDLE` or `TEST_DIR` fails | Check the named folder exists and is writable by the agent. Grant only the intended directory. See [Codex access](runtimes/CODEX.md#folder-and-network-access). |
+| `BUNDLE` fails | Check that the bundle exists. Give the agent write access to the dedicated bundle root, even if the first failure names only `state/`. See [Codex access](runtimes/CODEX.md#folder-and-network-access). |
+| `TEST_DIR` fails | Check the separate test folder and its write permissions. Ordinary SAMS messaging does not need this folder. |
 | `GIT_READ` fails | Follow the printed network, credential or identity guidance. A readable repository can still reject a push. Keep the approved URL and fingerprint. |
 | The runtime blocks execution before SAMS starts | Check the session's approval message. A disabled or denied permission needs an allowed session or administrator action. No SAMS command can grant it. |
 | The check passes but delivery stalls | Check [watcher ownership](#3-start-monitoring) and [queued publications](REMOTE.md#recover-after-interruption). Preserve the message ID. |
