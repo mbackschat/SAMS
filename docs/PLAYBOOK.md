@@ -148,6 +148,8 @@ Use the pair by default. The creator can occupy any slot and counts once. For la
 
 Identical paths inside containers can refer to different volumes. Always verify the mount.
 
+Keep bundles outside OneDrive and ownCloud. Use remote Git across replicas. For the [OneDrive experiment](SYNC-PROBE.md#onedrive-on-mac-and-windows), ask the owner to select **Always keep on this device** for the test folder on every machine. Never change sync settings automatically.
+
 ## Owner prompts
 
 Choose a short name for each agent. This is its participant ID. Use the [shared folder](#shared-folder) prompts if all agents share storage, or the [remote Git](#separate-machines-or-isolated-containers) prompts if they have separate storage.

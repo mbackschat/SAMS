@@ -232,6 +232,8 @@ On macOS, file changes also trigger an immediate shared-folder scan. The interva
 - **[Containers on one volume](docs/CONTAINERS.md#docker)** work well on a single Docker host. One mount avoids Git credentials, but every agent needs compatible file permissions and locking.
 - **[Containers on separate volumes](docs/CONTAINERS.md#rancher-managed-kubernetes-workloads)** suit pods that move between nodes. Each agent keeps its own processing records, but you must provision Git access and reattach the right volume after replacement.
 
+**OneDrive and ownCloud** replicate separate copies. Keep live SAMS bundles outside them. The [OneDrive experiment](docs/SYNC-PROBE.md#onedrive-on-mac-and-windows) uses **Always keep on this device** on each Mac or Windows PC.
+
 ## Using SAMS
 
 ### Start the agents

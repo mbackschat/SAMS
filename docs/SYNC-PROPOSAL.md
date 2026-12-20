@@ -39,7 +39,7 @@ Recommend full local availability for just the conversation directory. Avoid cha
 | ownCloud 6.0.1 and 5.3.2 | All four files verified without intervention. The sample and reply took 59.86 seconds together after the handshake. An earlier direct write needed manual intervention. Both file age and publication method changed, so the improvement cannot be attributed to either alone. |
 | OneDrive 26.213 and 26.228 | The receiver saw the greeting as an online-only file. The probe reported `errno 1` and timed out after 600 seconds without verifying its bytes. No sample transfer began. The failed operation and reason for denial remain unknown. |
 
-One ownCloud success gives no reliability estimate. OneDrive failed unattended delivery in this configuration. A full download triggered after the timeout cannot establish availability of future arrivals. Test [a folder set to download new files on both Macs](SYNC-PROBE.md#onedrive-on-mac) separately from fresh-session access. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
+One ownCloud success gives no reliability estimate. OneDrive failed unattended delivery in this configuration. A full download triggered after the timeout cannot establish availability of future arrivals. Test [automatic downloads on each machine](SYNC-PROBE.md#onedrive-on-mac-and-windows) separately from fresh-session access. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
 
 ## Decision criteria
 

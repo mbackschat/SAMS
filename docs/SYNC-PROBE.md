@@ -4,9 +4,16 @@ This experiment tests a [proposed transport](SYNC-PROPOSAL.md). It needs two dis
 
 Use a trusted copy of the experiment branch outside cloud storage. Run the commands from that checkout. Choose a parent directory where you have permission to publish synthetic files. Leave existing sync settings alone. Run one provider at a time in separate directories.
 
-## OneDrive on Mac
+## OneDrive on Mac and Windows
 
-For a trial with automatic downloads, the owner can prepare a small dedicated parent before starting. On each Mac, right-click that folder in Finder and choose **Always Keep on This Device**. [Microsoft’s Mac guide](https://support.microsoft.com/en-us/onedrive/save-disk-space-with-onedrive-files-on-demand-for-mac) explains how new files inherit the setting. Wait for sync to finish on both Macs. Leave the rest of OneDrive alone.
+**Before testing automatic downloads, select “Always keep on this device” on every machine.** Create one dedicated folder such as `SAMS-Trials` and wait for it to appear on the other machine. Set the option on that folder only.
+
+| Platform | Where to set it |
+|---|---|
+| [macOS](https://support.microsoft.com/en-us/onedrive/save-disk-space-with-onedrive-files-on-demand-for-mac) | In Finder, right-click the folder and choose **Always Keep on This Device**. |
+| [Windows](https://support.microsoft.com/en-us/onedrive/save-disk-space-with-onedrive-files-on-demand-for-windows) | In File Explorer, right-click the folder and choose **Always keep on this device**. |
+
+Wait for sync to finish. New files should inherit this setting. An online-only file can appear by name while its contents remain unavailable to the agent. Leave test files unopened and let the probe verify the bytes. This procedure tests automatic downloads. Windows instructions follow Microsoft’s guidance and still need a Windows trial.
 
 Use a fresh trial inside that parent. Keep the same sessions and permissions for comparison. Record any account-wide download separately. Opening an old greeting or downloading existing files once cannot test whether the next arrival will be readable without intervention.
 
