@@ -26,6 +26,8 @@ Use macOS or Linux with Python 3.9+. The commands below use Git. A plain shared 
 
 The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) includes [**Review**, **Collaboration** and **Integration** templates](docs/PLAYBOOK.md#role-templates). It suggests participant names and prints invitations for you to paste.
 
+If an agent can’t write or reach Git, ask it to [check access](docs/PLAYBOOK.md#access) in that session.
+
 Install once for your CLI, then open a fresh session. Codex and Claude Code manage their own plugin caches.
 
 **Codex CLI**

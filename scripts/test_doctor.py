@@ -1,0 +1,121 @@
+"""Access checks use the calling process and never deliver anything."""
+
+from contextlib import redirect_stderr, redirect_stdout
+import errno
+import io
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import mailbox_cli
+from mailbox_remote import Offline, Transport
+from test_mailbox import contents
+
+
+class AccessTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name).resolve()
+        self.root = self.base / "agent bundle"
+        (self.root / "docs").mkdir(parents=True)
+        (self.root / "docs/COMMUNICATION.md").touch()
+
+    def cli(self, *args, code=0):
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(out):
+            actual = mailbox_cli.main(["--root", str(self.root), *args])
+        self.assertEqual(actual, code, out.getvalue())
+        return out.getvalue()
+
+    def test_preflight_does_not_initialize_or_require_git_for_local(self):
+        before = contents(self.base)
+        with patch.object(Transport, "network", side_effect=AssertionError):
+            text = self.cli("doctor", "--self", "alice")
+        self.assertIn("OK\tBUNDLE", text)
+        self.assertNotIn("GIT_READ", text)
+        self.assertEqual(contents(self.base), before)
+        self.assertFalse((self.root / "state").exists())
+
+    def test_remote_probe_contacts_only_the_configured_remote_and_never_takes_or_pushes(self):
+        url = str(self.base / "private.git")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", url], check=True)
+        before = contents(self.base)
+        pre = self.cli("doctor", "--self", "alice", "--remote", url)
+        self.assertIn("OK\tGIT_READ", pre)
+        self.assertEqual(before, contents(self.base))
+        self.cli("init", "--self", "alice", "--participants", "alice", "bob", "--remote", url)
+        before = contents(self.base)
+        with patch.object(Transport, "push", side_effect=AssertionError), patch.object(
+                Transport, "fetch", side_effect=AssertionError):
+            result = self.cli("doctor", "--self", "alice")
+        self.assertIn("OK\tGIT_READ", result)
+        self.assertIn("push untested", result)
+        with patch.object(Transport, "network", side_effect=AssertionError):
+            self.cli("doctor", "--self", "bob", code=1)
+            self.cli("doctor", "--self", "alice", "--remote", "https://example.org/other", code=1)
+        with patch.object(Transport, "network", return_value=b""):
+            self.assertIn("fingerprint", self.cli("doctor", "--self", "alice", code=1))
+        self.assertEqual(contents(self.base), before)
+        (self.root / "state/exchange/transport.git/sams-exchange").write_bytes(b"wrong")
+        with patch.object(Transport, "network", side_effect=AssertionError):
+            self.assertIn("unrelated", self.cli("doctor", "--self", "alice", code=1))
+
+    def test_multiple_failures_are_distinguished_in_one_pass(self):
+        trial = self.base / "sync folder"
+        trial.mkdir()
+        with patch("tempfile.TemporaryFile", side_effect=PermissionError(errno.EACCES, "denied")), \
+                patch.object(Transport, "git", side_effect=ValueError("Could not resolve host: private.example")):
+            text = self.cli("doctor", "--self", "alice", "--remote", "https://example.org/trial",
+                            "--test-dir", str(trial), code=1)
+        for label in ("BUNDLE", "TEST_DIR", "GIT_READ"):
+            self.assertIn("FAIL\t" + label, text)
+        self.assertIn("network", text)
+        self.assertIn("docs/PLAYBOOK.md#access", text)
+        self.assertNotIn("private.example", text)
+
+    def test_invalid_fingerprint_cannot_disable_identity_check(self):
+        self.cli("init", "--participants", "alice", "bob")
+        path = self.root / "state/exchange/config.json"
+        cfg = json.loads(path.read_bytes())
+        cfg.update(storage="remote", self="alice", ready=True, anchor=None, remote="https://example.org/trial")
+        path.write_text(json.dumps(cfg))
+        with patch.object(Transport, "network", side_effect=AssertionError):
+            self.assertIn("fingerprint", self.cli("doctor", "--self", "alice", code=1))
+
+    def test_probe_rejects_misplaced_test_directory_and_wrong_identity(self):
+        self.cli("init", "--participants", "alice", "bob")
+        before = contents(self.root)
+        self.cli("doctor", "--self", "alice", "--test-dir", str(self.root / "state"), code=1)
+        self.cli("doctor", "--self", "other", code=1)
+        self.cli("doctor", "--self", "alice", "--test-dir", str(self.base / "absent"), code=1)
+        self.assertFalse((self.base / "absent").exists())
+        self.assertEqual(contents(self.root), before)
+
+    def test_real_command_explains_denied_write_without_claiming_sandbox_cause(self):
+        with patch("mailbox_cli.initialize", side_effect=OSError(errno.EROFS, "read-only")):
+            text = self.cli("init", "--participants", "alice", "bob", code=1)
+        self.assertIn("doctor", text)
+        self.assertIn("docs/PLAYBOOK.md#access", text)
+
+    def test_transport_redacts_diagnostics_and_offers_relevant_action(self):
+        repo = Transport(self.root, "https://example.org/trial")
+        for reason, suggestion in [("Authentication failed", "credentials"),
+                                   ("Permission denied (publickey)", "credentials"),
+                                   ("Could not resolve host", "network"),
+                                   ("Could not read from remote repository", "access"),
+                                   ("cannot open FETCH_HEAD: Operation not permitted", "local"),
+                                   ("unable to create refs/heads/a.lock: Permission denied", "local"),
+                                   ("connect to port 22: Operation not permitted", "network"),
+                                   ("remote rejected", "branch"),
+                                   ("Failed to connect", "network")]:
+            with self.subTest(reason=reason), patch.object(repo, "git", side_effect=ValueError(reason + " SECRET")):
+                with self.assertRaises(Offline) as failure:
+                    repo.network("push", "hidden")
+                detail = str(failure.exception)
+                self.assertIn(suggestion, detail)
+                self.assertIn("docs/PLAYBOOK.md#access", detail)
+                self.assertNotIn("SECRET", detail)

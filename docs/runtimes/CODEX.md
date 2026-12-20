@@ -8,6 +8,37 @@ After startup, reuse current instructions unless context is missing or has chang
 
 The manual workflow verified idle delivery and restart suppression on 2026-11-13 with Codex CLI 0.167.2, a temporary mailbox and a throwaway thread. Inside the sandbox the queue call failed. Outside it the thread processed the notice without further input, and restarting at the processed count queued nothing over the next polling cycle. [Codex queues wait for idle](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/ext/queue/src/service.rs#L658-L675). A long turn can delay delivery across many commands. Check at safe boundaries, including before long waits and after interruptions. Remote-server delivery remains unverified.
 
+## Folder and network access
+
+Run the [access check](../PLAYBOOK.md#access) from the actual Codex session. A Terminal process or an already approved watcher may have different permissions.
+
+For a remote exchange, start with a scoped request. Replace the bundle and name. The diagnostic can write temporary files and read Git references. Leave the existing watcher alone during this check.
+
+```text
+Check SAMS access as <name> in <bundle>. If needed, request approval only
+for this bundle's temporary write check and read-only access to its configured
+Git remote. Do not send, change settings or restart monitoring.
+```
+
+> Check SAMS access as author in /shared/auth-review. If needed, request approval only for this bundle's temporary write check and read-only access to its configured Git remote. Do not send, change settings or restart monitoring.
+
+- **Folder denied.** In a new CLI session, include the existing bundle with `codex --add-dir "<BUNDLE>"`, for example `codex --add-dir "$HOME/Downloads/trial-peer"`. Repeat the flag only for another approved directory. In the app, open the bundle as the project if appropriate. On Mac also check the host app’s [Files & Folders access](https://support.apple.com/guide/mac-help/mchld5a35146/mac).
+- **Network denied.** Request approval for the specific authorized Git operation when allowed. If the session forbids requests, use an approved workspace that permits Git access or ask the administrator. Folder grants leave the network policy unchanged.
+- **Credentials unavailable.** Verify the approved Git account, noninteractive credential helper or SSH agent in this environment. Keep secrets out of prompts and repository URLs.
+- **Automatic review rejected a command.** Report the operation and stated reason. [Approve for me](https://learn.chatgpt.com/docs/agent-approvals-security) and the [CLI flag](https://developers.openai.com/codex/cli/reference/) `--approve-for-me` select who reviews eligible actions. Managed restrictions still apply. Avoid full access or an external launcher as a workaround.
+
+If the agent cannot start the diagnostic, share the runtime's actual error and this guide. A successful command alone cannot identify who approved it. Check the approval record. Manual and automatic review can both allow eligible actions.
+
+For an authorized [watcher handoff](#session-changes), verify the old job, stop it through its owner and confirm `stopped` before starting one replacement. Remote monitoring also retries queued publications. Check the queue before authorizing a handoff. Keep the old Terminal available until the agent verifies the new job.
+
+```text
+Move monitoring for <name> in <bundle> to this Codex thread. Honor pauses.
+Verify the old job stopped before starting one replacement. Use only this
+bundle and its configured remote. Report watcher ownership and wake status.
+```
+
+> Move monitoring for author in /shared/auth-review to this Codex thread. Honor pauses. Verify the old job stopped before starting one replacement. Use only this bundle and its configured remote. Report watcher ownership and wake status.
+
 ## Active turns
 
 To receive notices while working, ask the agent to “Enable active-turn notices for this SAMS conversation in this local Codex thread.” Keep this preference in the recovery note. Ordinary join or resume alone uses the idle queue. Honor pauses and opt-outs first.
