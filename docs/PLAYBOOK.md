@@ -55,7 +55,7 @@ Run in the agent session that will do the work, using its usual permissions. Ver
 | Result | Next step for the owner |
 |---|---|
 | `BUNDLE` fails | Check that the bundle exists. Give the agent write access to the dedicated bundle root, even if the first failure names only `state/`. See [Codex access](runtimes/CODEX.md#folder-and-network-access). |
-| `TEST_DIR` fails | Check the separate test folder and its write permissions. A [synced folder](SYNC.md) must be writable on every machine. |
+| `TEST_DIR` fails | Check the separate directory and its write permissions. If a folder probe times out, check the desktop client and offline availability before retrying. |
 | `SYNC_FOLDER` fails | Check the selected directory, read/write access and offline availability. For a first join verify the full invitation and wait for the creator’s files. For an existing exchange see [sync recovery](SYNC.md#delivery-and-recovery). |
 | `GIT_READ` fails | Follow the printed network, credential or identity guidance. A readable repository can still reject a push. Keep the approved URL and fingerprint. |
 | `CODEX_ENV` fails | Follow the [active-turn guide](runtimes/CODEX.md#active-turns) for the reported reason. You can keep idle wake-up. |

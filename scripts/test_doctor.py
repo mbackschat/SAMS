@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -99,6 +100,28 @@ class AccessTests(unittest.TestCase):
         self.assertIn(str(folder), text)
         self.assertIn("docs/PLAYBOOK.md#access", text)
         self.assertFalse((self.root / "state").exists())
+
+    def test_slow_provider_write_probe_times_out_with_a_useful_reason(self):
+        folder = self.base / "slow"
+        folder.mkdir()
+        for flag in ("--sync-folder", "--test-dir"):
+            release = threading.Event()
+            done = threading.Event()
+
+            def stall(path):
+                if path == folder:
+                    release.wait(1)
+                    done.set()
+
+            with self.subTest(flag=flag), patch("mailbox_access.write_probe", stall), \
+                    patch("mailbox_sync_io.TIMEOUT", 0.1):
+                try:
+                    output = self.cli("doctor", "--self", "alice", flag, str(folder), code=1)
+                    self.assertIn("provider timed out", output)
+                    self.assertFalse(done.is_set())
+                finally:
+                    release.set()
+                    done.wait(1)
 
     def test_invitation_roster_is_checked_before_claiming_either_transport(self):
         for mode in ("--remote", "--sync-folder"):

@@ -56,6 +56,11 @@ def _bounded(key, operation):
     return result.result()
 
 
+def bounded_probe(folder, probe):
+    """Apply the provider deadline to a diagnostic that may block in the filesystem."""
+    return _bounded(folder, lambda deadline: probe(folder))
+
+
 def _validate(name):
     if (len(name) > 200 or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*\.json", name)
             or re.fullmatch(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])\.json", name)):

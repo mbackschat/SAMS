@@ -47,6 +47,7 @@ def check_new_sync(root, folder, who, token):
 
 def diagnose(root, args):
     from mailbox_remote import Offline, Transport
+    from mailbox_sync_io import bounded_probe
 
     folder = None
     repo = None
@@ -90,18 +91,23 @@ def diagnose(root, args):
         checks.append(("SYNC_FOLDER", [trial], f"{roster}\ttemporary write, delivery untested"))
     if args.test_dir is not None:
         trial = args.test_dir.expanduser().absolute()
-        require(trial.resolve() == trial and trial != root and root not in trial.parents and trial not in root.parents,
+        require(trial != root and root not in trial.parents and trial not in root.parents,
                 "Choose a separate test directory outside the SAMS bundle")
         checks.append(("TEST_DIR", [trial], "temporary write"))
     failed = False
     for label, paths, success in checks:
         try:
             for path in paths:
-                write_probe(path)
+                if label == "BUNDLE":
+                    write_probe(path)
+                else:
+                    bounded_probe(path, write_probe)
         except (OSError, ValueError) as error:
             failed = True
-            reason = error.strerror if isinstance(error, OSError) else str(error)
-            if denied(error):
+            reason = getattr(error, "strerror", None) or str(error)
+            if isinstance(error, TimeoutError):
+                action = "Check provider status and offline availability before retrying."
+            elif denied(error):
                 target = f"whole bundle: {root}" if label == "BUNDLE" else f"test folder: {path}"
                 action = f"Check this session's write access to the {target}"
             else:
@@ -117,7 +123,7 @@ def diagnose(root, args):
             inventory(folder)
             require(digest(read_record(folder, "manifest.json", 65536)) == cfg["anchor"],
                     "Wrong manifest fingerprint")
-            require(os.access(folder, os.W_OK), "Folder does not appear writable")
+            require(bounded_probe(folder, lambda path: os.access(path, os.W_OK)), "Folder does not appear writable")
         except (ValueError, OSError) as error:
             print("FAIL", "SYNC_FOLDER", error, "Check access and offline availability. See docs/SYNC.md", sep="\t")
             failed = True
