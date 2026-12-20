@@ -56,6 +56,12 @@ A single sandboxed Python process then compared both greetings. Both reported th
 
 The same terminal session could read the older greeting but received `Operation not permitted` for the newer one. Listing the parent directory also failed. Explicit paths let `ls -ldeO@` inspect both files. Only the readable greeting listed `com.apple.macl`, an attribute associated with [per-file access through user intent](https://eclecticlight.co/2026/04/21/the-macl-extended-attribute/). This points to a possible file-specific grant. It does not identify which app has access or explain the denial conclusively. Check [file-provider permissions](https://support.apple.com/guide/mac-help/mchl4206cab8/mac) before changing settings.
 
+### Finder and Terminal on the receiving Mac
+
+After a Finder drag into Terminal, the newer greeting became readable by exact path. Listing the pinned parent and the trial subdirectory still failed with `Operation not permitted`, even though System Settings indicated that Terminal already had access to the parent.
+
+After the owner dragged the pinned parent into Terminal, a new Terminal window could list both directories and read the greeting using the same typed paths that had failed earlier. [Apple describes how drag and drop can grant access to selected items](https://developer.apple.com/videos/play/wwdc2019/701/?time=1460). This observation covers existing files in Terminal. Test the agent separately and repeat with a fresh arrival before relying on unattended access.
+
 ### Recommendation
 
 One ownCloud success gives no reliability estimate. OneDrive failed unattended delivery in both configurations. Pinning alone did not establish read access. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
