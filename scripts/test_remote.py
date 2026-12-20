@@ -169,6 +169,28 @@ class RemoteTests(unittest.TestCase):
         self.assertNotIn(mid, self.action("bob", "status"))
         self.assertEqual(self.action("alice", "take").count("NEW\t"), 1)
 
+    def test_online_watcher_publishes_offline_reply_without_completing_the_request(self):
+        mid = self.send()
+        self.assertIn("INBOX_CHANGED", self.watch("bob"))
+        offline = self.repo.rename(self.base / "offline.git")
+        intake = self.action("bob", "check", "--read", warning="SYNC_PENDING")
+        self.assertIn(f"CHANGE\tNEW\talice\t{mid}\t", intake)
+        self.assertIn("\tFULL\t", intake)
+        args = ("bob", "reply", mid, "--complete")
+        queued = self.action(*args, body="done", warning="SYNC_PENDING")
+        self.assertTrue(queued.startswith("QUEUED\t"))
+        key = queued.split("\t")[1]
+        offline.rename(self.repo)
+
+        self.assertEqual(self.watch("bob"), "")
+        self.assertIn("NEW\t" + key, self.action("alice", "take"))
+        self.assertIn(mid, self.action("bob", "status", "--limit", "10"))
+        confirmed = self.action(*args, body="done")
+        self.assertIn(f"SENT\t{key}\t", confirmed)
+        self.assertIn(f"MARKED\t{mid}\tcompleted", confirmed)
+        self.assertNotIn("NEW\t", self.action("alice", "take"))
+        self.assertNotIn(mid, self.action("bob", "status", "--limit", "10"))
+
     def test_offline_queue_reconnect_retries_same_id_once(self):
         offline = self.repo.rename(self.base / "offline.git")
         mid = self.send(label="QUEUED", warning="SYNC_PENDING")
