@@ -71,7 +71,7 @@ The probe reports which operation failed without printing a personal path. A suc
 
 On macOS, `errno 1` means the operation was denied. If `dataless` disappears but the read still fails, record both observations. The file’s local availability and permission to read it are separate checks. In **System Settings → Privacy & Security → Files & Folders**, inspect [file-provider access](https://support.apple.com/guide/mac-help/mchl4206cab8/mac) for the app running the probe. Compare with [session access](runtimes/CODEX.md#folder-and-network-access). The error alone does not identify which layer denied access.
 
-After both probes exit, compare owner-authorized reads of the same synthetic greeting with `cat` and the probe’s Python interpreter in the same session. Use the exact path without wildcards. Record the byte count or error and any approval needed. Repeat in a fresh session if necessary. A later successful read cannot prove that the file was readable on arrival. Leave the trial and settings intact and avoid a second join.
+After both probes exit, start with an owner-authorized read in the original agent session before opening the greeting elsewhere. Use the same Python executable and exact path without wildcards. Record the interpreter version, approval context, byte count or error and any earlier access by another app. A later successful read cannot prove that the file was readable on arrival. Leave the trial and settings intact and avoid a second join.
 
 ## Interpreting an ownCloud retry
 

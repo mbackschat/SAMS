@@ -40,7 +40,7 @@ Recommend full local availability for just the conversation directory. Avoid cha
 | OneDrive 26.213 and 26.228, online-only greeting | The receiver saw the greeting as an online-only file. The probe reported `errno 1` and timed out after 600 seconds without verifying its bytes. The first probe could not identify which operation failed. |
 | Same OneDrive clients, [folder pinned on both Macs](SYNC-PROBE.md#onedrive-on-mac-and-windows) | The sender reported the new 47-byte greeting uploaded. The peer read its metadata and saw `dataless` clear. File access still failed with `errno 1` despite command approval. Both probes timed out after 600 seconds before any sample transfer. |
 
-After the timeout, Terminal and then the same Codex session that ran the Python probe read the pinned greeting using `cat` and its exact path. Codex needed no additional approval for `cat`. Timing and command execution differed, so the cause of the earlier denial remains unknown. This trial did not test a fresh Codex session on the receiving Mac.
+After the timeout, Terminal read the pinned greeting with `cat`. The original Codex session then read it with `cat` and Python 3.15.3 without additional approval. Python used the same binary open and 48-byte read as the probe and returned all 47 bytes. The failed probe did not record its interpreter. Timing, process, prior access and approval context differed, so the earlier denial remains unexplained. No fresh Codex session participated on the receiving Mac.
 
 On the sending Mac, both Unicode normalizations (NFC and NFD) of the localized folder name identified the same file. The probe verified identical bytes through both paths. This check covers the sender only.
 
