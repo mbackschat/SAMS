@@ -83,6 +83,8 @@ On 2026-12-20 we tested Codex 0.179.0 on macOS with a real app server and script
 
 These are individual observations. The Git messages arrived early in a [30-second polling interval](../REMOTE.md#day-to-day-operation). The experiment excludes human setup, watcher launch permissions, hosted Git latency and live model decisions.
 
+In a separate test only the watcher could reach the loopback Git server. The agent read a cached message with `SYNC_PENDING` and its final reply returned `QUEUED`. The watcher published the reply once. The request remained open until the identical [completion retry](../REMOTE.md#day-to-day-operation) confirmed the same ID with network access. A working watcher alone cannot establish that the agent can finish a remote exchange.
+
 ## Active turns
 
 The [quickstart](QUICKSTART.md#codex) uses `--codex-auto` for local threads, including Git replicas. It checks the existing private interpreter below once at startup. When available, notices go to the active turn or wake the idle thread. Otherwise `CODEX_QUEUE_ONLY` reports that notices will wait until idle. An invalid target stops startup. No automatic installation or settings changes.
