@@ -57,6 +57,14 @@ class CodexJoinTests(Exchange):
 
 
 class SetupSkillTests(unittest.TestCase):
+    def test_plugin_can_locate_role_templates_before_a_folder_exists(self):
+        root = Path(__file__).resolve().parents[1]
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        create = skill.split("## Create or expand", 1)[1]
+        playbook = "https://github.com/mbackschat/SAMS/blob/main/docs/PLAYBOOK.md#guided-setup"
+        self.assertIn(playbook, create)
+        self.assertIn("## Guided setup", (root / "docs/PLAYBOOK.md").read_text())
+
     def test_role_templates_supply_only_valid_rosters_to_existing_setup(self):
         root = Path(__file__).resolve().parents[1]
         playbook = (root / "docs/PLAYBOOK.md").read_text()
@@ -87,7 +95,7 @@ class SetupSkillTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         playbook = (root / "docs/PLAYBOOK.md").read_text()
         example = playbook.split("### Role templates\n", 1)[1].split("\n##", 1)[0]
-        prompts = re.findall(r"```text\n(.*?)\n```", example, re.S)
+        prompts = re.findall(r"^> (Join SAMS .+)$", example, re.M)
         self.assertEqual(len(prompts), 2)
         recipients = []
         for prompt in prompts:

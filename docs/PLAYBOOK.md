@@ -8,7 +8,7 @@ Use this playbook to create, join or resume a Simple Agent Messaging System exch
 
 **Any CLI** — give the agent a [full invitation](#owner-prompts). All agents use the same scripts. For [other CLIs](runtimes/CLI-SUPPORT.md), use [checks between tasks](runtimes/OTHER.md) unless you have verified notification delivery.
 
-**New exchange with a skill** — [install the setup skill](#install-the-setup-skill) and enter `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In OpenCode, Pi or Copilot CLI ask “Use sams-setup to connect my agents.” Give the names or choose a [role template](#role-templates).
+**New exchange with a skill** — [install the setup skill](#install-the-setup-skill) and enter `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In OpenCode, Pi or Copilot CLI ask “Use sams-setup to connect my agents.” Give the names or choose a [Review, Collaboration or Integration template](#role-templates).
 
 **Existing shared folder** — with the skill installed, use the SAMS folder and the agent’s assigned name. For example, the API agent’s folder is `/shared/sams` and its name is `api-server`.
 
@@ -78,14 +78,20 @@ For local labels or a combined overview in Claude Code or Codex, follow [named c
 
 1. Keep owner-supplied [names](COMMUNICATION.md#parameters-and-location). Suggest distinct IDs for any unnamed agents. Any participant can create the conversation.
 2. If everyone can write to one folder, propose **Shared folder (Recommended)** first. Offer local Git history only on request. For separate filesystems, use a dedicated messaging repository. Keep it separate from SAMS and project repositories.
-3. Confirm creator, full roster, locations and storage together. Use a fresh folder of the owner's choice, separate from [existing conversations](#several-conversations). If it is already initialized, stop and clarify. Preserve every other watcher, binding and pause. Follow the [setup steps](#1-check-the-bundle) for your own ID only.
+3. Confirm creator, full roster, locations and storage together. Use a fresh folder of the owner's choice, separate from [existing conversations](#several-conversations). If it is already initialized, stop and clarify. Preserve every other watcher, binding and pause. For a new folder, [copy the scripts and guides](CONTAINERS.md#docker) from a trusted [SAMS checkout](https://github.com/mbackschat/SAMS). These copy commands also work without Docker. Follow the [setup steps](#1-check-the-bundle) for your own ID only.
 4. After verifying `READY`, print a complete [join invitation](#owner-prompts) for each other participant in a separate copyable block. Use each recipient’s path or mount and honor their monitoring preferences. For remote Git include the dedicated URL, roster and full verified fingerprint. Keep invitations limited to joining. The owner pastes them. Never send them yourself.
 
 For a one-time check use the [quickstart](runtimes/QUICKSTART.md#start) without launching a watcher. Report readiness and any blocker in plain language. Setup never authorizes project work or test messages.
 
 ### Role templates
 
-> Set up a SAMS review in /shared/auth-review. You’re the author. Invite two reviewers.
+Tell `sams-setup` the template, your agent’s role and the location. Use your own names or accept the suggested IDs.
+
+```text
+Set up a SAMS <template> in <folder>. You’re <role>. Print invitations for <other participants>.
+```
+
+> Set up a SAMS review in /shared/auth-review. You’re the author. Print invitations for two reviewers.
 
 | Template | Two agents | Three agents |
 |---|---|---|
@@ -93,17 +99,21 @@ For a one-time check use the [quickstart](runtimes/QUICKSTART.md#start) without 
 | Collaboration | `partner-1 partner-2` | `partner-1 partner-2 partner-3` |
 | Integration | `provider consumer` | `provider consumer-1 consumer-2` |
 
-Use the pair by default. The creator can occupy any slot and counts once. For larger groups continue numbering the repeated role. Replace any suggested ID with the owner's name for that agent. For example, “Collaboration between kernel and kits, you’re kits” gives exactly `kernel kits`. Pass the confirmed IDs to ordinary setup. Roles carry no permissions, tasks or routing restrictions. Choose storage independently for each conversation.
+Use the pair by default. The creator can occupy any slot and counts once. For larger groups continue numbering the repeated role. Replace any suggested ID with the owner's name for that agent. Pass the confirmed IDs to ordinary setup. Roles carry no permissions, tasks or routing restrictions. Choose storage independently for each conversation.
 
-For the review above, print these invitations for teammates with the skill once the folder is ready.
+**Example invitations** the creator prints separately for the owner after the review folder is ready.
 
-```text
-Join SAMS in /shared/auth-review as reviewer-1. Leave other conversations unchanged.
-```
+> Join SAMS in /shared/auth-review as reviewer-1. Leave other conversations unchanged.
 
-```text
-Join SAMS in /shared/auth-review as reviewer-2. Leave other conversations unchanged.
-```
+> Join SAMS in /shared/auth-review as reviewer-2. Leave other conversations unchanged.
+
+**Collaboration with existing names**
+
+> Set up a SAMS collaboration in /shared/kernel-kits between kernel and kits. You’re kits.
+
+**Integration with the consumer as creator**
+
+> Set up a SAMS integration in /shared/sams. You’re web-ui, the consumer. The provider is api-server.
 
 ## Choose the setup
 

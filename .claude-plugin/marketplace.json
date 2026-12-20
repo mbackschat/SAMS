@@ -6,7 +6,7 @@
     {
       "name": "sams",
       "source": "./plugins/sams",
-      "description": "Set up messaging between coding agents with SAMS."
+      "description": "Connect coding agents with SAMS role templates and invitations."
     }
   ]
 }

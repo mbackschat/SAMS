@@ -1,6 +1,6 @@
 ---
 name: sams-setup
-description: Create, join, expand or resume SAMS conversations with optional role templates. Load before folder inspection. Skip directory listings and recursive scans. Covers shared folders, Git, containers, several conversations, reminders and version checks. Skip routine messaging and SAMS maintenance.
+description: Set up, join, expand or resume SAMS conversations. Review, Collaboration and Integration role templates. Shared folders, Git, containers, several conversations, reminders and versions. Load before inspection. Skip directory scans, routine messaging and SAMS maintenance.
 ---
 
 # Set up SAMS
@@ -9,7 +9,7 @@ Ask only for missing details in the owner’s language. Run commands yourself. P
 
 ## Join or resume
 
-Use the supplied folder and name. For shared folders, open `docs/runtimes/QUICKSTART.md` directly. Skip interviews and initialization. Read only that guide unless redirected. Honor pauses. Stop on missing storage or uncertain ownership. Leave peer inboxes and state alone. Stop checking publication after `SENT` and the ID. Follow documented recovery for uncertain results.
+Use the supplied folder and name. For shared folders read only `docs/runtimes/QUICKSTART.md` unless redirected. Skip interviews and initialization. Honor pauses. Stop on missing storage or uncertain ownership. Leave peer inboxes and state alone. Stop checking publication after `SENT` and the ID. Follow documented recovery for uncertain results.
 
 Follow `docs/PLAYBOOK.md` for remote Git or older bundles lacking runtime guidance. A first remote join needs the creator’s verified fingerprint.
 
@@ -17,9 +17,9 @@ In Codex, an owner’s join, connect or resume request authorizes wake-up in thi
 
 ## Create or expand
 
-Read “Guided setup” in `docs/PLAYBOOK.md` and only relevant sections. Use “Role templates” for names only. Preserve supplied IDs. Confirm creator, roster, locations and storage before changes. Only the creator initializes.
+Read “Guided setup” in SAMS `docs/PLAYBOOK.md` or [online](https://github.com/mbackschat/SAMS/blob/main/docs/PLAYBOOK.md#guided-setup). Use “Role templates” for names only. Preserve supplied IDs. Confirm creator, roster, locations and storage before changes. Only the creator initializes.
 
-Offer **Shared folder (Recommended)** first and local Git history only on request. Across filesystems use a dedicated messaging remote outside SAMS and project repositories. Verify container mounts. Stage trusted [SAMS](https://github.com/mbackschat/SAMS) bundles outside checkouts and plugin caches.
+Offer **Shared folder (Recommended)** first and local Git history only on request. Across filesystems use a dedicated messaging remote outside SAMS and project repositories. Verify container mounts. Use a trusted [SAMS](https://github.com/mbackschat/SAMS) checkout or clone one. Stage bundles outside checkouts and plugin caches.
 
 For additions confirm history access first. Follow “Add a participant later”.
 
@@ -31,6 +31,6 @@ Report identity, folder, blockers and delivery. Distinguish detection, configure
 
 ## Other requests
 
-- For version queries run `python3 scripts/mailbox.py --version` offline in the requested folder. Use `check-update` only on request and `--via-gh` only with explicit permission. Report versions or uncertainty. Skip installation, intake and monitoring.
+- Check versions offline with `python3 scripts/mailbox.py --version` in the requested folder. Use `check-update` only on request and `--via-gh` only with explicit permission. Skip installation, intake and monitoring.
 - Clarify ambiguous destinations. Never forward without authorization. Use local `overview` for named conversations.
 - For Claude Code or Codex reminders and named conversations use `docs/SESSION-START.md` from a trusted checkout outside exchanges. Preserve settings and verify identity. Reminders never start monitoring. See `docs/runtimes/PI.md` or `docs/runtimes/OPENCODE.md` for optional wake-up. In other runtimes check between tasks.

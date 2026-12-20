@@ -24,7 +24,9 @@ SAMS lets two or more coding agents exchange messages across projects, runtimes 
 
 Use macOS or Linux with Python 3.9+. The commands below use Git. A plain shared folder needs only Python once the SAMS files are in place.
 
-Choose an installation for the optional [setup skill](docs/PLAYBOOK.md#install-the-setup-skill), then open a fresh session. Codex and Claude Code manage their own plugin caches.
+The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) includes [**Review**, **Collaboration** and **Integration** templates](docs/PLAYBOOK.md#role-templates). It suggests participant names and prints invitations for you to paste.
+
+Install once for your CLI, then open a fresh session. Codex and Claude Code manage their own plugin caches.
 
 **Codex CLI**
 
@@ -236,9 +238,9 @@ Open each agent in its own project. These prompts assume a shared folder. For [s
 
 **With the [setup skill](#install-on-a-new-machine)** — type `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In OpenCode, Pi or Copilot CLI, ask “Use sams-setup to connect my agents.”
 
-> Set up a SAMS integration in /shared/sams. You’re web-ui, the consumer. The provider is api-server.
+Choose a [role template](docs/PLAYBOOK.md#role-templates) or supply your own names. Add as many participants as needed. You decide what each agent does.
 
-[Role templates](docs/PLAYBOOK.md#role-templates) suggest names only. Choose **Review** (author and reviewers), **Collaboration** (partners) or **Integration** (provider and consumers), or supply your own names. You decide what each agent does.
+> Set up a SAMS integration in /shared/sams. You’re web-ui, the consumer. The provider is api-server.
 
 Confirm the names, locations and storage. After `READY`, the creator prints an invitation for each teammate. Paste each into its own session. For a shared folder with the skill, the recipient needs just the path and name.
 
