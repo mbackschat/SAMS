@@ -5,12 +5,13 @@ import errno
 import io
 import json
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import sync_probe as probe
 
@@ -83,6 +84,31 @@ class ProbeTest(unittest.TestCase):
             probe.wait_for(self.b, "sample", "0123456789abcdef", 60)
         self.assertEqual(log.getvalue().count("WAIT sample missing"), 1)
         self.assertIn("web", log.getvalue())
+
+    def test_denial_reports_the_failed_operation_without_disclosing_a_path(self):
+        private = PermissionError(errno.EPERM, "not permitted", "/private/unrelated")
+        for operation, failing in [("folder metadata", patch.object(probe, "check_folder", side_effect=private)),
+                                   ("file metadata", patch.object(probe, "inspect_record", side_effect=private)),
+                                   ("file read", patch.object(Path, "open", side_effect=private))]:
+            (self.b / "hello.json").write_bytes(b"synthetic")
+            with self.subTest(operation=operation), failing, \
+                    patch.object(probe.time, "monotonic", side_effect=[0, 1, 3]), \
+                    patch.object(probe.time, "sleep"), redirect_stderr(io.StringIO()) as log:
+                with self.assertRaises(TimeoutError) as expired:
+                    probe.wait_for(self.b, "hello", "0123456789abcdef", 2)
+                self.assertIn(operation, str(expired.exception))
+                self.assertIn("errno 1", log.getvalue())
+                self.assertNotIn("/private", log.getvalue())
+
+    def test_dataless_file_read_denied_is_distinct_from_missing(self):
+        path = Mock()
+        path.resolve.return_value = path
+        path.lstat.return_value = Mock(st_mode=stat.S_IFREG, st_flags=0x40000000)
+        path.open.side_effect = PermissionError(errno.EPERM, "denied")
+        with patch.object(sys, "platform", "darwin"):
+            result = probe.inspect_record(path, b"expected")
+        self.assertIn("file read", result)
+        self.assertIn("dataless", result)
 
     def test_join_never_creates_a_missing_trial_or_accepts_path_input(self):
         for token in ("0123456789abcdef", "../first host"):

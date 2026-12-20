@@ -29,15 +29,21 @@ def check_folder(folder):
 
 def inspect_record(path, expected):
     try:
-        mode = path.lstat().st_mode
+        info = path.lstat()
     except FileNotFoundError:
         if any(path.with_name(path.name + suffix).exists() for suffix in (".ownCloud", ".owncloud")):
             return "placeholder"
         return "missing"
-    if not stat.S_ISREG(mode) or path.resolve(strict=True) != path:
+    if not stat.S_ISREG(info.st_mode) or path.resolve(strict=True) != path:
         raise ValueError("unexpected trial file or link")
-    with path.open("rb") as data:
-        return "verified" if data.read(len(expected) + 1) == expected else "mismatch"
+    try:
+        with path.open("rb") as data:
+            return "verified" if data.read(len(expected) + 1) == expected else "mismatch"
+    except OSError as error:
+        # Darwin sys/stat.h SF_DATALESS is absent in older Python versions.
+        dataless = sys.platform == "darwin" and info.st_flags & getattr(stat, "SF_DATALESS", 0x40000000)
+        detail = ", dataless" if dataless else ""
+        return f"file read unavailable (errno {error.errno}{detail})"
 
 
 def move_exclusive(source, dest):
@@ -90,13 +96,15 @@ def wait_for(folder, step, token, timeout):
     deadline = time.monotonic() + timeout
     previous = None
     while True:
+        operation = "folder metadata"
         try:
             check_folder(folder)
+            operation = "file metadata"
             reason = inspect_record(folder / (step + ".json"), expected)
         except FileNotFoundError:
             reason = "missing"
         except OSError as error:
-            reason = f"unavailable (errno {error.errno})"
+            reason = f"{operation} unavailable (errno {error.errno})"
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             detail = "late" if reason == "verified" else reason
@@ -104,7 +112,12 @@ def wait_for(folder, step, token, timeout):
         if reason == "verified":
             return
         if reason != previous and (reason != "missing" or timeout - remaining >= 30):
-            advice = "Check sender upload in the provider web view." if reason == "missing" else "Check local availability."
+            if reason == "missing":
+                advice = "Check sender upload in the provider web view."
+            elif "unavailable" in reason:
+                advice = "Check the receiving app's access and local file availability."
+            else:
+                advice = "Check local availability."
             print("WAIT", step, reason, advice, file=sys.stderr, flush=True)
             previous = reason
         time.sleep(min(0.25, remaining))

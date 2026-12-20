@@ -45,6 +45,19 @@ Compare the last step on each machine. If B wrote `ready` and A wrote `sample`, 
 - Each wait has a 600-second polling deadline. A provider can stall inside a filesystem call. Interrupt with Ctrl-C if necessary. Record `WAIT` or `STOP` on either machine. A suffix placeholder, security policy, different parent or slow client may explain a timeout.
 - Report provider, OS, client version, local availability setting, the two result lines and any intervention. Leave out paths and account details. After both processes exit, remove only that trial’s child through the sync client if desired. A fresh trial never overwrites an earlier one.
 
+## If a received file is unavailable
+
+The probe reports which operation failed without printing a personal path. A successful parent write during preflight cannot establish read access to a newly replicated file.
+
+| Report | First check |
+|---|---|
+| `folder metadata unavailable` | Confirm the receiving session can inspect the new trial directory. |
+| `file metadata unavailable` | Check access to the named file and the provider’s directory entries. |
+| `file read unavailable` | Metadata was visible. Check the receiving process’s permission to open the file and whether its contents are available locally. |
+| `dataless` | macOS marked the file as lacking local data before the failed read. Record this before intervening. |
+
+On macOS, `errno 1` means the operation was denied. The number alone cannot identify the responsible policy or establish that a download would have worked. Compare [session and application access](runtimes/CODEX.md#folder-and-network-access) with provider status. Preserve the trial files and avoid a second join.
+
 ## Interpreting an ownCloud retry
 
 If the sender reports a local file change during synchronization, check for a later successful upload of that exact name. In ownCloud Desktop 6.0.1, [the upload guard](https://github.com/owncloud/client/blob/v6.0.1/src/libsync/propagateupload.cpp#L248-L263) can defer even a complete file based on [its age](https://github.com/owncloud/client/blob/v6.0.1/src/libsync/propagateupload.cpp#L56-L64). The [threshold is two seconds](https://github.com/owncloud/client/blob/v6.0.1/src/libsync/syncengine.cpp#L50). A scheduled retry provides no delivery evidence.
