@@ -69,7 +69,9 @@ The probe reports which operation failed without printing a personal path. A suc
 | `file read unavailable` | Metadata was visible. Check the receiving process’s permission to open the file and whether its contents are available locally. |
 | `dataless` | macOS marked the file as lacking local data before the failed read. Record this before intervening. |
 
-On macOS, `errno 1` means the operation was denied. The number alone cannot identify the responsible policy or establish that a download would have worked. Compare [session and application access](runtimes/CODEX.md#folder-and-network-access) with provider status. Preserve the trial files and avoid a second join.
+On macOS, `errno 1` means the operation was denied. If `dataless` disappears but the read still fails, record both observations. The file’s local availability and permission to read it are separate checks. In **System Settings → Privacy & Security → Files & Folders**, inspect [file-provider access](https://support.apple.com/guide/mac-help/mchl4206cab8/mac) for the app running the probe. Compare with [session access](runtimes/CODEX.md#folder-and-network-access). The error alone does not identify which layer denied access.
+
+After both probes exit, an owner-authorized read of the same synthetic greeting in a fresh session can help isolate the problem. Keep the folder and settings unchanged. Report the operation, byte count or error, and any approval needed. Leave the existing trial intact and avoid a second join.
 
 ## Interpreting an ownCloud retry
 

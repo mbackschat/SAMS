@@ -32,14 +32,15 @@ Recommend full local availability for just the conversation directory. Avoid cha
 
 ## Two-Mac trial
 
-**Keep using [remote Git](REMOTE.md) across machines.** On 2026-12-20 two existing Codex sessions on macOS 27.3 passed local write checks and coordinated through Git. Each provider had one [file trial](SYNC-PROBE.md#evidence) with prepared files moved atomically into place.
+**Keep using [remote Git](REMOTE.md) across machines.** On 2026-12-20 two existing Codex sessions on macOS 27.3 passed local write checks and coordinated through Git. The [file trials](SYNC-PROBE.md#evidence) used prepared files moved atomically into place.
 
 | Provider and desktop versions | Observed result |
 |---|---|
 | ownCloud 6.0.1 and 5.3.2 | All four files verified without intervention. The sample and reply took 59.86 seconds together after the handshake. An earlier direct write needed manual intervention. Both file age and publication method changed, so the improvement cannot be attributed to either alone. |
-| OneDrive 26.213 and 26.228 | The receiver saw the greeting as an online-only file. The probe reported `errno 1` and timed out after 600 seconds without verifying its bytes. No sample transfer began. The failed operation and reason for denial remain unknown. |
+| OneDrive 26.213 and 26.228, online-only greeting | The receiver saw the greeting as an online-only file. The probe reported `errno 1` and timed out after 600 seconds without verifying its bytes. The first probe could not identify which operation failed. |
+| Same OneDrive clients, [folder pinned on both Macs](SYNC-PROBE.md#onedrive-on-mac-and-windows) | The sender reported the new 47-byte greeting uploaded. The peer read its metadata and saw `dataless` clear. File access still failed with `errno 1` despite command approval. Both probes timed out after 600 seconds before any sample transfer. |
 
-One ownCloud success gives no reliability estimate. OneDrive failed unattended delivery in this configuration. A full download triggered after the timeout cannot establish availability of future arrivals. Test [automatic downloads on each machine](SYNC-PROBE.md#onedrive-on-mac-and-windows) separately from fresh-session access. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
+One ownCloud success gives no reliability estimate. OneDrive failed unattended delivery in both configurations. Pinning alone did not establish read access. The source of the denial remains unknown. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
 
 ## Decision criteria
 
