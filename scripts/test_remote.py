@@ -19,7 +19,7 @@ import mailbox_cli
 import mailbox_send
 import notify_codex
 import watch_inbox
-from mailbox_remote import Offline, Transport, watcher_sync
+from mailbox_remote import Offline, Replica, Transport, watcher_sync
 
 
 class RemoteTests(unittest.TestCase):
@@ -194,6 +194,65 @@ class RemoteTests(unittest.TestCase):
         self.assertNotIn(b"material/", objects)
         self.assertNotIn(b"docs/", objects)
         self.assertEqual(self.git("rev-parse", "main").decode().strip(), self.anchor)
+
+    def test_first_intake_verifies_payloads_against_local_git_without_hiding_healthy_work(self):
+        attachment = self.base / "report.txt"
+        attachment.write_bytes(b"before")
+        edited = self.send()
+        damaged = self.send("alice", "bob", "--attach", str(attachment))
+        healthy = self.send()
+        self.watch("bob")
+        folder = self.base / "bob/inboxes/bob"
+        if len(self.roster) > 2:
+            folder /= "alice"
+        message = folder / (edited + ".md")
+        message.write_bytes(message.read_bytes().replace(b"Synthetic body", b"Corrupted body"))
+        (folder / (damaged + "-report.txt")).write_bytes(b"change")
+        self.repo.rename(self.base / "offline.git")
+        out = self.action("bob", "check", "--read", warning="SYNC_PENDING")
+        self.assertIn("NEW\t1\nPENDING\t1\nBLOCKED\t2", out)
+        self.assertNotIn("Corrupted body", out)
+        for mid in (edited, damaged):
+            self.assertIn(f"CHANGE\tBLOCKED\talice\t{mid}", out)
+        self.assertEqual(out.count("UNTRUSTED\tFULL"), 1)
+        self.assertIn("CHANGE\tNEW\talice\t" + healthy, out)
+        self.assertIn("NEW\t0\nPENDING\t1\nBLOCKED\t2", self.action("bob", "check", warning="SYNC_PENDING"))
+
+    def test_take_never_records_a_changed_body_as_verified(self):
+        mid = self.send()
+        self.watch("bob")
+        message, = (self.base / "bob/inboxes/bob").rglob(mid + ".md")
+        original = message.read_bytes()
+        message.write_bytes(original.replace(b"Synthetic body", b"Corrupted body"))
+        self.assertIn("BLOCKED\t" + mid, self.action("bob", "take"))
+        record = json.loads((self.base / "bob/state/bob.json").read_bytes())
+        self.assertEqual(record["incoming"][mid]["files"][message.name], hashlib.sha256(original).hexdigest())
+        self.action("bob", "reply", mid, body="should fail", code=1)
+
+    def test_notice_verifies_only_unread_envelopes_in_one_local_batch(self):
+        earlier = self.send()
+        self.action("bob", "take")
+        edited, healthy = self.send(), self.send()
+        self.watch("bob")
+        root = self.base / "bob"
+        message, = (root / "inboxes/bob").rglob(edited + ".md")
+        message.write_text("changed")
+        args = ["--root", str(root), "check", "--self", "bob", "--read", "--if-watcher", "fixture"]
+        live = dict(state="running", mode="codex", owner="match")
+        out = io.StringIO()
+        with patch.object(mailbox_cli, "watcher_status", return_value=live), \
+                patch.object(Transport, "network", side_effect=AssertionError("unexpected network")), \
+                patch.object(Replica, "messages", autospec=True, side_effect=Replica.messages) as batches, \
+                redirect_stdout(out):
+            self.assertEqual(mailbox_cli.main(args), 0)
+            self.assertIn("CHANGE\tBLOCKED\talice\t" + edited, out.getvalue())
+            self.assertIn("CHANGE\tNEW\talice\t" + healthy, out.getvalue())
+            self.assertNotIn("changed", out.getvalue())
+            self.assertEqual(mailbox_cli.main(args), 0)
+            batches.assert_called_once()
+            names = list(batches.call_args.args[1])
+            self.assertEqual(len(names), 2)
+            self.assertNotIn(earlier, " ".join(names))
 
     def test_queued_final_reply_keeps_request_open_until_confirmation(self):
         mid = self.send()

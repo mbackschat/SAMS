@@ -138,6 +138,7 @@ Every valid publication must have one matching delivery per intended recipient, 
 | More than ten changes, concurrent senders, interrupted output or new participant | No lost work, duplicate intake or silent omissions. Local pages add zero fetches. Reject stale continuations. |
 | Healthy remote check with unchanged branches and no publication to retry | At most one fetch and no push. Offline checks label cached results even when all counts are zero. |
 | [Codex notice for a remote replica](REMOTE.md#day-to-day-operation) with `--if-watcher` | No fetch or push. Verify the local import and report `LOCAL watcher`. |
+| First intake after a remote import | Compare only new message and attachment bytes with the local Git history in one batch per changed sender. Suppress previews for damaged deliveries. |
 | Fresh local pairs with 100 and 200 requests from `ui` to `api`, subject `GET /health`, body `Check the status endpoint.` | Take and complete each request before the next send. For each participant, doubling the workload should cost at most 2.5 times the cumulative logical bytes written to receipts and recovery transactions, including replacements and compaction. Exclude ordinary active state and Git writes. Count any receipt data moved elsewhere. Preserve [recovery coverage](PLAN.md#verification) across storage modes. |
 | Routine instructions after startup | The normal path fits in 2 KiB of UTF-8 text, excluding linked references. No extra model call for an unchanged watcher poll. |
 

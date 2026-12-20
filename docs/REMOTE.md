@@ -66,6 +66,8 @@ A sender cannot speed up an idle watcher on another machine. The first message c
 
 ## Recover after interruption
 
+At first intake SAMS checks each new message and attachment against the local Git commit that delivered it. An edited file appears as `BLOCKED` without a preview. Other valid messages remain available. Preserve the affected files, use `status` to identify the conflict and verify the originals before resolving it. If local Git history is missing or damaged, stop and recover the original replica.
+
 SAMS announces imported messages only after saving the matching Git progress. If a local index has extra bytes after an interruption, restore connectivity and run a regular `check` to replay the import. If the bytes disagree with the remote history, stop and preserve both copies for investigation. Never trim the log by hand.
 
 The recipient can be offline when you send. After remote confirmation, it can collect the message later even if the sender has stopped. Until then, keep the sender’s original volume and allow its watcher or a command to synchronize again.

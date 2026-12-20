@@ -71,7 +71,7 @@ def message_fingerprint(path):
     return digest(data), data[:max(PREVIEW_SIZES) + 1]
 
 
-def inspect_entry(store, sender, offset, line, record):
+def inspect_entry(store, sender, offset, line, record, expected=None):
     key = entry_id(line) or f"offset:{offset}"
     previous = store.incoming.get(key) or store.done.get(("incoming", key))
     item = {"entrySha256": digest(line), "files": {}, "subject": "", "ref": "", "status": "pending"}
@@ -107,6 +107,9 @@ def inspect_entry(store, sender, offset, line, record):
                     item["files"][name] = digest(read(path))
             except (OSError, RuntimeError, ValueError) as exc:
                 errors.append(str(exc))
+        if expected is not None and item["files"] != expected:
+            errors.append("Local payload differs from the imported Git message. Verify the original files.")
+            item["files"] = expected
         if errors:
             result = "BLOCKED"
             item.update(status="blocked", ref=", ".join(errors))
@@ -134,6 +137,7 @@ def report_boundaries(store, label):
 def intake(store, record):
     """Collect results without emitting them until all streams have been verified and saved."""
     changed = False
+    replica = None
     for sender, path, boundary in store.streams(store.state):
         if boundary is None and not path.exists():
             continue
@@ -147,8 +151,16 @@ def intake(store, record):
             raise ValueError(f"{path}: {exc}") from exc
         prefix = complete(data)
         if len(prefix) > start or boundary is None:
+            expected = None
+            if store.cfg["storage"] == "remote" and len(prefix) > start:
+                from mailbox_remote import Replica
+                from mailbox_wire import expected_files
+                if replica is None:
+                    replica = Replica(store.root)
+                    replica.verify(store.exchange_id.encode())
+                expected = expected_files(replica, store, sender, lines(prefix, start))
             for offset, line in lines(prefix, start):
-                inspect_entry(store, sender, offset, line, record)
+                inspect_entry(store, sender, offset, line, record, expected[offset] if expected is not None else None)
             current = {"through": len(prefix), "sha256": digest(prefix)}
             if store.multi:
                 store.state["intake"][sender] = current

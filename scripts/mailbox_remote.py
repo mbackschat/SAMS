@@ -73,6 +73,9 @@ class Replica(Repository):
     def __init__(self, root):
         super().__init__(root, "transport.git", 30)
 
+    def environment(self):
+        return dict(super().environment(), GIT_ALLOW_PROTOCOL="")
+
     def refs(self, prefix):
         rows = self.git("for-each-ref", "--format=%(refname) %(objectname)", prefix + "/")
         return {name[len(prefix)+1:]: oid for name, oid in
@@ -87,6 +90,26 @@ class Replica(Repository):
                 require((mode, kind) == (b"100644", b"blob"), "Unexpected remote file mode")
                 files[name.decode("ascii")] = oid.decode()
         return files
+
+    def messages(self, names, *, tree=None, tip=None):
+        # Import knows the blob IDs. Intake needs only the new paths at one
+        # saved commit. Batch both to avoid one Git process per delivery.
+        require((tree is None) != (tip is None), "Choose one Git message source")
+        specs = (tree[name] if tree is not None else f"{tip}:{name}" for name in names)
+        request = b"".join(spec.encode("ascii") + b"\n" for spec in specs)
+        response = self.git("cat-file", "--batch", data=request)
+        offset = 0
+        for name in names:
+            start = response.index(b"\n", offset) + 1
+            header = response[offset:start].split()
+            require(len(header) == 3, "Missing Git message. Verify the local replica.")
+            oid, kind, size = header
+            end = start + int(size)
+            require((tree is None or oid.decode() == tree[name]) and kind == b"blob"
+                    and response[end:end+1] == b"\n", "Incomplete Git message batch")
+            yield name, response[start:end]
+            offset = end + 1
+        require(offset == len(response), "Unexpected Git message batch contents")
 
 
 class Transport(Replica):
@@ -120,21 +143,6 @@ class Transport(Replica):
 
     def blob(self, oid):
         return self.git("cat-file", "blob", oid)
-
-    def messages(self, tree, names):
-        # Starting one process per message can exhaust the sync deadline on
-        # every attempt to import an offline participant's backlog.
-        request = b"".join(tree[name].encode() + b"\n" for name in names)
-        response = self.git("cat-file", "--batch", data=request)
-        offset = 0
-        for name in names:
-            start = response.index(b"\n", offset) + 1
-            oid, kind, size = response[offset:start].split()
-            end = start + int(size)
-            require(oid.decode() == tree[name] and kind == b"blob" and response[end:end+1] == b"\n",
-                    "Incomplete Git message batch")
-            yield name, response[start:end]
-            offset = end + 1
 
     def remember(self, who, tip):
         self.git("update-ref", "refs/sams/seen/" + who, tip)

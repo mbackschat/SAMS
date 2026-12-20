@@ -8,12 +8,16 @@ from mailbox_entries import entry_id, parse
 from mailbox_store import atomic, digest, encode, imported_boundary, read, require, safe, stream_log, verified_prefix
 
 
+def envelope_name(recipient, offset, mid):
+    return f"messages/{recipient}/{offset:020}-{mid}.json"
+
+
 def publications(store):
     for (direction, mid), item in store.done.items():
         if direction == "outgoing" and item["status"] == "published":
             recipient = store.destination(item)
             offset = item["before"]["through"]
-            yield f"messages/{recipient}/{offset:020}-{mid}.json", mid, item
+            yield envelope_name(recipient, offset, mid), mid, item
 
 
 def pending_messages(store, confirmed):
@@ -50,7 +54,7 @@ def decode_message(data, sender, recipient, name):
     subject, names = parse(line, sender)
     mid = entry_id(line)
     offset = message["before"]["through"]
-    require(type(offset) is int and name == f"messages/{recipient}/{offset:020}-{mid}.json"
+    require(type(offset) is int and name == envelope_name(recipient, offset, mid)
             and re.fullmatch(re.escape(sender) + r"-[0-9]{8}T[0-9]{6}Z-[a-z0-9]{4}", mid),
             "Remote message identity mismatch")
     require(isinstance(message["files"], dict) and set(names) == message["files"].keys(),
@@ -59,6 +63,21 @@ def decode_message(data, sender, recipient, name):
     header = f"# {subject}\n\n- Message ID: `{mid}`\n- From: `{sender}`\n- To: `{recipient}`\n"
     require(files[names[0]].decode().startswith(header), "Remote sender or recipient mismatch")
     return message["before"], line, files
+
+
+def expected_files(repo, store, sender, entries):
+    """Verify only unread deliveries against the imported commit, even offline."""
+    tip = store.state["replicas"][sender]["tip"]
+    require(re.fullmatch("[0-9a-f]{40}", tip), "Invalid imported Git tip")
+    unread = {envelope_name(store.who, offset, entry_id(line)): (offset, line) for offset, line in entries}
+    expected = {}
+    for name, envelope in repo.messages(unread, tip=tip):
+        offset, line = unread[name]
+        _, published, files = decode_message(envelope, sender, store.who, name)
+        require(published == line, "Imported index disagrees with local Git history")
+        expected[offset] = {key: digest(data) for key, data in files.items()}
+    require(len(expected) == len(unread), "Missing imported Git message")
+    return expected
 
 
 def import_messages(repo, store, sender, previous, current):
@@ -74,7 +93,7 @@ def import_messages(repo, store, sender, previous, current):
     # A crash can install the log before the replica snapshot. Replay only
     # from the saved prefix and account for every byte before advancing it.
     log = original[:verified_prefix(imported_boundary(store.state, sender), original)]
-    for name, envelope in repo.messages(current, incoming):
+    for name, envelope in repo.messages(incoming, tree=current):
         before, line, files = decode_message(envelope, sender, store.who, name)
         start = verified_prefix(before, log)
         require(start == len(log), "Conflicting remote delivery")
