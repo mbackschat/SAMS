@@ -21,7 +21,7 @@ Use Background Bash for long builds when possible. A foreground command can hold
 
 In [manual exchanges](../COMMUNICATION.md#manual-exchanges) replace `--after-state` with `--after <PROCESSED_BYTES>`. Exit 0 prints `NEXT`. Record entries through the notice count before running its re-arm command.
 
-Polling uses no model tokens; each exit costs one turn.
+Polling uses no model tokens. Each exit costs one turn. If you set a fixed polling interval, use the printed re-arm command to preserve it.
 
 Keep these steps separate on a notice. Between notices, use [routine checks](../PLAYBOOK.md#routine-checks) at safe work boundaries.
 
