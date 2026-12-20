@@ -2,6 +2,15 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.11.0 — 2026-12-21
+
+- OneDrive and ownCloud can carry messages and attachments between machines. This mode is experimental on macOS and Linux. Keep one private bundle per participant outside the synced folder. Keep the dedicated conversation folder available offline on each machine. [Setup and provider guidance](https://github.com/mbackschat/SAMS/blob/v1.11.0/docs/SYNC.md)
+- Synced messages stay `QUEUED` until the recipient’s SAMS installation confirms import. Provider delays still apply. Use `--attach` for files, including dotfiles. SAMS rejects unattached local material references in messages sent across machines.
+- Tell the setup skill “Set up a SAMS conversation.” The creator gathers missing details and prints invitations. Each recipient can follow the invitation without a plugin. For Git and synced folders, `join --participants` checks the invited roster before claiming a name.
+- Before synced setup, `doctor --sync-folder` checks access. Add `--exchange` to validate a first join. For existing conversations, `doctor --self "$SELF_ID" --audit` checks local records without sending, taking or repairing messages.
+
+Existing conversations need no data migration. Stop writers and watchers before updating bundle scripts and guides. Update the setup plugin separately and open a fresh session. Resume established conversations with their existing identities.
+
 ## 1.10.0 — 2026-12-20
 
 - Codex can read messages fetched by a running remote Git watcher without a second network request. Run the printed check once. `LOCAL watcher` identifies local results. SAMS rejects a stale watcher, changed replica or different thread. Regular checks still synchronize.
