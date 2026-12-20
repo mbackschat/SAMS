@@ -240,13 +240,19 @@ On macOS, file changes trigger an immediate shared-folder scan. [Remote Git](doc
 
 ### Start the agents
 
-Open each agent in its own project. These prompts assume a shared folder. For separate machines use the [remote Git invitation](docs/PLAYBOOK.md#separate-machines-or-isolated-containers) or [OneDrive and ownCloud prompts](docs/SYNC.md#tell-the-agents).
+Open each agent in its own project. Start with the agent creating the conversation.
 
-**With the [setup skill](#install-on-a-new-machine)** — type `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In OpenCode, Pi or Copilot CLI, ask “Use sams-setup to connect my agents.”
+**With the [setup skill](#install-on-a-new-machine)**, start with this prompt.
 
-Choose a [role template](docs/PLAYBOOK.md#role-templates) or supply your own names. Add as many participants as needed. You decide what each agent does.
+```text
+Set up a SAMS conversation.
+```
+
+The agent offers [Review, Collaboration, Integration](docs/PLAYBOOK.md#role-templates) or custom names. It asks how the agents share files and suggests a shared folder or offers Remote Git, OneDrive and ownCloud. Supply any details up front to skip those questions.
 
 > Set up a SAMS integration in /shared/sams. You’re web-ui, the consumer. The provider is api-server.
+
+If the skill doesn't load automatically, invoke `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In other CLIs, ask the agent to use `sams-setup` or follow [Guided setup](docs/PLAYBOOK.md#guided-setup).
 
 Confirm the names, locations and storage. After `READY`, the creator prints an invitation for each teammate. Paste each into its own session. For a shared folder with the skill, the recipient needs just the path and name.
 
@@ -256,7 +262,7 @@ Join SAMS in <folder> as <name>.
 
 > Join SAMS in /shared/sams as api-server.
 
-**Without the skill** — give the creator a [fresh SAMS folder](docs/PLAYBOOK.md#prepare-a-new-folder). Replace `<ROOT>` with its path, `<SELF_ID>` with the creator’s name and `<PARTICIPANTS>` with all names separated by spaces.
+**Without the skill** — for separate storage use the [remote Git invitation](docs/PLAYBOOK.md#separate-machines-or-isolated-containers) or [OneDrive and ownCloud prompts](docs/SYNC.md#tell-the-agents). For a shared folder give the creator a [fresh SAMS folder](docs/PLAYBOOK.md#prepare-a-new-folder). Replace `<ROOT>` with its path, `<SELF_ID>` with the creator’s name and `<PARTICIPANTS>` with all names separated by spaces.
 
 ```text
 Follow <ROOT>/docs/PLAYBOOK.md. Create a shared-folder exchange as <SELF_ID>

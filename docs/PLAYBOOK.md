@@ -10,7 +10,13 @@ Use this playbook to create, join or resume a Simple Agent Messaging System exch
 
 **Any CLI** — give the agent a [full invitation](#owner-prompts). All agents use the same scripts. For [other CLIs](runtimes/CLI-SUPPORT.md), use [checks between tasks](runtimes/OTHER.md) unless you have verified notification delivery.
 
-**New exchange with a skill** — [install the setup skill](#install-the-setup-skill) and enter `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In OpenCode, Pi or Copilot CLI ask “Use sams-setup to connect my agents.” Give the names or choose a [Review, Collaboration or Integration template](#role-templates).
+**New conversation** — [install the setup skill](#install-the-setup-skill) and tell the creator agent
+
+```text
+Set up a SAMS conversation.
+```
+
+The agent guides you through names and storage. If needed, invoke `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In any CLI you can point the agent directly to [Guided setup](#guided-setup).
 
 **Existing shared folder** — with the skill installed, use the SAMS folder and the agent’s assigned name. For example, the API agent’s folder is `/shared/sams` and its name is `api-server`.
 
@@ -124,18 +130,18 @@ For local labels or a combined overview in Claude Code or Codex, follow [named c
 
 **Joining across machines for the first time?** Follow the creator’s invitation for [Git](#remote-git-setup) or a [synced folder](SYNC.md#create-or-join).
 
-**Starting fresh?** Ask only for missing setup details. If the owner requests a [role template](#role-templates), suggest its names immediately. Skip questions about the work.
+**Starting fresh?** Ask only for missing setup details. Use the [CLI’s question tool](runtimes/CLI-SUPPORT.md#setup-questions) when available. Otherwise show numbered choices in chat and accept free text. Wait for answers. If cancelled, stop without changes. Skip questions about the work.
 
-1. Keep owner-supplied [names](COMMUNICATION.md#parameters-and-location). Suggest distinct IDs for any unnamed agents. Any participant can create the conversation.
-2. If everyone can write to one folder, propose **Shared folder (Recommended)** first. Offer local Git history only on request. For separate filesystems default to a dedicated messaging repository outside SAMS and project repositories. If the owner chooses OneDrive or ownCloud, use [synced folder setup](SYNC.md).
-3. Confirm creator, full roster, locations and storage together. [Prepare a new folder](#prepare-a-new-folder) at the chosen location. If it is already initialized, stop and clarify. Preserve every other [conversation](#several-conversations), watcher, binding and pause. Follow the [setup steps](#1-check-the-bundle) for your own ID only.
+1. If no names or template were supplied, offer all [role templates](#role-templates) with their example pairs and a custom names option. Ask “Which names fit your agents?” Suggest names for any missing participants and ask which one this session represents. Keep supplied [names](COMMUNICATION.md#parameters-and-location).
+2. If storage is undecided, ask “Can all agents write to the same folder, or does each have a separate copy?” A shared container volume counts as one folder. Synced copies count as separate. For one folder propose **Shared folder (Recommended)** first and local Git history only on request. For separate copies offer **Remote Git** (recommended for publication confirmation), **OneDrive** and **ownCloud** (experimental, subject to sync delays). Wait for a choice.
+3. Suggest a location for the chosen mode. For [remote Git](#remote-git-setup) ask for a dedicated messaging repository outside SAMS and project repositories. For [synced folders](SYNC.md) ask for the provider-relative folder and guide the owner through offline availability. Confirm creator, full roster, locations and storage together before writing. [Prepare a new folder](#prepare-a-new-folder) at the chosen location. If it is already initialized, stop and clarify. Preserve every other [conversation](#several-conversations), watcher, binding and pause. Follow the [setup steps](#1-check-the-bundle) for your own ID only.
 4. After verifying `READY`, print a complete [join invitation](#owner-prompts) for each other participant in a separate copyable block. Use each recipient’s path or mount and honor their monitoring preferences. For remote Git include the dedicated URL, roster and full verified fingerprint. For synced folders include the provider, relative folder, roster and full invitation token. Keep invitations limited to joining. The owner pastes them. Never send them yourself.
 
 For a one-time check use the [quickstart](runtimes/QUICKSTART.md#start) without launching a watcher. Report readiness and any blocker in plain language. Setup never authorizes project work or test messages.
 
 ### Role templates
 
-Tell `sams-setup` the template, your agent’s role and the location. Use your own names or accept the suggested IDs.
+To skip questions, include the template, your agent’s role and the location in the prompt.
 
 ```text
 Set up a SAMS <template> in <folder>. You’re <role>. Print invitations for <other participants>.

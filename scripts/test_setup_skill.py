@@ -73,6 +73,31 @@ class CodexJoinTests(Exchange):
 
 
 class SetupSkillTests(unittest.TestCase):
+    def test_minimal_prompt_leads_to_interactive_choices_only_for_creation(self):
+        root = Path(__file__).resolve().parents[1]
+        prompt = "Set up a SAMS conversation."
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        playbook = (root / "docs/PLAYBOOK.md").read_text()
+        self.assertIn(prompt, skill.split("---", 2)[1])
+        for guide in ((root / "README.md").read_text(), playbook):
+            self.assertIn(f"```text\n{prompt}\n```", guide)
+        join, create = skill.split("## Create or expand")
+        self.assertIn("Skip interviews and initialization", join)
+        guided = playbook.split("## Guided setup")[1].split("### Role templates")[0]
+        for source, instructions in (("skill", create), ("playbook", guided)):
+            with self.subTest(source=source):
+                self.assertRegex(instructions, r"(?i)offer .*templates.*custom names")
+                self.assertRegex(instructions, r"(?i)offer .*Remote Git.*OneDrive.*ownCloud")
+                self.assertIn("Confirm creator", instructions)
+
+    def test_interview_has_native_and_plain_chat_paths(self):
+        root = Path(__file__).resolve().parents[1]
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        for tool in ("AskUserQuestion", "request_user_input", "`question`"):
+            self.assertIn(tool, skill)
+        self.assertRegex(skill, r"(?i)numbered .*chat")
+        self.assertIn("wait for answers", skill.lower())
+
     def test_playbook_prepares_a_new_folder_without_replacing_an_existing_one(self):
         source = Path(__file__).resolve().parents[1]
         playbook = (source / "docs/PLAYBOOK.md").read_text()

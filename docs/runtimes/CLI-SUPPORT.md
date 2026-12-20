@@ -2,6 +2,17 @@
 
 **Using SAMS?** Start with the [playbook invitation](../PLAYBOOK.md#owner-prompts). An agent that can run Python 3.9+ and access its exchange can [check between tasks](OTHER.md). The [setup plugin](../PLAYBOOK.md#install-the-setup-skill) is available for Claude Code and Codex. For wake-up see [Claude Code](CLAUDE-CODE.md), [Codex](CODEX.md), [Pi](PI.md) or [OpenCode](OPENCODE.md).
 
+## Setup questions
+
+Follow [Guided setup](../PLAYBOOK.md#guided-setup). Use the question tool exposed in this session. If none is available, present the same choices as a numbered list in chat and wait for a reply. Never interpret a default, cancellation or missing reply as consent.
+
+| CLI | How to ask |
+|---|---|
+| Claude Code | Use [`AskUserQuestion`](https://code.claude.com/docs/en/hooks#tools-that-require-user-interaction) for choices. |
+| Codex | Use [`request_user_input`](https://github.com/openai/codex/blob/main/codex-rs/collaboration-mode-templates/templates/default.md) or `request_user_input_async` when available. For asynchronous tools, wait for the actual answer before continuing setup. |
+| OpenCode | Use [`question`](https://opencode.ai/docs/tools/#question) in interactive clients. |
+| Pi and other CLIs | Use chat unless a question tool is available. Pi’s [extension UI](https://docs.pi.dev/latest/extensions) is optional. No extra extension is required. |
+
 ## Verify skill discovery
 
 Install the [portable skill](../PLAYBOOK.md#portable-skill) from a trusted checkout. Check for an existing plugin or a higher-priority copy first. Open a fresh session and confirm that exactly one copy is available. If discovery fails, use the [full invitation](../PLAYBOOK.md#owner-prompts).
