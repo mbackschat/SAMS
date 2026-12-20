@@ -79,6 +79,7 @@ class SetupSkillTests(unittest.TestCase):
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
         playbook = (root / "docs/PLAYBOOK.md").read_text()
         self.assertIn(prompt, skill.split("---", 2)[1])
+        self.assertIn(prompt, skill.split("## Create or expand")[1])
         for guide in ((root / "README.md").read_text(), playbook):
             self.assertIn(f"```text\n{prompt}\n```", guide)
         join, create = skill.split("## Create or expand")
@@ -97,6 +98,24 @@ class SetupSkillTests(unittest.TestCase):
             self.assertIn(tool, skill)
         self.assertRegex(skill, r"(?i)numbered .*chat")
         self.assertIn("wait for answers", skill.lower())
+        self.assertIn("end the turn", skill.lower())
+
+    def test_skill_routes_questions_and_monitoring_by_runtime(self):
+        root = Path(__file__).resolve().parents[1]
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        rows = [line.strip("|").split("|") for line in skill.splitlines() if line.startswith("|")]
+        routes = {cli.strip(): (ask, monitor) for cli, ask, monitor in rows[2:]}
+        for cli, question, target in (("Claude Code", "AskUserQuestion", "CLAUDE-CODE.md"),
+                                      ("Codex", "request_user_input", "CODEX.md"),
+                                      ("Pi", "chat", "PI.md"),
+                                      ("OpenCode", "question", "OPENCODE.md"),
+                                      ("Other", "chat", "OTHER.md")):
+            with self.subTest(cli=cli):
+                ask, monitor = routes[cli]
+                self.assertIn(question, ask)
+                self.assertIn(target, monitor)
+                self.assertTrue((root / "docs/runtimes" / target).is_file())
+        self.assertIn("shared folders only", skill.lower())
 
     def test_playbook_prepares_a_new_folder_without_replacing_an_existing_one(self):
         source = Path(__file__).resolve().parents[1]
@@ -139,6 +158,8 @@ class SetupSkillTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for index, row in enumerate(rows):
                 name, pair, trio = (cell.strip() for cell in row)
+                example = pair.strip("`").replace(" ", "/")
+                self.assertIn(f"{name} ({example})", skill)
                 self.assertNotIn(name, names)
                 names.add(name)
                 for count, cell in ((2, pair), (3, trio)):
@@ -262,7 +283,6 @@ class SetupSkillTests(unittest.TestCase):
         self.assertIn("between tasks", guide)
         skill = (source / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
         self.assertIn("several conversations", skill)
-        self.assertIn("other runtimes", skill)
         join = skill.split("## Join or resume")[1].split("## Create")[0]
         self.assertNotIn("Claude Code or Codex", join)
         self.assertNotIn("other runtimes", join)

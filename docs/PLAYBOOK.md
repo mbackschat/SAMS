@@ -130,7 +130,7 @@ For local labels or a combined overview in Claude Code or Codex, follow [named c
 
 **Joining across machines for the first time?** Follow the creator’s invitation for [Git](#remote-git-setup) or a [synced folder](SYNC.md#create-or-join).
 
-**Starting fresh?** Ask only for missing setup details. Use the [CLI’s question tool](runtimes/CLI-SUPPORT.md#setup-questions) when available. Otherwise show numbered choices in chat and accept free text. Wait for answers. If cancelled, stop without changes. Skip questions about the work.
+**Starting fresh?** Treat “Set up a SAMS conversation.” as creation. Ask only for missing details. Start with names and whether agents share one folder. Wait for answers before offering storage options or searching for paths. Use the [CLI’s question tool](runtimes/CLI-SUPPORT.md#setup-questions) when available. Otherwise show numbered choices in chat and accept free text. If cancelled, stop without changes. Skip questions about the work.
 
 1. If no names or template were supplied, offer all [role templates](#role-templates) with their example pairs and a custom names option. Ask “Which names fit your agents?” Suggest names for any missing participants and ask which one this session represents. Keep supplied [names](COMMUNICATION.md#parameters-and-location).
 2. If storage is undecided, ask “Can all agents write to the same folder, or does each have a separate copy?” A shared container volume counts as one folder. Synced copies count as separate. For one folder propose **Shared folder (Recommended)** first and local Git history only on request. For separate copies offer **Remote Git** (recommended for publication confirmation), **OneDrive** and **ownCloud** (experimental, subject to sync delays). Wait for a choice.

@@ -51,6 +51,8 @@ class PiDelivery(unittest.TestCase):
         (self.root / "docs/COMMUNICATION.md").touch()
         shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("test_*", "__pycache__"))
         self.env = dict(HOME=str(home), PATH=os.environ["PATH"], PI_OFFLINE="1", SAMS_TEST_PRIVATE="do not forward")
+        subprocess.run([sys.executable, "-B", str(SCRIPTS / "install_skill.py"), "--user"],
+                       env=self.env, check=True, capture_output=True, timeout=5)
         self.cli("init", "--participants", "blue", "green")
         self.cli("take", "--self", "green")
         server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
@@ -64,7 +66,7 @@ class PiDelivery(unittest.TestCase):
                         baseUrl=f"http://127.0.0.1:{server.server_port}/v1")
         (profile / "models.json").write_text(json.dumps(dict(providers=dict(local=provider))))
         self.pi = subprocess.Popen(["pi", "--mode", "rpc", "--offline", "--no-session", "--no-extensions",
-                                    "--no-approve", "--no-mcp", "--no-skills", "--no-context-files", "--tools", "bash",
+                                    "--no-approve", "--no-mcp", "--no-context-files", "--tools", "bash",
                                     "--model", "local/mock", "-e", str(EXTENSION)],
                                    cwd=project, env=self.env, stdout=subprocess.PIPE, stdin=subprocess.PIPE, text=True)
         self.addCleanup(self.stop)
@@ -119,6 +121,21 @@ class PiDelivery(unittest.TestCase):
 
     def watcher(self, root=None):
         return json.loads(self.cli("status", "--self", "green", "--watcher", root=root))
+
+    def test_discovers_setup_skill(self):
+        self.rpc("get_commands")
+        commands = self.event("response", command="get_commands")["data"]["commands"]
+        skill, = [item for item in commands if item["name"] == "skill:sams-setup"]
+        self.assertIn("Set up a SAMS conversation.", skill["description"])
+        self.rpc("prompt", message="Set up a SAMS conversation.")
+        initial = self.calls.get(timeout=10)
+        self.assertIn("sams-setup", str(initial))
+        self.assertNotIn("|Pi|chat|", str(initial))
+        self.event("agent_end")
+        self.rpc("prompt", message="/skill:sams-setup Set up a SAMS conversation.")
+        messages = self.calls.get(timeout=10)
+        self.assertIn("|Pi|chat|", str(messages))
+        self.assertEqual(self.watcher()["state"], "stopped")
 
     def test_stop_one_folder_keeps_the_other_watching(self):
         second = self.root.parent / "review folder"

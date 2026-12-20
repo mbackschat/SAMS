@@ -16,7 +16,7 @@ import tempfile
 import threading
 import time
 import unittest
-from urllib import request, error
+from urllib import request, error, parse
 
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -71,6 +71,9 @@ class OpenCodeDelivery(unittest.TestCase):
         self.env = dict(HOME=str(home), PATH=os.environ["PATH"], TERM="dumb", NO_COLOR="1", CI="1",
                         DO_NOT_TRACK="1", OPENCODE_DISABLE_AUTOUPDATE="1", OPENCODE_DISABLE_MODELS_FETCH="1",
                         OPENCODE_DISABLE_DEFAULT_PLUGINS="1")
+        subprocess.run([sys.executable, "-B", str(SCRIPTS / "install_skill.py"), "--user"],
+                       env=self.env, check=True, capture_output=True, timeout=5)
+        self.project = project
         self.cli("init", "--participants", "blue", "green")
         self.cli("take", "--self", "green")
         server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
@@ -144,6 +147,17 @@ class OpenCodeDelivery(unittest.TestCase):
 
     def watcher(self, root=None):
         return json.loads(self.cli("status", "--self", "green", "--watcher", root=root))
+
+    def test_discovers_setup_skill(self):
+        self.api(f"session/{self.session}/synthetic", dict(text="Set up a SAMS conversation.", resume=True))
+        messages = self.calls.get(timeout=8)
+        self.assertIn("sams-setup", str(messages))
+        self.assertNotIn("|OpenCode|`question`|", str(messages))
+        skills = self.api("skill?" + parse.urlencode({"directory": self.project}))["data"]
+        skill, = [item for item in skills if item["id"] == "sams-setup"]
+        self.assertIn("Set up a SAMS conversation.", skill["description"])
+        self.assertIn("|OpenCode|`question`|", skill["content"])
+        self.assertEqual(self.watcher()["state"], "stopped")
 
     def test_stop_one_folder_keeps_the_other_watching(self):
         second = self.root.parent / "review folder"

@@ -54,4 +54,4 @@ Check `mode=codex`, `owner=match`, `wake=configured`. Without `activeTurn`, repo
 
 ### Other CLIs
 
-[Pi](PI.md) and [OpenCode](OPENCODE.md) offer wake-up. Otherwise use [detection](OTHER.md) and check between tasks and after waits.
+For wake-up follow [Pi extension](PI.md) or [OpenCode plugin](OPENCODE.md). Otherwise use [detection](OTHER.md) and check between tasks and after waits.
