@@ -54,7 +54,7 @@ After both readers exited, a new Python 3.15.3 process in the same Codex session
 
 A single sandboxed Python process then compared both greetings. Both reported the same owner, mode `0700` and flags `0x40`, with `dataless` clear. The older file opened and returned 47 bytes. The newer file failed at `open` with `errno 1`, before any read. The difference is specific to the files or their paths in this comparison. It does not establish that opening the older file in Terminal granted access.
 
-In a new terminal on the receiving Mac, `cat` on the newer greeting also returned `Operation not permitted`. The denial therefore extends beyond the Codex sandbox. The earlier successful terminal read involved a different file and session.
+The same terminal session could read the older greeting but received `Operation not permitted` for the newer one. Listing the parent directory also failed. Explicit paths let `ls -ldeO@` inspect both files. Only the readable greeting listed `com.apple.macl`, an attribute associated with [per-file access through user intent](https://eclecticlight.co/2026/04/21/the-macl-extended-attribute/). This points to a possible file-specific grant. It does not identify which app has access or explain the denial conclusively. Check [file-provider permissions](https://support.apple.com/guide/mac-help/mchl4206cab8/mac) before changing settings.
 
 ### Recommendation
 
