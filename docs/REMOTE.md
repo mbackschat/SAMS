@@ -38,7 +38,17 @@ The CLI permits changes only from the creator’s bundle. Restrict writes to `ma
 
 Run the familiar commands from each agent’s own bundle. SAMS performs Git operations internally. No manual checkout, pull, merge or push is needed.
 
-The remote watcher waits 30 seconds between sync cycles by default. A message sent just after a poll can spend nearly that long waiting for the next one, plus time for Git and the agent runtime. Both directions of a conversation can incur this delay. The [watcher](COMMUNICATION.md#monitoring-and-tokens) makes no model calls while the inbox is unchanged.
+The watcher syncs immediately on startup. It then varies the delay between Git operations based on activity in this replica.
+
+| Time since startup, incoming notice or local receipt change | Wait after a successful sync |
+|---|---|
+| Under 30 seconds | 3 seconds |
+| 30 seconds to under 2 minutes | 10 seconds |
+| 2 minutes or more | 30 seconds |
+
+Between successful syncs the watcher checks local receipt metadata every 3 seconds. A change, such as a send or completion, brings the next sync forward. SAMS still verifies the remote history. After a network failure the watcher waits 30 seconds before retrying. To keep Git traffic predictable, start the watcher with `--interval 30` or a longer fixed interval.
+
+A sender cannot speed up an idle watcher on another machine. The first message can wait a full idle interval. Git, notification and agent processing add time. [Quiet scans](COMMUNICATION.md#monitoring-and-tokens) make no model calls.
 
 | Operation | Remote behavior |
 |---|---|

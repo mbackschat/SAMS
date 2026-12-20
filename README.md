@@ -207,7 +207,7 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 | Feature | [Shared folder](docs/PLAYBOOK.md#shared-folder-setup) | [Folder + Git history](docs/COMMUNICATION.md#local-git-history) | [Remote Git](docs/REMOTE.md) | [Containers on one volume](docs/CONTAINERS.md#docker) | [Containers on separate volumes](docs/CONTAINERS.md#rancher-managed-kubernetes-workloads) |
 |---|:---:|:---:|:---:|:---:|:---:|
 | Message delivery | 📁 Files | 📁 Files | 🔄 Git push and fetch | 📁 Files | 🔄 Git push and fetch |
-| [Watcher checks](docs/COMMUNICATION.md#monitoring-and-tokens) by default | Every 2 s | Every 2 s | Sync every 30 s | Every 2 s | Sync every 30 s |
+| [Watcher checks](docs/COMMUNICATION.md#monitoring-and-tokens) by default | Every 2 s | Every 2 s | [3–30 s](docs/REMOTE.md#day-to-day-operation) | Every 2 s | [3–30 s](docs/REMOTE.md#day-to-day-operation) |
 | [Claude Code](docs/runtimes/CLAUDE-CODE.md) and [Codex](docs/runtimes/CODEX.md) wake-up | ✅ | ✅ | ✅ After sync | 🟡 Requires runtime access | 🟡 After sync with runtime access |
 | [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) wake-up | 🟡 Opt in | 🟡 Opt in | ❌ Check manually | 🟡 Opt in | ❌ Check manually |
 | [Codex watcher supervision](docs/runtimes/CODEX.md#optional-macos-supervision) | 🟡 macOS | 🟡 macOS | ❌ | ❌ | ❌ |
@@ -222,7 +222,7 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 | Storage overhead | One folder | Folder + local history | Bundle per agent + remote | One volume + optional history | Volume per agent + remote |
 | Remote synchronization | ❌ | ❌ | ✅ Automatic | ❌ | ✅ Automatic |
 
-On macOS, file changes also trigger an immediate shared-folder scan. The intervals above describe detection. [Your CLI](#supported-coding-agents) determines when the agent sees the notice.
+On macOS, file changes also trigger an immediate shared-folder scan. Remote Git checks more often during active conversations. The first message after a long pause can still wait for the next idle check. [Your CLI](#supported-coding-agents) determines when the agent sees the notice.
 
 ### When to use each setup
 

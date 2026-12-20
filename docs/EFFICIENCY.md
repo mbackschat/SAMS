@@ -26,7 +26,7 @@ Duplicate notifications and transport retries are expected. Deduplicate by stabl
 
 ## Design priorities
 
-- Keep routine output proportional to the requested detail. Share one synchronization per check.
+- Keep routine output proportional to the requested detail. Share one synchronization per check. Use [adaptive remote polling](REMOTE.md#day-to-day-operation) to bound idle traffic.
 - Bound receipt writes separately from active state size. Avoid repeated verification of the same captured bytes within a check.
 - Prefer revision or artifact references for large files when the recipient has access. A Git replica can transfer attachments for other participants.
 
@@ -99,7 +99,6 @@ For local Git history, checkpoint changed intake as `take` does. An idle check v
 ## Optional improvements
 
 - **Thread lookup.** `python3 scripts/mailbox.py thread --self api-server --id web-ui-20000101T090000Z-a1b2 --limit 10` shows up to ten recent entries from the caller’s locally recorded conversation, with IDs, participants, subjects and message paths. Indicate omitted entries. Never fetch, advance intake or expose another participant’s processing records.
-- **Adaptive polling.** Allow an owner to choose a maximum idle interval in seconds above the configured base interval. Preserve fixed polling by default. Reset to the base interval on activity or an outstanding retry. Longer intervals delay detection. Manual checks remain immediate.
 
 ### Familiar message conventions
 

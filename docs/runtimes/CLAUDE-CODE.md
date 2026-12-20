@@ -33,7 +33,7 @@ Monitor delivers each `INBOX_CHANGED` line while the same watcher keeps running.
 
 ## Session changes
 
-With `--after-state`, [local file events](../COMMUNICATION.md#monitoring-and-tokens) wake the watcher on macOS. Shared folders have a two-second fallback and remote Git uses a 30-second default. The Background Bash watcher exits after one batch of arrivals. Claude must start the next watcher, even if the previous one exited while the conversation was being cleared. The printed `TAKE` and `REARM` commands are instructions for Claude. They do not execute themselves.
+With `--after-state`, [local file events](../COMMUNICATION.md#monitoring-and-tokens) wake the watcher on macOS. Shared folders have a two-second fallback and [remote Git](../REMOTE.md#day-to-day-operation) adjusts its polling delay to activity. The Background Bash watcher exits after one batch of arrivals. Claude must start the next watcher, even if the previous one exited while the conversation was being cleared. The printed `TAKE` and `REARM` commands are instructions for Claude. They do not execute themselves.
 
 | Event | Recovery |
 |---|---|
