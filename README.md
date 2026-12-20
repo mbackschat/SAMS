@@ -222,7 +222,7 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 | Storage overhead | One folder | Folder + local history | Bundle per agent + remote | One volume + optional history | Volume per agent + remote |
 | Remote synchronization | ❌ | ❌ | ✅ Automatic | ❌ | ✅ Automatic |
 
-On macOS, file changes also trigger an immediate shared-folder scan. Remote Git checks more often during active conversations. The first message after a long pause can still wait for the next idle check. [Your CLI](#supported-coding-agents) determines when the agent sees the notice.
+On macOS, file changes trigger an immediate shared-folder scan. [Remote Git](docs/REMOTE.md#day-to-day-operation) checks more often during active conversations. Codex can read a watcher’s delivery without a second fetch. The first message after a long pause can still wait for the next idle check.
 
 ### When to use each setup
 

@@ -148,14 +148,18 @@ def execute(args, source, *, binding=None):
     with lock(store.directory, timeout=31 if remote else 0):
         if binding:
             binding.validate(store)
-        if args.command == "check" and args.if_watcher is not None:
-            require(not remote and watcher_status(store, generation=args.if_watcher)["state"] == "running",
-                    "Stale notice. Verify monitoring before intake")
+        guarded = args.command == "check" and args.if_watcher is not None
+        if guarded:
+            watcher = watcher_status(store, generation=args.if_watcher)
+            require(watcher["state"] == "running", "Stale notice. Verify monitoring before intake")
+            if remote:
+                require(watcher["mode"] == "codex" and watcher["owner"] == "match",
+                        "Stale notice. Verify the owning Codex thread before intake")
         store.load()
         if args.command == "send" or (args.command in ("status", "check") and not remote):
             reconcile(store)
         pending = []
-        if remote and args.command == "status" and args.limit:
+        if remote and (guarded or (args.command == "status" and args.limit)):
             pending = local_queue(store)
         elif remote and args.command in ("take", "status", "check"):
             pending = synchronize(store) or []
@@ -163,7 +167,7 @@ def execute(args, source, *, binding=None):
         if args.command == "take":
             changed = take(store)
         elif args.command == "check":
-            changed = check(store, pending, preview_bytes=args.read)
+            changed = check(store, pending, preview_bytes=args.read, from_watcher=remote and guarded)
         elif args.command == "status" and args.summary:
             summary(store, pending)
         elif args.command == "status":

@@ -59,7 +59,7 @@ To add a role template, add one row to the [playbook table](docs/PLAYBOOK.md#rol
 - Keep first receipt writes incremental. Preserve [recovery](docs/COMMUNICATION.md#delivery-records) after a partial append, a full append without a state update and an interrupted replacement. Test both old and new recovery records.
 - Count bytes through the last LF. A running watcher rejects changes to the complete prefix it has seen. On restart, `--after-state` verifies the digest. Manual `--after` trusts the earlier content.
 - Keep local publication independent of Git. A failed checkpoint must leave the message delivered exactly once and repairable without resending. Test with unrelated changes staged in a surrounding checkout.
-- In remote mode confirm `SENT` only after a push or an equivalent fetch. A watcher can retry queued sends and import payloads before detection. Keep private participant records out of the remote, pin the exchange fingerprint, preserve single-writer ownership and verify replay after interruption.
+- In remote mode confirm `SENT` only after a push or an equivalent fetch. A watcher can retry queued sends and import payloads before detection. Keep private participant records out of the remote, pin the exchange fingerprint, preserve single-writer ownership and verify replay after interruption. Test that guarded Codex intake reads only verified local imports and refuses stale watchers. Ordinary checks must still synchronize.
 - Advance detection only after the hook succeeds. A failed queue call may already have reached the thread, so avoid automatic retries. Reconcile by message ID before repeating work. A notice grants no authority to act.
 
 ## Verification

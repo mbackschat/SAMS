@@ -322,6 +322,11 @@ def session_key(store, mode, *, launching=False):
     return digest(encode([store.exchange_id, store.who, claude, codex]))
 
 
+def replica_key(store):
+    from mailbox_store import digest, encode
+    return digest(encode([store.cfg[k] for k in ("remote", "anchor", "client")]))
+
+
 @contextmanager
 def register_watcher(store, args):
     """Lock a fresh record before publication so a restart never revives a stale PID."""
@@ -336,6 +341,16 @@ def register_watcher(store, args):
                   mode=mode, session=session_key(store, mode, launching=True))
     if args.notice_json:
         record["generation"] = args.generation
+    elif mode == "codex" and store.cfg["storage"] == "remote" and record["session"]:
+        from notify_codex import active_target
+        try:
+            active_target()
+        except ValueError:
+            # External queue targets cannot attest to this local watcher.
+            pass
+        else:
+            args.generation = record["generation"] = os.urandom(16).hex()
+            record["replica"] = replica_key(store)
     if args.codex_active or args.runtime == "codex":
         record["activeTurn"] = True
     if args.runtime == "codex":
@@ -392,6 +407,9 @@ def watcher_status(store, *, generation=None):
             "Misplaced watcher record")
     if generation is not None:
         require(generation == record.get("generation"), "Stale notice. Watcher changed")
+        if store.cfg["storage"] == "remote" or "replica" in record:
+            require(store.cfg["storage"] == "remote" and record.get("replica") == replica_key(store),
+                    "Stale notice. Replica changed")
     mode = record["mode"]
     key = session_key(store, mode)
     owner = "unknown"
@@ -428,6 +446,7 @@ def main(argv=None, *, binding=None):
     delivery.add_argument("--codex-active", action="store_true", help="Notify the current local Codex turn or use the idle queue")
     delivery.add_argument("--notice-json", action="store_true", help="Stream notices to a local runtime bridge over stdio")
     parser.add_argument("--runtime", choices=["pi", "opencode", "codex"])
+    parser.set_defaults(generation=None)
     args = parser.parse_args(argv)
     if args.notice_json or args.runtime:
         args.generation = os.urandom(16).hex()
@@ -505,6 +524,8 @@ def watch(root, args, hook, binding=None):
             if args.notify and args.notify.resolve() == Path(__file__).resolve().with_name("notify_codex.py"):
                 hook = [hook] if isinstance(hook, str) else hook
                 hook.extend(["--exchange-id", store.exchange_id])
+                if args.generation:
+                    hook.extend(["--if-watcher", args.generation])
             if args.notice_json:
                 require(store.cfg["storage"] != "remote", "Notice streams require local storage")
                 hook = stream_notice

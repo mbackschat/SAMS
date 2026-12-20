@@ -57,7 +57,8 @@ A sender cannot speed up an idle watcher on another machine. The first message c
 | `status --watcher` | Reads local watcher state without synchronizing. |
 | [`status --sent`](COMMUNICATION.md#check-a-sent-message) | Shows `UNKNOWN` for recipient intake. Receipts stay on the recipient’s machine. No synchronization. |
 | `take` | Synchronizes, records new messages and advances verified intake. Cached messages remain available while offline. |
-| `check` | Synchronizes once, records new messages and returns counts and a short preview. `SYNC_PENDING` means the results can be stale even with zero arrivals. |
+| Regular `check` | Synchronizes once, records new messages and returns counts and a short preview. `SYNC_PENDING` means the results can be stale even with zero arrivals. |
+| Codex notice with `check --if-watcher` | Records verified local arrivals without another fetch or push. `LOCAL watcher` identifies the result. The next sync picks up later messages and retries queued sends. |
 | `status` or `status --summary` | Retries synchronization and reports outstanding work and unconfirmed sends. Run `take` or `check` to record newly fetched messages. |
 | [`status --limit N`](COMMUNICATION.md#browse-outstanding-work) | Pages through local work using the last recorded publication confirmations. Makes no network calls. |
 | `mark`, `checkpoint` | Update only this participant’s local records and recovery note. To tell someone the outcome, send a reply. |
@@ -69,7 +70,7 @@ SAMS announces imported messages only after saving the matching Git progress. If
 
 The recipient can be offline when you send. After remote confirmation, it can collect the message later even if the sender has stopped. Until then, keep the sender’s original volume and allow its watcher or a command to synchronize again.
 
-If a sender stops after completing the local index entry but before saving its receipt, the sender’s next watcher poll, `check`, `take`, unpaged `status` or `send` recovers the publication under its original ID and attempts delivery. A partial entry stays unpublished. Preserve the original inputs and follow the `OUTGOING` procedure below.
+If a sender stops after completing the local index entry but before saving its receipt, the sender’s next watcher poll, regular `check`, `take`, unpaged `status` or `send` recovers the publication under its original ID and attempts delivery. A partial entry stays unpublished. Preserve the original inputs and follow the `OUTGOING` procedure below.
 
 | Signal | Action |
 |---|---|

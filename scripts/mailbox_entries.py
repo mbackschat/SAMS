@@ -179,7 +179,7 @@ def message_preview(data, limit=PREVIEW_SIZES[0]):
     return "TRUNCATED" if truncated else "FULL", json.dumps(text)
 
 
-def check(store, pending, *, preview_bytes=None):
+def check(store, pending, *, preview_bytes=None, from_watcher=False):
     preview = []
     arrivals = changes = 0
 
@@ -198,7 +198,9 @@ def check(store, pending, *, preview_bytes=None):
     changed = intake(store, record)
     print("NEW", arrivals, sep="\t")
     summary(store, pending)
-    # Reserve room for the six counts and MORE. JSON escapes control characters
+    if from_watcher:
+        print("LOCAL\twatcher")
+    # Reserve room for the counts, source and MORE. JSON escapes control characters
     # and non-ASCII text, so the read-mode row length is also its byte count.
     remaining = 8192 - 256
     shown = 0

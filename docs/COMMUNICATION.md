@@ -165,7 +165,7 @@ Append each attachment as a further space-separated relative link on the same li
 
 Never rewrite a published message or earlier index entry. Corrections use a new ID and identify what they supersede. A publication retry retains its original ID.
 
-In remote mode, `SENT` means the remote accepted publication. `QUEUED` means the local publication is durable and remote confirmation is outstanding. Preserve its ID. A later `send`, `check`, `take`, unpaged `status` or watcher poll can publish it without another prompt. Follow [remote recovery](REMOTE.md#recover-after-interruption). Never cancel a locally published message.
+In remote mode, `SENT` means the remote accepted publication. `QUEUED` means the local publication is durable and remote confirmation is outstanding. Preserve its ID. A later `send`, regular `check`, `take`, unpaged `status` or watcher poll can publish it without another prompt. Follow [remote recovery](REMOTE.md#recover-after-interruption). Never cancel a locally published message.
 
 Each destination may have one unfinished send. If confirmation is lost, run regular `status` first to reconcile publication, then `status --sent` to check your recorded IDs. Only if the result remains uncertain, inspect your own outgoing index for that recipient. A complete matching entry proves local publication. Preserve ambiguous results for reconciliation. Retry with `--id ID`, the original recipient and identical inputs. Identical retries return the same ID without duplicating the entry. Conflicts stop the retry. Omitting `--id` requests a new publication.
 
@@ -195,6 +195,8 @@ Use `status --self "$SELF_ID" --summary` for counts of pending and blocked work,
 At startup or after compaction follow [Monitoring and tokens](#monitoring-and-tokens). At subsequent safe boundaries use [routine checks](PLAYBOOK.md#routine-checks) or separate `take --self "$SELF_ID"` and `status --self "$SELF_ID"` calls even if no watcher notice arrived. Both intake paths scan all incoming streams and save all new fingerprints and intake boundaries together. Each stream preserves publication order. Across senders there is no global order. Cite prerequisite message IDs explicitly and verify dependencies before acting. Check actual results before repeating an interrupted action. Read the message and verify linked evidence before acting.
 
 `check --self "$SELF_ID"` takes new entries and reports six tab-separated counts in order. `NEW` counts valid arrivals in this pass. `PENDING`, `BLOCKED`, `OUTGOING`, `QUEUED` and `UNCONFIRMED` reflect the resulting work, including earlier requests. A valid arrival may also be pending. Blocked totals include malformed entries and conflicts.
+
+For a [remote Git notice](REMOTE.md#day-to-day-operation) with `--if-watcher`, a tab-separated `LOCAL watcher` row follows the counts. The check verifies the owning Codex thread, live watcher and replica, then records locally imported arrivals. Counts reflect the last local confirmations. Use regular `check` for a fresh sync.
 
 Up to ten `CHANGE` rows follow with outcome, sender, key and, for valid arrivals, the message path. A later conflict overrides an earlier success for the same key. `MORE` gives the omitted count. Limits apply only to the preview. Errors and synchronization warnings remain visible on stderr.
 

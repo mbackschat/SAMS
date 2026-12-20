@@ -6,7 +6,9 @@ from datetime import datetime, timezone
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -15,6 +17,7 @@ from unittest.mock import patch
 
 import mailbox_cli
 import mailbox_send
+import notify_codex
 import watch_inbox
 from mailbox_remote import Offline, Transport, watcher_sync
 
@@ -271,6 +274,71 @@ class RemoteTests(unittest.TestCase):
         self.repo.rename(self.base / "offline.git")
         summary = self.action("bob", "check", warning="SYNC_PENDING")
         self.assertIn("NEW\t0\nPENDING\t0\n", summary)
+
+    def test_codex_wake_checks_only_the_live_owners_verified_replica(self):
+        thread = "01234567-89ab-4cde-8012-3456789abcde"
+        root = self.base / "bob"
+        first = self.send()
+        args = ["--root", str(root), "--recipient", "bob", "--after-state",
+                "--notify", str(Path(notify_codex.__file__))]
+        notices = []
+
+        def deliver(command, *extra):
+            with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "", "")) as queue:
+                self.assertEqual(notify_codex.main([*command[1:], *extra]), 0)
+                notice = queue.call_args.args[0]
+                text = notice[notice.index("--message") + 1]
+                self.assertNotIn("Synthetic body", text)
+                check = shlex.split(text.splitlines()[-1])[2:]
+            self.assertEqual(check[:6], ["--root", str(root), "check", "--self", "bob", "--read"])
+            self.assertEqual(check[-2], "--if-watcher")
+            self.assertRegex(check[-1], "^[0-9a-f]{32}$")
+            if notices:
+                self.assertNotEqual(check[-1], notices[0][-1])
+                with redirect_stderr(io.StringIO()):
+                    self.assertEqual(mailbox_cli.main(notices[0]), 1)
+            notices.append(check)
+            with patch.dict(os.environ, CODEX_THREAD_ID="different"), redirect_stderr(io.StringIO()):
+                self.assertEqual(mailbox_cli.main(check), 1)
+            config = root / "state/exchange/config.json"
+            original = config.read_bytes()
+            config.write_text(json.dumps(dict(json.loads(original), anchor="0" * 40)))
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(mailbox_cli.main(check), 1)
+            config.write_bytes(original)
+            if len(notices) == 1:
+                self.send()
+                offline = self.repo.rename(self.base / "offline.git")
+                self.send("bob", "alice", label="QUEUED", warning="SYNC_PENDING")
+                self.repo.mkdir()
+            with patch.object(Transport, "network", side_effect=AssertionError("unexpected network")):
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    self.assertEqual(mailbox_cli.main(check), 0)
+                result = out.getvalue()
+            self.assertIn("LOCAL\twatcher", result)
+            self.assertIn("NEW\t1\n", result)
+            self.assertIn("UNTRUSTED\tFULL\t", result)
+            if len(notices) == 1:
+                self.assertIn(first, result)
+                self.assertIn("QUEUED\t1", result)
+                self.repo.rmdir()
+                offline.rename(self.repo)
+            else:
+                self.assertNotIn(first, result)
+                self.assertIn("QUEUED\t0", result)
+
+        with patch.dict(os.environ, CODEX_THREAD_ID=thread, MAILBOX_CODEX_THREAD_ID=thread,
+                        MAILBOX_CODEX_REMOTE="", MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV=""), \
+                patch.object(watch_inbox, "run_hook", deliver), patch.object(watch_inbox, "sleep", side_effect=KeyboardInterrupt), \
+                redirect_stdout(io.StringIO()):
+            for _ in range(2):
+                self.assertEqual(watch_inbox.main(args), 0)
+                with redirect_stderr(io.StringIO()):
+                    self.assertEqual(mailbox_cli.main(notices[-1]), 1)
+        self.assertEqual(len(notices), 2)
+        self.assertIn("NEW\t0", self.action("bob", "check"))
+        self.assertEqual(self.action("alice", "take").count("NEW\t"), 1)
 
     def test_replica_rejects_complete_bytes_beyond_last_import(self):
         mid = self.send()

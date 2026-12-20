@@ -67,9 +67,31 @@ def endpoint(root, url):
     return url
 
 
-class Transport(Repository):
-    def __init__(self, root, url):
+class Replica(Repository):
+    """Local Git confirmations remain readable even if a remote mount disappears."""
+
+    def __init__(self, root):
         super().__init__(root, "transport.git", 30)
+
+    def refs(self, prefix):
+        rows = self.git("for-each-ref", "--format=%(refname) %(objectname)", prefix + "/")
+        return {name[len(prefix)+1:]: oid for name, oid in
+                (row.split() for row in rows.decode().splitlines())}
+
+    def tree(self, commit):
+        files = {}
+        for row in self.git("ls-tree", "-rz", commit).split(b"\0"):
+            if row:
+                meta, name = row.split(b"\t", 1)
+                mode, kind, oid = meta.split()
+                require((mode, kind) == (b"100644", b"blob"), "Unexpected remote file mode")
+                files[name.decode("ascii")] = oid.decode()
+        return files
+
+
+class Transport(Replica):
+    def __init__(self, root, url):
+        super().__init__(root)
         self.url = endpoint(root, url)
 
     def environment(self):
@@ -87,11 +109,6 @@ class Transport(Repository):
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             raise Offline(f"Git {args[0]} failed. {git_hint(error)}") from error
 
-    def refs(self, prefix):
-        rows = self.git("for-each-ref", "--format=%(refname) %(objectname)", prefix + "/")
-        return {name[len(prefix)+1:]: oid for name, oid in
-                (row.split() for row in rows.decode().splitlines())}
-
     def fetch(self):
         self.network("fetch", "--quiet", "--prune", "--no-tags", "--no-recurse-submodules",
                      "--no-write-fetch-head", self.url, "+refs/heads/*:refs/remotes/mail/*")
@@ -100,16 +117,6 @@ class Transport(Repository):
     def push(self, branch):
         ref = "refs/heads/" + branch
         self.network("push", "--quiet", "--no-follow-tags", "--recurse-submodules=no", self.url, ref + ":" + ref)
-
-    def tree(self, commit):
-        files = {}
-        for row in self.git("ls-tree", "-rz", commit).split(b"\0"):
-            if row:
-                meta, name = row.split(b"\t", 1)
-                mode, kind, oid = meta.split()
-                require((mode, kind) == (b"100644", b"blob"), "Unexpected remote file mode")
-                files[name.decode("ascii")] = oid.decode()
-        return files
 
     def blob(self, oid):
         return self.git("cat-file", "blob", oid)
@@ -344,8 +351,7 @@ def local_queue(store):
     """Inspect cached publication confirmations without fetching or pushing."""
     reconcile(store)
     try:
-        repo = Transport(store.root, store.cfg["remote"])
-        _, confirmed = confirmed_tree(repo, store)
+        _, confirmed = confirmed_tree(Replica(store.root), store)
     except (OSError, subprocess.SubprocessError) as error:
         print(f"SYNC_PENDING\t{error}", file=sys.stderr)
         return [(mid, None) for mid, _ in pending_messages(store, {})]

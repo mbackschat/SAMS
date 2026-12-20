@@ -186,11 +186,31 @@ class ConversationTests(ContextFixture):
         self.assertEqual(self.overview()["alpha"]["state"], "suspended")
 
     def test_codex_notice_carries_the_generation_and_only_the_authorized_thread(self):
-        self.manage("bind", "codex", "--root", str(self.first), "--self", "b", "--name", "alpha")
+        self.verify_codex_notice(self.first)
+
+    def test_remote_codex_notice_requires_both_watcher_and_binding(self):
+        repo = self.root.parent / "messaging.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(repo)], check=True)
+        sender, recipient = (self.root.parent / name for name in ("sender", "recipient"))
+        for root in (sender, recipient):
+            (root / "docs").mkdir(parents=True)
+            for guide in ("PLAYBOOK.md", "COMMUNICATION.md"):
+                (root / "docs" / guide).touch()
+        self.root = sender
+        ready = self.call("init", "--self", "a", "--participants", "a", "b", "--remote", str(repo))
+        self.root = recipient
+        self.call("join", "--self", "b", "--remote", str(repo), "--exchange", ready.split()[-1])
+        self.root = sender
+        self.verify_codex_notice(recipient, remote=True)
+
+    def verify_codex_notice(self, recipient, remote=False):
+        self.manage("bind", "codex", "--root", str(recipient), "--self", "b", "--name", "alpha")
         self.action("send", "--subject", "ping", "--to", "b", who="a", body=b"ping")
         record = self.home / "queue.json"
         fake = self.home / "codex"
-        fake.write_text(f"#!{sys.executable}\nimport json,sys,pathlib\npathlib.Path({str(record)!r}).write_text(json.dumps(sys.argv))\n")
+        fake.write_text(f"#!{sys.executable}\nimport json,sys,pathlib\n"
+                        f"p=pathlib.Path({str(record)!r})\nt=p.with_suffix('.tmp')\n"
+                        "t.write_text(json.dumps(sys.argv))\nt.replace(p)\n")
         fake.chmod(0o755)
         self.env.update(PATH=str(self.home), MAILBOX_CODEX_THREAD_ID=str(uuid.uuid4()))
         for flag in ("--codex", "--codex-auto"):
@@ -209,17 +229,28 @@ class ConversationTests(ContextFixture):
                     if time.monotonic() >= deadline:
                         self.fail("No queue invocation")
                     time.sleep(0.05)
+                args = json.loads(record.read_text())
+                self.assertEqual(args[1:4], ["queue", "--thread", self.session])
+                notice = args[args.index("--message") + 1]
+                check = shlex.split(notice.splitlines()[-1])
+                self.assertIn("--generation", check)
+                self.assertIn("alpha", check)
+                self.assertNotIn("# ping", notice)
+                if remote:
+                    self.assertEqual(check[-4:-1], ["check", "--read", "--if-watcher"])
+                    result = subprocess.run(check, cwd=self.project, env=self.env, capture_output=True, timeout=5)
+                    self.assertEqual(result.returncode, 0, result)
+                    self.assertIn(b"LOCAL\twatcher", result.stdout)
+                    self.assertIn(b"UNTRUSTED\tFULL\t", result.stdout)
             finally:
                 p.terminate()
                 p.wait(4)
-        args = json.loads(record.read_text())
-        self.assertEqual(args[1:4], ["queue", "--thread", self.session])
-        check = shlex.split(args[args.index("--message") + 1].splitlines()[-1])
-        self.assertIn("--generation", check)
-        self.assertIn("alpha", check)
-        self.assertEqual(check[-2:], ["check", "--read"])
-        self.assertNotIn("# ping", args[args.index("--message") + 1])
         result = subprocess.run(check, cwd=self.project, env=self.env, capture_output=True, timeout=5)
+        if remote:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"Stale notice", result.stderr)
+            return
+        self.assertEqual(check[-2:], ["check", "--read"])
         self.assertEqual(result.returncode, 0, result)
         self.assertIn(b"PENDING\t1", result.stdout)
         self.assertIn(b"UNTRUSTED\tFULL\t", result.stdout)
