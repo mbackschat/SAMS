@@ -26,12 +26,16 @@ def arguments(argv):
     init.add_argument("--participants", nargs="+", type=participant_id, required=True, metavar="ID",
                       help="initial roster of at least two distinct IDs")
     init.add_argument("--storage", choices=("local", "git"))
-    init.add_argument("--remote", help="empty dedicated Git remote for an exchange across machines")
-    init.add_argument("--self", dest="who", type=participant_id, help="local writer for --remote")
+    location = init.add_mutually_exclusive_group()
+    location.add_argument("--sync-folder", type=Path, help="empty dedicated replicated folder outside the bundle")
+    location.add_argument("--remote", help="empty dedicated Git remote for an exchange across machines")
+    init.add_argument("--self", dest="who", type=participant_id, help="local writer for --remote or --sync-folder")
     add = commands.add_parser("add", help="add participant IDs to the current exchange")
     add.add_argument("--participants", nargs="+", required=True, type=participant_id, metavar="ID")
     join = commands.add_parser("join", help="claim an ID in a remote exchange from a fresh bundle")
-    join.add_argument("--remote", required=True)
+    location = join.add_mutually_exclusive_group(required=True)
+    location.add_argument("--remote")
+    location.add_argument("--sync-folder", type=Path, help="local replica of the creator's synced folder")
     join.add_argument("--self", dest="who", type=participant_id, required=True)
     join.add_argument("--exchange", required=True, help="fingerprint printed by the creator")
     doctor = commands.add_parser("doctor", help="test local writes and remote Git read access without syncing")
@@ -49,7 +53,7 @@ def arguments(argv):
         cmd.add_argument("--self", dest="who", type=participant_id, required=True)
         if name == "check":
             cmd.add_argument("--if-watcher", metavar="GENERATION",
-                             help="require the live watcher from the notice and skip remote Git sync")
+                             help="require the live watcher from the notice and use locally verified arrivals")
             cmd.add_argument("--read", nargs="?", type=int, choices=PREVIEW_SIZES, const=PREVIEW_SIZES[0],
                              help="include untrusted Markdown (default 1024 bytes per message, 8 KiB per check)")
         if name == "status":
@@ -107,6 +111,9 @@ def execute(args, source, *, binding=None):
         require(len(set(args.participants)) == len(args.participants), "Supply distinct participant IDs")
         with lock(root):
             cfg = configuration(root)
+            if cfg["storage"] == "sync":
+                from mailbox_sync_members import add
+                return add(root, cfg, args.participants)
             if cfg["storage"] == "remote":
                 from mailbox_remote import add_remote
                 cfg = add_remote(root, cfg, args.participants)
@@ -117,6 +124,12 @@ def execute(args, source, *, binding=None):
         return
     if args.command in ("init", "join"):
         with lock(root):
+            if args.sync_folder is not None:
+                from mailbox_sync_members import setup
+                require(args.who and getattr(args, "storage", None) is None,
+                        "Use --sync-folder with --self and without --storage")
+                setup(root, args)
+                return
             if args.command == "join" or args.remote is not None:
                 from mailbox_remote import setup
                 require(args.command == "join" or args.storage is None, "Choose --remote or --storage")
@@ -133,9 +146,13 @@ def execute(args, source, *, binding=None):
     cfg = configuration(root)
     store = Store(root, args.who, cfg)
     remote = cfg["storage"] == "remote"
+    synced = cfg["storage"] == "sync"
+    if remote or synced:
+        store.require_replica()
     if remote:
         from mailbox_remote import local_queue, synchronize
-        store.require_replica()
+    if synced:
+        import mailbox_sync
     if args.command == "status" and (args.watcher or args.sent is not None):
         if binding:
             binding.validate(store)
@@ -147,14 +164,21 @@ def execute(args, source, *, binding=None):
     draft = None
     if args.command == "checkpoint" and args.stdin:
         draft = (source or sys.stdin.buffer).read()
-    with lock(store.directory, timeout=31 if remote else 0):
+    guarded = args.command == "check" and args.if_watcher is not None
+    if synced and not guarded and (args.command in ("take", "check") or
+                                   (args.command == "status" and not args.limit)):
         if binding:
             binding.validate(store)
-        guarded = args.command == "check" and args.if_watcher is not None
+        mailbox_sync.synchronize(store)
+    if synced and args.command == "send":
+        return mailbox_sync.publish_message(store, args, source or sys.stdin.buffer, binding)
+    with lock(store.directory, timeout=31 if remote or synced else 0):
+        if binding:
+            binding.validate(store)
         if guarded:
             watcher = watcher_status(store, generation=args.if_watcher)
             require(watcher["state"] == "running", "Stale notice. Verify monitoring before intake")
-            if remote:
+            if remote or synced:
                 require(watcher["mode"] == "codex" and watcher["owner"] == "match",
                         "Stale notice. Verify the owning Codex thread before intake")
         store.load()
@@ -165,11 +189,16 @@ def execute(args, source, *, binding=None):
             pending = local_queue(store)
         elif remote and args.command in ("take", "status", "check"):
             pending = synchronize(store) or []
+        extra_bytes = 0
+        if synced and args.command in ("check", "status"):
+            pending, extra_bytes = mailbox_sync.local_queue(
+                store, details=not getattr(args, "limit", None), summary=args.command == "check" or args.summary)
         changed = False
         if args.command == "take":
             changed = take(store)
         elif args.command == "check":
-            changed = check(store, pending, preview_bytes=args.read, from_watcher=remote and guarded)
+            changed = check(store, pending, preview_bytes=args.read, from_watcher=(remote or synced) and guarded,
+                            extra_bytes=extra_bytes)
         elif args.command == "status" and args.summary:
             summary(store, pending)
         elif args.command == "status":

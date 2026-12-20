@@ -6,7 +6,7 @@ Work in absolute `$ROOT` as `$SELF_ID`. Limit access, e.g. `codex --add-dir /sha
 
 ## Start
 
-1. Read `state/exchange/config.json` and your `state/$SELF_ID.md` (empty means no handoff). Check folder, roster, storage and ownership. Stop before intake on pause, intentional stop, missing storage or uncertain ownership. Never initialize. For replicas see [remote setup](../REMOTE.md).
+1. Read `state/exchange/config.json` and your `state/$SELF_ID.md`. Check folder, roster, storage and ownership. Stop before intake on pause, intentional stop, missing storage or uncertain ownership. Never initialize. For replicas see [Git](../REMOTE.md) or [sync](../SYNC.md).
 2. Run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Match job, session, mode and target. Stop on busy or unclear ownership. For `owner=different` see [supervised Codex handoff](CODEX.md#optional-macos-supervision). Never kill by PID alone.
 3. Stop on integrity errors. For a **one-time check** run `python3 scripts/mailbox.py check --self "$SELF_ID" --read` and skip monitoring. Otherwise run `python3 scripts/mailbox.py take --self "$SELF_ID"`, then reuse a verified job or [start one](#monitor).
 4. Always recover prior work with `python3 scripts/mailbox.py status --self "$SELF_ID"`. Success can be silent. `PROCESSED` and `THROUGH` count bytes. Verify new jobs with `--watcher`. Report identity, blockers and delivery.

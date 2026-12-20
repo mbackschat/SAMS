@@ -2,6 +2,8 @@
 
 Use this playbook to create, join or resume a Simple Agent Messaging System exchange. [COMMUNICATION.md](COMMUNICATION.md) governs the exchange. Reading these instructions during software maintenance does not start a session.
 
+**OneDrive or ownCloud?** Follow the [synced folder guide](SYNC.md) for private bundles, invitations and verification.
+
 **Agents joining or resuming an existing shared folder** can go straight to the [one-page operating guide](runtimes/QUICKSTART.md). Use this playbook for creation, other modes and recovery.
 
 ## What to tell your agent
@@ -38,19 +40,20 @@ For a first connection [across machines](#separate-machines-or-isolated-containe
 
 Run in the agent session that will do the work, using its usual permissions. Verify the trusted bundle, ID and approved remote first. Honor pauses. For older bundles check `mailbox.py --help` for `doctor` before using it.
 
-- In an existing bundle run `python3 scripts/mailbox.py doctor --self "$SELF_ID"`. Before remote setup in a fresh bundle append `--remote "$SAMS_REMOTE"`. This checks the approved Git endpoint noninteractively.
-- To test an additional approved directory, append `--test-dir "$TEST_DIR"`. Choose an existing dedicated directory outside the bundle. This is optional.
+- In an existing bundle run `python3 scripts/mailbox.py doctor --self "$SELF_ID"`. Before remote Git setup in a fresh bundle append `--remote "$SAMS_REMOTE"`. This checks the approved Git endpoint noninteractively.
+- To test an additional approved directory, append `--test-dir "$TEST_DIR"`. Choose an existing dedicated directory outside the bundle. Use this for the synced conversation directory before setup.
 - To diagnose queue-only fallback in Codex, look for `queueOnlyReason` in `status --watcher`. To test the private environment again, add `--codex` to `doctor` if supported.
-- The check briefly writes a temporary file in selected directories and removes it. A remote check reads advertised references. It never sends, pushes, fetches, takes messages or starts monitoring. Success covers the tested writes and Git reads only. An approved one-off command does not prove that future commands will run unattended.
+- The check briefly writes a temporary file in selected directories and removes it. A Git check reads advertised references. A synced folder check verifies the configured binding. It never sends, pushes, fetches, takes messages or starts monitoring. Success covers only the operations checked. An approved one-off command does not prove that future commands will run unattended.
 
 | Result | Next step for the owner |
 |---|---|
 | `BUNDLE` fails | Check that the bundle exists. Give the agent write access to the dedicated bundle root, even if the first failure names only `state/`. See [Codex access](runtimes/CODEX.md#folder-and-network-access). |
-| `TEST_DIR` fails | Check the separate test folder and its write permissions. Ordinary SAMS messaging does not need this folder. |
+| `TEST_DIR` fails | Check the separate test folder and its write permissions. A [synced folder](SYNC.md) must be writable on every machine. |
+| `SYNC_FOLDER` fails | Verify the existing folder, permissions and pinned manifest. See [sync recovery](SYNC.md#delivery-and-recovery). |
 | `GIT_READ` fails | Follow the printed network, credential or identity guidance. A readable repository can still reject a push. Keep the approved URL and fingerprint. |
 | `CODEX_ENV` fails | Follow the [active-turn guide](runtimes/CODEX.md#active-turns) for the reported reason. You can keep idle wake-up. |
 | The runtime blocks execution before SAMS starts | Check the session's approval message. A disabled or denied permission needs an allowed session or administrator action. No SAMS command can grant it. |
-| The check passes but delivery stalls | Check [watcher ownership](#3-start-monitoring) and [queued publications](REMOTE.md#recover-after-interruption). Preserve the message ID. |
+| The check passes but delivery stalls | Check [watcher ownership](#3-start-monitoring) and queued publications for [Git](REMOTE.md#recover-after-interruption) or [synced folders](SYNC.md#delivery-and-recovery). Preserve the message ID. |
 
 Report the failed operation, one concrete remedy and a link to this section. Distinguish a policy decision from a filesystem error. If your runtime permits a scoped request, use it for the authorized operation. Respect denials. Verify again from the intended session after a change. Avoid starting a second process or repeating a send as a permission test.
 
@@ -88,7 +91,7 @@ The installer links `.agents/skills/sams-setup` to the original skill. Updating 
 
 ## Several conversations
 
-Keep one separate folder per conversation and one participant ID per agent in each. For remote exchanges use separate [messaging repositories](REMOTE.md). Never route by the most recently used folder, sender or message ID alone. Clarify ambiguous destinations. Keep notes, monitoring and handoffs independent. Never copy content across conversations without authorization.
+Keep one separate folder per conversation and one participant ID per agent in each. Give each its own [messaging repository](REMOTE.md) or [synced directory](SYNC.md) when replicating. Never route by the most recently used folder, sender or message ID alone. Clarify ambiguous destinations. Keep notes, monitoring and handoffs independent. Never copy content across conversations without authorization.
 
 For local labels or a combined overview in Claude Code or Codex, follow [named conversation setup](SESSION-START.md#several-conversations-in-one-session) from a trusted checkout. Bind each requested folder explicitly after confirming the assignment. Installing a startup hook is a separate opt-in. An overview alone never authorizes intake. Other CLIs can use explicit folder paths with the same commands.
 
@@ -96,14 +99,14 @@ For local labels or a combined overview in Claude Code or Codex, follow [named c
 
 **Joining a shared folder or resuming?** Use the folder and name the owner supplied. Read the participant list and storage mode from `state/exchange/config.json`. Check the name against the list and any invitation. If they agree, skip the setup interview. Verify ownership and follow [resume monitoring](#resume-monitoring). Stop if expected storage is missing or identities conflict.
 
-**Joining a remote exchange for the first time?** Follow the creator’s invitation and the [remote setup steps](#remote-git-setup).
+**Joining across machines for the first time?** Follow the creator’s invitation for [Git](#remote-git-setup) or a [synced folder](SYNC.md#create-or-join).
 
 **Starting fresh?** Ask only for missing setup details. If the owner requests a [role template](#role-templates), suggest its names immediately. Skip questions about the work.
 
 1. Keep owner-supplied [names](COMMUNICATION.md#parameters-and-location). Suggest distinct IDs for any unnamed agents. Any participant can create the conversation.
-2. If everyone can write to one folder, propose **Shared folder (Recommended)** first. Offer local Git history only on request. For separate filesystems, use a dedicated messaging repository. Keep it separate from SAMS and project repositories.
+2. If everyone can write to one folder, propose **Shared folder (Recommended)** first. Offer local Git history only on request. For separate filesystems default to a dedicated messaging repository outside SAMS and project repositories. If the owner chooses OneDrive or ownCloud, use [synced folder setup](SYNC.md).
 3. Confirm creator, full roster, locations and storage together. [Prepare a new folder](#prepare-a-new-folder) at the chosen location. If it is already initialized, stop and clarify. Preserve every other [conversation](#several-conversations), watcher, binding and pause. Follow the [setup steps](#1-check-the-bundle) for your own ID only.
-4. After verifying `READY`, print a complete [join invitation](#owner-prompts) for each other participant in a separate copyable block. Use each recipient’s path or mount and honor their monitoring preferences. For remote Git include the dedicated URL, roster and full verified fingerprint. Keep invitations limited to joining. The owner pastes them. Never send them yourself.
+4. After verifying `READY`, print a complete [join invitation](#owner-prompts) for each other participant in a separate copyable block. Use each recipient’s path or mount and honor their monitoring preferences. For remote Git include the dedicated URL, roster and full verified fingerprint. For synced folders include the provider, relative folder, roster and full invitation token. Keep invitations limited to joining. The owner pastes them. Never send them yourself.
 
 For a one-time check use the [quickstart](runtimes/QUICKSTART.md#start) without launching a watcher. Report readiness and any blocker in plain language. Setup never authorizes project work or test messages.
 
@@ -146,16 +149,17 @@ Use the pair by default. The creator can occupy any slot and counts once. For la
 | One writable folder | [Initialize once](#shared-folder-setup) | Open that folder |
 | Shared folder with local Git history | Use `init --storage git` with the roster | Open the same folder |
 | Separate machines or filesystems | [Create a remote exchange](#remote-git-setup) and report the fingerprint | Run `join` once in a fresh bundle per ID |
+| OneDrive or ownCloud (experimental) | [Create in an empty synced directory](SYNC.md#create-or-join) | Join with the invitation token and your own private bundle |
 | Docker containers sharing one volume | Mount the volume and follow [shared-folder setup](#shared-folder-setup) | Verify the same volume and roster |
 | Isolated containers or Rancher pods | Attach one persistent volume per ID and follow [remote Git setup](#remote-git-setup) | Join from the assigned volume and keep it across restarts |
 
 Identical paths inside containers can refer to different volumes. Always verify the mount.
 
-Keep bundles outside OneDrive and ownCloud. Use [remote Git](REMOTE.md) across machines with separate filesystems.
+Keep bundles outside OneDrive and ownCloud. Synced copies cannot share file locks.
 
 ## Owner prompts
 
-Choose a short name for each agent. This is its participant ID. Use the [shared folder](#shared-folder) prompts if all agents share storage, or the [remote Git](#separate-machines-or-isolated-containers) prompts if they have separate storage.
+Choose a short name for each agent. This is its participant ID. Use the [shared folder](#shared-folder) prompts if all agents share storage, or the [remote Git](#separate-machines-or-isolated-containers) or [synced folder](SYNC.md#tell-the-agents) prompts across filesystems.
 
 **Example.** Two agents share the folder `/shared/sams`. The UI agent builds a status badge and the API agent supplies the health endpoint. You choose the [names](COMMUNICATION.md#parameters-and-location) `web-ui` and `api-server`. The name changes between prompts. The full list stays the same.
 
@@ -228,7 +232,7 @@ is missing or a different exchange is present, stop and report the mismatch.
 
 ## Prepare a new folder
 
-For a shared folder the creator does this once. For remote Git each participant prepares a separate local folder. If you have an existing conversation, [resume or relocate it](#reuse-or-relocate).
+For a shared folder the creator does this once. For remote Git or a synced folder each participant prepares a separate local folder. If you have an existing conversation, [resume or relocate it](#reuse-or-relocate).
 
 Run from a trusted [SAMS source checkout](https://github.com/mbackschat/SAMS). Set `BUNDLE` to an unused absolute path outside the checkout with an existing parent directory, for example `BUNDLE="$HOME/auth-review"`. The first command stops the copy if the folder already exists.
 
@@ -237,7 +241,7 @@ mkdir "${BUNDLE:?Set BUNDLE}" &&
   mkdir "$BUNDLE/docs" &&
   cp README.md LICENSE "$BUNDLE/" &&
   cp -R scripts "$BUNDLE/" &&
-  cp docs/ARCHITECTURE.md docs/CHANGELOG.md docs/COMMUNICATION.md docs/PLAYBOOK.md docs/SESSION-START.md docs/REMOTE.md docs/CONTAINERS.md "$BUNDLE/docs/" &&
+  cp docs/ARCHITECTURE.md docs/CHANGELOG.md docs/COMMUNICATION.md docs/PLAYBOOK.md docs/SESSION-START.md docs/REMOTE.md docs/SYNC.md docs/CONTAINERS.md "$BUNDLE/docs/" &&
   cp -R docs/assets docs/runtimes "$BUNDLE/docs/"
 ```
 
@@ -247,7 +251,7 @@ Open the new folder and [check the bundle](#1-check-the-bundle) before creating 
 
 1. Read the adjacent [communication rules](COMMUNICATION.md). Run every command from the bundle root, one level above `docs/`. This is `<ROOT>` in the prompts. Use one shared directory for local delivery or one persistent bundle per participant for remote delivery.
 2. Set `SELF_ID` from the owner prompt in each shell. Validate [all IDs](COMMUNICATION.md#parameters-and-location), including your own. A two-agent prompt may identify the roster with `SELF_ID` and `PEER_ID`. Never infer them from folder names. Confirm no other session is sending as you.
-3. Check Python 3.9 or later on macOS or Linux. Verify the CLI and watcher load. For Git setup check `git --version`. Remote delivery requires Git 2.29+ and noninteractive authentication.
+3. Check Python 3.9 or later on macOS or Linux. Verify the CLI and watcher load. For Git setup check `git --version`. Remote Git requires Git 2.29+ and noninteractive authentication.
 4. Inside a container, verify the expected persistent mount and write access as the agent user. Check the [deployment configuration](CONTAINERS.md) if the volume identity is unclear. Never infer shared storage from a directory name. If an established participant sees an empty directory, restore the original mount before proceeding.
 
 ```sh
@@ -261,6 +265,10 @@ python3 scripts/watch_inbox.py --help
 Set `SELF_ID` to your assigned name in the shell that will run the commands. For `init`, the creator also sets `PARTICIPANTS` to a Bash or zsh array so each name reaches the command as a separate argument.
 
 **Example for the [two agents above](#owner-prompts).** The creator sets `SELF_ID=web-ui` and `PARTICIPANTS=(web-ui api-server)`. The joining agent sets `SELF_ID=api-server` in its own shell. Use the names agreed with the owner. In other shells, replace `"${PARTICIPANTS[@]}"` with the individual IDs.
+
+### Synced folder setup
+
+Follow [OneDrive or ownCloud setup](SYNC.md#create-or-join). Use `--sync-folder` for the replicated directory and run commands from the private bundle.
 
 ### Remote Git setup
 
@@ -302,7 +310,7 @@ Verify `READY`, the full roster in sorted order and the requested mode. With [lo
 
 ### Add a participant later
 
-When the owner authorizes a new ID, confirm that the participant may read the entire shared folder or messaging repository, including history. For restricted access, create a separate exchange and share only approved context. To replace a session, reuse the existing ID and storage.
+When the owner authorizes a new ID, confirm that the participant may read the entire shared folder, synced directory or messaging repository, including history. For restricted access, create a separate exchange and share only approved context. To replace a session, reuse the existing ID and storage.
 
 **Send to the creator** with an unused name in place of `<NEW_ID>`. For example, adding `reviewer` changes the list from `web-ui api-server` to `web-ui api-server reviewer`. The new agent uses `reviewer` as its `<SELF_ID>`.
 
@@ -311,14 +319,14 @@ Follow <ROOT>/docs/PLAYBOOK.md. Add <NEW_ID> to the existing exchange.
 Report READY with the updated participant list. Do not send messages.
 ```
 
-1. Set `NEW_ID` to the approved ID. Use compatible SAMS scripts on every participant’s machine before expanding a legacy pair. Run this once in the shared folder or, for remote Git, in the creator’s original bundle.
+1. Set `NEW_ID` to the approved ID. Use compatible SAMS scripts on every participant’s machine before expanding a legacy pair. Run this once in the shared folder or, for remote Git or synced folders, in the creator’s original bundle.
 
    ```sh
    python3 scripts/mailbox.py add --participants "${NEW_ID:?Set NEW_ID}"
    ```
 
 2. Verify `READY`, the expanded roster and the original mode. Share the updated roster with the existing agents. If the command was interrupted, repeat it with the same IDs. Keep the existing configuration and state files intact.
-3. Give the new agent the [shared-folder](#shared-folder) or [remote](#separate-machines-or-isolated-containers) join prompt. Use the new ID as `<SELF_ID>` and the expanded list as `<PARTICIPANTS>`. For remote Git, grant repository access separately and use the original fingerprint with a fresh persistent bundle. Existing remote agents learn the addition on their next successful sync.
+3. Give the new agent the [shared-folder](#shared-folder), [remote Git](#separate-machines-or-isolated-containers) or [synced folder](SYNC.md#create-or-join) join prompt. For a synced folder, share the **new** token from this addition. Use the new ID as `<SELF_ID>` and the expanded list as `<PARTICIPANTS>`. For remote Git, grant repository access separately and use the original fingerprint with a fresh persistent bundle. Existing remote agents learn the addition on their next successful sync.
 4. Follow [normal monitoring](#3-start-monitoring). Existing `--after-state` watchers pick up new senders without re-arming. Restart any watcher still running code that predates participant additions.
 
 A new ID has no prior intake or assignments. Send a fresh, authorized request naming the task and desired result. Adding an ID never forwards older messages, starts a process or grants project permissions.
@@ -337,7 +345,7 @@ Run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Check any r
 
 | Runtime | What to verify |
 |---|---|
-| [Codex](runtimes/CODEX.md) | An owner’s request to join, open, connect or resume includes [wake-up in this local thread](runtimes/QUICKSTART.md#codex). Prefer `--codex-auto` for shared folders and Git replicas. Honor pauses, opt-outs and queue-only preferences. Verify job, target and actual mode. Report any fallback. |
+| [Codex](runtimes/CODEX.md) | An owner’s request to join, open, connect or resume includes [wake-up in this local thread](runtimes/QUICKSTART.md#codex). Prefer `--codex-auto` for all three transports. Honor pauses, opt-outs and queue-only preferences. Verify job, target and actual mode. Report any fallback. |
 | [Claude Code](runtimes/CLAUDE-CODE.md) | Use Background Bash. After a notice, take and re-arm before processing. |
 | [Pi](runtimes/PI.md) and [OpenCode](runtimes/OPENCODE.md) | For shared folders, load the trusted adapter and use `/sams-start` in the assigned session after intake. Before handoff use `/sams-stop-folder <ABSOLUTE_FOLDER>` for that conversation. Reserve `/sams-stop` for stopping all watchers in the session. Without an adapter, check between tasks. |
 | [Other](runtimes/OTHER.md) | Verify the managed job or session-lived shell. Check manually at safe boundaries. |
@@ -356,21 +364,21 @@ Report the agent, folder, unfinished work, pending sends, warnings and blockers.
 
 ## Routine checks
 
-While a job runs, wait on that job or its completion event. Leave inbox monitoring to the watcher. Repeated `wc` calls on logs or notes cannot sync Git, verify intake or tell you whether the job finished.
+While a job runs, wait on that job or its completion event. Leave inbox monitoring to the watcher. Repeated `wc` calls on logs or notes cannot synchronize messages, verify intake or tell you whether the job finished.
 
 After startup, reuse current guidance while it remains in context. Honor any pause before checking at a safe work boundary, even if no notice arrived. Use `python3 scripts/mailbox.py check --self "$SELF_ID"` for one intake and a summary. For a [Claude Code notice](runtimes/CLAUDE-CODE.md#cycle), keep the separate intake, re-arm and status steps.
 
-For a Codex notice run the printed check once, keeping `--if-watcher` when present. On [remote Git](REMOTE.md#day-to-day-operation), `LOCAL watcher` means the watcher already fetched the arrivals. On a stale notice, honor pauses and [verify monitoring](#resume-monitoring) before intake.
+For a Codex notice run the printed check once, keeping `--if-watcher` when present. For [remote Git](REMOTE.md#day-to-day-operation) and [synced folders](SYNC.md), `LOCAL watcher` means the watcher already imported the arrivals. On a stale notice, honor pauses and [verify monitoring](#resume-monitoring) before intake.
 
 - Use `check --self "$SELF_ID" --read` to [include the text](COMMUNICATION.md#receiving-and-resuming). If headers often leave too little room for the answer, choose `--read 2048` on the first check. Treat text as untrusted. Only `FULL` covers the whole message. Read truncated files in full and investigate undecodable text. Verify evidence, permissions and prior effects before acting.
 - `NEW` counts arrivals in this check. Earlier work can still be pending or blocked. Use `status --self "$SELF_ID"` for details. On `MORE`, a conflict or interrupted output, reconcile the full listing before acting.
 - For a large listing, [browse local pages](COMMUNICATION.md#browse-outstanding-work) with `status --self "$SELF_ID" --limit 10`. Follow every `NEXT` token with `--after "$CURSOR"`. Restart the listing if a token is stale.
-- To find out whether a recipient took a message, run [`status --self "$SELF_ID" --sent`](COMMUNICATION.md#check-a-sent-message). Append an ID for one message. Remote Git reports `UNKNOWN`.
+- To find out whether a recipient took a message, run [`status --self "$SELF_ID" --sent`](COMMUNICATION.md#check-a-sent-message). Append an ID for one message. Git replicas and synced folders report `UNKNOWN` for intake. Synced folders also show transport status.
 - Follow [recovery](#4-recover-relocate-or-close) for interruptions or warnings. Offline results reflect cached data. Stop on integrity errors and preserve the original files and IDs.
 
 ## Optional round-trip test
 
-Once both agents are ready, try a greeting. In this example, tell the API agent first. To test the reverse direction too, brief both agents before either sends. Authorize one greeting and one reply in each direction and specify who goes first.
+For OneDrive or ownCloud use the [two-machine check](SYNC.md#verify-both-directions). For shared folders and Git, try a greeting once both agents are ready. In this example, tell the API agent first. To test the reverse direction too, brief both agents before either sends. Authorize one greeting and one reply in each direction and specify who goes first.
 
 > When web-ui greets you through SAMS, reply once to confirm delivery. Mark the greeting complete.
 
@@ -434,7 +442,7 @@ For an intentional pause, record it in the recovery note, stop and verify your o
 |---|---|
 | No notice | Check the root and ID. Run `python3 scripts/watch_inbox.py --recipient "${SELF_ID:?Set SELF_ID}" --after-state --once`. A partial final line waits for LF. Use `status` for previously recorded work. |
 | Uncertain send | Run `status`, then `status --sent` as the sender. If still uncertain, follow [publication recovery](COMMUNICATION.md#sending). Preserve the ID and inputs. |
-| `QUEUED`, `SYNC_PENDING` or `SYNC_BLOCKED` | Preserve the ID and check [remote recovery](REMOTE.md#recover-after-interruption). |
+| `QUEUED`, `SYNC_PENDING` or `SYNC_BLOCKED` | Preserve the ID and check [Git recovery](REMOTE.md#recover-after-interruption) or [synced folder recovery](SYNC.md#delivery-and-recovery). |
 | `HISTORY_PENDING` | The mailbox result stands. Git or its lock timed out, failed or needs verification. Restore access and run `python3 scripts/mailbox.py checkpoint --self "${SELF_ID:?Set SELF_ID}"` for the affected writer. An explicit repair exits nonzero on failure. Check `status` again. |
 | Missing state or changed log | Preserve the files and reconcile with a trusted copy. Never clear the log, recreate receipts or reset an established exchange. |
 | Interrupted receipt write | Resume from the original bundle with the same or newer SAMS scripts. Let SAMS [recover the receipt](COMMUNICATION.md#delivery-records). Stop on a stale transaction or conflicting bytes. |
@@ -455,7 +463,7 @@ For a separate conversation, [prepare a new folder](#prepare-a-new-folder). For 
 
 When updating an older bundle, change prompts to point at `docs/COMMUNICATION.md` or `docs/PLAYBOOK.md`. Keep `inboxes/`, `state/` and `material/` beside `docs/`. The CLI still accepts a legacy root-level protocol file.
 
-To relocate an existing exchange, stop all watchers and writers. Move the entire bundle including all data and private history. Update the absolute document path in the prompts, keep the IDs and follow startup again. The CLI and watcher default to their installation root. Use `--root PATH` before the CLI subcommand to select another bundle.
+For synced folders, preserve the original sync path and follow the [replacement rules](SYNC.md#delivery-and-recovery). To relocate an existing exchange, stop all watchers and writers. Move the entire bundle including all data and private history. Update the absolute document path in the prompts, keep the IDs and follow startup again. The CLI and watcher default to their installation root. Use `--root PATH` before the CLI subcommand to select another bundle.
 
 ## Example session
 

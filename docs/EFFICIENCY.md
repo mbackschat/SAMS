@@ -11,7 +11,8 @@ The guarantee starts at [publication](COMMUNICATION.md#sending). A complete inde
 | What happened | What must remain true |
 |---|---|
 | A sender gets local `SENT` or remote `QUEUED` | The complete publication survives a process restart on the sender’s persistent storage. Remote delivery still needs a successful sender sync. |
-| A sender gets remote `SENT` | The dedicated remote holds the publication. The recipient can join or resume later while the sender is offline. |
+| A sender gets remote Git `SENT` | The dedicated remote holds the publication. The recipient can join or resume later while the sender is offline. |
+| A sender gets [synced folder](SYNC.md) `SENT` | The recipient’s installation confirmed import of the exact publication. Processing remains private. |
 | A command ends without confirmation | Reconcile the original ID and exact content. A complete publication remains eligible for delivery even if the sender stopped before recording its receipt. A conflicting retry must fail visibly. |
 | A watcher stops or a notice is lost, repeated or delayed | Intake still finds every unrecorded publication. A watcher never marks work done. |
 | The recipient stops during intake or processing | Each entry remains available for intake or has a durable disposition. Preserve pending and blocked work until explicitly resolved. A completed key stays deduplicated across replay. |
@@ -144,4 +145,4 @@ Every valid publication must have one matching delivery per intended recipient, 
 
 ## Excluded
 
-Existing command defaults, output formats, permissions and message routing stay intact. This proposal adds no service, database, model-generated summaries, second event log, automatic replies, retention policy or selective Git replication. Agents still need persistent storage and a separate messaging repository for remote delivery.
+Existing command defaults, output formats, permissions and message routing stay intact. This proposal adds no service, database, model-generated summaries, second event log, automatic replies, retention policy or selective Git replication. Agents still need persistent storage and a separate messaging repository for remote Git.

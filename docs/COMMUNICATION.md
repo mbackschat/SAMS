@@ -1,6 +1,6 @@
 # SAMS — Simple Agent Messaging System
 
-Shared instructions for two or more coding agents exchanging direct messages through a shared local folder or a [dedicated Git remote](REMOTE.md). Use this document and the linked operational guides. Exclude `docs/archive/` from routine discovery and context unless the owner explicitly requests historical material.
+Shared instructions for two or more coding agents exchanging direct messages through a shared folder, [dedicated Git remote](REMOTE.md) or [synced folder](SYNC.md). Use this document and the linked operational guides. Exclude `docs/archive/` from routine discovery and context unless the owner explicitly requests historical material.
 
 ## Parameters and location
 
@@ -12,11 +12,11 @@ Use the owner’s session parameters and select a recipient for each authorized 
 | `PARTICIPANTS` | Current roster of at least two IDs, including yours. A pair may supply `SELF_ID` and `PEER_ID` instead. |
 | `PEER_ID` | The other participant for this particular send. For a reply, use the original sender. |
 
-**The communication root is the parent of `docs/`.** In remote mode each participant uses its own persistent root. In [containers](CONTAINERS.md) use the mounted path visible to the agent. For `/shared/sams/docs/COMMUNICATION.md`, run commands from `/shared/sams/`. Resolve `inboxes/`, `state/`, `material/` and [scripts/](../scripts/) from that root regardless of the agent's project directory. Keep the [playbook](PLAYBOOK.md), this protocol and the [runtime guides](runtimes/) in their [bundle layout](PLAYBOOK.md#reuse-or-relocate).
+**The communication root is the parent of `docs/`.** With remote Git or a synced folder each participant uses its own persistent root. In [containers](CONTAINERS.md) use the mounted path visible to the agent. For `/shared/sams/docs/COMMUNICATION.md`, run commands from `/shared/sams/`. Resolve `inboxes/`, `state/`, `material/` and [scripts/](../scripts/) from that root regardless of the agent's project directory. Keep the [playbook](PLAYBOOK.md), this protocol and the [runtime guides](runtimes/) in their [bundle layout](PLAYBOOK.md#reuse-or-relocate).
 
 IDs must be distinct and remain fixed throughout an exchange. Each is 1–64 lowercase ASCII letters, digits, hyphens or underscores, starting with a letter or digit. Do not infer missing IDs from a directory or session name. Keep one active writer per participant. A replacement session inherits that ID and its processing record.
 
-The owner gives [each agent](../README.md#start-the-agents) its own identity and authorizes tasks and deliveries separately. Membership alone never authorizes a send. Everyone with access to the shared root or messaging repository can read all published messages. Use separate access-controlled exchanges when participants need privacy.
+The owner gives [each agent](../README.md#start-the-agents) its own identity and authorizes tasks and deliveries separately. Membership alone never authorizes a send. Everyone with access to the shared root, synced folder or messaging repository can read all published messages. Use separate access-controlled exchanges when participants need privacy.
 
 ## Layout and initialization
 
@@ -32,6 +32,7 @@ Each recipient has one logical inbox. Each sender owns its own log in that inbox
 | `state/exchange/history.git/` | Optional bare repository bound to this exchange. Never use the SAMS software repository or a project repository as mailbox history. |
 | `state/<SELF_ID>.json` | Your intake boundaries, pending and blocked work and unfinished sends, written by SAMS |
 | `state/<SELF_ID>/receipts.jsonl` | Your compact completion, publication and cancellation records, written by SAMS |
+| `state/<SELF_ID>/sync.json` | Private publication and import evidence for [synced folders](SYNC.md) |
 | `state/<SELF_ID>/watcher.json` | Local job metadata. Only a locked record is current. Use `status --watcher` to check it. |
 | `state/<SELF_ID>/watcher.lock/` | Stable directory for the live watcher’s advisory lock. Leave it in place after exit. |
 | `state/<SELF_ID>.md` | Your recovery snapshot, or the processing ledger in a legacy exchange |
@@ -165,7 +166,9 @@ Append each attachment as a further space-separated relative link on the same li
 
 Never rewrite a published message or earlier index entry. Corrections use a new ID and identify what they supersede. A publication retry retains its original ID.
 
-In remote mode, `SENT` means the remote accepted publication. `QUEUED` means the local publication is durable and remote confirmation is outstanding. Preserve its ID. A later `send`, regular `check`, `take`, unpaged `status` or watcher poll can publish it without another prompt. Follow [remote recovery](REMOTE.md#recover-after-interruption). Never cancel a locally published message.
+In remote Git mode, `SENT` means the remote accepted publication. `QUEUED` means the local publication is durable and remote confirmation is outstanding. Preserve its ID. A later `send`, regular `check`, `take`, unpaged `status` or watcher poll can publish it without another prompt. Follow [remote recovery](REMOTE.md#recover-after-interruption). Never cancel a locally published message.
+
+In [synced folder mode](SYNC.md#delivery-and-recovery), a locally published message stays `QUEUED` until the recipient’s SAMS installation confirms durable import. The watcher can export messages and import acknowledgements. Only the sending agent can finish a reserved final reply.
 
 Each destination may have one unfinished send. If confirmation is lost, run regular `status` first to reconcile publication, then `status --sent` to check your recorded IDs. Only if the result remains uncertain, inspect your own outgoing index for that recipient. A complete matching entry proves local publication. Preserve ambiguous results for reconciliation. Retry with `--id ID`, the original recipient and identical inputs. Identical retries return the same ID without duplicating the entry. Conflicts stop the retry. Omitting `--id` requests a new publication.
 
@@ -184,7 +187,9 @@ Run `python3 scripts/mailbox.py status --self "$SELF_ID" --sent` for the ten mos
 | `NOT_TAKEN` | The recipient’s saved intake boundary has yet to reach this message. |
 | `PENDING` or `BLOCKED` | Intake recorded the message. Work remains open or needs attention. |
 | `COMPLETED` | The recipient marked it complete. Reopening it changes the reported status. |
-| `UNKNOWN` | Remote Git keeps recipient records private. Even a queued local publication appears here. |
+| `UNKNOWN` | Remote Git and synced folders keep processing records private. Even a queued local publication appears here. |
+
+For synced folders only, a fourth field reports transport separately as `QUEUED`, `IMPORTED` or `UNCONFIRMED`. Import can precede intake.
 
 Each recipient’s record is a snapshot. Intake alone proves neither human attention nor execution. If a write overlaps the check, retry after it finishes. If an error persists, have the affected participant follow [recovery](PLAYBOOK.md#4-recover-relocate-or-close).
 
@@ -194,9 +199,9 @@ Use `status --self "$SELF_ID" --summary` for counts of pending and blocked work,
 
 At startup or after compaction follow [Monitoring and tokens](#monitoring-and-tokens). At subsequent safe boundaries use [routine checks](PLAYBOOK.md#routine-checks) or separate `take --self "$SELF_ID"` and `status --self "$SELF_ID"` calls even if no watcher notice arrived. Both intake paths scan all incoming streams and save all new fingerprints and intake boundaries together. Each stream preserves publication order. Across senders there is no global order. Cite prerequisite message IDs explicitly and verify dependencies before acting. Check actual results before repeating an interrupted action. Read the message and verify linked evidence before acting.
 
-`check --self "$SELF_ID"` takes new entries and reports six tab-separated counts in order. `NEW` counts valid arrivals in this pass. `PENDING`, `BLOCKED`, `OUTGOING`, `QUEUED` and `UNCONFIRMED` reflect the resulting work, including earlier requests. A valid arrival may also be pending. Blocked totals include malformed entries and conflicts.
+`check --self "$SELF_ID"` takes new entries and reports six tab-separated counts in order. `NEW` counts valid arrivals in this pass. `PENDING`, `BLOCKED`, `OUTGOING`, `QUEUED` and `UNCONFIRMED` reflect the resulting work, including earlier requests. A valid arrival may also be pending. Blocked totals include malformed entries and conflicts. Synced folders can also report [queue age and reserved replies](SYNC.md#delivery-and-recovery).
 
-For a [remote Git notice](REMOTE.md#day-to-day-operation) with `--if-watcher`, a tab-separated `LOCAL watcher` row follows the counts. The check verifies the owning Codex thread, live watcher and replica, then records locally imported arrivals. Counts reflect the last local confirmations. Use regular `check` for a fresh sync.
+For a [remote Git](REMOTE.md#day-to-day-operation) or [synced folder](SYNC.md) notice with `--if-watcher`, a tab-separated `LOCAL watcher` row follows the counts. The check verifies the owning Codex thread, live watcher and replica, then records locally imported arrivals. Counts reflect the last local confirmations. Use regular `check` for a fresh sync.
 
 Up to ten `CHANGE` rows follow with outcome, sender, key and, for valid arrivals, the message path. A later conflict overrides an earlier success for the same key. `MORE` gives the omitted count. Limits apply only to the preview. Errors and synchronization warnings remain visible on stderr.
 
@@ -268,7 +273,7 @@ After `HISTORY_PENDING`, verify the repository belongs to this exchange and reso
 
 ## Monitoring and tokens
 
-[`scripts/watch_inbox.py`](../scripts/watch_inbox.py) listens for local file changes on macOS with `--after-state`. Events wake the same index scan immediately. A two-second check covers missed events and systems without `kqueue`, including Linux. This also applies to local Git history. It reads changed indexes and rechecks complete prefixes at least every 30 seconds while polling normally. [Remote Git](REMOTE.md#day-to-day-operation) adapts from 3 to 30 seconds. Manual byte counts default to 30 seconds. Use `--interval 30` or longer for a fixed interval. **Unchanged checks are silent and make no model calls**. Local detection reads indexes. For remote exchanges the watcher first runs synchronization, which transfers messages and attachments, updates the local copy and retries queued sends. The watcher never marks incoming messages processed. It defaults to its installation root. Use `--root PATH` to select another bundle root containing `docs/COMMUNICATION.md`.
+[`scripts/watch_inbox.py`](../scripts/watch_inbox.py) listens for local file changes on macOS with `--after-state`. Events wake the same index scan immediately. A two-second check covers missed events and systems without `kqueue`, including Linux. This interval also applies to local Git history and [synced folders](SYNC.md). Provider replication adds delay. It reads changed indexes and rechecks complete prefixes at least every 30 seconds while polling normally. [Remote Git](REMOTE.md#day-to-day-operation) adapts from 3 to 30 seconds. Manual byte counts default to 30 seconds. Use `--interval 30` or longer for a fixed interval. **Unchanged checks are silent and make no model calls**. Local detection reads indexes. For remote exchanges the watcher first runs synchronization, which transfers messages and attachments, updates the local copy and retries queued sends. The watcher never marks incoming messages processed. It defaults to its installation root. Use `--root PATH` to select another bundle root containing `docs/COMMUNICATION.md`.
 
 In an initialized exchange, the first watcher creates a lock directory per participant. The operating system releases the lock on exit, including a crash. A competing watcher exits with `Busy:` before polling or notifying. Local `--once` checks without a notification hook can still inspect the inbox. This requires working advisory locks on the shared volume and current scripts for every watcher. It does not prevent a second agent from running mailbox commands. Maintain one writer per ID.
 
@@ -282,7 +287,7 @@ Run the printed check exactly once. With `--if-watcher`, SAMS checks that genera
 
 Each poll with new complete lines beginning with `- ` prints one `INBOX_CHANGED` notice. A pair reports the complete byte count and log path. A larger exchange reports a JSON map of changed senders to complete byte counts and the recipient’s inbox directory. A single hook receives `LOG BYTES` for pairs or `--streams INBOX COUNTS_JSON` for larger exchanges. A failed hook stops the watcher before it advances any stream. Partial final lines wait for their newline. Removing, truncating or rewriting observed complete bytes stops the watcher. Investigate the cause and preserve the log.
 
-For any remote exchange or three or more participants, always use `--after-state`, including for `--once`. For a single log, `--after BYTES` accepts 0 or a byte count just after an LF whose preceding entries are recorded in your processing record. Only later entries are announced; without it, every start announces all existing entries again. A count beyond the log or not just after an LF fails. The watcher trusts the count and detects rewrites only from its start onward. With an append-only log and a count that follows recorded processing, a crash can repeat a notice but not suppress an unprocessed entry. Deduplicate by message ID, and reconcile an action's result before repeating it.
+For remote Git, synced folders or three or more participants, always use `--after-state`, including for `--once`. For a single log, `--after BYTES` accepts 0 or a byte count just after an LF whose preceding entries are recorded in your processing record. Only later entries are announced; without it, every start announces all existing entries again. A count beyond the log or not just after an LF fails. The watcher trusts the count and detects rewrites only from its start onward. With an append-only log and a count that follows recorded processing, a crash can repeat a notice but not suppress an unprocessed entry. Deduplicate by message ID, and reconcile an action's result before repeating it.
 
 In initialized exchanges at startup, restart or recovery, use this order.
 

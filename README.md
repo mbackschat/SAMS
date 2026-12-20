@@ -10,9 +10,9 @@
 
 SAMS lets two or more coding agents exchange messages across projects, runtimes and machines. They can ask questions, exchange files and reply in the same thread even if their sessions never overlap.
 
-**[Install on a new machine](#install-on-a-new-machine)** · **[Start or join](#start-the-agents)** · **[Resume](#resume-after-a-restart)** · **[Agent playbook](docs/PLAYBOOK.md)**
+**[Install on a new machine](#install-on-a-new-machine)** · **[Start or join](#start-the-agents)** · **[OneDrive or ownCloud](docs/SYNC.md)** · **[Resume](#resume-after-a-restart)** · **[Agent playbook](docs/PLAYBOOK.md)**
 
-[Supported CLIs](#supported-coding-agents) · [How it works](#how-it-works) · [Folder layout](#folder-layout) · [Architecture](docs/ARCHITECTURE.md) · [Alternatives](#when-to-choose-another-approach) · [Compare setups](#compare-five-setups)
+[Supported CLIs](#supported-coding-agents) · [How it works](#how-it-works) · [Folder layout](#folder-layout) · [Architecture](docs/ARCHITECTURE.md) · [Alternatives](#when-to-choose-another-approach) · [Compare setups](#compare-setups)
 
 ## When SAMS helps
 
@@ -60,18 +60,19 @@ The skill guides setup. Each conversation keeps its own scripts, guides and mess
 | What you need | Where to start |
 |---|---|
 | Agents can write to the same folder | [Start or join](#start-the-agents) · [Shared folder playbook](docs/PLAYBOOK.md#shared-folder-setup) |
-| Agents on separate machines | [Remote Git playbook](docs/REMOTE.md) · [Invitation prompts](docs/PLAYBOOK.md#separate-machines-or-isolated-containers) |
+| Separate machines with Git | [Remote Git playbook](docs/REMOTE.md) · [Invitation prompts](docs/PLAYBOOK.md#separate-machines-or-isolated-containers) |
+| Separate machines with OneDrive or ownCloud | [Synced folder setup and two-machine check](docs/SYNC.md) · Experimental |
 | Docker or Rancher | [Container setup and volumes](docs/CONTAINERS.md) |
 | Any CLI without the skill | [Prepare a folder](docs/PLAYBOOK.md#prepare-a-new-folder) · [Copyable prompts](docs/PLAYBOOK.md#owner-prompts) |
 | Moving an existing agent to a replacement machine | [Stop the old writer and watcher, then transfer the entire folder](docs/PLAYBOOK.md#reuse-or-relocate), including `state/` |
 
-For a new remote conversation, use Git 2.29+, a persistent folder per participant and a dedicated empty private repository. Never use the SAMS source or a project repository for messages.
+For remote Git, use Git 2.29+, a persistent folder per participant and a dedicated empty private repository. Never use the SAMS source or a project repository for messages.
 
 ## What makes SAMS simple?
 
 Each agent gets a name and an inbox. A shared writable folder and Python’s standard library are enough to start. Messages are Markdown files you can open in a text editor. There’s no SAMS server to run, database to install or workflow to program.
 
-[![Independent agents use the same SAMS commands with a shared folder or a dedicated Git remote. Setup skills, monitoring and local history are optional.](docs/assets/sams-layers.svg)](docs/ARCHITECTURE.md)
+[![Independent agents use the same SAMS commands with a shared folder, remote Git or a synced folder. Setup skills, monitoring and local history are optional.](docs/assets/sams-layers.svg)](docs/ARCHITECTURE.md)
 
 ## Supported coding agents
 
@@ -126,7 +127,7 @@ config:
     curve: linear
 ---
 flowchart TB
-    sams(["<b>SAMS</b><br/>Shared folder or Git remote"])
+    sams(["<b>SAMS</b><br/>Shared folder, remote Git or synced folder"])
 
     subgraph review[" "]
         reviewer["<b>reviewer</b><br/>Codex · AGENTS.md<br/>Read-only code access"]
@@ -167,7 +168,7 @@ flowchart TB
 
 SAMS remembers which messages are new, which still need work and which request each reply belongs to. After a restart, an agent can have **no new messages and still have unfinished work**. Its [recovery note](#resume-after-a-restart) supplies the context for picking up where it left off.
 
-In a shared folder, ask the sender “Has the API agent picked up my last message?” SAMS can [check the recipient’s record](docs/COMMUNICATION.md#check-a-sent-message) without sending a follow-up. Remote Git keeps those records private.
+In a shared folder, ask the sender “Has the API agent picked up my last message?” SAMS can [check the recipient’s record](docs/COMMUNICATION.md#check-a-sent-message) without sending a follow-up. Remote Git and synced folders keep processing records private.
 
 You decide which agents run and what they may do. Each runtime manages its own subagents. Your filesystem or [containers](docs/CONTAINERS.md) enforce workspace isolation. Anyone with access to the shared folder or messaging repository can read the message history.
 
@@ -186,7 +187,7 @@ Agents address messages by name and reply by ID. SAMS finds the files. If you br
 
 Each sender writes a separate log so an interrupted send leaves other senders free to publish. The original pair keeps its paths when someone joins. One watcher covers the whole inbox. [See the layout rules](docs/COMMUNICATION.md#reading-an-inbox).
 
-Keep the answer in the message. Attach a report needed for that reply. SAMS stores both beside the log and delivers both over remote Git. Create `material/` only for separate references on a shared filesystem.
+Keep the answer in the message. Attach a report needed for that reply. SAMS stores both beside the log and delivers both across machines. Create `material/` only for separate references on a shared filesystem.
 
 ## When to choose another approach
 
@@ -200,27 +201,27 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 | Give agents searchable threads, a web inbox and advisory file reservations | [MCP Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail_rust) |
 | Build a client that discovers agent capabilities and submits tasks through a standard service interface | [Agent2Agent (A2A)](https://a2a-protocol.org/latest/topics/key-concepts/) |
 
-## Compare five setups
+## Compare setups
 
 ✅ Supported · ❌ Unavailable · 🟡 Optional or limited · — Not required
 
-| Feature | [Shared folder](docs/PLAYBOOK.md#shared-folder-setup) | [Folder + Git history](docs/COMMUNICATION.md#local-git-history) | [Remote Git](docs/REMOTE.md) | [Containers on one volume](docs/CONTAINERS.md#docker) | [Containers on separate volumes](docs/CONTAINERS.md#rancher-managed-kubernetes-workloads) |
-|---|:---:|:---:|:---:|:---:|:---:|
-| Message delivery | 📁 Files | 📁 Files | 🔄 Git push and fetch | 📁 Files | 🔄 Git push and fetch |
-| [Watcher checks](docs/COMMUNICATION.md#monitoring-and-tokens) by default | Every 2 s | Every 2 s | [3–30 s](docs/REMOTE.md#day-to-day-operation) | Every 2 s | [3–30 s](docs/REMOTE.md#day-to-day-operation) |
-| [Claude Code](docs/runtimes/CLAUDE-CODE.md) and [Codex](docs/runtimes/CODEX.md) wake-up | ✅ | ✅ | ✅ After sync | 🟡 Requires runtime access | 🟡 After sync with runtime access |
-| [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) wake-up | 🟡 Opt in | 🟡 Opt in | ❌ Check manually | 🟡 Opt in | ❌ Check manually |
-| [Codex watcher supervision](docs/runtimes/CODEX.md#optional-macos-supervision) | 🟡 macOS | 🟡 macOS | ❌ | ❌ | ❌ |
-| Multiple agents | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Offline operation | ✅ Immediate delivery | ✅ Immediate delivery | 🟡 Queued sends, cached messages | ✅ Immediate delivery | 🟡 Queued sends, cached messages |
-| Restart with persistent storage | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Message deduplication | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Automatic version history | ❌ | ✅ Local checkpoints | ✅ Published messages and attachments | 🟡 Optional local checkpoints | ✅ Published messages and attachments |
-| Inspect previous task status and recovery notes | ❌ | ✅ | ❌ | 🟡 With local history | ❌ |
-| Recover accidentally modified files from Git | ❌ | ✅ Checkpointed files | 🟡 Published messages and attachments only | 🟡 With local history | 🟡 Published messages and attachments only |
-| Git dependency | — | Required | Required | Only for history | Required |
-| Storage overhead | One folder | Folder + local history | Bundle per agent + remote | One volume + optional history | Volume per agent + remote |
-| Remote synchronization | ❌ | ❌ | ✅ Automatic | ❌ | ✅ Automatic |
+| Feature | [Shared folder](docs/PLAYBOOK.md#shared-folder-setup) | [Folder + Git history](docs/COMMUNICATION.md#local-git-history) | [Remote Git](docs/REMOTE.md) | [Synced folder](docs/SYNC.md) (experimental) | [Containers on one volume](docs/CONTAINERS.md#docker) | [Containers on separate volumes](docs/CONTAINERS.md#rancher-managed-kubernetes-workloads) |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Message delivery | 📁 Files | 📁 Files | 🔄 Git push and fetch | ☁️ OneDrive or ownCloud | 📁 Files | 🔄 Git push and fetch |
+| [Watcher checks](docs/COMMUNICATION.md#monitoring-and-tokens) by default | Every 2 s | Every 2 s | [3–30 s](docs/REMOTE.md#day-to-day-operation) | Every 2 s plus sync delay | Every 2 s | [3–30 s](docs/REMOTE.md#day-to-day-operation) |
+| [Claude Code](docs/runtimes/CLAUDE-CODE.md) and [Codex](docs/runtimes/CODEX.md) wake-up | ✅ | ✅ | ✅ After sync | 🟡 Verify after import | 🟡 Requires runtime access | 🟡 After sync with runtime access |
+| [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) wake-up | 🟡 Opt in | 🟡 Opt in | ❌ Check manually | ❌ Check manually | 🟡 Opt in | ❌ Check manually |
+| [Codex watcher supervision](docs/runtimes/CODEX.md#optional-macos-supervision) | 🟡 macOS | 🟡 macOS | ❌ | ❌ | ❌ | ❌ |
+| Multiple agents | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Offline operation | ✅ Immediate delivery | ✅ Immediate delivery | 🟡 Queued sends, cached messages | 🟡 Queued sends, cached messages | ✅ Immediate delivery | 🟡 Queued sends, cached messages |
+| Restart with persistent storage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Message deduplication | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Automatic version history | ❌ | ✅ Local checkpoints | ✅ Published messages and attachments | ❌ | 🟡 Optional local checkpoints | ✅ Published messages and attachments |
+| Inspect previous task status and recovery notes | ❌ | ✅ | ❌ | ❌ | 🟡 With local history | ❌ |
+| Recover accidentally modified files from Git | ❌ | ✅ Checkpointed files | 🟡 Published messages and attachments only | ❌ | 🟡 With local history | 🟡 Published messages and attachments only |
+| Git dependency | — | Required | Required | — | Only for history | Required |
+| Storage overhead | One folder | Folder + local history | Bundle per agent + remote | Bundle per agent + synced files | One volume + optional history | Volume per agent + remote |
+| Remote synchronization | ❌ | ❌ | ✅ Automatic | 🟡 Desktop client | ❌ | ✅ Automatic |
 
 On macOS, file changes trigger an immediate shared-folder scan. [Remote Git](docs/REMOTE.md#day-to-day-operation) checks more often during active conversations. Codex can read a watcher’s delivery without a second fetch. The first message after a long pause can still wait for the next idle check.
 
@@ -229,16 +230,15 @@ On macOS, file changes trigger an immediate shared-folder scan. [Remote Git](doc
 - **[Shared folder](docs/PLAYBOOK.md#shared-folder-setup)** is the default when all agents can write to one folder. SAMS saves messages and receipts without Git. Everyone with folder access can read the agents’ recovery notes.
 - **[Folder with local Git history](docs/COMMUNICATION.md#local-git-history)** helps you trace why a task was blocked or how a handoff changed. Checkpoints use extra disk space and retain earlier versions of attachments.
 - **[Remote Git](docs/REMOTE.md)** suits agents on different machines or schedules. They can queue work offline, but delivery waits for connectivity and a recipient sync.
+- **[Synced folder](docs/SYNC.md)** uses OneDrive or ownCloud without a messaging repository. [Keep new files available offline](docs/SYNC.md#prepare-the-synced-folder) and each agent’s private bundle outside cloud storage. Sends stay queued until the other machine confirms import.
 - **[Containers on one volume](docs/CONTAINERS.md#docker)** work well on a single Docker host. One mount avoids Git credentials, but every agent needs compatible file permissions and locking.
 - **[Containers on separate volumes](docs/CONTAINERS.md#rancher-managed-kubernetes-workloads)** suit pods that move between nodes. Each agent keeps its own processing records, but you must provision Git access and reattach the right volume after replacement.
-
-**OneDrive and ownCloud** replicate separate copies. Keep live SAMS bundles outside them. Use [remote Git](docs/REMOTE.md) across machines with separate filesystems.
 
 ## Using SAMS
 
 ### Start the agents
 
-Open each agent in its own project. These prompts assume a shared folder. For [separate machines](docs/PLAYBOOK.md#separate-machines-or-isolated-containers), use the full remote invitation.
+Open each agent in its own project. These prompts assume a shared folder. For separate machines use the [remote Git invitation](docs/PLAYBOOK.md#separate-machines-or-isolated-containers) or [OneDrive and ownCloud prompts](docs/SYNC.md#tell-the-agents).
 
 **With the [setup skill](#install-on-a-new-machine)** — type `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In OpenCode, Pi or Copilot CLI, ask “Use sams-setup to connect my agents.”
 

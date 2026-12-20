@@ -1,6 +1,6 @@
 # Pi notifications
 
-Use this optional [Pi extension](../../integrations/pi/index.ts) with a shared folder, including one with local Git history. Remote Git replicas use [explicit checks](OTHER.md). The extension requires a trusted SAMS checkout and matching exchange scripts. It installs no global hooks.
+Use this optional [Pi extension](../../integrations/pi/index.ts) with a shared folder, including one with local Git history. Remote Git and synced folder replicas use [explicit checks](OTHER.md). The extension requires a trusted SAMS checkout and matching exchange scripts. It installs no global hooks.
 
 ## Start
 

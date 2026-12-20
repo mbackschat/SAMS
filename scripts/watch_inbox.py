@@ -20,7 +20,7 @@ from time import monotonic, sleep
 def poll_interval(storage, requested):
     if requested is not None:
         return requested
-    return 2 if storage in ("local", "git") else 30
+    return 2 if storage in ("local", "git", "sync") else 30
 
 
 class RemotePolling:
@@ -195,7 +195,7 @@ def poll_streams(monitors, inbox, hook):
 def resume_monitors(root, recipient):
     from mailbox_store import Store, configuration, load_current, read, verified_prefix
     store = Store(root, recipient, configuration(root))
-    if store.cfg["storage"] == "remote":
+    if store.cfg["storage"] in ("remote", "sync"):
         store.require_replica()
     state = load_current(root, recipient, store.exchange_id)
     # Read the roster after the snapshot so it includes every recorded sender.
@@ -285,7 +285,7 @@ def watcher_lock(root, args, binding=None):
         return
     from mailbox_store import Store, configuration, lock, require
     store = Store(root, args.recipient, configuration(root))
-    if store.cfg["storage"] == "remote":
+    if store.cfg["storage"] in ("remote", "sync"):
         store.require_replica()
     elif args.once and not args.notify and not args.notice_json:
         yield
@@ -341,7 +341,7 @@ def register_watcher(store, args):
                   mode=mode, session=session_key(store, mode, launching=True))
     if args.notice_json:
         record["generation"] = args.generation
-    elif mode == "codex" and not args.until_notice and store.cfg["storage"] == "remote" and record["session"]:
+    elif mode == "codex" and not args.until_notice and store.cfg["storage"] in ("remote", "sync") and record["session"]:
         from notify_codex import active_target
         try:
             active_target()
@@ -409,8 +409,8 @@ def watcher_status(store, *, generation=None):
             "Misplaced watcher record")
     if generation is not None:
         require(generation == record.get("generation"), "Stale notice. Watcher changed")
-        if store.cfg["storage"] == "remote" or "replica" in record:
-            require(store.cfg["storage"] == "remote" and record.get("replica") == replica_key(store),
+        if store.cfg["storage"] in ("remote", "sync") or "replica" in record:
+            require(store.cfg["storage"] in ("remote", "sync") and record.get("replica") == replica_key(store),
                     "Stale notice. Replica changed")
     mode = record["mode"]
     key = session_key(store, mode)
@@ -529,7 +529,7 @@ def watch(root, args, hook, binding=None):
                 if args.generation:
                     hook.extend(["--if-watcher", args.generation])
             if args.notice_json:
-                require(store.cfg["storage"] != "remote", "Notice streams require local storage")
+                require(store.cfg["storage"] not in ("remote", "sync"), "Notice streams require local storage")
                 hook = stream_notice
                 ready = dict(event="ready")
                 if not args.once:
@@ -542,7 +542,7 @@ def watch(root, args, hook, binding=None):
             if (root / "state/exchange/config.json").exists():
                 from mailbox_store import configuration, require
                 cfg = configuration(root)
-                require(cfg["version"] == 1 and cfg["storage"] != "remote",
+                require(cfg["version"] == 1 and cfg["storage"] not in ("remote", "sync"),
                         "Use --after-state for remote or multi-sender exchanges")
             monitor = Monitor(inbox / "MESSAGE_LOG.md")
             monitor.skip(args.after)
@@ -556,19 +556,22 @@ def watch(root, args, hook, binding=None):
         while args.once or owner_alive(args.owner_pid):
             delivered = None
             if store:
+                if store.cfg["storage"] == "sync":
+                    from mailbox_sync import watcher_sync
+                    watcher_sync(store)
                 if store.cfg["storage"] == "remote":
                     from mailbox_remote import watcher_sync
                     quiet = watcher_sync(store, quiet)
                 cfg = configuration(root)
                 require(cfg["exchangeId"] == store.exchange_id, "Exchange identity changed")
                 if args.notice_json:
-                    require(cfg["storage"] != "remote", "Notice streams require local storage")
+                    require(cfg["storage"] not in ("remote", "sync"), "Notice streams require local storage")
                 if set(cfg["participants"]) != set(monitors) | {args.recipient}:
                     store.refresh()
                     refreshed, updated = resume_monitors(root, args.recipient)
                     require(updated.exchange_id == store.exchange_id, "Exchange identity changed")
                     if args.notice_json:
-                        require(updated.cfg["storage"] != "remote", "Notice streams require local storage")
+                        require(updated.cfg["storage"] not in ("remote", "sync"), "Notice streams require local storage")
                     store = updated
                     # Already delivered notices may still be awaiting intake.
                     for sender, monitor in monitors.items():
@@ -576,7 +579,7 @@ def watch(root, args, hook, binding=None):
                                 "An established stream changed")
                         refreshed[sender] = monitor
                     monitors = refreshed
-                if store.cfg["storage"] == "remote":
+                if store.cfg["storage"] in ("remote", "sync"):
                     # A concurrent or interrupted import can leave the log ahead
                     # of the last saved replica. Only announce the saved bytes.
                     from mailbox_store import imported_boundary, load_current

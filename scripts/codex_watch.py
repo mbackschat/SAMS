@@ -26,7 +26,7 @@ from watch_inbox import participant_id, watcher_status
 
 def local_store(root, who):
     store = Store(root, who, configuration(root))
-    require(store.cfg["storage"] != "remote", "Supervision requires a shared folder")
+    require(store.cfg["storage"] not in ("remote", "sync"), "Supervision requires a shared folder")
     return store
 
 

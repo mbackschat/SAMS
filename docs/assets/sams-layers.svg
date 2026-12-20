@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 674" width="880" height="674" role="img" aria-labelledby="title description">
   <title id="title">How coding agents use SAMS</title>
-  <desc id="description">Independent agents use the playbook and optional setup and monitoring tools. All share the same messaging commands. Each exchange uses either a shared folder with optional Git history or a dedicated Git remote. Agents can run on one or several machines, including in containers.</desc>
+  <desc id="description">Independent agents use the playbook and optional setup and monitoring tools. All share the same messaging commands. Each exchange uses a shared folder with optional Git history, a dedicated Git remote or a synced folder. Agents can run on one or several machines, including in containers.</desc>
   <style>
     text { font-family: Arial, Helvetica, sans-serif; font-size: 19px; text-anchor: middle; fill: #34445a }
     .heading { font-size: 23px; font-weight: bold; fill: #162338 }
@@ -63,21 +63,24 @@
   <text class="number" x="299" y="466">3</text>
   <text class="heading" x="460" y="468">Storage and transport</text>
   <text class="label" x="760" y="466">Choose one</text>
-  <rect class="option" x="54" y="482" width="354" height="81" rx="12"/>
-  <rect class="option" x="472" y="482" width="354" height="81" rx="12"/>
-  <g class="symbol" transform="translate(138 494)">
+  <rect class="option" x="54" y="482" width="248" height="81" rx="12"/>
+  <rect class="option" x="316" y="482" width="248" height="81" rx="12"/>
+  <rect class="option" x="578" y="482" width="248" height="81" rx="12"/>
+  <g class="symbol" transform="translate(98 494)">
     <path d="M1 17V2h8l4 4h10v13H1Zm0-8h22"/>
   </g>
-  <text x="249" y="511" font-weight="bold">Shared folder</text>
-  <rect x="113" y="522" width="236" height="30" rx="8" fill="none" stroke="#548f79" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="231" y="543" font-size="17">Optional Git history</text>
-  <text class="label" x="440" y="529">or</text>
-  <g class="symbol" transform="translate(566 493)">
+  <text x="197" y="511" font-weight="bold">Shared folder</text>
+  <rect x="79" y="522" width="198" height="30" rx="8" fill="none" stroke="#548f79" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="178" y="543">Optional Git history</text>
+  <g class="symbol" transform="translate(369 493)">
     <circle cx="5" cy="4" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="20" cy="4" r="3"/>
     <path d="M5 7v9m15-9c0 10-15 2-15 9"/>
   </g>
-  <text x="666" y="511" font-weight="bold">Remote Git</text>
-  <text x="649" y="543">Dedicated repository</text>
+  <text x="459" y="511" font-weight="bold">Remote Git</text>
+  <text x="440" y="543">Dedicated repository</text>
+  <path class="symbol" d="M624 513a6 6 0 0 1-1-12 8 8 0 0 1 16 2 5 5 0 0 1 1 10Z"/>
+  <text x="721" y="511" font-weight="bold">Synced folder</text>
+  <text x="702" y="543">OneDrive or ownCloud</text>
 
   <g class="symbol" transform="translate(79 624)">
     <rect width="29" height="19" rx="3"/><path d="M14 19v6m-7 0h15"/>

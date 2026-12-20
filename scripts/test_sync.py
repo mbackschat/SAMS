@@ -1,0 +1,336 @@
+"""Independent replicas with deliberately incomplete, reordered and conflicting transfers."""
+
+from contextlib import redirect_stdout, redirect_stderr
+import io
+import json
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import mailbox_cli
+import watch_inbox
+from mailbox_store import digest, encode
+
+
+class SyncTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name).resolve()
+        self.cloud = {}
+        for who in ("alice", "bob", "carol"):
+            docs = self.base / who / "docs"
+            docs.mkdir(parents=True)
+            (docs / "COMMUNICATION.md").touch()
+            self.cloud[who] = self.base / ("sync " + who)
+            self.cloud[who].mkdir()
+        ready = self.run_cli("alice", "init", "--self", "alice", "--participants", "alice", "bob",
+                             "--sync-folder", self.cloud["alice"])
+        self.assertIn("\tsync\t", ready)
+        self.join("bob", ready)
+        self.mirror("bob", "alice")
+
+    def join(self, who, ready):
+        self.mirror("alice", who)
+        return self.run_cli(who, "join", "--self", who, "--sync-folder", self.cloud[who],
+                            "--exchange", ready.strip().split("\t")[-1])
+
+    def mirror(self, sender, recipient):
+        for path in self.cloud[sender].iterdir():
+            dest = self.cloud[recipient] / path.name
+            if not dest.exists():
+                shutil.copyfile(path, dest)
+
+    def run_cli(self, who, *args, body=b"", code=0):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            result = mailbox_cli.main(["--root", str(self.base / who), *map(str, args)], io.BytesIO(body))
+        self.err = err.getvalue()
+        self.assertEqual(result, code, (args, out.getvalue(), self.err))
+        return out.getvalue()
+
+    def action(self, who, command, *args, **kwargs):
+        return self.run_cli(who, command, "--self", who, *args, **kwargs)
+
+    def send(self, *args, sender="alice", to="bob", body=b"payload", expected="QUEUED"):
+        out = self.action(sender, "send", "--subject", "Request", "--to", to, *args, body=body)
+        self.assertTrue(out.startswith(expected + "\t"), (out, self.err))
+        return out.split("\t")[1]
+
+    def watch(self, who):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            result = watch_inbox.main(["--root", str(self.base / who), "--recipient", who, "--after-state", "--once"])
+        self.err = err.getvalue()
+        self.assertEqual(result, 0, self.err)
+        return out.getvalue()
+
+    def test_round_trip_binary_ack_before_intake_and_final_reply_retry(self):
+        attachment = self.base / "data.bin"
+        attachment.write_bytes(bytes(range(256)))
+        self.action("alice", "checkpoint", "--stdin", body=b"PRIVATE")
+        mid = self.send("--attach", attachment)
+        for path in self.cloud["alice"].iterdir():
+            self.assertFalse(path.name.startswith("."))
+            self.assertNotIn(b"PRIVATE", path.read_bytes())
+            self.assertNotIn(bytes(self.base), path.read_bytes())
+        self.assertIn("OLDEST_QUEUED", self.action("alice", "status", "--summary"))
+        self.mirror("alice", "bob")
+        self.assertIn("INBOX_CHANGED", self.watch("bob"))
+        self.mirror("bob", "alice")
+        self.assertEqual(self.action("alice", "status", "--sent", mid), f"LOCAL\t1\nUNKNOWN\t{mid}\tbob\tQUEUED\n")
+        self.assertEqual(self.watch("alice"), "")
+        self.assertIn("bob\tIMPORTED", self.action("alice", "status", "--sent"))
+        check = self.action("bob", "check", "--read")
+        self.assertIn("FULL", check)
+        self.assertEqual((self.base / "bob/inboxes/bob" / (mid + "-data.bin")).read_bytes(), attachment.read_bytes())
+        reply = ("bob", "reply", mid, "--complete")
+        first = self.action(*reply, body=b"accepted")
+        self.assertTrue(first.startswith("QUEUED\t"))
+        rid = first.split("\t")[1]
+        self.mirror("bob", "alice")
+        self.assertIn(rid, self.action("alice", "take"))
+        self.mirror("alice", "bob")
+        self.assertIn(f"FINAL_REPLY\t{mid}\t{rid}\tIMPORTED", self.action("bob", "check"))
+        result = self.action(*reply, body=b"accepted")
+        self.assertIn("SENT\t" + rid, result)
+        self.assertIn("MARKED\t" + mid, result)
+        self.assertEqual(self.watch("bob"), "")
+        self.assertEqual(len(list(self.cloud["bob"].glob("msg-*"))), 2)
+
+    def test_offline_send_repair_missing_export_and_lost_ack(self):
+        folder = self.cloud["alice"]
+        moved = folder.rename(self.base / "paused")
+        mid = self.send()
+        self.assertIn("SYNC_PENDING", self.err)
+        self.assertFalse(folder.exists())
+        moved.rename(folder)
+        self.action("alice", "status")
+        message, = folder.glob("msg-*")
+        original = message.read_bytes()
+        message.unlink()
+        self.assertEqual(self.send("--id", mid), mid)
+        self.assertEqual(message.read_bytes(), original)
+        self.mirror("alice", "bob")
+        self.assertIn(mid, self.action("bob", "take"))
+        ack, = self.cloud["bob"].glob("ack-*")
+        ack.unlink()
+        self.assertNotIn(mid, self.action("bob", "take"))
+        self.assertTrue(ack.exists())
+        self.mirror("bob", "alice")
+        self.assertEqual(self.send("--id", mid, expected="SENT"), mid)
+        (folder / ack.name).unlink()
+        self.action("alice", "status")
+        self.assertIn("IMPORTED", self.action("alice", "status", "--sent"))
+
+    def test_gap_torn_file_placeholder_and_delayed_delivery(self):
+        first, second = self.send(), self.send()
+        early, late = sorted(self.cloud["alice"].glob("msg-*"))
+        folder = self.cloud["bob"]
+        shutil.copy(late, folder)
+        self.assertEqual(self.watch("bob"), "")
+        self.assertIn("SYNC_PENDING", self.err)
+        target = folder / early.name
+        placeholder = folder / (early.name + ".ownCloud")
+        placeholder.touch()
+        self.assertEqual(self.watch("bob"), "")
+        placeholder.unlink()
+        target.write_bytes(early.read_bytes()[:20])
+        self.assertIn("NEW\t0", self.action("bob", "check"))
+        self.assertFalse(list(folder.glob("ack-*")))
+        shutil.copy(early, target)
+        entries = self.action("bob", "take")
+        self.assertLess(entries.index(first), entries.index(second))
+        self.assertEqual(self.watch("bob"), "")
+        self.assertEqual(len(list(folder.glob("ack-*"))), 2)
+
+    def test_late_member_and_conflicting_route_do_not_block_other_sender(self):
+        first = self.send()
+        ready = self.run_cli("alice", "add", "--participants", "carol")
+        self.join("carol", ready)
+        other = self.send(sender="carol")
+        self.mirror("carol", "bob")
+        msg, = self.cloud["alice"].glob("msg-*")
+        bogus = msg.name[:-69] + "0" * 64 + ".json"
+        (self.cloud["bob"] / bogus).write_bytes(b"bad")
+        result = self.action("bob", "take")
+        self.assertIn("SYNC_BLOCKED", self.err)
+        self.assertNotIn(first, result)
+        self.assertIn(other, result)
+
+    def test_unverified_ack_cannot_report_success(self):
+        mid = self.send()
+        self.mirror("alice", "bob")
+        self.action("bob", "status")
+        ack, = self.cloud["bob"].glob("ack-*")
+        (self.cloud["alice"] / ack.name).write_bytes(b"{}")
+        self.assertEqual(self.send("--id", mid), mid)
+        self.assertIn("SYNC_", self.err)
+        self.assertIn("QUEUED", self.action("alice", "status", "--sent"))
+        (self.base / "alice/state/alice/sync.json").write_bytes(b"{}")
+        self.assertIn("UNCONFIRMED", self.action("alice", "status", "--sent"))
+
+    def test_only_approved_files_and_bounded_payloads(self):
+        for name in ("bad.", "con.txt", "a" * 121, "ä.txt"):
+            attachment = self.base / name
+            attachment.write_bytes(b"content")
+            self.action("alice", "send", "--to", "bob", "--subject", "x", "--attach", attachment, body=b"x", code=1)
+        self.action("alice", "send", "--to", "bob", "--subject", "x", body=b"a" * (8 * 1024**2), code=1)
+        self.assertFalse(list(self.cloud["alice"].glob("msg-*")))
+        self.assertEqual(self.action("alice", "status", "--sent"), "LOCAL\t0\n")
+
+    def test_doctor_checks_bound_folder_and_refuses_other_participant(self):
+        self.assertIn("OK\tSYNC_FOLDER", self.action("bob", "doctor"))
+        self.run_cli("bob", "status", "--self", "alice", code=1)
+        self.run_cli("bob", "init", "--participants", "alice", "bob", code=1)
+        (self.cloud["bob"] / "manifest.json").write_bytes(b"{}")
+        self.assertIn("FAIL\tSYNC_FOLDER", self.action("bob", "doctor", code=1))
+
+    def test_ack_repair_does_not_confirm_a_lost_local_payload(self):
+        mid = self.send()
+        self.mirror("alice", "bob")
+        self.watch("bob")
+        ack, = self.cloud["bob"].glob("ack-*")
+        ack.unlink()
+        (self.base / "bob/inboxes/bob" / (mid + ".md")).write_bytes(b"damaged")
+        self.action("bob", "status")
+        self.assertIn("SYNC_BLOCKED", self.err)
+        self.assertFalse(ack.exists())
+        self.assertNotIn("FULL", self.action("bob", "check", "--read"))
+
+    def test_concurrent_reconciliation_is_pending_and_queue_survives(self):
+        from mailbox_store import lock
+        with lock(self.base / "alice"):
+            mid = self.send()
+            self.assertIn("SYNC_PENDING", self.err)
+            self.assertNotIn("SYNC_BLOCKED", self.err)
+            self.assertIn("QUEUED", self.action("alice", "status", "--sent"))
+        self.watch("alice")
+        self.mirror("alice", "bob")
+        self.assertIn(mid, self.action("bob", "take"))
+
+    def test_conflict_copy_blocks_only_the_named_route(self):
+        mid = self.send()
+        self.mirror("alice", "bob")
+        msg, = self.cloud["bob"].glob("msg-*")
+        conflict = msg.with_name(msg.stem + " (conflicted copy).json")
+        shutil.copy(msg, conflict)
+        self.assertEqual(self.watch("bob"), "")
+        self.assertIn("SYNC_BLOCKED", self.err)
+        self.assertFalse(list(self.cloud["bob"].glob("ack-*")))
+        conflict.unlink()
+        self.assertIn(mid, self.action("bob", "take"))
+
+    def test_interruption_after_log_or_ledger_installs_with_no_premature_notice(self):
+        import mailbox_sync
+        original = mailbox_sync.atomic
+        for location in ("MESSAGE_LOG.md", "sync.json"):
+            mid = self.send()
+            self.mirror("alice", "bob")
+            def interrupt(path, data):
+                original(path, data)
+                if path.name == location:
+                    raise InterruptedError("disk unavailable")
+            with patch.object(mailbox_sync, "atomic", interrupt):
+                self.assertEqual(self.watch("bob"), "")
+                self.assertIn("SYNC_PENDING", self.err)
+            self.assertIn("INBOX_CHANGED", self.watch("bob"))
+            self.assertEqual(self.action("bob", "take").count("NEW\t"), 1)
+            self.assertEqual(self.watch("bob"), "")
+            self.assertIn(mid, (self.base / "bob/inboxes/bob/MESSAGE_LOG.md").read_text())
+
+    def test_fault_before_ack_and_confirmation_save_replays_exactly_once(self):
+        import mailbox_sync
+        mid = self.send()
+        self.mirror("alice", "bob")
+        with patch.object(mailbox_sync, "publish", side_effect=OSError("disk full")):
+            self.assertIn(mid, self.action("bob", "take"))
+        self.assertFalse(list(self.cloud["bob"].glob("ack-*")))
+        self.assertEqual(self.watch("bob"), "")
+        self.mirror("bob", "alice")
+        with patch.object(mailbox_sync, "atomic", side_effect=OSError("no space")):
+            self.assertIn("QUEUED", self.action("alice", "status"))
+        self.assertIn("QUEUED", self.action("alice", "status", "--sent"))
+        self.action("alice", "check")
+        self.assertIn("IMPORTED", self.action("alice", "status", "--sent"))
+        self.assertNotIn(mid, self.action("bob", "take"))
+
+    def test_wrong_recipient_or_client_rejected_even_with_correct_record_digest(self):
+        self.send()
+        msg, = self.cloud["alice"].glob("msg-*")
+        for field in ("client", "exchange", "recipient", "format"):
+            data = encode(dict(json.loads(msg.read_bytes()), **{field: "unknown"}))
+            other = self.cloud["bob"] / (msg.name[:-69] + digest(data) + ".json")
+            other.write_bytes(data)
+            self.assertEqual(self.watch("bob"), "")
+            self.assertIn("SYNC_BLOCKED", self.err)
+            self.assertFalse(list(self.cloud["bob"].glob("ack-*")))
+            other.unlink()
+
+    def test_slow_provider_never_holds_participant_lock(self):
+        import mailbox_sync
+        from mailbox_store import lock
+        read = mailbox_sync.read_record
+        self.send()
+        self.mirror("alice", "bob")
+        seen = []
+        def check_lock(folder, name, limit):
+            with lock(self.base / "bob/state/bob"):
+                seen.append(name)
+            return read(folder, name, limit)
+        with patch.object(mailbox_sync, "read_record", check_lock):
+            self.assertIn("INBOX_CHANGED", self.watch("bob"))
+        self.assertTrue(any(name.startswith("msg-") for name in seen))
+
+    def test_quiet_watcher_checks_only_metadata_and_rechecks_after_silent_changes(self):
+        import mailbox_sync
+        from mailbox_store import Store, configuration
+        self.send()
+        self.mirror("alice", "bob")
+        root = self.base / "bob"
+        store = Store(root, "bob", configuration(root))
+        with patch.object(mailbox_sync.time, "monotonic", return_value=100):
+            mailbox_sync.watcher_sync(store)
+            mailbox_sync.watcher_sync(store)
+            with patch.object(mailbox_sync, "inventory", side_effect=AssertionError):
+                for _ in range(5):
+                    mailbox_sync.watcher_sync(store)
+        with patch.object(mailbox_sync, "read_record", side_effect=AssertionError):
+            mailbox_sync.watcher_sync(store)
+        msg, = self.cloud["bob"].glob("msg-*")
+        msg.write_bytes(b"changed")
+        self.watch("bob")
+        self.assertIn("SYNC_BLOCKED", self.err)
+
+
+    def test_batch_catchup_uses_one_log_replacement_and_bounds_check_with_final_replies(self):
+        import mailbox_sync
+        ids = [self.send(body=b"x" * 1150) for _ in range(11)]
+        self.mirror("alice", "bob")
+        log = self.base / "bob/inboxes/bob/MESSAGE_LOG.md"
+        with patch.object(mailbox_sync, "atomic", wraps=mailbox_sync.atomic) as writes:
+            self.assertIn("NEW\t11", self.action("bob", "check"))
+        self.assertEqual(len([c for c in writes.call_args_list if c.args[0] == log]), 1)
+        for mid in ids:
+            self.action("bob", "reply", mid, "--complete", body=b"done")
+        for _ in range(10):
+            self.send(body=b"z" * 890)
+        self.mirror("alice", "bob")
+        output = self.action("bob", "check", "--read")
+        self.assertIn("FINAL_REPLY", output)
+        self.assertLessEqual(len(output.encode()), 8192)
+        self.assertEqual(self.action("bob", "status", "--limit", 40).count("FINAL_REPLY"), 11)
+
+
+    def test_dotfile_attachment_survives_provider_that_ignores_all_hidden_names(self):
+        source = self.base / ".gitignore"
+        source.write_bytes(b"dist/\n")
+        mid = self.send("--attach", source)
+        self.assertTrue(all(not path.name.startswith(".") and path.suffix == ".json"
+                            for path in self.cloud["alice"].iterdir()))
+        self.mirror("alice", "bob")
+        self.assertIn(mid, self.action("bob", "take"))
+        received = self.base / "bob/inboxes/bob" / (mid + "-.gitignore")
+        self.assertEqual(received.read_bytes(), source.read_bytes())

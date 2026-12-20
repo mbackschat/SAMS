@@ -4,6 +4,7 @@ import errno
 import os
 import re
 import tempfile
+from pathlib import Path
 
 from mailbox_store import Store, configuration, require, safe
 
@@ -32,6 +33,7 @@ def write_probe(directory):
 def diagnose(root, args):
     from mailbox_remote import Offline, Transport
 
+    folder = None
     repo = None
     anchor = None
     directories = [root]
@@ -41,7 +43,11 @@ def diagnose(root, args):
         directories = [root / "state", store.directory]
         inboxes = root / "inboxes"
         directories.append(inboxes if inboxes.exists() else root)
-        if cfg["storage"] == "remote":
+        if cfg["storage"] == "sync":
+            store.require_replica()
+            require(args.remote is None, "Use the configured sync folder")
+            folder = Path(cfg["remote"])
+        elif cfg["storage"] == "remote":
             store.require_replica()
             require(args.remote is None or args.remote == cfg["remote"], "Use the configured remote")
             anchor = cfg.get("anchor")
@@ -79,6 +85,20 @@ def diagnose(root, args):
             print("FAIL", label, f"{path} ({reason}). {action}", sep="\t")
         else:
             print("OK", label, "temporary write", sep="\t")
+    if folder is not None:
+        from mailbox_sync_io import check_folder, inventory, read_record
+        from mailbox_store import digest
+        try:
+            check_folder(root, folder)
+            inventory(folder)
+            require(digest(read_record(folder, "manifest.json", 65536)) == cfg["anchor"],
+                    "Wrong manifest fingerprint")
+            require(os.access(folder, os.W_OK), "Folder does not appear writable")
+        except (ValueError, OSError) as error:
+            print("FAIL", "SYNC_FOLDER", error, "Check access and offline availability. See docs/SYNC.md", sep="\t")
+            failed = True
+        else:
+            print("OK", "SYNC_FOLDER", "manifest readable, sync and publication untested", sep="\t")
     if repo is not None:
         try:
             advertised = repo.network("ls-remote", "--refs", repo.url)

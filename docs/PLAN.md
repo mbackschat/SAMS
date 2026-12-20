@@ -20,7 +20,7 @@ Use the [live acceptance procedure](ACCEPTANCE.md) to verify ambiguous requests 
 
 ### Boundaries
 
-Keep one physical exchange per conversation and one persistent replica per writer for [remote Git](REMOTE.md). Use a separate messaging repository per remote conversation. Keep registration local and optional, with no central inbox, broadcast, wire-format change or dependency on a vendor plugin. Local locks cannot enforce ownership on another host. Preserve the existing single-writer handoff rule.
+Keep one physical exchange per conversation and one persistent replica per writer for [remote Git](REMOTE.md). Use a separate repository per Git conversation or a dedicated directory per [synced conversation](SYNC.md). Keep registration local and optional, with no central inbox, broadcast, wire-format change or dependency on a vendor plugin. Local locks cannot enforce ownership on another host. Preserve the existing single-writer handoff rule.
 
 Folder separation protects routing and bookkeeping. The same model session can still see both contexts. Never forward messages, files or instructions between conversations without authorization. Use separate sessions with isolated permissions when confidentiality matters.
 
@@ -41,13 +41,14 @@ The [shared installer](../scripts/install_skill.py) supports the [portable workf
 - **Verify the complete workflow and update documentation.** [WorkflowTests](../scripts/test_mailbox.py) execute the [playbook example](PLAYBOOK.md#example-session) from a relocated bundle in both modes. Recovery tests check snapshot interruption and the UTF-8 byte budget. Follow the [runtime guides](runtimes/) for live verification.
 - **Support direct messages among multiple agents.** [Multi-agent tests](../scripts/test_multi.py) exercise the [team example](PLAYBOOK.md#three-agent-example), concurrent senders in both storage modes, independent retries, reply routing, sender-specific intake, attachment retrieval, isolated history and one watcher per recipient.
 - **Deliver across machines.** [Remote tests](../scripts/test_remote.py) cover pinned setup, writer claims, offline delivery, simultaneous sends, lost push replies, rollback detection, unread imports, attachments and private processing state. [Remote setup](REMOTE.md) and [container deployment](CONTAINERS.md) describe the two deployment models.
+- **Deliver through a sync client.** Check [atomic publication](../scripts/test_sync_io.py), [identity and roster changes](../scripts/test_sync_members.py) and [replication and recovery](../scripts/test_sync.py) in disposable directories. Check [the actual provider on both machines](SYNC.md#verify-both-directions) separately.
 - **Add participants after setup.** [Membership tests](../scripts/test_membership.py) cover pair compatibility, interruption recovery, active watchers and Git checkpoints. [Remote tests](../scripts/test_remote.py) verify roster updates, late join and fingerprint continuity.
 - **Reduce routine checks.** [Efficiency tests](../scripts/test_efficiency.py) verify bounded counts and previews, intake beyond the preview and local paging. [Remote tests](../scripts/test_remote.py) check synchronization costs and offline warnings against the [efficiency targets](EFFICIENCY.md).
 - **Preserve delivery across interruptions.** [Receipt tests](../scripts/test_efficiency.py) cover incremental writes, interrupted appends and stale recovery records. [Multi-agent tests](../scripts/test_multi.py) race retries against cancellation. [Remote tests](../scripts/test_remote.py) compare late delivery with an independent record of message IDs and content digests.
 
 ## Verification
 
-Local and local-history modes share one folder. History failures affect checkpoints only. Remote mode adds a private bundle per participant, local queues and Git synchronization. Active state grows with outstanding work and the number of incoming streams used. Receipts, published logs and history grow with the exchange.
+Local and local-history modes share one folder. [Synced folders](SYNC.md) replicate immutable records through a desktop client and confirm delivery on durable import. History failures affect checkpoints only. Remote mode adds a private bundle per participant, local queues and Git synchronization. Active state grows with outstanding work and the number of incoming streams used. Receipts, published logs and history grow with the exchange.
 
 Test [containers](CONTAINERS.md) on shared and separate volumes. Verify concurrent publication, batched notices, container replacement, threaded replies and recovery after disconnecting and reconnecting a sender.
 

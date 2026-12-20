@@ -29,6 +29,7 @@ Git remote. Do not send, change settings or restart monitoring.
 | Local messaging | Read and write the bundle. No extra directory grant if it is already writable. |
 | Remote Git notice with `--if-watcher` | Read and write the bundle. This check uses local Git and needs no network. Stop on a stale notice and [verify ownership](#session-changes). |
 | Git sync and publication | Also reach the host with noninteractive Git credentials. Reading refs requires read access. Joining or publishing requires write access to the relevant branch. |
+| [Synced folder](../SYNC.md) | Give the agent and watcher read and write access to the private bundle and dedicated synced directory. Use a separate `--add-dir` for each one outside the workspace. The desktop client handles replication. |
 | Extra test folder | Write the dedicated test folder only for the process running the test. Ordinary Git messaging never needs this folder. |
 | Wake this Codex thread | The watcher also needs access to the local Codex daemon. Confirm delivery with an authorized idle test. |
 
@@ -64,11 +65,11 @@ bundle and its configured remote. Report watcher ownership and wake status.
 
 Use the [round-trip test](../PLAYBOOK.md#optional-round-trip-test) with the intended permissions. Leave the receiving session idle. Confirm that a notice reaches the correct thread, the agent can read and reply, and the next intake finds no duplicates. Repeat after returning to idle. Record human prompts separately from automatic reviews.
 
-Check the agent and watcher independently. A persistent local Codex watcher on remote Git prints a guarded check that reports `LOCAL watcher`. A one-shot watcher prints an ordinary check, which can report `SYNC_PENDING` when offline. An agent without network access can queue a reply. Even after the watcher publishes it, the original request remains open until the agent [confirms the identical reply](../REMOTE.md#day-to-day-operation).
+Check the agent and watcher independently. A persistent local Codex watcher on remote Git or a synced folder prints a guarded check that reports `LOCAL watcher`. A one-shot watcher prints an ordinary check, which can report `SYNC_PENDING` when offline. For synced folders follow [import confirmation](../SYNC.md#delivery-and-recovery). On remote Git an agent without network access can queue a reply. Even after the watcher publishes it, the original request remains open until the agent [confirms the identical reply](../REMOTE.md#day-to-day-operation).
 
 ## Active turns
 
-The [quickstart](QUICKSTART.md#codex) uses `--codex-auto` for local threads, including Git replicas. It checks the existing private interpreter below once at startup. When available, notices go to the active turn or wake the idle thread. Otherwise `CODEX_QUEUE_ONLY` reports that notices will wait until idle. An invalid target stops startup. No automatic installation or settings changes.
+The [quickstart](QUICKSTART.md#codex) uses `--codex-auto` for local threads, including Git and synced folder replicas. It checks the existing private interpreter below once at startup. When available, notices go to the active turn or wake the idle thread. Otherwise `CODEX_QUEUE_ONLY` reports that notices will wait until idle. An invalid target stops startup. No automatic installation or settings changes.
 
 **Tell Codex** “Check why SAMS in <folder> as <name> waits for idle. Leave monitoring and settings unchanged.”
 

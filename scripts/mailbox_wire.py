@@ -24,6 +24,20 @@ def pending_messages(store, confirmed):
     return [(mid, store.destination(item)) for name, mid, item in publications(store) if name not in confirmed]
 
 
+def export_message(store, item, logs):
+    path = store.outbox(store.destination(item))
+    if path not in logs:
+        logs[path] = read(path)
+    start = verified_prefix(item["before"], logs[path])
+    require(logs[path].startswith(item["line"].encode(), start), "Queued publication changed")
+    files = {}
+    for filename, checksum in item["files"].items():
+        data = read(path.parent / filename)
+        require(digest(data) == checksum, f"Queued file changed: {filename}")
+        files[filename] = b64encode(data).decode("ascii")
+    return {"line": item["line"], "before": item["before"], "files": files}
+
+
 def export_messages(store, staged):
     additions = {}
     logs = {}
@@ -32,17 +46,7 @@ def export_messages(store, staged):
         expected.add(name)
         if name in staged:
             continue
-        path = store.outbox(store.destination(item))
-        if path not in logs:
-            logs[path] = read(path)
-        start = verified_prefix(item["before"], logs[path])
-        require(logs[path].startswith(item["line"].encode(), start), "Queued publication changed")
-        files = {}
-        for filename, checksum in item["files"].items():
-            data = read(path.parent / filename)
-            require(digest(data) == checksum, f"Queued file changed: {filename}")
-            files[filename] = b64encode(data).decode("ascii")
-        additions[name] = encode({"line": item["line"], "before": item["before"], "files": files})
+        additions[name] = encode(export_message(store, item, logs))
     require(staged.keys() <= expected, "Outgoing history disagrees with local receipts")
     return additions
 
@@ -80,6 +84,17 @@ def expected_files(repo, store, sender, entries):
     return expected
 
 
+def install_files(path, files):
+    for filename, data in files.items():
+        dest = safe(path.parent / filename)
+        if dest.exists():
+            require(read(dest) == data, f"Conflicting local payload: {filename}")
+        else:
+            if not path.exists():
+                atomic(path, b"")
+            atomic(dest, data)
+
+
 def import_messages(repo, store, sender, previous, current):
     require(previous.items() <= current.items(), f"Remote rewrote an existing publication from {sender}")
     owner = json.loads(repo.blob(current["owner.json"]))
@@ -97,14 +112,7 @@ def import_messages(repo, store, sender, previous, current):
         before, line, files = decode_message(envelope, sender, store.who, name)
         start = verified_prefix(before, log)
         require(start == len(log), "Conflicting remote delivery")
-        for filename, data in files.items():
-            dest = safe(path.parent / filename)
-            if dest.exists():
-                require(read(dest) == data, f"Conflicting local payload: {filename}")
-            else:
-                if not path.exists():
-                    atomic(path, b"")
-                atomic(dest, data)
+        install_files(path, files)
         log += line
     require(log.startswith(original), "Local index disagrees with remote delivery")
     if log != original:

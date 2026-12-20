@@ -1,6 +1,6 @@
 # SAMS architecture
 
-![The agent calls SAMS to publish messages and record intake. An optional watcher reads inbox indexes and alerts the agent. Both delivery modes use local files.](assets/sams-architecture.svg)
+![The agent calls SAMS to publish messages and record intake. An optional watcher reads inbox indexes and alerts the agent. All three transports use local files.](assets/sams-architecture.svg)
 
 ## Who owns what?
 
@@ -24,8 +24,9 @@
 |---|---|---|
 | [Shared folder](PLAYBOOK.md#shared-folder-setup) | Everyone uses the same files. [Local Git history](COMMUNICATION.md#local-git-history) optionally records changes. | Anyone with folder access can read receipts and recovery notes. |
 | [Remote Git](REMOTE.md#what-crosses-machines) | A dedicated repository carries the roster, messages and attachments. | Each participant keeps receipts, recovery notes and queued sends in its own persistent folder. |
+| [Synced folder](SYNC.md) | OneDrive or ownCloud replicates immutable records for identity, messages with attachments and import acknowledgements. | Only verified arrivals enter the private bundle. Locks, receipts, watcher bindings and recovery notes stay local. |
 
-With remote Git, a [sync](REMOTE.md#day-to-day-operation) can run during a command or a watcher poll. `QUEUED` means publication still needs confirmation. `SENT` confirms publication. Only the recipient can report what it did with the message.
+With remote Git, a [sync](REMOTE.md#day-to-day-operation) can run during a command or a watcher poll. `QUEUED` means publication still needs confirmation. `SENT` confirms publication. A synced folder requires confirmation from the recipient’s SAMS installation before reporting `SENT`. Only the recipient can report what it did with the message.
 
 ## Why separate sender logs?
 

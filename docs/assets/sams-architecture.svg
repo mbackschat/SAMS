@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 712" width="880" height="712" role="img" aria-labelledby="title description">
   <title id="title">SAMS commands, persistence and optional monitoring</title>
-  <desc id="description">The agent calls the CLI to send messages, record intake or complete work. The watcher reads indexes and can notify the agent without recording intake. Every exchange stores files locally. A shared folder can keep local Git history. Remote exchanges synchronize publications through a dedicated repository.</desc>
+  <desc id="description">The agent calls the CLI to send messages, record intake or complete work. The watcher reads indexes and can notify the agent without recording intake. Every exchange stores files locally. A shared folder can keep local Git history. Separate machines synchronize through a dedicated Git repository or a synced folder.</desc>
   <style>
     text { font-family: Arial, Helvetica, sans-serif; font-size: 18px; text-anchor: middle; fill: #34445a }
     .heading { font-size: 22px; font-weight: bold; fill: #162338 }
@@ -66,15 +66,18 @@
   <text class="code" x="440" y="507">mailbox_store.py</text>
   <text x="440" y="534">Exchange identity · File locks · Atomic writes · Recovery records</text>
 
-  <path class="arrow" d="M232 561v24m-6-6 6 6 6-6M648 561v24m-6-6 6 6 6-6m-12-12 6-6 6 6"/>
   <text class="label" x="440" y="578">Choose one per exchange</text>
-  <rect class="option" x="34" y="594" width="396" height="86" rx="13"/>
-  <rect x="88" y="625" width="288" height="49" rx="8" fill="none" stroke="#548f79" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <rect class="option" x="450" y="594" width="396" height="86" rx="13"/>
-  <text class="label" x="232" y="618">Shared folder</text>
-  <text x="232" y="645">Optional local Git history</text>
-  <text class="code" x="232" y="665">mailbox_history.py</text>
-  <text class="label" x="648" y="618">Remote Git</text>
-  <text x="648" y="645">Synchronize messages and attachments</text>
-  <text class="code" x="648" y="668">mailbox_remote.py · mailbox_wire.py</text>
+  <rect class="option" x="34" y="594" width="260" height="86" rx="13"/>
+  <rect x="47" y="625" width="234" height="49" rx="8" fill="none" stroke="#548f79" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect class="option" x="310" y="594" width="260" height="86" rx="13"/>
+  <rect class="option" x="586" y="594" width="260" height="86" rx="13"/>
+  <text class="label" x="164" y="618">Shared folder</text>
+  <text x="164" y="645">Optional local Git history</text>
+  <text class="code" x="164" y="665">mailbox_history.py</text>
+  <text class="label" x="440" y="618">Remote Git</text>
+  <text x="440" y="645">Confirm publication</text>
+  <text class="code" x="440" y="668">mailbox_remote.py</text>
+  <text class="label" x="716" y="618">Synced folder</text>
+  <text x="716" y="645">Confirm peer import</text>
+  <text class="code" x="716" y="668">mailbox_sync.py</text>
 </svg>

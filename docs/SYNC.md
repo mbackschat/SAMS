@@ -1,0 +1,111 @@
+# Messaging through OneDrive or ownCloud
+
+**Experimental on macOS and Linux.** Choose this when both machines already synchronize a folder and can tolerate delays. Each agent runs SAMS from a private local folder called its **bundle**. The desktop client transfers messages and attachments. No Git service is required.
+
+## Tell the agents
+
+1. [Prepare the synced folder](#prepare-the-synced-folder) on both machines. Install the [setup skill](PLAYBOOK.md#install-the-setup-skill) or point each agent to this guide in its own [fresh bundle](PLAYBOOK.md#prepare-a-new-folder).
+2. Give the creator this prompt. Use the folder name relative to the provider and your own participant names.
+
+```text
+Set up SAMS through <provider> in <synced folder>. You are <creator>.
+Invite <other agents>. Start monitoring and print the invitations for me.
+```
+
+> Set up SAMS through OneDrive in Team/Sync. You are coordinator. Invite peer. Start monitoring and print the invitations for me.
+
+> Set up SAMS through ownCloud in Team/Review. You are author. Invite reviewer. Start monitoring and print the invitations for me.
+
+3. Paste each invitation into the assigned agent’s session on its own machine. Confirm the local paths there. Run the [two-machine check](#verify-both-directions) before relying on delivery.
+
+To resume, give the agent its **private bundle path** and name. For example, “Resume SAMS in ~/sams-sync-peer as peer.” Keep the original bundle even when changing sessions.
+
+## Prepare the synced folder
+
+Create one empty directory per conversation. Wait for it to appear on every machine. Use one provider per directory. Everyone with access can read the entire history. Use this mode only with trusted writers and one installation per participant. Checksums detect corruption and mix-ups. They cannot authenticate a folder member or prevent a second writer on a disconnected machine.
+
+| Provider | On every machine |
+|---|---|
+| [OneDrive on Mac](https://support.microsoft.com/en-us/onedrive/save-disk-space-with-onedrive-files-on-demand-for-mac) | In Finder, right-click the conversation folder and choose **Always Keep on This Device**. A one-time download of existing files cannot ensure future arrivals are available. |
+| [ownCloud Desktop](https://doc.owncloud.com/desktop/6.0/using.html) | Include the folder in synchronization, keep its contents locally available and check for excluded files. A virtual file placeholder can appear before its contents arrive. |
+
+Wait for synchronization to finish. Use the actual directory on each machine. Leave account-wide settings alone. Native Windows SAMS is unsupported. Third-party OneDrive clients on Linux need separate verification.
+
+### Provider quirks
+
+- **OneDrive.** Finder can show a [cloud and a checkmark together](https://support.microsoft.com/en-us/onedrive/fix-onedrive-files-on-demand-issues-on-macos-12-1-or-later) even for an available item. Verify that the agent can read a new arrival without opening it yourself.
+- **ownCloud.** The client can [ignore dotfiles by default](https://github.com/owncloud/client/blob/v6.0.1/src/gui/folder.cpp#L1267-L1285). SAMS stages files privately, closes them and moves complete, visible JSON files into place. Leave hidden-file settings alone. If a folder uses [suffix placeholders](https://github.com/owncloud/client/blob/v6.0.1/src/plugins/vfs/suffix/vfs_suffix.cpp#L100-L137), wait for the real file. Never rename a placeholder. The [plugin listed in diagnostics](https://github.com/owncloud/client/blob/v6.0.1/src/libsync/theme.cpp#L311-L318) can differ from the folder’s configured mode.
+- **Access on Mac.** Directory listing, reading incoming files and writing outgoing files can fail independently. For “Operation not permitted”, check [file-provider access](https://support.apple.com/guide/mac-help/mchl4206cab8/mac) for the app running the agent and its [sandbox permissions](runtimes/CODEX.md#folder-and-network-access). Retest with a fresh arrival in that session.
+
+## Create or join
+
+Run commands in the [private bundle](PLAYBOOK.md#1-check-the-bundle). Keep it outside all sync trees on the same filesystem as the synced folder. SAMS needs an exclusive atomic move from private staging. It never runs code from the synced folder. Copying an entire bundle into cloud storage would expose recovery notes and allow separate copies of the same lock.
+
+Set [`SELF_ID` and the creator’s `PARTICIPANTS` array](PLAYBOOK.md#2-create-or-join). Set `SYNC_FOLDER` to the actual absolute directory, for example `SYNC_FOLDER="$HOME/ownCloud/Team/Review"`. Check that both the agent and watcher have read and write access to the bundle and conversation directory. Before setup, test temporary writes from each session.
+
+```sh
+python3 scripts/mailbox.py doctor --self "${SELF_ID:?Set SELF_ID}" --test-dir "${SYNC_FOLDER:?Set SYNC_FOLDER}"
+```
+
+**Creator only** — run once in the new bundle.
+
+```sh
+python3 scripts/mailbox.py init --self "${SELF_ID:?Set SELF_ID}" --participants "${PARTICIPANTS[@]}" --sync-folder "${SYNC_FOLDER:?Set SYNC_FOLDER}"
+```
+
+Verify the sorted roster and `sync` in `READY`. Copy the **entire last field** as the invitation token. It pins the manifest and, after an [addition](PLAYBOOK.md#add-a-participant-later), the approved roster revision. Print a separate filled-in invitation for the owner to pass through a trusted channel. Include the provider and folder relative to it. Each participant uses its own local path.
+
+```text
+Join SAMS through <provider> in <synced folder> as <name>.
+Expected roster <participants>. Exchange token <token>.
+Start monitoring and report readiness. Leave other conversations unchanged.
+```
+
+> Join SAMS through OneDrive in Team/Sync as peer. Expected roster coordinator peer. Exchange token 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. Start monitoring and report readiness. Leave other conversations unchanged.
+
+**First join** — set `SAMS_EXCHANGE` from the creator’s invitation. Never derive it from a downloaded file. Wait for the manifest, creator’s writer declaration and any roster revisions. A missing manifest never authorizes initialization.
+
+```sh
+python3 scripts/mailbox.py join --self "${SELF_ID:?Set SELF_ID}" --sync-folder "${SYNC_FOLDER:?Set SYNC_FOLDER}" --exchange "${SAMS_EXCHANGE:?Set SAMS_EXCHANGE}"
+```
+
+**Both sides** — verify the assigned name, roster and transport. If setup is interrupted, repeat the original command in the same bundle. For an established conversation skip setup. Follow [startup and monitoring](PLAYBOOK.md#3-start-monitoring), honoring pauses. A watcher using `--after-state` checks about every two seconds plus transfer and processing time. Use [Codex](runtimes/CODEX.md) or [Claude Code](runtimes/CLAUDE-CODE.md) for notices. Use [explicit checks](runtimes/OTHER.md) in Pi and OpenCode. macOS watcher supervision requires a shared filesystem.
+
+## Verify both directions
+
+Authorize a single request and reply before testing. For example, tell the recipient first.
+
+> When coordinator sends the SAMS test, verify its small synthetic attachment against the digest in the message. Reply once in the same thread with the result and the same attachment. Report any access prompts.
+
+Then tell the initiator.
+
+> Send peer one SAMS test with a small synthetic attachment and its SHA-256 digest. Verify the reply and returned bytes. Report any access prompts.
+
+Leave the recipient idle. Avoid manually opening files in the synced folder. Confirm each sender sees `IMPORTED`, each recipient takes its message exactly once and each digest matches. Verify [idle wake-up](ACCEPTANCE.md) separately. A queued notice alone proves neither receipt by the agent nor completion. Repeat with fresh data after a restart. If unattended transfer needs manual intervention, use [remote Git](REMOTE.md) instead.
+
+## Send a dotfile or a folder
+
+Attach one approved dotfile directly. For example, from the project directory with `BUNDLE` pointing to the private SAMS bundle and `PEER_ID` set to the destination, run the following.
+
+```sh
+printf '%s\n' 'Please compare this file with your project.' |
+  python3 "$BUNDLE/scripts/mailbox.py" send --self "$SELF_ID" --to "$PEER_ID" --subject "Compare ignore rules" --attach .gitignore
+```
+
+The provider sees a visible JSON record. The recipient gets a copy named `<message-id>-.gitignore` in its private inbox. Neither project's file changes. For several files with relative paths, prepare a ZIP of the approved files locally and attach it. Review archive paths before extracting anything. Keep credentials, keys and private settings out of both messages and archives. Placing files in `material/` alone does not transfer them.
+
+## Delivery and recovery
+
+Each message travels as one immutable JSON file with its attachments. Other records identify the exchange, roster and writers or acknowledge import. SAMS checks the exact bytes and per-sender order before exposing an arrival. Keep these records intact. Scripts, processing records, notes and `material/` stay local.
+
+Use the [ordinary commands](COMMUNICATION.md#sending). Limit each message to 16 attachments and 8 MiB total including the generated Markdown. The index line can use up to 16 KiB. Use attachment names up to 120 ASCII letters, digits, dots, underscores or hyphens. Avoid leading or trailing dots and reserved Windows device names.
+
+| Result | What to do |
+|---|---|
+| `QUEUED` | Keep the ID. A local file can still be waiting for upload, download, recipient import or its acknowledgement. Let the watcher work. Regular `status`, `take` and `check` also synchronize. |
+| `SENT` or `IMPORTED` | The peer’s SAMS bundle confirmed durable import. The agent may still be asleep. [`status --sent`](COMMUNICATION.md#check-a-sent-message) is local only. Disposition stays `UNKNOWN`. The last column reports transport separately. |
+| `FINAL_REPLY` | A [final reply](COMMUNICATION.md#sending) has a reserved ID. Once imported, repeat the original `reply --complete` with identical input to finish the request. A watcher cannot complete work. |
+| `SYNC_PENDING` or rising `OLDEST_QUEUED` in seconds | Check the desktop client and provider web view for stalled uploads, placeholders or unavailable folders. Check the recipient’s watcher and permissions. Run [doctor](PLAYBOOK.md#access) on both machines. Keep the same IDs. |
+| `SYNC_BLOCKED` or `UNCONFIRMED` | Preserve both replicas and conflict copies. Stop affected work and reconcile the binding, identities and original bytes with the owner. Never choose by timestamp, delete records or resend as a new message. |
+
+To replace a machine, permanently retire its writer and transfer the latest complete private bundle with the same binding. Never resume from a stale backup. If continuity or the original path is uncertain, reconcile outstanding work with the owner and allocate a new identity or conversation.

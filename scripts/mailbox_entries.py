@@ -108,7 +108,8 @@ def inspect_entry(store, sender, offset, line, record, expected=None):
             except (OSError, RuntimeError, ValueError) as exc:
                 errors.append(str(exc))
         if expected is not None and item["files"] != expected:
-            errors.append("Local payload differs from the imported Git message. Verify the original files.")
+            source = "Git" if store.cfg["storage"] == "remote" else "synced"
+            errors.append(f"Local payload differs from the imported {source} message. Verify the original files.")
             item["files"] = expected
         if errors:
             result = "BLOCKED"
@@ -138,11 +139,15 @@ def intake(store, record):
     """Collect results without emitting them until all streams have been verified and saved."""
     changed = False
     replica = None
+    synced = None
     for sender, path, boundary in store.streams(store.state):
         if boundary is None and not path.exists():
             continue
         data = read(path)
         try:
+            if store.cfg["storage"] == "sync":
+                # A crash can leave a complete log line ahead of durable import.
+                data = data[:verified_prefix(imported_boundary(store.state, sender), data)]
             if store.cfg["storage"] == "remote":
                 require(verified_prefix(imported_boundary(store.state, sender), data) == len(data),
                         "Unconfirmed local index bytes. Resume Git sync before intake.")
@@ -152,6 +157,11 @@ def intake(store, record):
         prefix = complete(data)
         if len(prefix) > start or boundary is None:
             expected = None
+            if store.cfg["storage"] == "sync" and len(prefix) > start:
+                from mailbox_sync import expected_files, ledger
+                if synced is None:
+                    synced = ledger(store)["received"]
+                expected = expected_files(synced[sender], lines(prefix, start))
             if store.cfg["storage"] == "remote" and len(prefix) > start:
                 from mailbox_remote import Replica
                 from mailbox_wire import expected_files
@@ -191,7 +201,7 @@ def message_preview(data, limit=PREVIEW_SIZES[0]):
     return "TRUNCATED" if truncated else "FULL", json.dumps(text)
 
 
-def check(store, pending, *, preview_bytes=None, from_watcher=False):
+def check(store, pending, *, preview_bytes=None, from_watcher=False, extra_bytes=0):
     preview = []
     arrivals = changes = 0
 
@@ -214,7 +224,7 @@ def check(store, pending, *, preview_bytes=None, from_watcher=False):
         print("LOCAL\twatcher")
     # Reserve room for the counts, source and MORE. JSON escapes control characters
     # and non-ASCII text, so the read-mode row length is also its byte count.
-    remaining = 8192 - 256
+    remaining = 8192 - 256 - extra_bytes
     shown = 0
     for outcome, sender, key, *fields in preview:
         if preview_bytes and outcome == "NEW" and store.incoming[key]["status"] == "blocked":
@@ -273,7 +283,8 @@ def print_detail(store, label, key, item):
         folder = store.inbox(store.sender(item)).parent
         path = "" if key.startswith("offset:") else folder / (key + ".md")
         archives = [json.dumps(item["archives"])] if "archives" in item else []
-        print(label, key, item["subject"], path, *archives, json.dumps(item["ref"]), sep="\t")
+        reply = ("FINAL_REPLY", item["finalReply"]) if store.cfg["storage"] == "sync" and "finalReply" in item else ()
+        print(label, key, item["subject"], path, *archives, json.dumps(item["ref"]), *reply, sep="\t")
 
 
 def status(store, pending, limit, after):

@@ -66,6 +66,10 @@ def append_receipt(path, offset, data):
         os.fsync(f.fileno())
 
 
+class Busy(ValueError):
+    """Another local operation currently owns this directory."""
+
+
 @contextmanager
 def lock(directory, timeout=0):
     """Lock a stable directory inode so replacing a data file never releases its lock."""
@@ -77,7 +81,8 @@ def lock(directory, timeout=0):
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
-                require(time.monotonic() < deadline, f"Busy: {directory}")
+                if time.monotonic() >= deadline:
+                    raise Busy(f"Busy: {directory}")
                 time.sleep(0.02)
         yield
     finally:
@@ -116,7 +121,7 @@ def parse_config(path):
 
 def validate_config(cfg):
     ids = cfg["participants"]
-    require(cfg["storage"] in ("local", "git", "remote")
+    require(cfg["storage"] in ("local", "git", "remote", "sync")
             and isinstance(cfg["exchangeId"], str) and uuid.UUID(cfg["exchangeId"]).hex == cfg["exchangeId"]
             and isinstance(ids, list) and len(ids) >= 2 and ids == sorted(set(ids))
             and cfg["version"] == (1 if len(ids) == 2 else 2)
@@ -125,7 +130,7 @@ def validate_config(cfg):
         original = cfg["initialParticipants"]
         require(isinstance(original, list) and len(original) >= 2 and original == sorted(set(original))
                 and set(original) < set(ids), "Invalid initial roster")
-    if cfg["storage"] == "remote":
+    if cfg["storage"] in ("remote", "sync"):
         require(cfg["self"] in ids and isinstance(cfg["remote"], str)
                 and isinstance(cfg["ready"], bool), "Invalid remote configuration")
     return cfg
@@ -152,7 +157,7 @@ def unseal(record, exchange_id, who):
 
 
 def local_writers(cfg):
-    return [cfg["self"]] if cfg["storage"] == "remote" else cfg["participants"]
+    return [cfg["self"]] if cfg["storage"] in ("remote", "sync") else cfg["participants"]
 
 
 def initial_roster(cfg):
@@ -172,11 +177,14 @@ def participant_files(root, cfg, who):
     yield root / "state" / (who + ".md"), b""
     yield root / "state" / (who + ".json"), encode(sealed(empty, cfg["exchangeId"], who))
     yield root / "state" / who / "receipts.jsonl", b""
+    if cfg["storage"] == "sync":
+        ledger = {"sent": {}, "received": {}}
+        yield root / "state" / who / "sync.json", encode(sealed(ledger, cfg["exchangeId"], who))
 
 
 def initial_files(root, cfg):
     original = initial_roster(cfg)
-    if len(original) == 2 and (cfg["storage"] != "remote" or cfg["self"] in original):
+    if len(original) == 2 and (cfg["storage"] not in ("remote", "sync") or cfg["self"] in original):
         for who in original:
             yield log_path(root, who), b""
     for who in local_writers(cfg):
@@ -230,7 +238,7 @@ def initialize(root, participants, remote=None):
     if config.exists():
         cfg = configuration(root)
         require(cfg["participants"] == ids, "Participant mismatch")
-        require(cfg == remote if remote else cfg["storage"] != "remote",
+        require(cfg == remote if remote else cfg["storage"] not in ("remote", "sync"),
                 "Use the original setup command for this remote exchange")
         check_established_files(root, cfg)
         for who in local_writers(cfg):
@@ -341,8 +349,9 @@ class Store:
         cfg = configuration(self.root)
         require(initial_roster(cfg) == initial_roster(self.cfg)
                 and set(self.cfg["participants"]) <= set(cfg["participants"]), "Roster changed unexpectedly")
-        if self.cfg["storage"] == "remote":
-            require(cfg["storage"] == "remote" and cfg["anchor"] == self.cfg["anchor"]
+        if self.cfg["storage"] in ("remote", "sync"):
+            require(cfg["storage"] == self.cfg["storage"] and cfg["client"] == self.cfg["client"]
+                    and cfg["anchor"] == self.cfg["anchor"]
                     and cfg["remote"] == self.cfg["remote"] and cfg["self"] == self.who
                     and cfg["ready"], "Replica binding changed")
         else:
@@ -351,7 +360,7 @@ class Store:
         self.set_roster(cfg)
 
     def load(self, *, recover=True):
-        if self.cfg["storage"] != "remote" or self.cfg["ready"]:
+        if self.cfg["storage"] not in ("remote", "sync") or self.cfg["ready"]:
             self.refresh()
         for path in (self.path, self.snapshot, self.receipts):
             require(safe(path).is_file(), f"Missing established file: {path}")

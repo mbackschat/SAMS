@@ -66,14 +66,17 @@ def exchange(root, who):
     if not isinstance(cfg["participants"], list) or who not in cfg["participants"]:
         raise ValueError("Unknown participant")
     identity = cfg["exchangeId"]
-    if uuid.UUID(identity).hex != identity or cfg["storage"] not in ("local", "git", "remote"):
+    if uuid.UUID(identity).hex != identity or cfg["storage"] not in ("local", "git", "remote", "sync"):
         raise ValueError("Invalid exchange")
     storage = cfg["storage"]
-    if storage == "remote":
+    if storage in ("remote", "sync"):
         if cfg["self"] != who or cfg["ready"] is not True:
             raise ValueError("Use the participant's ready replica")
         # Pin both values without recording the URL in the user profile.
-        storage = hashlib.sha256(json.dumps([cfg["anchor"], cfg["remote"]]).encode()).hexdigest()
+        pin = [cfg["anchor"], cfg["remote"]]
+        if storage == "sync":
+            pin.append(cfg["client"])
+        storage = hashlib.sha256(json.dumps(pin).encode()).hexdigest()
     return identity, storage
 
 

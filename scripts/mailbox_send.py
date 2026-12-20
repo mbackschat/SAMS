@@ -56,10 +56,22 @@ def prepare(store, args, source, mid, stamp, thread):
     message = mid + ".md"
     files = {}
     links = []
+    remaining = None
+    if store.cfg["storage"] == "sync":
+        from mailbox_sync import MAX_BYTES, validate_names
+        validate_names([path.name for path in args.attach])
+        remaining = MAX_BYTES
     for path in args.attach:
         name = mid + "-" + path.name
         require(name not in files and len(os.fsencode(name)) <= 255, "Invalid attachment name")
-        files[name] = path.read_bytes()
+        if remaining is None:
+            files[name] = path.read_bytes()
+        else:
+            require(path.is_file() and not path.is_symlink(), "Use a regular attachment file")
+            with path.open("rb") as handle:
+                files[name] = handle.read(remaining + 1)
+            remaining -= len(files[name])
+            require(remaining >= 0, "Synced message exceeds 8 MiB")
         links.append(f"[{path.name}]({name})")
     index = f"- {stamp} | {mid} | " + " ".join([f"[{subject}]({message})", *links]) + "\n"
     require(parse(index.encode(), store.who) == (subject, [message, *files]), "Ambiguous links")
@@ -69,9 +81,12 @@ def prepare(store, args, source, mid, stamp, thread):
         headers.append(f"- In reply to: `{args.reply_to}`")
     if links:
         headers.append("- Attachments: " + " ".join(links))
-    body = source.read()
+    body = source.read() if remaining is None else source.read(remaining + 1)
     require(body.decode().strip(), "A Markdown body is required")
     files[message] = ("\n".join(headers) + "\n\n").encode() + body
+    if remaining is not None:
+        require(len(files[message]) <= remaining and len(index.encode()) <= 16384,
+                "Synced message exceeds 8 MiB or 16 KiB index line")
     return index, files
 
 
@@ -117,9 +132,15 @@ def sent_status(store, message_id):
     require(not message_id or sent, "No such recorded publication. Check regular status for unfinished sends.")
     snapshots = {}
     rows = []
+    if store.cfg["storage"] == "sync":
+        from mailbox_sync import confirmations, transport
+        records = confirmations(store)
     for mid, item in sent[:10]:
         recipient = store.destination(item)
         label = "UNKNOWN"
+        if store.cfg["storage"] == "sync":
+            rows.append((label, mid, recipient, transport(records, mid)))
+            continue
         if store.cfg["storage"] != "remote":
             if recipient not in snapshots:
                 snapshots[recipient] = recipient_snapshot(store, recipient)
