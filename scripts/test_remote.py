@@ -15,7 +15,8 @@ from unittest.mock import patch
 
 import mailbox_cli
 import mailbox_send
-from mailbox_remote import Offline, Transport
+import watch_inbox
+from mailbox_remote import Offline, Transport, watcher_sync
 
 
 class RemoteTests(unittest.TestCase):
@@ -41,6 +42,43 @@ class RemoteTests(unittest.TestCase):
         self.assertNotIn(mid, self.action("bob", "take"))
         self.action("alice", "status")
         self.assertIn(mid, self.action("bob", "take"))
+
+    def test_remote_polling_tracks_arrival_and_local_send_then_returns_to_idle(self):
+        now = 0
+        polls = []
+
+        def sync(store, quiet):
+            polls.append(now)
+            if now == 150:
+                self.send()
+                return watcher_sync(store, quiet)
+            return False
+
+        def wait(seconds):
+            nonlocal now
+            now += seconds
+            if now == 303:
+                self.send("bob", "alice")
+
+        output = io.StringIO()
+        with patch.object(watch_inbox, "monotonic", lambda: now), patch.object(watch_inbox, "sleep", wait), \
+                patch.object(watch_inbox, "owner_alive", lambda pid: now <= 306), \
+                patch("mailbox_remote.watcher_sync", sync), redirect_stdout(output):
+            code = watch_inbox.main(["--root", str(self.base / "bob"), "--recipient", "bob", "--after-state"])
+        self.assertEqual(code, 0)
+        cycle = [*range(0, 30, 3), *range(30, 120, 10), 120]
+        self.assertEqual(polls, cycle + [t + 150 for t in cycle] + [300, 303, 306])
+        self.assertEqual(output.getvalue().count("INBOX_CHANGED"), 1)
+
+    def test_offline_and_explicit_remote_polls_do_not_accelerate(self):
+        for options, failed, expected in (([], True, 30), (["--interval", "60"], False, 60)):
+            with self.subTest(options=options), patch("mailbox_remote.watcher_sync", return_value=failed) as sync, \
+                    patch.object(watch_inbox, "sleep", side_effect=KeyboardInterrupt) as wait:
+                code = watch_inbox.main(["--root", str(self.base / "bob"), "--recipient", "bob",
+                                         "--after-state", *options])
+                self.assertEqual(code, 0)
+                wait.assert_called_once_with(expected)
+                sync.assert_called_once()
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

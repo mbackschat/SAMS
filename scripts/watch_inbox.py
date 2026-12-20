@@ -23,6 +23,48 @@ def poll_interval(storage, requested):
     return 2 if storage in ("local", "git") else 30
 
 
+class RemotePolling:
+    """Keep fetching promptly around local publications and incoming messages."""
+
+    active_interval = 3
+    idle_interval = 30
+
+    def __init__(self, receipts):
+        self.receipts = receipts
+        self.signature = self.receipt_signature()
+        self.active_at = monotonic()
+
+    def receipt_signature(self):
+        # A send settles a receipt even when its push is queued. This is only
+        # a scheduling hint. The normal locked sync still verifies delivery.
+        info = self.receipts.lstat()
+        return info.st_ino, info.st_size, info.st_mtime_ns
+
+    def wait(self, *, received, offline):
+        if offline:
+            sleep(self.idle_interval)
+            return
+        now = monotonic()
+        if received:
+            self.active_at = now
+        age = now - self.active_at
+        if age < 30:
+            delay = self.active_interval
+        elif age < 120:
+            delay = 10
+        else:
+            delay = self.idle_interval
+        deadline = now + delay
+        while now < deadline:
+            sleep(min(self.active_interval, deadline - now))
+            now = monotonic()
+            signature = self.receipt_signature()
+            if signature != self.signature:
+                self.signature = signature
+                self.active_at = now
+                return
+
+
 @contextmanager
 def local_events(paths):
     """Arm before scanning so publication during or immediately after a scan also wakes us."""
@@ -364,7 +406,7 @@ def main(argv=None, *, binding=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--recipient", type=participant_id, required=True, help="Your participant ID, covering all incoming streams")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
-    parser.add_argument("--interval", type=float, help="Override default polling (2s local with --after-state, 30s otherwise) with a slower interval of at least 30s")
+    parser.add_argument("--interval", type=float, help="Use a fixed interval of at least 30s (defaults: 2s local, 3–30s remote, 30s manual)")
     # docker exec can report PPID 0 when its parent is outside the PID namespace.
     parser.add_argument("--owner-pid", type=int, default=os.getppid() or 1,
                         help="Stop when this process exits (parent, or PID 1 if the parent is invisible)")
@@ -481,7 +523,11 @@ def watch(root, args, hook, binding=None):
             store = None
         quiet = False
         interval = poll_interval(store.cfg["storage"] if store else None, args.interval)
+        remote_polling = None
+        if store and store.cfg["storage"] == "remote" and args.interval is None and not args.once:
+            remote_polling = RemotePolling(store.receipts)
         while args.once or owner_alive(args.owner_pid):
+            delivered = None
             if store:
                 if store.cfg["storage"] == "remote":
                     from mailbox_remote import watcher_sync
@@ -516,7 +562,10 @@ def watch(root, args, hook, binding=None):
                     break
                 if args.notice_json:
                     print('{"event":"heartbeat"}', flush=True)
-                wait_for_change(events, interval)
+                if remote_polling:
+                    remote_polling.wait(received=delivered is not None, offline=quiet)
+                else:
+                    wait_for_change(events, interval)
     except KeyboardInterrupt:
         pass
     # A job-exit wake-up must not look like delivery when the owner vanished or the wait was interrupted.
