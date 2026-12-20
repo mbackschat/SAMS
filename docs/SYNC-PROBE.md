@@ -66,12 +66,16 @@ The probe reports which operation failed without printing a personal path. A suc
 |---|---|
 | `folder metadata unavailable` | Confirm the receiving session can inspect the new trial directory. |
 | `file metadata unavailable` | Check access to the named file and the provider’s directory entries. |
-| `file read unavailable` | Metadata was visible. Check the receiving process’s permission to open the file and whether its contents are available locally. |
+| `file open unavailable` | Metadata was visible but the process could not open the file. Check the receiving app’s access and local availability. |
+| `file read unavailable` | The file opened but reading failed. Check sync client errors. Older probes also used this label for open and close failures. |
+| `file close unavailable` | The read returned but closing the file failed. The probe leaves the result unverified. |
 | `dataless` | macOS marked the file as lacking local data before the failed read. Record this before intervening. |
 
 On macOS, `errno 1` means the operation was denied. If `dataless` disappears but the read still fails, record both observations. The file’s local availability and permission to read it are separate checks. In **System Settings → Privacy & Security → Files & Folders**, inspect [file-provider access](https://support.apple.com/guide/mac-help/mchl4206cab8/mac) for the app running the probe. Compare with [session access](runtimes/CODEX.md#folder-and-network-access). The error alone does not identify which layer denied access.
 
 After both probes exit, start with an owner-authorized read in the original agent session before opening the greeting elsewhere. Use the same Python executable and exact path without wildcards. Record the interpreter version, approval context, byte count or error and any earlier access by another app. A later successful read cannot prove that the file was readable on arrival. Leave the trial and settings intact and avoid a second join.
+
+Keep the diagnostic and reporting permissions separate. SAMS needs write access to its local bundle to queue a message, then Git access to publish it in a remote exchange. For a read-only comparison, return the result in the current session. If the owner also wants a SAMS report, scope any required approval to that separate send.
 
 ## Interpreting an ownCloud retry
 

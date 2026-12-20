@@ -36,14 +36,18 @@ def inspect_record(path, expected):
         return "missing"
     if not stat.S_ISREG(info.st_mode) or path.resolve(strict=True) != path:
         raise ValueError("unexpected trial file or link")
+    operation = "open"
     try:
         with path.open("rb") as data:
-            return "verified" if data.read(len(expected) + 1) == expected else "mismatch"
+            operation = "read"
+            contents = data.read(len(expected) + 1)
+            operation = "close"
+        return "verified" if contents == expected else "mismatch"
     except OSError as error:
         # Darwin sys/stat.h SF_DATALESS is absent in older Python versions.
         dataless = sys.platform == "darwin" and info.st_flags & getattr(stat, "SF_DATALESS", 0x40000000)
         detail = ", dataless" if dataless else ""
-        return f"file read unavailable (errno {error.errno}{detail})"
+        return f"file {operation} unavailable (errno {error.errno}{detail})"
 
 
 def move_exclusive(source, dest):

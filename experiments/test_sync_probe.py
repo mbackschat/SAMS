@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import sync_probe as probe
 
@@ -112,9 +112,15 @@ class ProbeTest(unittest.TestCase):
 
     def test_denial_reports_the_failed_operation_without_disclosing_a_path(self):
         private = PermissionError(errno.EPERM, "not permitted", "/private/unrelated")
+        unreadable = MagicMock()
+        unreadable.__enter__.return_value.read.side_effect = private
+        closing = MagicMock()
+        closing.__exit__.side_effect = private
         for operation, failing in [("folder metadata", patch.object(probe, "check_folder", side_effect=private)),
                                    ("file metadata", patch.object(probe, "inspect_record", side_effect=private)),
-                                   ("file read", patch.object(Path, "open", side_effect=private))]:
+                                   ("file open", patch.object(Path, "open", side_effect=private)),
+                                   ("file read", patch.object(Path, "open", return_value=unreadable)),
+                                   ("file close", patch.object(Path, "open", return_value=closing))]:
             (self.b / "hello.json").write_bytes(b"synthetic")
             with self.subTest(operation=operation), failing, \
                     patch.object(probe.time, "monotonic", side_effect=[0, 1, 3]), \
@@ -125,14 +131,14 @@ class ProbeTest(unittest.TestCase):
                 self.assertIn("errno 1", log.getvalue())
                 self.assertNotIn("/private", log.getvalue())
 
-    def test_dataless_file_read_denied_is_distinct_from_missing(self):
+    def test_dataless_file_open_denied_is_distinct_from_missing(self):
         path = Mock()
         path.resolve.return_value = path
         path.lstat.return_value = Mock(st_mode=stat.S_IFREG, st_flags=0x40000000)
         path.open.side_effect = PermissionError(errno.EPERM, "denied")
         with patch.object(sys, "platform", "darwin"):
             result = probe.inspect_record(path, b"expected")
-        self.assertIn("file read", result)
+        self.assertIn("file open", result)
         self.assertIn("dataless", result)
 
     def test_join_never_creates_a_missing_trial_or_accepts_path_input(self):
