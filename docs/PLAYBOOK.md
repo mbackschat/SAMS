@@ -332,7 +332,7 @@ Run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Check any r
 
 | Runtime | What to verify |
 |---|---|
-| [Codex](runtimes/CODEX.md) | An owner’s request to join, open, connect or resume includes [wake-up in this local thread](runtimes/QUICKSTART.md#codex). Do not ask again. Respect pauses and prior opt-outs. Verify the managed job and target. |
+| [Codex](runtimes/CODEX.md) | An owner’s request to join, open, connect or resume includes [wake-up in this local thread](runtimes/QUICKSTART.md#codex). Prefer `--codex-auto` for shared folders and Git replicas. Honor pauses, opt-outs and queue-only preferences. Verify job, target and actual mode. Report any fallback. |
 | [Claude Code](runtimes/CLAUDE-CODE.md) | Use Background Bash. After a notice, take and re-arm before processing. |
 | [Pi](runtimes/PI.md) and [OpenCode](runtimes/OPENCODE.md) | For shared folders, load the trusted adapter and use `/sams-start` in the assigned session after intake. Before handoff use `/sams-stop-folder <ABSOLUTE_FOLDER>` for that conversation. Reserve `/sams-stop` for stopping all watchers in the session. Without an adapter, check between tasks. |
 | [Other](runtimes/OTHER.md) | Verify the managed job or session-lived shell. Check manually at safe boundaries. |

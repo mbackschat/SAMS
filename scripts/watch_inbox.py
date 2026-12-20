@@ -376,6 +376,7 @@ def main(argv=None, *, binding=None):
     mode.add_argument("--until-notice", action="store_true", help="Exit 0 after the first notice, for runtimes woken by job exit; exit 3 if stopped without one")
     delivery = parser.add_mutually_exclusive_group()
     delivery.add_argument("--notify", type=Path, help="Executable receiving LOG BYTES or --streams INBOX COUNTS_JSON")
+    delivery.add_argument("--codex-auto", action="store_true", help="Prefer active delivery using the private SAMS Codex environment, otherwise queue")
     delivery.add_argument("--codex-active", action="store_true", help="Notify the current local Codex turn or use the idle queue")
     delivery.add_argument("--notice-json", action="store_true", help="Stream notices to a local runtime bridge over stdio")
     parser.add_argument("--runtime", choices=["pi", "opencode", "codex"])
@@ -400,15 +401,28 @@ def main(argv=None, *, binding=None):
         parser.error("--interval must be finite and at least 30 seconds")
     if args.owner_pid <= 0:
         parser.error("--owner-pid must be positive")
-    if args.codex_active:
+    python = sys.executable
+    if args.codex_active or args.codex_auto:
         if args.until_notice or not args.after_state:
-            parser.error("--codex-active requires --after-state without --until-notice")
+            parser.error("Codex delivery requires --after-state without --until-notice")
         try:
             from notify_codex import active_target
             active_target()
-            from websockets.sync.client import unix_connect
-        except (ValueError, ImportError) as error:
+        except ValueError as error:
             parser.error(f"Cannot enable active Codex delivery: {error}")
+        if args.codex_auto:
+            python = str(Path.home() / ".local/share/sams/codex/bin/python")
+        try:
+            # Check the same isolated interpreter the hook runs, even under sams_context -S.
+            subprocess.run([python, "-I", "-B", "-c", "from websockets.sync.client import unix_connect"],
+                           stderr=subprocess.DEVNULL, check=True, timeout=5)
+        except (OSError, subprocess.SubprocessError) as error:
+            if not args.codex_auto:
+                parser.error(f"Cannot enable active Codex delivery: {error}")
+            print("CODEX_QUEUE_ONLY\tActive environment unavailable. See docs/runtimes/CODEX.md#active-turns",
+                  file=sys.stderr, flush=True)
+        else:
+            args.codex_active = True
         args.notify = Path(__file__).resolve().with_name("notify_codex.py")
     hook = str(args.notify.resolve()) if args.notify else None
     if hook and (not Path(hook).is_file() or not os.access(hook, os.X_OK)):
@@ -417,7 +431,7 @@ def main(argv=None, *, binding=None):
     try:
         with watcher_lock(root, args, binding):
             if args.codex_active:
-                hook = [sys.executable, "-I", "-B", hook, "--active"]
+                hook = [python, "-I", "-B", hook, "--active"]
             if binding and hook:
                 hook = [hook] if isinstance(hook, str) else hook
                 hook.extend(["--context-check", binding.command("run", "check", "--read")])

@@ -4,7 +4,9 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -22,7 +24,7 @@ class Model(BaseHTTPRequestHandler):
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.requests.put(request["input"])
-        self.server.ready.wait(timeout=15)
+        self.server.ready.wait(timeout=40)
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -247,6 +249,48 @@ wire_api = "responses"
         self.assertEqual((self.root / "attempts").read_text().splitlines(), ["submit"])
         self.assertEqual(json.loads(self.mailbox("status", "--self", "green", "--watcher")), {"state": "stopped"})
         self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
+
+    def test_quickstart_five_checks_during_one_turn_leave_no_idle_backlog(self):
+        guide = (SCRIPTS.parent / "docs/runtimes/QUICKSTART.md").read_text()
+        command, = re.findall(r"```sh\n(.*?)\n```", guide.split("### Codex\n")[1], re.S)
+        shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+        private = self.root / ".local/share/sams/codex"
+        private.parent.mkdir(parents=True)
+        private.symlink_to(sys.prefix, target_is_directory=True)
+        self.server.build_seconds = 0
+        self.env.update(SELF_ID="green")
+        notices = queue.Queue()
+        with subprocess.Popen(["sh", "-ec", "exec " + command], cwd=self.root, env=self.env,
+                              text=True, stdout=subprocess.PIPE) as watcher:
+            def read_notices():
+                for line in watcher.stdout:
+                    if line.startswith(("CODEX_STEER_ACCEPTED", "CODEX_QUEUE_RETURNED_OK")):
+                        notices.put(line)
+            reader = threading.Thread(target=read_notices, daemon=True)
+            reader.start()
+            try:
+                for i in range(5):
+                    self.mailbox("send", "--self", "blue", "--to", "green", "--subject", f"report {i}")
+                    result = notices.get(timeout=8)
+                    self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
+            finally:
+                watcher.terminate()
+                watcher.wait(timeout=5)
+                reader.join(timeout=3)
+        queued = self.rpc(4, "thread/queue/list", threadId=self.thread)["data"]
+        self.assertEqual(len(queued), 0, result)
+        self.assertIn("CODEX_STEER_ACCEPTED", result)
+        self.server.ready.set()
+        self.assertEqual(self.completed_turn(), self.turn)
+        self.assertIn("NEW\t0", self.mailbox("check", "--self", "green"))
+        turns = self.rpc(5, "thread/turns/list", threadId=self.thread, itemsView="notLoaded")["data"]
+        self.assertEqual([turn["id"] for turn in turns], [self.turn])
+        self.mailbox("send", "--self", "third", "--to", "green", "--subject", "after idle")
+        idle = self.watch("--codex-auto")
+        self.assertIn("reason=turn-completed", idle)
+        self.assertNotEqual(self.completed_turn(), self.turn)
+        self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
+        self.assertEqual(self.rpc(6, "thread/queue/list", threadId=self.thread)["data"], [])
 
     def test_delivery_before_and_during_a_command(self):
         def publish(sender):
