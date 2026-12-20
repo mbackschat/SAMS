@@ -27,7 +27,7 @@ After READY print separate filled-in invitations for the owner to paste. Never s
 
 ## Readiness
 
-For access use `doctor`. For read-only health checks use `doctor --self <id> --audit` when available. Follow `docs/PLAYBOOK.md`. Give one remedy. Report identity and folder. Distinguish detection, configured wake-up and verified idle delivery.
+For access use `doctor`. For read-only health checks use `doctor --self "$SELF_ID" --audit` when available. Follow `docs/PLAYBOOK.md`. Give one remedy. Report identity and folder. Distinguish detection, configured wake-up and verified idle delivery.
 
 ## Other requests
 
