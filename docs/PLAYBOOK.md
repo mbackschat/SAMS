@@ -228,7 +228,7 @@ is missing or a different exchange is present, stop and report the mismatch.
 
 For a shared folder the creator does this once. For remote Git each participant prepares a separate local folder. If you have an existing conversation, [resume or relocate it](#reuse-or-relocate).
 
-Run from a trusted [SAMS source checkout](https://github.com/mbackschat/SAMS). Set `BUNDLE` to an unused absolute path outside the checkout with an existing parent directory, for example `BUNDLE="$HOME/Downloads/auth-review"`. The first command stops the copy if the folder already exists.
+Run from a trusted [SAMS source checkout](https://github.com/mbackschat/SAMS). Set `BUNDLE` to an unused absolute path outside the checkout with an existing parent directory, for example `BUNDLE="$HOME/auth-review"`. The first command stops the copy if the folder already exists.
 
 ```sh
 mkdir "${BUNDLE:?Set BUNDLE}" &&

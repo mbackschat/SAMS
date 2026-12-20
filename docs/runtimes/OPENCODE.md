@@ -24,4 +24,4 @@ A session deletion, archive, move, staged revert, lost heartbeat or uncertain de
 
 ## Verification
 
-Run `nice -n 10 env SAMS_TEST_OPENCODE=opencode python3 -B scripts/test_opencode.py -v` from the checkout. The [test](../../scripts/test_opencode.py) uses a disposable profile and loopback model. On 2026-12-16, OpenCode 2.5.1 on macOS delivered notices when idle, during shell execution and after a blocked model request, rejected a child session and a duplicate watcher, isolated stop by session and released monitoring on session deletion. The printed check failed safely after both stop and replacement. The test verifies model input. A real model's response remains unverified.
+Run `nice -n 10 env SAMS_TEST_OPENCODE=opencode python3 -B scripts/test_opencode.py -v` from the checkout. The [test](../../scripts/test_opencode.py) uses a disposable profile and loopback model. Check delivery while idle, during shell execution and after a blocked model request. Verify rejection of child sessions, duplicate watchers and stale notices. Check that stopping one session leaves the others running. Confirm the response of the intended live agent separately.

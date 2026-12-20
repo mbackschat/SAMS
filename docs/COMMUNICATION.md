@@ -12,7 +12,7 @@ Use the owner’s session parameters and select a recipient for each authorized 
 | `PARTICIPANTS` | Current roster of at least two IDs, including yours. A pair may supply `SELF_ID` and `PEER_ID` instead. |
 | `PEER_ID` | The other participant for this particular send. For a reply, use the original sender. |
 
-**The communication root is the parent of `docs/`.** In remote mode each participant uses its own persistent root. In [containers](CONTAINERS.md) use the mounted path visible to the agent. For `/Users/dev/sams/docs/COMMUNICATION.md`, run commands from `/Users/dev/sams/`. Resolve `inboxes/`, `state/`, `material/` and [scripts/](../scripts/) from that root regardless of the agent's project directory. Keep the [playbook](PLAYBOOK.md), this protocol and the [runtime guides](runtimes/) in their [bundle layout](PLAYBOOK.md#reuse-or-relocate).
+**The communication root is the parent of `docs/`.** In remote mode each participant uses its own persistent root. In [containers](CONTAINERS.md) use the mounted path visible to the agent. For `/shared/sams/docs/COMMUNICATION.md`, run commands from `/shared/sams/`. Resolve `inboxes/`, `state/`, `material/` and [scripts/](../scripts/) from that root regardless of the agent's project directory. Keep the [playbook](PLAYBOOK.md), this protocol and the [runtime guides](runtimes/) in their [bundle layout](PLAYBOOK.md#reuse-or-relocate).
 
 IDs must be distinct and remain fixed throughout an exchange. Each is 1–64 lowercase ASCII letters, digits, hyphens or underscores, starting with a letter or digit. Do not infer missing IDs from a directory or session name. Keep one active writer per participant. A replacement session inherits that ID and its processing record.
 
@@ -72,27 +72,29 @@ An existing two-agent manual ledger stays on the original workflow. Read complet
 
 ### Manual compatibility fixture
 
+The timestamps and IDs in these format examples are synthetic.
+
 The CLI can also take this older message without a thread header. The example request and its log entry below include a final LF. The [intake rules](#receiving-and-resuming) apply to manual entries too.
 
 ```markdown
 # Add GET /health
 
-- Message ID: `web-ui-20261113T101500Z-k3p9`
+- Message ID: `web-ui-20000101T101500Z-k3p9`
 - From: `web-ui`
 - To: `api-server`
-- Sent: 2026-11-13T10:15:00Z
+- Sent: 2000-01-01T10:15:00Z
 
 Please add `GET /health` returning `200 {"status":"ok"}`; the UI's status badge polls it. Reply with the commit once it is merged.
 ```
 
 ```text
-- 2026-11-13T10:15:00Z | web-ui-20261113T101500Z-k3p9 | [Add GET /health](web-ui-20261113T101500Z-k3p9.md)
+- 2000-01-01T10:15:00Z | web-ui-20000101T101500Z-k3p9 | [Add GET /health](web-ui-20000101T101500Z-k3p9.md)
 ```
 
 The corresponding reply would appear in the other inbox.
 
 ```text
-- 2026-11-13T10:32:00Z | api-server-20261113T103200Z-r2m1 | [Re: Add GET /health](api-server-20261113T103200Z-r2m1.md)
+- 2000-01-01T10:32:00Z | api-server-20000101T103200Z-r2m1 | [Re: Add GET /health](api-server-20000101T103200Z-r2m1.md)
 ```
 
 ## Exchange material
@@ -114,10 +116,10 @@ The producer must obtain explicit release, check recovery dependencies and verif
 
 ```json
 {
-  "id": "ui-20261214T090000Z-a1b2",
-  "name": "ui-20261214T090000Z-a1b2-report.txt",
-  "release": "api-20261214T101000Z-b2c3",
-  "archive": "material/ui/ui-20261214T103000Z-reports.zip",
+  "id": "ui-20000101T090000Z-a1b2",
+  "name": "ui-20000101T090000Z-a1b2-report.txt",
+  "release": "api-20000101T101000Z-b2c3",
+  "archive": "material/ui/ui-20000101T103000Z-reports.zip",
   "archiveSha256": "<archive digest>",
   "member": "report.txt",
   "sha256": "<attachment digest>"
@@ -158,7 +160,7 @@ SAMS generates the ID, writes headers and payloads and appends the index entry. 
 Append each attachment as a further space-separated relative link on the same line. For example, a message with two attachments has one publication entry.
 
 ```text
-- 2026-12-14T09:00:00Z | ui-20261214T090000Z-a1b2 | [Review results](ui-20261214T090000Z-a1b2.md) [report.txt](ui-20261214T090000Z-a1b2-report.txt) [checks.csv](ui-20261214T090000Z-a1b2-checks.csv)
+- 2000-01-01T09:00:00Z | ui-20000101T090000Z-a1b2 | [Review results](ui-20000101T090000Z-a1b2.md) [report.txt](ui-20000101T090000Z-a1b2-report.txt) [checks.csv](ui-20000101T090000Z-a1b2-checks.csv)
 ```
 
 Never rewrite a published message or earlier index entry. Corrections use a new ID and identify what they supersede. A publication retry retains its original ID.

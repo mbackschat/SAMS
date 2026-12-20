@@ -16,6 +16,8 @@ Commit each feature separately once verified. Include its tests and documentatio
 
 ## Writing user guides
 
+Write portable guidance. Keep trial timelines, host details, local paths and raw measurements out of public docs, diagrams and skills. Use generic examples, standard runtime paths and platform-specific instructions where needed. Keep release history in the changelog and use synthetic timestamps for message examples. Store trial evidence outside the checkout.
+
 Lead with what to tell the agent. Give one short prompt per action and a filled-in example alongside it. Keep example names out of copyable templates. For an existing shared folder, ask only for the folder and assigned name. Keep commands, runtime details and optional features in the linked agent instructions.
 
 Keep the [setup skill](plugins/sams/skills/sams-setup/SKILL.md) within 400 words including metadata and the [quickstart](docs/runtimes/QUICKSTART.md) within 4 KiB. [Setup tests](scripts/test_setup_skill.py) check both limits. Put detailed procedures in the linked guides.
@@ -47,7 +49,7 @@ To add a role template, add one row to the [playbook table](docs/PLAYBOOK.md#rol
 | Codex delivery | [Codex](docs/runtimes/CODEX.md) uses a long-running watcher with the executable [notify_codex.py](scripts/notify_codex.py) hook bound to the current local thread on owner-requested join or resume. Honor pauses and opt-outs. Test the [quickstart](docs/runtimes/QUICKSTART.md#codex) with an isolated queue and [active turns](scripts/test_codex_busy.py) with a disposable daemon. Test [macOS supervision](scripts/codex_watch.py) only with disposable login jobs. |
 | Claude Code delivery | [Claude Code](docs/runtimes/CLAUDE-CODE.md) wakes on background job exit and re-arms `--until-notice` after recording the entries. |
 | Other runtimes | [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) have optional [shared-folder adapters](integrations/). Verify with [Pi](scripts/test_pi.py) and [OpenCode](scripts/test_opencode.py) in disposable sessions. Keep [explicit checks](docs/runtimes/OTHER.md) available everywhere. |
-| Verification coverage | The [implementation plan](docs/PLAN.md) maps the mailbox guarantees to regression tests. |
+| Verification coverage | The [verification plan](docs/PLAN.md) maps the mailbox guarantees to regression tests. |
 
 ## Invariants to test
 

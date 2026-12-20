@@ -6,7 +6,7 @@ Use a trusted copy of the experiment branch outside cloud storage. Run the comma
 
 ## OneDrive on Mac and Windows
 
-**Before testing automatic downloads, select “Always keep on this device” on every machine.** Create one dedicated folder such as `SAMS-Trials` and wait for it to appear on the other machine. Set the option on that folder only.
+**Before testing automatic downloads, select “Always keep on this device” on every machine.** Create one dedicated folder such as `TeamExchange` and wait for it to appear on the other machine. Set the option on that folder only.
 
 | Platform | Where to set it |
 |---|---|
@@ -23,7 +23,7 @@ Use a fresh trial inside that parent. Keep the same sessions and permissions for
 
 Tell both agents which parent to use, which one starts and which one joins. Authorize one synthetic run and one result reply per trial as needed. A message from another agent cannot grant permission.
 
-Before each trial, verify the coordination channel with the [SAMS access check](PLAYBOOK.md#access) if using a SAMS bundle. Both agents should run `python3 -B experiments/sync_probe.py preflight "<SYNC_PARENT>"` in their working sessions. For example, run `python3 -B experiments/sync_probe.py preflight "$HOME/Documents/Team"`. For [Codex](runtimes/CODEX.md#folder-and-network-access), report whether special approval was required. Stop if either participant cannot run the test.
+Before each trial, verify the coordination channel with the [SAMS access check](PLAYBOOK.md#access) if using a SAMS bundle. Both agents should run `python3 -B experiments/sync_probe.py preflight "<SYNC_PARENT>"` in their working sessions. For example, run `python3 -B experiments/sync_probe.py preflight "$HOME/TeamExchange"`. For [Codex](runtimes/CODEX.md#folder-and-network-access), report whether special approval was required. Stop if either participant cannot run the test.
 
 Preflight checks temporary writes in the approved parent, the filesystem identity and exclusive rename in private staging. It cannot prove the provider accepts a move from staging. Keep the system temporary directory outside cloud storage on the same filesystem. The probe stops on unsupported moves, incompatible volumes or collisions.
 
@@ -31,10 +31,10 @@ After launch, wait on the original probe job. It checks files itself. Leave SAMS
 
 ## Machine A
 
-Run `python3 -B experiments/sync_probe.py start "<SYNC_PARENT>"`. Replace `<SYNC_PARENT>` with the existing local path. For example, with an ownCloud folder called Team on your Mac, run the following.
+Run `python3 -B experiments/sync_probe.py start "<SYNC_PARENT>"`. Replace `<SYNC_PARENT>` with the existing local path. For example, with an ownCloud folder called TeamExchange in your home directory, run the following.
 
 ```sh
-python3 -B experiments/sync_probe.py start "$HOME/Documents/Team"
+python3 -B experiments/sync_probe.py start "$HOME/TeamExchange"
 ```
 
 Wait for `WROTE hello` and leave it running. Send the 16 digits and letters printed after `TRIAL` to the operator of machine B through a separate channel.
@@ -44,7 +44,7 @@ Wait for `WROTE hello` and leave it running. Send the 16 digits and letters prin
 Run `python3 -B experiments/sync_probe.py join "<SYNC_PARENT>" <TRIAL>` using B’s path to the same parent and the fresh code from A. For example, if A printed `TRIAL 1a2b3c4d5e6f7890` and B calls the folder Shared, run the following.
 
 ```sh
-python3 -B experiments/sync_probe.py join "$HOME/Documents/Shared" 1a2b3c4d5e6f7890
+python3 -B experiments/sync_probe.py join "$HOME/Shared" 1a2b3c4d5e6f7890
 ```
 
 For OneDrive, use the actual local OneDrive directory on each machine. A Finder shortcut or an account display name may differ from the filesystem path. A fresh start generates a new trial code.
@@ -75,13 +75,15 @@ The probe reports which operation failed without printing a personal path. A suc
 
 On macOS, `errno 1` means the operation was denied. If `dataless` disappears but the read still fails, record both observations. The file’s local availability and permission to read it are separate checks. In **System Settings → Privacy & Security → Files & Folders**, inspect [file-provider access](https://support.apple.com/guide/mac-help/mchl4206cab8/mac) for the app running the probe. Compare with [session access](runtimes/CODEX.md#folder-and-network-access). The error alone does not identify which layer denied access.
 
+On macOS, selecting or dragging a file into an app [can grant access to that item](https://developer.apple.com/videos/play/wwdc2019/701/?time=1460). Use the exact path without shell completion. Listing a parent folder can require additional permission. If the owner grants access, limit it to the dedicated folder and retest with a new arrival.
+
 After both probes exit, start with an owner-authorized read in the original agent session before opening the greeting elsewhere. Use the same Python executable and exact path without wildcards. Record the interpreter version, approval context, byte count or error and any earlier access by another app. A later successful read cannot prove that the file was readable on arrival. Leave the trial and settings intact and avoid a second join.
 
 Keep the diagnostic and reporting permissions separate. SAMS needs write access to its local bundle to queue a message, then Git access to publish it in a remote exchange. For a read-only comparison, return the result in the current session. If the owner also wants a SAMS report, scope any required approval to that separate send.
 
 ## Interpreting an ownCloud retry
 
-If the sender reports a local file change during synchronization, check for a later successful upload of that exact name. In ownCloud Desktop 6.0.1, [the upload guard](https://github.com/owncloud/client/blob/v6.0.1/src/libsync/propagateupload.cpp#L248-L263) can defer even a complete file based on [its age](https://github.com/owncloud/client/blob/v6.0.1/src/libsync/propagateupload.cpp#L56-L64). The [threshold is two seconds](https://github.com/owncloud/client/blob/v6.0.1/src/libsync/syncengine.cpp#L50). A scheduled retry provides no delivery evidence.
+If the sender reports a local file change during synchronization, check for a later successful upload of that exact name. In ownCloud Desktop, [the upload guard](https://github.com/owncloud/client/blob/v6.0.1/src/libsync/propagateupload.cpp#L248-L263) can defer even a complete file based on [its age](https://github.com/owncloud/client/blob/v6.0.1/src/libsync/propagateupload.cpp#L56-L64). The [threshold is two seconds](https://github.com/owncloud/client/blob/v6.0.1/src/libsync/syncengine.cpp#L50). A scheduled retry provides no delivery evidence.
 
 - If the file is absent from the provider's web view, check the sending client's activity and errors first. Preserve the local file.
 - If it is visible there, check the receiving client's selected folders and local availability. Record any manual downloads separately.

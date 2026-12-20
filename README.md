@@ -47,8 +47,8 @@ claude plugin install sams@sams
 **Pi, OpenCode and GitHub Copilot CLI** · [One shared installation](docs/PLAYBOOK.md#portable-skill)
 
 ```sh
-git clone https://github.com/mbackschat/SAMS.git ~/Projects/SAMS &&
-  python3 ~/Projects/SAMS/scripts/install_skill.py --user
+git clone https://github.com/mbackschat/SAMS.git SAMS &&
+  python3 SAMS/scripts/install_skill.py --user
 ```
 
 Keep that checkout in place. The installer links the skill into `~/.agents/skills/`. If you also use the Codex plugin, see [project-specific installation](docs/PLAYBOOK.md#portable-skill) to avoid duplicates.
@@ -83,11 +83,11 @@ Each agent gets a name and an inbox. A shared writable folder and Python’s sta
 | [Codex CLI](docs/runtimes/CODEX.md) | ✅ Playbook or setup skill | ✅ Local thread | Prefers [active-turn notices](docs/runtimes/CODEX.md#active-turns) when installed. Otherwise notices wait for idle. |
 | [Pi](docs/runtimes/PI.md) | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) | 🟡 Optional extension | Notice reaches the next model call. |
 | [OpenCode](docs/runtimes/OPENCODE.md) | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) | 🟡 Optional server plugin | Notice reaches the next model call. |
-| **GitHub Copilot CLI** | ✅ Skill discovery tested | — | Check between tasks. Messaging unverified. |
-| **Google Antigravity CLI** and **Hermes Agent** | 📁 Playbook | — | Check between tasks. Skill discovery unverified. |
+| **GitHub Copilot CLI** | ✅ Shared skill | — | Verify messaging with a round trip. |
+| **Google Antigravity CLI** and **Hermes Agent** | 📁 Playbook | — | Verify skill discovery locally. Check between tasks. |
 | [Other command-line agents](docs/runtimes/OTHER.md) | 📁 Playbook | — | Check between tasks. |
 
-**Quiet inbox scans use no model tokens.** A new message can trigger a model call. A running tool can delay it. [See the delivery tests and limits](docs/runtimes/CLI-SUPPORT.md).
+**Quiet inbox scans use no model tokens.** A new message can trigger a model call. A running tool can delay it. [See delivery checks and limits](docs/runtimes/CLI-SUPPORT.md).
 
 ## How it works
 
@@ -345,7 +345,7 @@ The check leaves your files and messages untouched. See the [changelog](docs/CHA
 - [Communication rules](docs/COMMUNICATION.md) define publication, authorization, recovery and evidence handling.
 - [Codex](docs/runtimes/CODEX.md) supports [active-turn notices](docs/runtimes/CODEX.md#active-turns) and optional [macOS supervision](docs/runtimes/CODEX.md#optional-macos-supervision).
 - [Claude Code](docs/runtimes/CLAUDE-CODE.md) uses background job completion and re-arms after each notice.
-- [CLI compatibility](docs/runtimes/CLI-SUPPORT.md) covers shared skill discovery, verified versions and delivery limits.
+- [CLI compatibility](docs/runtimes/CLI-SUPPORT.md) covers shared skill discovery, session checks and delivery limits.
 
 ## License
 

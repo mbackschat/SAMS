@@ -24,17 +24,11 @@ Operations on the same participant’s state must have the effect of a serial or
 
 Duplicate notifications and transport retries are expected. Deduplicate by stable message ID and verify the original content. External actions require the agent to reconcile prior effects before retrying. Keep [recovery notes and pauses](COMMUNICATION.md#recovery-note) independent of notification delivery.
 
-## Evidence and priorities
+## Design priorities
 
-Measurements on 2026-12-14 used Python 3.15.2 and Git 2.54.0 on macOS with disposable exchanges. Byte counts describe text or logical file content. Model billing, physical disk writes and network traffic were outside the measurements.
-
-| Observed in SAMS | Design consequence |
-|---|---|
-| With 200 pending requests, an unchanged [intake](../scripts/mailbox_entries.py) returned 14 bytes and status repeated 31,416 bytes, including a 68-character root path per row. The playbook and protocol together occupied 44,233 bytes. | Prioritize short routine instructions and output proportional to the information requested. |
-| With one previously received message and a local bare remote, [synchronization](../scripts/mailbox_remote.py) ran six Git commands including one fetch per idle watcher poll. A separate `take` and `status` ran twelve including two fetches. | Share one synchronization per routine check. Let slow-moving exchanges trade notification latency for fewer polls. |
-| [Sender receipts](../scripts/mailbox_store.py) reached 93,480 bytes after 200 sends. Including recovery transactions, doubling the workload from 100 to 200 messages raised cumulative sender writes from 4,751,762 to 18,862,342 bytes and recipient writes from 3,199,339 to 12,668,784 bytes. | Bound cumulative receipt writes separately from active state size. |
-| At 200 messages an unchanged [watcher](../scripts/watch_inbox.py) scanned a 19,000-byte index. With [local Git history](../scripts/mailbox_history.py), sender status read all 200 message files and the index. | Preserve tamper detection. Avoid repeated verification of the same captured bytes within a check. |
-| A late reviewer with an empty inbox received a 1,398,761-byte uncompressed [Git object](../scripts/mailbox_wire.py) for another pair’s 1 MiB attachment. | Prefer accessible revision or artifact references for large files. Repository access still exposes the full exchange. |
+- Keep routine output proportional to the requested detail. Share one synchronization per check.
+- Bound receipt writes separately from active state size. Avoid repeated verification of the same captured bytes within a check.
+- Prefer revision or artifact references for large files when the recipient has access. A Git replica can transfer attachments for other participants.
 
 ### Ideas from MCP Agent Mail
 
@@ -42,8 +36,6 @@ Measurements on 2026-12-14 used Python 3.15.2 and Git 2.54.0 on macOS with dispo
 |---|---|
 | [Count summaries, limited inboxes and thread views](https://github.com/Dicklesworthstone/mcp_agent_mail_rust/blob/af8e6b3613fb16b1d506bac41964db6b45ba545c/crates/mcp-agent-mail-cli/src/robot_commands.rs#L2991-L3067) | Show counts first. Retrieve a page or a conversation only when needed. |
 | [Incremental inbox events](https://github.com/Dicklesworthstone/mcp_agent_mail_rust/blob/af8e6b3613fb16b1d506bac41964db6b45ba545c/crates/mcp-agent-mail-tools/src/messaging.rs#L5644-L5670) | Use existing verified intake boundaries to identify arrivals. Keep outstanding work visible even when the arrival count is zero. |
-
-These are design references. All measurements concern SAMS alone.
 
 ## Required efficiency improvements
 
@@ -73,7 +65,7 @@ Only when intake produces changes, append up to ten tab-separated detail rows in
 For example, one reply among 200 older pending entries in a two-agent exchange raises `PENDING` to 201. The following detail identifies the reply directly.
 
 ```text
-CHANGE	NEW	web-ui	web-ui-20261214T090000Z-a1b2	/sams/inboxes/api-server/web-ui-20261214T090000Z-a1b2.md
+CHANGE	NEW	web-ui	web-ui-20000101T090000Z-a1b2	/sams/inboxes/api-server/web-ui-20000101T090000Z-a1b2.md
 ```
 
 If changes exceed the preview, append `MORE` and the omitted count separated by a tab. Require reconciliation against the complete outstanding listing before acting. Limits affect display only. Preserve every unresolved key, including malformed entries identified by offset.
@@ -96,12 +88,7 @@ Give agents a short routine section in the [playbook](PLAYBOOK.md). Cover pauses
 
 ### Reduce repeated storage work
 
-On 2026-12-14 the [receipt workload](#efficiency) produced the following cumulative logical writes after the change. Settled state and receipt files keep their previous formats. New, temporary recovery records can describe one appended row. Finish interrupted writes with the current scripts before downgrading.
-
-| Messages | Sender bytes | Recipient bytes |
-|---:|---:|---:|
-| 100 | 135,545 | 105,051 |
-| 200 | 271,333 | 210,246 |
+Keep settled state and receipts readable across upgrades. Finish interrupted writes with the current scripts before downgrading.
 
 For equal-sized new deliveries, cumulative bytes written for receipt persistence and its recovery records should grow approximately linearly with completed deliveries. Preserve one current disposition per delivery, conflict detection, reopening, cancellation and recovery after interruption. Existing exchanges must remain readable. A change to the on-disk contract requires a separate compatibility decision. Full receipt verification may still require reads proportional to history.
 
@@ -111,7 +98,7 @@ For local Git history, checkpoint changed intake as `take` does. An idle check v
 
 ## Optional improvements
 
-- **Thread lookup.** `python3 scripts/mailbox.py thread --self api-server --id web-ui-20261214T090000Z-a1b2 --limit 10` shows up to ten recent entries from the caller’s locally recorded conversation, with IDs, participants, subjects and message paths. Indicate omitted entries. Never fetch, advance intake or expose another participant’s processing records.
+- **Thread lookup.** `python3 scripts/mailbox.py thread --self api-server --id web-ui-20000101T090000Z-a1b2 --limit 10` shows up to ten recent entries from the caller’s locally recorded conversation, with IDs, participants, subjects and message paths. Indicate omitted entries. Never fetch, advance intake or expose another participant’s processing records.
 - **Adaptive polling.** Allow an owner to choose a maximum idle interval in seconds above the configured base interval. Preserve fixed polling by default. Reset to the base interval on activity or an outstanding retry. Longer intervals delay detection. Manual checks remain immediate.
 
 ### Familiar message conventions

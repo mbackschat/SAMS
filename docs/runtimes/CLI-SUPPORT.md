@@ -1,45 +1,18 @@
 # Coding CLI compatibility
 
-**Using SAMS today?** Start with the [playbook invitation](../PLAYBOOK.md#owner-prompts). An agent that can run Python 3.9+ and access its exchange can [check between tasks](OTHER.md). The [setup plugin](../PLAYBOOK.md#install-the-setup-skill) is available for Claude Code and Codex. For wake-up see [Claude Code](CLAUDE-CODE.md), [Codex](CODEX.md), [Pi](PI.md) or [OpenCode](OPENCODE.md).
+**Using SAMS?** Start with the [playbook invitation](../PLAYBOOK.md#owner-prompts). An agent that can run Python 3.9+ and access its exchange can [check between tasks](OTHER.md). The [setup plugin](../PLAYBOOK.md#install-the-setup-skill) is available for Claude Code and Codex. For wake-up see [Claude Code](CLAUDE-CODE.md), [Codex](CODEX.md), [Pi](PI.md) or [OpenCode](OPENCODE.md).
 
-## Portable skill verification
+## Verify skill discovery
 
-The [portable installer](../PLAYBOOK.md#portable-skill) exposes the same skill to multiple CLIs. Use the same join and resume prompts. If a CLI cannot find the skill, use the full playbook invitation. The [operating guide](QUICKSTART.md) covers the common startup checks.
+Install the [portable skill](../PLAYBOOK.md#portable-skill) from a trusted checkout. Check for an existing plugin or a higher-priority copy first. Open a fresh session and confirm that exactly one copy is available. If discovery fails, use the [full invitation](../PLAYBOOK.md#owner-prompts).
 
-| CLI tested on macOS, 2026-12-15 | How discovery was checked | Messaging evidence |
+| CLI | Where to check | How to receive messages |
 |---|---|---|
-| OpenCode 2.5.1 | Queried [skill.list](https://opencode.ai/docs/build/api) on a fresh local server after startup. The first list was empty until loading finished. | Ran SAMS through `session.shell` in a disposable session. |
-| Pi 1.10.0 | [RPC](https://docs.pi.dev/latest/rpc-commands) `get_commands` listed `skill:sams-setup`. | Ran SAMS through RPC `bash` from a different project. |
-| GitHub Copilot CLI 1.0.127 | [copilot skill list](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) listed the personal skill. | Discovery only. |
-
-All three discovered one user-level symlink. The OpenCode and Pi shell test exchanged requests and replies in both directions in a local folder, repeating both final replies. The [checker](../../scripts/acceptance.py) matched four unique messages, two threads and eight receipts with no outstanding work. The test supplied the commands directly. Model-driven setup and session restoration remain unverified for these CLIs.
-
-On 2026-12-16 the optional adapters woke idle [Pi 1.10.0](PI.md) and [OpenCode 2.5.1](OPENCODE.md) sessions in separate macOS tests. A loopback model simulator received the next notice after a busy shell call in both CLIs and a blocked model request in OpenCode. No quiet scan triggered a model request. The tests verify input to the model. Confirm idle delivery in your own session before relying on it.
-
-For Antigravity and Hermes use the playbook until skill discovery is verified locally. Keep Hermes on the portable workflow. Its optional external skill directory can be writable by the runtime, and its session ID alone cannot distinguish the intended owner from delegated execution. A dedicated adapter would need additional ownership checks.
-
-## Five-CLI evaluation order
-
-These are research findings from 2026-12-15. All five document a way to load the same `sams-setup/SKILL.md`. The order favors reuse of existing setup, session ownership checks and monitoring. Adoption helps break close calls.
-
-| Priority | CLI | Shared skill discovery | First runtime-specific check |
-|---|---|---|---|
-| 1 | OpenCode | [Reads the shared directory](https://opencode.ai/docs/skills/) | Verify the existing [session API](https://opencode.ai/docs/build/api) targets the authorized session on the intended server. Test a fork with the same project open. |
-| 2 | Pi | [Reads the shared directory](https://docs.pi.dev/latest/skills) | Test a small [extension](https://docs.pi.dev/latest/extensions) with the current session ID and an idle turn triggered by a notice. Switch sessions while a notice is pending. |
-| 3 | GitHub Copilot CLI | [Reads the shared directory](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) | Test a read-only reminder using the [startup hook](https://docs.github.com/en/copilot/reference/hooks-reference) with session ID, directory and startup or resume event. |
-| 4 | Google Antigravity CLI | [Reads the shared directory](https://antigravity.google/docs/customization-discovery/?tab=cli) | Test [session startup](https://antigravity.google/docs/hooks/?tab=cli) with matching conversation and root IDs. CLI 1.5.22+ exposes both, letting us check that a subagent cannot take over. |
-| 5 | Hermes Agent | [Enable the shared directory](https://hermesagent.com/docs/user-guide/features/skills) through `skills.external_dirs`, or use the native skills folder | Check ownership before testing background job completion. [Tool subprocesses](https://hermesagent.com/docs/reference/environment-variables) including delegated runs receive a session ID. Verify behavior in the CLI separately from the [messaging gateway](https://hermesagent.com/docs/user-guide/messaging). |
-
-The shared directory is `~/.agents/skills/`. Use one versioned source for the skill. Prefer a single trusted installation where discovery and permissions allow it. Check for an existing plugin or higher-priority copy first. Hermes can update writable external skills in place, so use a read-only shared source or a managed copy when necessary. Never let a shared exchange supply startup hooks.
-
-### Why these five?
-
-OpenCode combines substantial use with explicit session addressing. Pi offers a direct way to test idle delivery in the running process. Copilot closely matches the current startup and resume workflow. Antigravity exposes parent and child identities. Hermes is the test of whether SAMS can reuse Claude’s background job pattern with a different skill configuration.
-
-In the [AgentsRoom 90-day sample](https://agentsroom.dev/llm-usage?days=90) ending December 14, 2026, 2,335 opt-in users recorded 493,771 launches. Beyond Claude and Codex the leaders were Antigravity (22,011), OpenCode (14,386), Grok (4,415), GitHub Copilot (2,411) and Oh My Pi (2,410). Pi (497) and Hermes (321) add the integration tests above. Launch counts describe this sample only. Repeated launches by one person count separately.
-
-- [Grok](https://docs.grok.com/build/features/skills-plugins-marketplaces) also discovers the shared directory. Reconsider it after validating the common skill and plugin precedence.
-- [Oh My Pi](https://github.com/can1357/oh-my-pi/blob/main/docs/skills.md) has similar [extension mechanisms](https://github.com/can1357/oh-my-pi/blob/main/docs/extensions.md) to Pi. Test it separately before claiming compatibility. Start with one of the two to cover more distinct runtime behaviors in the first five.
+| OpenCode | Wait for startup, then inspect [skill.list](https://opencode.ai/docs/build/api). | Enable the [server plugin](OPENCODE.md) for a shared folder. Check the target session before enabling a fork. |
+| Pi | Look for `skill:sams-setup` in [RPC](https://docs.pi.dev/latest/rpc-commands) `get_commands`. | Use the [extension](PI.md) for a shared folder. Verify ownership again after switching sessions. |
+| GitHub Copilot CLI | Run [copilot skill list](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference). | Use [explicit checks](OTHER.md). |
+| Google Antigravity CLI | Check [skill discovery](https://antigravity.google/docs/customization-discovery/?tab=cli) in your profile. | Use the playbook and explicit checks. |
+| Hermes Agent | Check the [skills directory](https://hermesagent.com/docs/user-guide/features/skills) or `skills.external_dirs`. Prefer a read-only source if the runtime can modify external skills. | Use explicit checks. A [session ID](https://hermesagent.com/docs/reference/environment-variables) can also reach delegated tools. Verify ownership independently. |
 
 ## What stays shared
 
