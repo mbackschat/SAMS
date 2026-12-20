@@ -9,6 +9,7 @@ from concurrent.futures import Future
 from contextlib import contextmanager
 import ctypes
 import errno
+import hashlib
 import os
 import re
 import secrets
@@ -190,7 +191,7 @@ def _move(src, temp, dst, name):
         raise OSError(code, os.strerror(code))
 
 
-def publish(root, folder, name, data):
+def publish(root, folder, name, data, anchor=None):
     """Stage privately and atomically expose the closed file without replacing a winner."""
     _validate(name)
 
@@ -211,6 +212,12 @@ def publish(root, folder, name, data):
                     handle.write(data)
                     handle.flush()
                     os.fsync(handle.fileno())
+                # The provider may replace the whole directory between discovery
+                # and publication. Verify via the same descriptor used for rename.
+                if anchor is not None:
+                    manifest = _read(dst, "manifest.json", 65536)
+                    if hashlib.sha256(manifest).hexdigest() != anchor:
+                        raise ValueError("Wrong sync manifest before publication")
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Sync publication timed out before rename")
                 try:

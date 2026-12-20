@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import errno
+import hashlib
 import os
 from pathlib import Path
 import tempfile
@@ -180,6 +181,20 @@ class FolderIO(unittest.TestCase):
             self.publish()
         self.assertFalse(self.target.exists())
         self.assertEqual((moved / self.target.name).read_bytes(), b"record")
+
+    def test_replaced_directory_must_match_anchor_on_the_publication_descriptor(self):
+        manifest = self.cloud / "manifest.json"
+        manifest.write_bytes(b"approved")
+        anchor = hashlib.sha256(manifest.read_bytes()).hexdigest()
+        original = self.cloud.rename(self.root.parent / "original")
+        self.cloud.mkdir()
+        manifest.write_bytes(b"other conversation")
+        with self.assertRaisesRegex(ValueError, "manifest"):
+            sync.publish(self.root, self.cloud, self.target.name, b"private", anchor)
+        self.assertEqual(list(self.cloud.iterdir()), [manifest])
+        self.assertEqual(list(self.root.iterdir()), [])
+        sync.publish(self.root, original, self.target.name, b"private", anchor)
+        self.assertEqual((original / self.target.name).read_bytes(), b"private")
 
     def test_stalled_path_does_not_consume_another_worker_on_retry(self):
         started = threading.Event()
