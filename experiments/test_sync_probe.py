@@ -1,6 +1,7 @@
 """Simulate two asynchronous replicas without cloud credentials or live data."""
 
 from contextlib import redirect_stderr, redirect_stdout
+from concurrent.futures import ThreadPoolExecutor
 import errno
 import io
 import json
@@ -9,6 +10,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import Mock, patch
@@ -68,6 +70,29 @@ class ProbeTest(unittest.TestCase):
         probe.move_exclusive(source, dest)
         self.assertFalse(source.exists())
         self.assertEqual(dest.read_bytes(), b"synthetic")
+
+    def test_concurrent_publications_leave_one_complete_winner_and_one_recoverable_source(self):
+        sources = [self.a / name for name in ("left", "right")]
+        target = self.b / "message.json"
+        start = threading.Barrier(2, timeout=5)
+
+        def publish(source):
+            probe.prepare(source, source.name.encode() * 4096)
+            start.wait()
+            try:
+                probe.move_exclusive(source, target)
+            except FileExistsError:
+                return False
+            return True
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(publish, sources))
+        self.assertEqual(results.count(True), 1)
+        winner = sources[results.index(True)]
+        loser = sources[results.index(False)]
+        self.assertFalse(winner.exists())
+        self.assertEqual(target.read_bytes(), winner.name.encode() * 4096)
+        self.assertEqual(loser.read_bytes(), loser.name.encode() * 4096)
 
     def test_preflight_leaves_no_files_and_refuses_nested_staging(self):
         with patch.object(sys, "argv", ["probe", "preflight", str(self.a)]), redirect_stdout(io.StringIO()):
