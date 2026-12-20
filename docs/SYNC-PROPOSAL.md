@@ -79,6 +79,12 @@ Two sequential repeats of the same command with the same escalation request succ
 
 The peer repeated a noninteractive Git read. Hostname resolution failed again under normal permissions. A single approved read succeeded without a credential prompt in 5.4 seconds of tool time, including 0.581 seconds of command execution. The returned `HEAD` matched the coordinator's pinned fingerprint. On the coordinator, [SAMS doctor](PLAYBOOK.md#access) reported both local write and Git read failures under normal permissions. One approved diagnostic passed both checks and verified the remote's `main` fingerprint. Neither test attempted a push.
 
+### Live idle delivery over private Git
+
+The original peer session verified watcher ownership and went idle with authorization for one reply. The coordinator sent one synthetic request. The reply timestamp was 55 seconds after the request timestamp. The coordinator watcher logged acceptance by the active Codex turn 32 seconds after the reply timestamp. These times include polling and processing, and the timestamps come from different machines. They do not measure approval latency.
+
+The owner confirmed that the peer replied without a human prompt or approval after it reported ready. One intake returned the expected complete body and matching thread and reply IDs. The coordinator marked it complete and found no outstanding work. The coordinator requested one-time approvals for the live commands. The peer's automatic review count is unknown. The [controlled idle tests](runtimes/CODEX.md#idle-delivery-with-preconfigured-access) measured operation with folder and network access already in place.
+
 ### Recommendation
 
 One successful round trip per provider gives no reliability estimate. Pinning alone did not establish OneDrive read access. Verify both a fresh arrival and publication from the intended agent session. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
