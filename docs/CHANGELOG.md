@@ -2,6 +2,15 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.10.0 — 2026-12-20
+
+- Codex can read messages fetched by a running remote Git watcher without a second network request. Run the printed check once. `LOCAL watcher` identifies local results. SAMS rejects a stale watcher, changed replica or different thread. Regular checks still synchronize.
+- Remote watchers announce only saved imports. After an interruption, SAMS verifies the index against Git before accepting additional bytes.
+- Remote intake checks unread messages and attachments against the local Git commit, even offline. An edited file blocks that delivery and suppresses its preview. Other valid messages remain available.
+- Codex reports `queueOnlyReason` when automatic setup falls back to idle delivery. Use `python3 scripts/mailbox.py doctor --self "$SELF_ID" --codex` to test the optional private environment alongside the usual access checks.
+
+Stop writers and watchers before updating scripts and guides. Refresh the setup skill and any private supervision source. Resume with the existing participant IDs. No exchange data migration is needed.
+
 ## 1.9.0 — 2026-12-20
 
 - Remote Git watchers wait 3 seconds between syncs during active exchanges, then back off to 10 and 30 seconds. A new local send can shorten the idle wait. Re-arming a watcher preserves an explicit polling interval.
