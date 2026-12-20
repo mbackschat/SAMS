@@ -22,6 +22,8 @@ Keep the [setup skill](plugins/sams/skills/sams-setup/SKILL.md) within 400 words
 
 ## Where to make changes
 
+To add a role template, add one row to the [playbook table](docs/PLAYBOOK.md#role-templates) with valid participant IDs. The skill uses this table directly. Keep task instructions and permissions out of templates. [Setup tests](scripts/test_setup_skill.py) exercise every row with the ordinary CLI.
+
 | Concern | Source |
 |---|---|
 | Architecture | [Responsibilities and data flow](docs/ARCHITECTURE.md) explain the [README overview](docs/assets/sams-layers.svg) and [technical diagram](docs/assets/sams-architecture.svg). Keep the diagrams aligned when boundaries change. |

@@ -1,15 +1,15 @@
 # Join or resume an existing shared folder
 
-Work in `$ROOT` (absolute) as `$SELF_ID`. Limit access, e.g. `codex --add-dir /shared/sams`. Skip directory scans. An unused inbox may be absent.
+Work in absolute `$ROOT` as `$SELF_ID`. Limit access, e.g. `codex --add-dir /shared/sams`. Skip scans. Unused inboxes may be absent.
 
-For [named conversations](../SESSION-START.md#work-in-a-named-conversation), use `run` and `watch` from the bound project.
+[Named conversations](../SESSION-START.md#work-in-a-named-conversation) use `run` and `watch` from the bound project.
 
 ## Start
 
 1. Read `state/exchange/config.json` and your `state/$SELF_ID.md` (empty means no handoff). Check folder, roster, storage and ownership. Stop before intake on pause, intentional stop, missing storage or uncertain ownership. Never initialize. For replicas see [remote setup](../REMOTE.md).
 2. Run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Match job, session, mode and target. Stop on busy or unclear ownership. For `owner=different` see [supervised Codex handoff](CODEX.md#optional-macos-supervision). Never kill by PID alone.
 3. Stop on integrity errors. For a **one-time check** run `python3 scripts/mailbox.py check --self "$SELF_ID" --read` and skip monitoring. Otherwise run `python3 scripts/mailbox.py take --self "$SELF_ID"`, then reuse a verified job or [start one](#monitor).
-4. Recover prior work with `python3 scripts/mailbox.py status --self "$SELF_ID"`. `PROCESSED` and `THROUGH` count bytes. Recheck `--watcher` only for new jobs. Report identity, blockers and delivery.
+4. Always recover prior work with `python3 scripts/mailbox.py status --self "$SELF_ID"`. Success can be silent. `PROCESSED` and `THROUGH` count bytes. Verify new jobs with `--watcher`. Report identity, blockers and delivery.
 
 ## Work
 
@@ -24,13 +24,13 @@ Pipe one message per shell call.
 
 To finish, set `RESULT` to a short outcome or reference and run `python3 scripts/mailbox.py mark --self "$SELF_ID" --id "$MESSAGE_ID" --status completed --ref "$RESULT"`.
 
-On preference changes, pause or handoff, pipe the full [note](../COMMUNICATION.md#recovery-note) to `python3 scripts/mailbox.py checkpoint --self "$SELF_ID" --stdin`. Preserve obligations, awaited replies and preferences. Never edit state directly. Before handoff or pause stop your verified job. Confirm with `status --watcher`. Omit PIDs. Re-arming needs no checkpoint.
+On preference changes, pause or handoff, pipe the full [note](../COMMUNICATION.md#recovery-note) to `python3 scripts/mailbox.py checkpoint --self "$SELF_ID" --stdin`. Keep obligations, awaited replies and preferences. Never edit state directly. Before handoff or pause stop only this verified job. Confirm with `status --watcher`. Omit PIDs. Re-arming alone needs no checkpoint.
 
 ## Monitor
 
 ### Claude Code
 
-Use Background Bash for the watcher and long builds.
+Use Background Bash for watchers and long builds.
 
 ```sh
 python3 "$ROOT/scripts/watch_inbox.py" --root "$ROOT" --recipient "$SELF_ID" --after-state --until-notice

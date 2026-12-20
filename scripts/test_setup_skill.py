@@ -57,6 +57,45 @@ class CodexJoinTests(Exchange):
 
 
 class SetupSkillTests(unittest.TestCase):
+    def test_role_templates_supply_only_valid_rosters_to_existing_setup(self):
+        root = Path(__file__).resolve().parents[1]
+        playbook = (root / "docs/PLAYBOOK.md").read_text()
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        self.assertIn("Role templates", skill.split("## Create or expand")[1])
+        section = playbook.split("### Role templates\n", 1)[1].split("\n##", 1)[0]
+        rows = [line.strip("|").split("|") for line in section.splitlines() if line.startswith("|")][2:]
+        names = set()
+        with tempfile.TemporaryDirectory() as tmp:
+            for index, row in enumerate(rows):
+                name, pair, trio = (cell.strip() for cell in row)
+                self.assertNotIn(name, names)
+                names.add(name)
+                for count, cell in ((2, pair), (3, trio)):
+                    with self.subTest(template=name, count=count):
+                        ids = cell.strip("`").split()
+                        self.assertEqual(len(ids), count)
+                        bundle = Path(tmp) / str(index) / f"{count} agents"
+                        (bundle / "docs").mkdir(parents=True)
+                        (bundle / "docs/COMMUNICATION.md").touch()
+                        ready = subprocess.check_output(
+                            [sys.executable, "-B", str(root / "scripts/mailbox.py"), "--root", str(bundle),
+                             "init", "--participants", *ids], text=True, timeout=5)
+                        self.assertEqual(ready.split(), ["READY", *sorted(ids), "local"])
+        self.assertTrue({"Review", "Collaboration", "Integration"} <= names)
+
+    def test_review_example_invites_each_peer_separately(self):
+        root = Path(__file__).resolve().parents[1]
+        playbook = (root / "docs/PLAYBOOK.md").read_text()
+        example = playbook.split("### Role templates\n", 1)[1].split("\n##", 1)[0]
+        prompts = re.findall(r"```text\n(.*?)\n```", example, re.S)
+        self.assertEqual(len(prompts), 2)
+        recipients = []
+        for prompt in prompts:
+            match = re.match(r"Join SAMS in /shared/auth-review as ([\w-]+)\.", prompt)
+            self.assertIsNotNone(match, prompt)
+            recipients.append(match.group(1))
+        self.assertCountEqual(recipients, ["reviewer-1", "reviewer-2"])
+
     def test_setup_reading_budgets_include_metadata_and_markup(self):
         root = Path(__file__).resolve().parents[1]
         skill = root / "plugins/sams/skills/sams-setup/SKILL.md"

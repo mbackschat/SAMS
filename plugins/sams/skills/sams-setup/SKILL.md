@@ -1,11 +1,11 @@
 ---
 name: sams-setup
-description: Create, join, expand or resume SAMS exchanges between coding agents. Load before inspecting the folder. Skip directory listings and recursive scans. Covers shared folders, Git remotes, containers, several conversations, session reminders, version and update checks. Skip routine messaging and SAMS maintenance.
+description: Create, join, expand or resume SAMS conversations with optional role templates. Load before folder inspection. Skip directory listings and recursive scans. Covers shared folders, Git, containers, several conversations, reminders and version checks. Skip routine messaging and SAMS maintenance.
 ---
 
 # Set up SAMS
 
-Ask only for missing details in the owner’s language. Run commands yourself. Setup never authorizes messages or project work.
+Ask only for missing details in the owner’s language. Run commands yourself. Preserve other conversations, watchers and pauses. Setup never authorizes messages or project work.
 
 ## Join or resume
 
@@ -17,11 +17,13 @@ In Codex, an owner’s join, connect or resume request authorizes wake-up in thi
 
 ## Create or expand
 
-For creation follow “Guided setup” in `docs/PLAYBOOK.md`. Ask about roles and shared storage. Suggest distinct names. Confirm creator, names, locations and storage before changes. Only the creator initializes.
+Read “Guided setup” in `docs/PLAYBOOK.md` and only relevant sections. Use “Role templates” for names only. Preserve supplied IDs. Confirm creator, roster, locations and storage before changes. Only the creator initializes.
 
 Offer **Shared folder (Recommended)** first and local Git history only on request. Across filesystems use a dedicated messaging remote outside SAMS and project repositories. Verify container mounts. Stage trusted [SAMS](https://github.com/mbackschat/SAMS) bundles outside checkouts and plugin caches.
 
-For authorized additions follow “Add a participant later” in `docs/PLAYBOOK.md`. Confirm history access first. Give the owner a filled-in invitation per new teammate.
+For additions confirm history access first. Follow “Add a participant later”.
+
+After READY print separate, filled-in join invitations for the owner to paste. Never send them.
 
 ## Readiness
 
@@ -30,5 +32,5 @@ Report identity, folder, blockers and delivery. Distinguish detection, configure
 ## Other requests
 
 - For version queries run `python3 scripts/mailbox.py --version` offline in the requested folder. Use `check-update` only on request and `--via-gh` only with explicit permission. Report versions or uncertainty. Skip installation, intake and monitoring.
-- Keep conversations separate. Clarify ambiguous destinations. Never forward without authorization. Use local `overview` for combined summaries of named conversations.
+- Clarify ambiguous destinations. Never forward without authorization. Use local `overview` for named conversations.
 - For Claude Code or Codex reminders and named conversations use `docs/SESSION-START.md` from a trusted checkout outside exchanges. Preserve settings and verify identity. Reminders never start monitoring. See `docs/runtimes/PI.md` or `docs/runtimes/OPENCODE.md` for optional wake-up. In other runtimes check between tasks.

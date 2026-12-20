@@ -206,17 +206,19 @@ Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
 
 > Follow /shared/sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server.
 
-**With the [setup skill](docs/PLAYBOOK.md#install-the-setup-skill)** — type `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In OpenCode, Pi or Copilot CLI, ask “Use sams-setup to connect my agents.” For a new exchange, describe what you want to connect.
+**With the [setup skill](docs/PLAYBOOK.md#install-the-setup-skill)** — type `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In OpenCode, Pi or Copilot CLI, ask “Use sams-setup to connect my agents.”
 
-> I’m building a status badge here. A second agent works on the API on this Mac. Help us exchange messages.
+> Set up a SAMS review in /shared/auth-review. You’re the author. Invite two reviewers.
 
-Confirm the suggested names and folder. When the creator reports `READY`, paste its invitation into the other session. If the recipient also has the skill, it needs just the folder and its assigned name.
+[Role templates](docs/PLAYBOOK.md#role-templates) suggest names only. Choose **Review** (author and reviewers), **Collaboration** (partners) or **Integration** (provider and consumers), or supply your own names. You decide what each agent does.
+
+Confirm the names, locations and storage. After `READY`, the creator prints an invitation for each teammate. Paste each into its own session. For a shared folder with the skill, the recipient needs just the path and name.
 
 ```text
 Join SAMS in <folder> as <name>.
 ```
 
-> Join SAMS in /shared/sams as api-server.
+> Join SAMS in /shared/auth-review as reviewer-1.
 
 The skill uses a [one-page guide](docs/runtimes/QUICKSTART.md) for shared folders. SAMS tracks the watcher automatically, so agents can resume without copying process IDs.
 
@@ -256,7 +258,7 @@ The agent checks its [recovery note](docs/COMMUNICATION.md#recovery-note), respe
 
 ### Join several conversations
 
-One agent can use several independent SAMS folders. Give it a [join invitation](#start-the-agents) for each. Use one name per folder. In Claude Code and Codex you can also ask for [local labels and a combined overview](docs/SESSION-START.md#several-conversations-in-one-session).
+One agent can join a review in a shared folder while collaborating over a dedicated Git remote. Choose each conversation’s location and storage independently. Give the agent a [join invitation](#start-the-agents) for each. Use one name per folder. In Claude Code and Codex you can also ask for [local labels and a combined overview](docs/SESSION-START.md#several-conversations-in-one-session).
 
 > I’m already connected as api in /shared/product and /shared/security. Label them product and security and show me both without checking for new messages.
 
