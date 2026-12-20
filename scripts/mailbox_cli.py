@@ -38,6 +38,8 @@ def arguments(argv):
     location.add_argument("--sync-folder", type=Path, help="local replica of the creator's synced folder")
     join.add_argument("--self", dest="who", type=participant_id, required=True)
     join.add_argument("--exchange", required=True, help="fingerprint printed by the creator")
+    join.add_argument("--participants", dest="expected_roster", type=participant_id, nargs="+", metavar="ID",
+                      help="require the invitation's complete participant list before claiming this ID")
     doctor = commands.add_parser("doctor", help="check access or audit records without exchanging messages")
     doctor.add_argument("--self", dest="who", type=participant_id, required=True)
     doctor.add_argument("--audit", action="store_true", help="inspect one participant's records without syncing or repairing")

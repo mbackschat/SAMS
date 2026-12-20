@@ -164,6 +164,11 @@ def initial_roster(cfg):
     return cfg.get("initialParticipants", cfg["participants"])
 
 
+def check_invited_roster(cfg, expected):
+    require(expected is None or sorted(expected) == cfg["participants"],
+            "Exchange differs from invitation roster. Verify the full list with the creator before retrying.")
+
+
 def expanded(cfg, ids):
     members = sorted(set(cfg["participants"]).union(ids))
     if members == cfg["participants"]:

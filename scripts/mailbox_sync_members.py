@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import uuid
 
-from mailbox_store import (atomic, check_established_files, digest, encode, initial_roster,
+from mailbox_store import (atomic, check_established_files, check_invited_roster, digest, encode, initial_roster,
                            initialize, parse_config, require, safe, validate_config)
 from mailbox_sync_io import check_folder, inventory, publish, read_record
 from watch_inbox import participant_id
@@ -254,6 +254,7 @@ def ready(cfg):
 
 def setup(root, args):
     require(args.who, "Sync folder setup requires --self")
+    expected = getattr(args, "expected_roster", None)
     folder = args.sync_folder.expanduser().absolute()
     check_folder(root, folder)
     files = inventory(folder)
@@ -269,6 +270,7 @@ def setup(root, args):
             require(initial_roster(cfg) == sorted(args.participants), "Participant mismatch")
     elif args.command == "join":
         cfg = new_config(args.who, folder, files, token=args.exchange)
+        check_invited_roster(cfg, expected)
     else:
         cfg = new_config(args.who, folder, files, participants=args.participants)
     initialize(root, cfg["participants"], remote=cfg)
@@ -278,6 +280,7 @@ def setup(root, args):
             # the declaration or admission between attempts to publish it.
             files = inventory(folder)
             cfg, _, _ = refresh(root, cfg, files, persist=False)
+            check_invited_roster(cfg, expected)
         else:
             if "manifest.json" not in files:
                 require(not files, "Sync folder is no longer empty")
@@ -289,6 +292,7 @@ def setup(root, args):
         require(all(n == name or not n.startswith(prefix) for n in files), "Competing writer declaration")
         publish(root, folder, name, claim, cfg["anchor"])
     cfg, claims, _ = refresh(root, cfg, inventory(folder))
+    check_invited_roster(cfg, expected)
     require(claims.get(args.who) == cfg["client"], "Verify this writer declaration before resuming")
     if not cfg["ready"]:
         cfg["ready"] = True

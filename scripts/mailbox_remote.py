@@ -12,7 +12,7 @@ import uuid
 from mailbox_access import GUIDE
 from mailbox_git import Repository
 from mailbox_send import reconcile
-from mailbox_store import (Store, atomic, encode, expanded, initial_roster, initialize, lock,
+from mailbox_store import (Store, atomic, check_invited_roster, encode, expanded, initial_roster, initialize, lock,
                            parse_config, require, safe, validate_config)
 from mailbox_wire import export_messages, import_messages, pending_messages
 
@@ -229,6 +229,7 @@ def new_config(root, args):
             cfg.update(anchor=args.exchange, participants=data["participants"], exchangeId=data["exchangeId"])
             require(data == manifest(cfg), "Unknown remote format")
             cfg = remote_roster(probe, cfg, heads)
+            check_invited_roster(cfg, args.expected_roster)
             require("sams/" + args.who not in heads, "ID already claimed. Resume the original bundle.")
         else:
             require(not advertised, "Remote setup requires an empty dedicated repository")
@@ -260,16 +261,17 @@ def setup(root, args):
             repo.create(store.exchange_id.encode())
         repo.verify(store.exchange_id.encode())
         if not cfg["ready"]:
-            claim(repo, cfg)
+            claim(repo, cfg, getattr(args, "expected_roster", None))
             cfg["ready"] = True
             atomic(config, encode(cfg))
         else:
             verify_writer(repo, store, repo.refs("refs/sams/seen")[store.who], repo.fetch())
             cfg = store.cfg
+            check_invited_roster(cfg, getattr(args, "expected_roster", None))
     print("READY", *cfg["participants"], "remote", cfg["anchor"], sep="\t")
 
 
-def claim(repo, cfg):
+def claim(repo, cfg, expected_roster=None):
     """Resume setup using the exact same local commits after an uncertain push."""
     local = repo.refs("refs/heads")
     heads = repo.fetch()
@@ -282,6 +284,7 @@ def claim(repo, cfg):
             repo.push("main")
             heads = repo.fetch()
     cfg.update(remote_roster(repo, cfg, heads))
+    check_invited_roster(cfg, expected_roster)
     who = cfg["self"]
     branch = "sams/" + who
     if branch not in local:

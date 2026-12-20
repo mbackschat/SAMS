@@ -43,13 +43,18 @@ Follow [software and access preflight](PLAYBOOK.md#software-and-access-preflight
 
 Run commands in the [private bundle](PLAYBOOK.md#1-check-the-bundle). Keep it outside all sync trees on the same filesystem as the synced folder. SAMS needs an exclusive atomic move from private staging. It never runs code from the synced folder. Copying an entire bundle into cloud storage would expose recovery notes and allow separate copies of the same lock.
 
-Set [`SELF_ID` and the creator’s `PARTICIPANTS` array](PLAYBOOK.md#2-create-or-join). Set `SYNC_FOLDER` to the actual absolute directory, for example `SYNC_FOLDER="$HOME/ownCloud/Team/Review"`. Run the access check for your role from the intended session. It lists the folder and tests temporary writes to both directories. Stop on failure and follow [access guidance](PLAYBOOK.md#access). A pass cannot prove unattended access or delivery.
+Set [`SELF_ID` and the invited `PARTICIPANTS` array](PLAYBOOK.md#2-create-or-join). Set `SYNC_FOLDER` to the actual absolute directory, for example `SYNC_FOLDER="$HOME/ownCloud/Team/Review"`. Run the access check for your role from the intended session. It lists the folder and tests temporary writes to both directories. Stop on failure and follow [access guidance](PLAYBOOK.md#access). A pass cannot prove unattended access or delivery.
 
 **Creator only** — run once in the new bundle.
 
 ```sh
-python3 scripts/mailbox.py doctor --self "${SELF_ID:?Set SELF_ID}" --sync-folder "${SYNC_FOLDER:?Set SYNC_FOLDER}" &&
-  python3 scripts/mailbox.py init --self "$SELF_ID" --participants "${PARTICIPANTS[@]}" --sync-folder "$SYNC_FOLDER"
+python3 scripts/mailbox.py doctor --self "${SELF_ID:?Set SELF_ID}" --sync-folder "${SYNC_FOLDER:?Set SYNC_FOLDER}"
+```
+
+After both access checks pass, initialize the conversation.
+
+```sh
+python3 scripts/mailbox.py init --self "${SELF_ID:?Set SELF_ID}" --participants "${PARTICIPANTS[@]}" --sync-folder "${SYNC_FOLDER:?Set SYNC_FOLDER}"
 ```
 
 Verify the sorted roster and `sync` in `READY`. Copy the **entire last field** as the invitation token. It pins the manifest and, after an [addition](PLAYBOOK.md#add-a-participant-later), the approved roster revision. Print a separate filled-in invitation for the owner to pass through a trusted channel. Include the provider and folder relative to it. Each participant uses its own local path.
@@ -60,14 +65,14 @@ Expected roster <PARTICIPANTS>. Exchange token <token>.
 Use github.com/mbackschat/SAMS at <SAMS_REF>. Follow docs/SYNC.md directly
 if the plugin is missing or outdated. Skip the interview. <offline instruction>
 Use a private local bundle. Run doctor --sync-folder with --exchange and
-verify access and roster. Join once, never initialize. Honor pauses.
+verify access and roster. Join once with --participants from this invitation, never initialize. Honor pauses.
 Start monitoring and report readiness. Leave other conversations unchanged.
 Wait for my task before sending anything.
 ```
 
 Use the verified software tag or full commit for `<SAMS_REF>`. Replace `<offline instruction>` with the [provider-specific step](#prepare-the-synced-folder). The identifiers below are illustrative.
 
-> Join SAMS through OneDrive in Team/Sync as peer. Expected roster coordinator peer. Exchange token 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. Use github.com/mbackschat/SAMS at v1.11.0. Follow docs/SYNC.md directly if the plugin is missing or outdated. Skip the interview. On Mac, select Always Keep on This Device for this folder. Use a private local bundle. Run doctor --sync-folder with --exchange and verify access and roster. Join once, never initialize. Honor pauses. Start monitoring and report readiness. Leave other conversations unchanged. Wait for my task before sending anything.
+> Join SAMS through OneDrive in Team/Sync as peer. Expected roster coordinator peer. Exchange token 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. Use github.com/mbackschat/SAMS at v1.11.0. Follow docs/SYNC.md directly if the plugin is missing or outdated. Skip the interview. On Mac, select Always Keep on This Device for this folder. Use a private local bundle. Run doctor --sync-folder with --exchange and verify access and roster. Join once with --participants from this invitation, never initialize. Honor pauses. Start monitoring and report readiness. Leave other conversations unchanged. Wait for my task before sending anything.
 
 **First join** — set `SAMS_EXCHANGE` from the creator’s invitation. Never derive it from a downloaded file. Wait for the manifest, creator’s writer declaration and any roster revisions. A missing manifest never authorizes initialization.
 
@@ -78,10 +83,12 @@ python3 scripts/mailbox.py doctor --self "${SELF_ID:?Set SELF_ID}" --sync-folder
 Require both `OK BUNDLE` and `OK SYNC_FOLDER`. Compare the displayed roster with the invitation before claiming the ID. Stop on a mismatch. The check reserves nothing. Joining verifies the invitation again.
 
 ```sh
-python3 scripts/mailbox.py join --self "${SELF_ID:?Set SELF_ID}" --sync-folder "${SYNC_FOLDER:?Set SYNC_FOLDER}" --exchange "${SAMS_EXCHANGE:?Set SAMS_EXCHANGE}"
+python3 scripts/mailbox.py join --self "${SELF_ID:?Set SELF_ID}" --sync-folder "${SYNC_FOLDER:?Set SYNC_FOLDER}" --exchange "${SAMS_EXCHANGE:?Set SAMS_EXCHANGE}" --participants "${PARTICIPANTS[@]}"
 ```
 
-**Both sides** — verify the assigned name, roster and transport. If setup is interrupted, repeat the original command in the same bundle. For an established conversation skip setup. Follow [startup and monitoring](PLAYBOOK.md#3-start-monitoring), honoring pauses. A watcher using `--after-state` checks about every two seconds plus transfer and processing time. Use [Codex](runtimes/CODEX.md) or [Claude Code](runtimes/CLAUDE-CODE.md) for notices. Use [explicit checks](runtimes/OTHER.md) in Pi and OpenCode. macOS watcher supervision requires a shared filesystem.
+**Interrupted setup.** Restore access or missing provider records. Retry only the original `init` or `join` in the same private bundle. Skip the fresh-folder check once setup has written local state. Keep the same writer identity. An interrupted join rechecks the creator’s declaration and the approved roster before publishing its claim.
+
+**Both sides.** Verify your name, roster and transport. For an established conversation skip setup. Follow [startup and monitoring](PLAYBOOK.md#3-start-monitoring), honoring pauses. A watcher using `--after-state` checks about every two seconds plus transfer and processing time. Use [Codex](runtimes/CODEX.md) or [Claude Code](runtimes/CLAUDE-CODE.md) for notices. Use [explicit checks](runtimes/OTHER.md) in Pi and OpenCode. macOS watcher supervision requires a shared filesystem.
 
 ## Verify both directions
 

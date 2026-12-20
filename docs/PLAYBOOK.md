@@ -262,7 +262,8 @@ Use the same `<REMOTE_URL>` for everyone, for example `git@github.com:your-team/
 Follow <ROOT>/docs/PLAYBOOK.md and <ROOT>/docs/REMOTE.md.
 Create a remote exchange as <SELF_ID> with participants <PARTICIPANTS>.
 Use the empty private repository at <REMOTE_URL>.
-Report READY with the exchange fingerprint. Start monitoring and report readiness.
+Report READY with the exchange fingerprint. Print a complete invitation for each peer.
+Start monitoring and report readiness.
 Wait for my task before sending anything.
 ```
 
@@ -273,7 +274,8 @@ Join SAMS via <REMOTE_URL> as <SELF_ID>. Expected roster <PARTICIPANTS>.
 Exchange fingerprint <FINGERPRINT>. Use github.com/mbackschat/SAMS at <SAMS_REF>.
 Follow docs/PLAYBOOK.md and docs/REMOTE.md directly if the plugin is missing or outdated.
 Skip the interview. Check the private bundle and Git access with doctor.
-Join once, never initialize. Honor pauses. Start monitoring and report readiness.
+Join once using the invited roster (--participants), never initialize.
+Honor pauses. Start monitoring and report readiness.
 Leave other conversations unchanged. Wait for my task before sending anything.
 ```
 
@@ -317,7 +319,7 @@ python3 scripts/watch_inbox.py --help
 
 ## 2. Create or join
 
-Set `SELF_ID` to your assigned name in the shell that will run the commands. For `init`, the creator also sets `PARTICIPANTS` to a Bash or zsh array so each name reaches the command as a separate argument.
+Set `SELF_ID` to your assigned name. For `init` and `join`, set `PARTICIPANTS` to a Bash or zsh array so each name reaches the command as a separate argument. Joiners use the complete list from the owner-pasted invitation. Passing `--participants` makes SAMS check that list before claiming the name. Older invitations without this option still work.
 
 **Example for the [two agents above](#owner-prompts).** The creator sets `SELF_ID=web-ui` and `PARTICIPANTS=(web-ui api-server)`. The joining agent sets `SELF_ID=api-server` in its own shell. Use the names agreed with the owner. In other shells, replace `"${PARTICIPANTS[@]}"` with the individual IDs.
 
@@ -340,7 +342,7 @@ python3 scripts/mailbox.py init --self "${SELF_ID:?Set SELF_ID}" --participants 
 **First join from a fresh bundle.** Set `SELF_ID` to your assigned ID and `SAMS_EXCHANGE` to the creator’s trusted fingerprint.
 
 ```sh
-python3 scripts/mailbox.py join --self "${SELF_ID:?Set SELF_ID}" --remote "${SAMS_REMOTE:?Set SAMS_REMOTE}" --exchange "${SAMS_EXCHANGE:?Set SAMS_EXCHANGE}"
+python3 scripts/mailbox.py join --self "${SELF_ID:?Set SELF_ID}" --remote "${SAMS_REMOTE:?Set SAMS_REMOTE}" --exchange "${SAMS_EXCHANGE:?Set SAMS_EXCHANGE}" --participants "${PARTICIPANTS[@]}"
 ```
 
 **Resume.** Skip both commands. Verify the bound ID, roster, URL and fingerprint in `state/exchange/config.json`. If setup was interrupted, repeat only the original command in the same bundle. For all remote roles, proceed to [monitoring](#3-start-monitoring).

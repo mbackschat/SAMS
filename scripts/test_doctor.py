@@ -100,6 +100,48 @@ class AccessTests(unittest.TestCase):
         self.assertIn("docs/PLAYBOOK.md#access", text)
         self.assertFalse((self.root / "state").exists())
 
+    def test_invitation_roster_is_checked_before_claiming_either_transport(self):
+        for mode in ("--remote", "--sync-folder"):
+            with self.subTest(mode=mode):
+                target = self.base / mode[2:]
+                if mode == "--remote":
+                    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(target)], check=True)
+                else:
+                    target.mkdir()
+                self.fresh_bundle("creator-" + mode[2:])
+                token = self.cli("init", "--self", "alice", "--participants", "alice", "bob",
+                                 mode, str(target)).split()[-1]
+                self.fresh_bundle("peer-" + mode[2:])
+                join = ("join", "--self", "bob", mode, str(target), "--exchange", token, "--participants")
+                before = contents(target)
+                failure = self.cli(*join, "bob", "alice", "casey", code=1)
+                self.assertIn("invitation roster", failure)
+                self.assertFalse((self.root / "state").exists())
+                self.assertEqual(contents(target), before)
+                self.assertIn("READY", self.cli(*join, "bob", "alice"))
+
+    def test_git_roster_change_before_claim_requires_updated_invitation(self):
+        target = self.base / "exchange.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(target)], check=True)
+        creator = self.root
+        token = self.cli("init", "--self", "alice", "--participants", "alice", "bob",
+                         "--remote", str(target)).split()[-1]
+        self.fresh_bundle("peer")
+        join = ("join", "--remote", str(target), "--self", "bob", "--exchange", token,
+                "--participants", "alice", "bob")
+        original = Transport.fetch
+
+        def fetch(repo):
+            if repo.root == self.root and repo.repo.name == "transport.git":
+                subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("mailbox.py")),
+                                "--root", str(creator), "add", "--participants", "casey"],
+                               check=True, capture_output=True, timeout=10)
+            return original(repo)
+
+        with patch.object(Transport, "fetch", fetch), patch.object(Transport, "push", side_effect=AssertionError):
+            self.assertIn("invitation roster", self.cli(*join, code=1))
+        self.assertIn("READY", self.cli(*join, "casey"))
+
     def test_codex_probe_is_explicit_and_never_installs_or_contacts_a_daemon(self):
         before = contents(self.base)
         with patch.dict(os.environ, HOME=str(self.base)), patch("subprocess.run") as run:

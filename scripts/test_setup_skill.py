@@ -114,14 +114,14 @@ class SetupSkillTests(unittest.TestCase):
                 prompt, = [text for text in re.findall(r"^```text\n(.*?)^```", contents, re.M | re.S)
                            if text.startswith(start)]
                 for field in (*fields, "<SELF_ID>", "<PARTICIPANTS>", "mbackschat/SAMS", "<SAMS_REF>",
-                              "plugin", "doctor", "monitoring", "never init"):
+                              "plugin", "doctor", "monitoring", "--participants", "never init"):
                     self.assertIn(field, prompt)
                 self.assertNotIn("<ROOT>", prompt)
 
     def test_sync_guide_executes_first_connection_with_the_printed_token(self):
         root = Path(__file__).resolve().parents[1]
         guide = (root / "docs/SYNC.md").read_text().split("## Create or join")[1].split("\n## ")[0]
-        creator, check, join = re.findall(r"^```sh\n(.*?)^```", guide, re.M | re.S)
+        prepare, creator, check, join = re.findall(r"^```sh\n(.*?)^```", guide, re.M | re.S)
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp).resolve()
             folder = base / "synced folder"
@@ -138,13 +138,13 @@ class SetupSkillTests(unittest.TestCase):
                 return subprocess.check_output(["bash", "-ec", command], cwd=bundle, env=env,
                                                text=True, timeout=10)
 
+            self.assertIn("OK\tSYNC_FOLDER\tempty", run("first", prepare))
             output = run("first", "PARTICIPANTS=(first second)\n" + creator)
-            self.assertIn("OK\tSYNC_FOLDER\tempty", output)
             token = output.split()[-1]
             verified = run("second", check, SAMS_EXCHANGE=token)
             self.assertIn("OK\tSYNC_FOLDER\tfirst second", verified)
             self.assertFalse((base / "second/state").exists())
-            self.assertEqual(run("second", join, SAMS_EXCHANGE=token).split(),
+            self.assertEqual(run("second", "PARTICIPANTS=(second first)\n" + join, SAMS_EXCHANGE=token).split(),
                              ["READY", "first", "second", "sync", token])
 
     def test_skill_routes_questions_and_monitoring_by_runtime(self):
