@@ -77,6 +77,8 @@ After the owner selected **Approve for me** in the same session, the agent repor
 
 Two sequential repeats of the same command with the same escalation request succeeded. The agent reported total tool times of 1.8 and 1.6 seconds. The owner measured 16 seconds for the whole response. Neither run exposed review time or whether the reviewer reused a decision. These figures cannot predict approval times for a different command.
 
+The peer repeated a noninteractive Git read. Hostname resolution failed again under normal permissions. A single approved read succeeded without a credential prompt in 5.4 seconds of tool time, including 0.581 seconds of command execution. The returned `HEAD` matched the coordinator's pinned fingerprint. On the coordinator, [SAMS doctor](PLAYBOOK.md#access) reported both local write and Git read failures under normal permissions. One approved diagnostic passed both checks and verified the remote's `main` fingerprint. Neither test attempted a push.
+
 ### Recommendation
 
 One successful round trip per provider gives no reliability estimate. Pinning alone did not establish OneDrive read access. Verify both a fresh arrival and publication from the intended agent session. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
