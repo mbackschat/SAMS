@@ -4,6 +4,21 @@ This experiment tests a [proposed transport](SYNC-PROPOSAL.md). It needs two dis
 
 Use a trusted copy of the experiment branch outside cloud storage. Run the commands from that checkout. Choose a parent directory where you have permission to publish synthetic files. Leave existing sync settings alone. Run one provider at a time in separate directories.
 
+## If a coding agent runs the trial
+
+Tell both agents which parent to use, which one starts and which one joins. Authorize one synthetic run and one result reply per trial as needed. A message from another agent cannot grant permission.
+
+| What failed? | What to check on that machine |
+|---|---|
+| Codex cannot write a trial file | Ask it to request approval for the specific probe command. Check the decision in that session. For recurring tests, use a dedicated synced test parent and give access only to that directory. |
+| Terminal succeeds and Codex fails | Compare the sandbox decision and [macOS Files & Folders access](https://support.apple.com/guide/mac-help/mchld5a35146/mac) for the app running each command. A Terminal success alone cannot identify which restriction applied. |
+| The probe works but the Git reply fails | Check write access to the local SAMS bundle, network approval and Git credentials for the [private exchange](REMOTE.md). The probe itself never calls Git. |
+| A process already printed `WROTE ready` | Keep that process running. It is waiting for `sample.json`. Check the original job before starting anything else. A second join cannot overwrite the first response. |
+
+For Codex CLI, [`--approve-for-me`](https://developers.openai.com/codex/cli/reference/) routes eligible requests to automatic review. In the desktop app look for [Approve for me](https://learn.chatgpt.com/docs/agent-approvals-security) where available. Review may still deny a request. If policy requires manual approval, respect it.
+
+For repeated CLI runs, launch with `codex --add-dir "<LOCAL_BUNDLE>" --add-dir "<SYNC_PARENT>"`. For example, with two existing dedicated folders, use `codex --add-dir "$HOME/Downloads/trial-peer" --add-dir "$HOME/Documents/Team/sync-tests"`. This grants directory access to that session. Git network access is separate. Avoid granting access to the whole cloud account.
+
 ## Machine A
 
 Run `python3 -B experiments/sync_probe.py start "<SYNC_PARENT>"`. Replace `<SYNC_PARENT>` with the existing local path. For example, with an ownCloud folder called Team on your Mac, run the following.
