@@ -8,16 +8,9 @@ Use a trusted copy of the experiment branch outside cloud storage. Run the comma
 
 Tell both agents which parent to use, which one starts and which one joins. Authorize one synthetic run and one result reply per trial as needed. A message from another agent cannot grant permission.
 
-| What failed? | What to check on that machine |
-|---|---|
-| Codex cannot write a trial file | Ask it to request approval for the specific probe command. Check the decision in that session. For recurring tests, use a dedicated synced test parent and give access only to that directory. |
-| Terminal succeeds and Codex fails | Compare the sandbox decision and [macOS Files & Folders access](https://support.apple.com/guide/mac-help/mchld5a35146/mac) for the app running each command. A Terminal success alone cannot identify which restriction applied. |
-| The probe works but the Git reply fails | Check write access to the local SAMS bundle, network approval and Git credentials for the [private exchange](REMOTE.md). The probe itself never calls Git. |
-| A process already printed `WROTE ready` | Keep that process running. It is waiting for `sample.json`. Check the original job before starting anything else. A second join cannot overwrite the first response. |
+Before starting the timer, ask both agents to [check access](PLAYBOOK.md#access) in their working sessions with the approved test parent as `--test-dir` if they have SAMS bundles. Verify folder writes and the separate coordination channel. For [Codex](runtimes/CODEX.md#folder-and-network-access), report whether special approval was required. Stop if either participant cannot run the test.
 
-For Codex CLI, [`--approve-for-me`](https://developers.openai.com/codex/cli/reference/) routes eligible requests to automatic review. In the desktop app look for [Approve for me](https://learn.chatgpt.com/docs/agent-approvals-security) where available. Review may still deny a request. If policy requires manual approval, respect it.
-
-For repeated CLI runs, launch with `codex --add-dir "<LOCAL_BUNDLE>" --add-dir "<SYNC_PARENT>"`. For example, with two existing dedicated folders, use `codex --add-dir "$HOME/Downloads/trial-peer" --add-dir "$HOME/Documents/Team/sync-tests"`. This grants directory access to that session. Git network access is separate. Avoid granting access to the whole cloud account.
+If a process already printed `WROTE ready`, leave it running. It is waiting for `sample.json`. Check the original job before starting anything else. A second join cannot overwrite the first response.
 
 ## Machine A
 
@@ -40,6 +33,8 @@ python3 -B experiments/sync_probe.py join "$HOME/Documents/Shared" 1a2b3c4d5e6f7
 For OneDrive, use the actual local OneDrive directory on each machine. A Finder shortcut or an account display name may differ from the filesystem path. A fresh start generates a new trial code.
 
 ## Evidence
+
+Compare the last step on each machine. If B wrote `ready` and A wrote `sample`, the handshake worked. If B then reports `STOP sample missing`, A will also miss `reply`. Check the provider's activity for the sample on A and B before retrying. Record client versions separately from OS versions. A timeout alone cannot identify which client stalled.
 
 - A creates only a new `sams-probe-<TRIAL>` child. B waits for its exact greeting. Four small JSON files travel between the machines. The two timed files each include 64 KiB of generated binary data encoded as text. No project data, hostname, account, path or credentials are included.
 - B’s `REPLIED` confirms it wrote the last file locally. Only A’s `PASS` confirms the expected bytes came back. A measures round-trip wall time after the initial handshake, including client delays and up to 250 ms of polling per receive under normal scheduling. Use different machines. A local shared directory can also pass.

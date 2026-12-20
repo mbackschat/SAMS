@@ -1,5 +1,7 @@
 """Simulate two asynchronous replicas without cloud credentials or live data."""
 
+from contextlib import redirect_stderr
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -70,6 +72,18 @@ class ProbeTest(unittest.TestCase):
         with patch.object(probe.time, "monotonic", side_effect=[1.0, 3.0]):
             with self.assertRaisesRegex(TimeoutError, "late"):
                 probe.wait_for(self.b, "hello", token, 1)
+
+    def test_failures_explain_next_action_without_starting_a_duplicate(self):
+        cases = [(PermissionError("denied"), "folder access"),
+                 (FileExistsError("exists"), "original"),
+                 (TimeoutError("sample missing"), "sync activity")]
+        for error, advice in cases:
+            log = io.StringIO()
+            with self.subTest(error=error), patch.object(sys, "argv", ["probe", "start", str(self.a)]), \
+                    redirect_stderr(log), patch.object(probe, "run", side_effect=error):
+                self.assertEqual(probe.main(), 1)
+                self.assertIn(advice, log.getvalue())
+                self.assertIn("docs/SYNC-PROBE.md", log.getvalue())
 
     def test_never_overwrite_an_existing_file_or_follow_links(self):
         path = self.a / "ready.json"

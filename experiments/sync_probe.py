@@ -111,6 +111,15 @@ def main():
     except (OSError, ValueError) as error:
         detail = error.strerror if isinstance(error, OSError) and error.errno is not None else str(error)
         print("STOP", detail, file=sys.stderr)
+        if isinstance(error, PermissionError):
+            action = "Check folder access in the agent session before another trial."
+        elif isinstance(error, FileExistsError):
+            action = "Check the original job. Keep existing files intact."
+        elif isinstance(error, TimeoutError):
+            action = "Compare both outputs and check sync activity on both devices."
+        else:
+            action = "Check the folder and trial code on both devices."
+        print(action, "See docs/SYNC-PROBE.md", file=sys.stderr)
         return 1
     return 0
 
