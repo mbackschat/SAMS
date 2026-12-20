@@ -62,6 +62,8 @@ After a Finder drag into Terminal, the newer greeting became readable by exact p
 
 After the owner dragged the pinned parent into Terminal, a new Terminal window could list both directories and read the greeting using the same typed paths that had failed earlier. [Apple describes how drag and drop can grant access to selected items](https://developer.apple.com/videos/play/wwdc2019/701/?time=1460). This observation covers existing files in Terminal. Test the agent separately and repeat with a fresh arrival before relying on unattended access.
 
+The existing Codex session then listed both directories and read the same greeting under normal sandbox permissions. This result covers the previously accessed greeting only.
+
 ### Recommendation
 
 One ownCloud success gives no reliability estimate. OneDrive failed unattended delivery in both configurations. Pinning alone did not establish read access. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).

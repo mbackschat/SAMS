@@ -15,6 +15,8 @@ Use a trusted copy of the experiment branch outside cloud storage. Run the comma
 
 Wait for sync to finish. New files should inherit this setting. An online-only file can appear by name while its contents remain unavailable to the agent. Leave test files unopened and let the probe verify the bytes. This procedure tests automatic downloads. Windows instructions follow Microsoft’s guidance and still need a Windows trial.
 
+On macOS, [Finder can show a checkmark and a cloud together](https://support.microsoft.com/en-us/onedrive/fix-onedrive-files-on-demand-issues-on-macos-12-1-or-later) for an unopened item available offline. Leave the cloud icon alone. A new trial folder does not wake an agent. Start the receiving probe once as described under [Machine B](#machine-b).
+
 Use a fresh trial inside that parent. Keep the same sessions and permissions for comparison. Record any account-wide download separately. Opening an old greeting or downloading existing files once cannot test whether the next arrival will be readable without intervention.
 
 ## If a coding agent runs the trial
