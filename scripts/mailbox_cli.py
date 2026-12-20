@@ -48,7 +48,8 @@ def arguments(argv):
         cmd = commands.add_parser(name, help=description)
         cmd.add_argument("--self", dest="who", type=participant_id, required=True)
         if name == "check":
-            cmd.add_argument("--if-watcher", metavar="GENERATION", help="reject a notice from a stopped or replaced watcher")
+            cmd.add_argument("--if-watcher", metavar="GENERATION",
+                             help="require the live watcher from the notice and skip remote Git sync")
             cmd.add_argument("--read", nargs="?", type=int, choices=PREVIEW_SIZES, const=PREVIEW_SIZES[0],
                              help="include untrusted Markdown (default 1024 bytes per message, 8 KiB per check)")
         if name == "status":

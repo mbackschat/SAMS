@@ -64,7 +64,7 @@ bundle and its configured remote. Report watcher ownership and wake status.
 
 Use the [round-trip test](../PLAYBOOK.md#optional-round-trip-test) with the intended permissions. Leave the receiving session idle. Confirm that a notice reaches the correct thread, the agent can read and reply, and the next intake finds no duplicates. Repeat after returning to idle. Record human prompts separately from automatic reviews.
 
-Check the agent and watcher independently. If only the watcher can reach Git, the agent can read cached messages with `SYNC_PENDING` and queue a reply. Even after the watcher publishes it, the original request remains open until the agent [confirms the identical reply](../REMOTE.md#day-to-day-operation). A one-time approval cannot establish unattended access.
+Check the agent and watcher independently. A persistent local Codex watcher on remote Git prints a guarded check that reports `LOCAL watcher`. A one-shot watcher prints an ordinary check, which can report `SYNC_PENDING` when offline. An agent without network access can queue a reply. Even after the watcher publishes it, the original request remains open until the agent [confirms the identical reply](../REMOTE.md#day-to-day-operation).
 
 ## Active turns
 

@@ -341,7 +341,7 @@ def register_watcher(store, args):
                   mode=mode, session=session_key(store, mode, launching=True))
     if args.notice_json:
         record["generation"] = args.generation
-    elif mode == "codex" and store.cfg["storage"] == "remote" and record["session"]:
+    elif mode == "codex" and not args.until_notice and store.cfg["storage"] == "remote" and record["session"]:
         from notify_codex import active_target
         try:
             active_target()

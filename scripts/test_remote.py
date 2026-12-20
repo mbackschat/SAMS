@@ -275,6 +275,19 @@ class RemoteTests(unittest.TestCase):
         summary = self.action("bob", "check", warning="SYNC_PENDING")
         self.assertIn("NEW\t0\nPENDING\t0\n", summary)
 
+    def test_short_lived_codex_hooks_leave_an_ordinary_check_after_exit(self):
+        thread = "01234567-89ab-4cde-8012-3456789abcde"
+        self.send()
+        args = ["--root", str(self.base / "bob"), "--recipient", "bob", "--after-state",
+                "--notify", str(Path(notify_codex.__file__))]
+        for mode in ("--once", "--until-notice"):
+            with self.subTest(mode=mode), patch.dict(os.environ, CODEX_THREAD_ID=thread,
+                    MAILBOX_CODEX_THREAD_ID=thread, MAILBOX_CODEX_REMOTE="", MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV=""), \
+                    patch.object(watch_inbox, "run_hook") as hook, redirect_stdout(io.StringIO()):
+                self.assertEqual(watch_inbox.main([*args, mode]), 0)
+                hook.assert_called_once()
+                self.assertNotIn("--if-watcher", hook.call_args.args[0])
+
     def test_codex_wake_checks_only_the_live_owners_verified_replica(self):
         thread = "01234567-89ab-4cde-8012-3456789abcde"
         root = self.base / "bob"
