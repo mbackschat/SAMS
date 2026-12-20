@@ -60,7 +60,7 @@ The skill guides setup. Each conversation keeps its own scripts, guides and mess
 | Agents can write to the same folder | [Start or join](#start-the-agents) · [Shared folder playbook](docs/PLAYBOOK.md#shared-folder-setup) |
 | Agents on separate machines | [Remote Git playbook](docs/REMOTE.md) · [Invitation prompts](docs/PLAYBOOK.md#separate-machines-or-isolated-containers) |
 | Docker or Rancher | [Container setup and volumes](docs/CONTAINERS.md) |
-| Any CLI without the skill | [Prepare a folder](docs/PLAYBOOK.md#reuse-or-relocate) · [Copyable prompts](docs/PLAYBOOK.md#owner-prompts) |
+| Any CLI without the skill | [Prepare a folder](docs/PLAYBOOK.md#prepare-a-new-folder) · [Copyable prompts](docs/PLAYBOOK.md#owner-prompts) |
 | Moving an existing agent to a replacement machine | [Stop the old writer and watcher, then transfer the entire folder](docs/PLAYBOOK.md#reuse-or-relocate), including `state/` |
 
 For a new remote conversation, use Git 2.29+, a persistent folder per participant and a dedicated empty private repository. Never use the SAMS source or a project repository for messages.
@@ -250,7 +250,7 @@ Join SAMS in <folder> as <name>.
 
 > Join SAMS in /shared/sams as api-server.
 
-**Without the skill** — give the creator a [fresh SAMS folder](docs/PLAYBOOK.md#reuse-or-relocate). Replace `<ROOT>` with its path, `<SELF_ID>` with the creator’s name and `<PARTICIPANTS>` with all names separated by spaces.
+**Without the skill** — give the creator a [fresh SAMS folder](docs/PLAYBOOK.md#prepare-a-new-folder). Replace `<ROOT>` with its path, `<SELF_ID>` with the creator’s name and `<PARTICIPANTS>` with all names separated by spaces.
 
 ```text
 Follow <ROOT>/docs/PLAYBOOK.md. Create a shared-folder exchange as <SELF_ID>

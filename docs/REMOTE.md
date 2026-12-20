@@ -5,7 +5,7 @@ Use a remote when agents cannot share a writable directory. Each participant run
 ## Create the exchange
 
 1. Have the owner provision one **empty private Git repository** for this exchange with no initial commit, README or license. Never use the SAMS software repository, a project repository or a local history repository.
-2. Install a fresh [bundle](PLAYBOOK.md#reuse-or-relocate) for each participant. Use Python 3.9+ and Git 2.29+ on macOS or Linux. Configure noninteractive access to that repository in each agent's environment with an SSH agent and known host key or an HTTPS credential helper. Keep credentials outside the bundle. SAMS rejects HTTPS URLs with embedded credentials.
+2. [Prepare a new folder](PLAYBOOK.md#prepare-a-new-folder) for each participant. Use Python 3.9+ and Git 2.29+ on macOS or Linux. Configure noninteractive access to that repository in each agent's environment with an SSH agent and known host key or an HTTPS credential helper. Keep credentials outside the bundle. SAMS rejects HTTPS URLs with embedded credentials.
 3. Agree on at least two initial participants. Additional IDs can [join later](#expand-the-roster). In its own bundle the creator sets `SELF_ID` to its assigned ID, `SAMS_REMOTE` to the approved repository URL and the [`PARTICIPANTS` array](PLAYBOOK.md#2-create-or-join) to the full list of IDs. Each participant needs to read the exchange and publish its own branch. The creator also publishes `main`.
 
 ```sh

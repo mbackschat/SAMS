@@ -10,16 +10,7 @@ Run the SAMS scripts in the agent’s container. Use the same Linux paths in pro
 
 ## Docker
 
-Set `BUNDLE` to an unused absolute host path outside the checkout with an existing parent directory. Run this from the SAMS checkout for each required volume. For shared-folder mode, stage once and mount the same directory into all agents.
-
-```sh
-mkdir "${BUNDLE:?Set BUNDLE}" &&
-  mkdir "$BUNDLE/docs" &&
-  cp README.md LICENSE "$BUNDLE/" &&
-  cp -R scripts "$BUNDLE/" &&
-  cp docs/ARCHITECTURE.md docs/CHANGELOG.md docs/COMMUNICATION.md docs/PLAYBOOK.md docs/SESSION-START.md docs/REMOTE.md docs/CONTAINERS.md "$BUNDLE/docs/" &&
-  cp -R docs/assets docs/runtimes "$BUNDLE/docs/"
-```
+[Prepare a new folder](PLAYBOOK.md#prepare-a-new-folder) on the host for each required volume. Keep `BUNDLE` set to its absolute host path. For shared-folder mode, stage once and mount the same directory into all agents.
 
 Add this mount to the agent’s normal `docker run` options. The commands below use `/sams` as the path inside the container.
 

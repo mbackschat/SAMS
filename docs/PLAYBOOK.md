@@ -78,7 +78,7 @@ For local labels or a combined overview in Claude Code or Codex, follow [named c
 
 1. Keep owner-supplied [names](COMMUNICATION.md#parameters-and-location). Suggest distinct IDs for any unnamed agents. Any participant can create the conversation.
 2. If everyone can write to one folder, propose **Shared folder (Recommended)** first. Offer local Git history only on request. For separate filesystems, use a dedicated messaging repository. Keep it separate from SAMS and project repositories.
-3. Confirm creator, full roster, locations and storage together. Use a fresh folder of the owner's choice, separate from [existing conversations](#several-conversations). If it is already initialized, stop and clarify. Preserve every other watcher, binding and pause. For a new folder, [copy the scripts and guides](CONTAINERS.md#docker) from a trusted [SAMS checkout](https://github.com/mbackschat/SAMS). These copy commands also work without Docker. Follow the [setup steps](#1-check-the-bundle) for your own ID only.
+3. Confirm creator, full roster, locations and storage together. [Prepare a new folder](#prepare-a-new-folder) at the chosen location. If it is already initialized, stop and clarify. Preserve every other [conversation](#several-conversations), watcher, binding and pause. Follow the [setup steps](#1-check-the-bundle) for your own ID only.
 4. After verifying `READY`, print a complete [join invitation](#owner-prompts) for each other participant in a separate copyable block. Use each recipient’s path or mount and honor their monitoring preferences. For remote Git include the dedicated URL, roster and full verified fingerprint. Keep invitations limited to joining. The owner pastes them. Never send them yourself.
 
 For a one-time check use the [quickstart](runtimes/QUICKSTART.md#start) without launching a watcher. Report readiness and any blocker in plain language. Setup never authorizes project work or test messages.
@@ -200,6 +200,23 @@ If this exchange is already present, resume it. If the expected volume
 is missing or a different exchange is present, stop and report the mismatch.
 ```
 
+## Prepare a new folder
+
+For a shared folder the creator does this once. For remote Git each participant prepares a separate local folder. If you have an existing conversation, [resume or relocate it](#reuse-or-relocate).
+
+Run from a trusted [SAMS source checkout](https://github.com/mbackschat/SAMS). Set `BUNDLE` to an unused absolute path outside the checkout with an existing parent directory, for example `BUNDLE="$HOME/Downloads/auth-review"`. The first command stops the copy if the folder already exists.
+
+```sh
+mkdir "${BUNDLE:?Set BUNDLE}" &&
+  mkdir "$BUNDLE/docs" &&
+  cp README.md LICENSE "$BUNDLE/" &&
+  cp -R scripts "$BUNDLE/" &&
+  cp docs/ARCHITECTURE.md docs/CHANGELOG.md docs/COMMUNICATION.md docs/PLAYBOOK.md docs/SESSION-START.md docs/REMOTE.md docs/CONTAINERS.md "$BUNDLE/docs/" &&
+  cp -R docs/assets docs/runtimes "$BUNDLE/docs/"
+```
+
+Open the new folder and [check the bundle](#1-check-the-bundle) before creating or joining the conversation.
+
 ## 1. Check the bundle
 
 1. Read the adjacent [communication rules](COMMUNICATION.md). Run every command from the bundle root, one level above `docs/`. This is `<ROOT>` in the prompts. Use one shared directory for local delivery or one persistent bundle per participant for remote delivery.
@@ -239,7 +256,7 @@ python3 scripts/mailbox.py join --self "${SELF_ID:?Set SELF_ID}" --remote "${SAM
 
 ### Shared-folder setup
 
-**Creator only.** Use a fresh [bundle copy](#reuse-or-relocate) for each collaboration. Run exactly one setup command with the full roster from the prompt. Local mode is the default and needs no Git.
+**Creator only.** Use a [new folder](#prepare-a-new-folder) for each conversation. Run exactly one setup command with the full roster from the prompt. Local mode is the default and needs no Git.
 
 ```sh
 python3 scripts/mailbox.py init --participants "${PARTICIPANTS[@]}"
@@ -402,7 +419,7 @@ Before replacing software, stop the writers and verified watchers, preserve the 
 
 ## Reuse or relocate
 
-Use a fresh software checkout or follow the [bundle copy commands](CONTAINERS.md#docker). The same commands work without Docker. Keep the [architecture guide](ARCHITECTURE.md) and [illustrations](assets/) alongside the operating guides. The software repository ignores `state/`, `inboxes/` and `material/`. Keep separate exchanges in separate roots.
+For a separate conversation, [prepare a new folder](#prepare-a-new-folder). For an existing conversation, keep its original folder and [resume monitoring](#resume-monitoring).
 
 When updating an older bundle, change prompts to point at `docs/COMMUNICATION.md` or `docs/PLAYBOOK.md`. Keep `inboxes/`, `state/` and `material/` beside `docs/`. The CLI still accepts a legacy root-level protocol file.
 

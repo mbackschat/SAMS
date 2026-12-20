@@ -57,6 +57,28 @@ class CodexJoinTests(Exchange):
 
 
 class SetupSkillTests(unittest.TestCase):
+    def test_playbook_prepares_a_new_folder_without_replacing_an_existing_one(self):
+        source = Path(__file__).resolve().parents[1]
+        playbook = (source / "docs/PLAYBOOK.md").read_text()
+        section = playbook.partition("## Prepare a new folder\n")[2].partition("\n## ")[0]
+        command, = re.findall(r"```sh\n(.*?)\n```", section, re.S)
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "shared review"
+            def prepare():
+                return subprocess.run(["sh", "-ec", command], cwd=source, env=dict(os.environ, BUNDLE=str(bundle)),
+                                      capture_output=True, timeout=10)
+
+            result = prepare()
+            self.assertEqual(result.returncode, 0, result)
+            for name in ("state", "inboxes", "material", ".git", "docs/archive"):
+                self.assertFalse((bundle / name).exists())
+            for name in ("docs/PLAYBOOK.md", "docs/runtimes/QUICKSTART.md", "docs/REMOTE.md", "scripts/mailbox.py"):
+                self.assertEqual((bundle / name).read_bytes(), (source / name).read_bytes())
+            target = bundle / "README.md"
+            target.write_text("existing folder")
+            self.assertNotEqual(prepare().returncode, 0)
+            self.assertEqual(target.read_text(), "existing folder")
+
     def test_plugin_can_locate_role_templates_before_a_folder_exists(self):
         root = Path(__file__).resolve().parents[1]
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
