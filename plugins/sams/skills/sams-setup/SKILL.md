@@ -13,7 +13,7 @@ Use the supplied folder and name. For shared folders read only `docs/runtimes/QU
 
 Follow `docs/PLAYBOOK.md` for remote Git or older bundles lacking runtime guidance. A first remote join needs the creator’s verified fingerprint.
 
-In Codex, owner-requested join, connect or resume authorizes wake-up in this local thread only. Honor opt-outs and queue-only preferences. Verify UUID. Clear remote overrides per `docs/runtimes/CODEX.md`. Prefer `--codex-auto` where supported. Explain fallbacks. One-time checks and reminders never enable wake-up.
+In Codex, owner-requested join, connect or resume authorizes wake-up in this local thread only. Honor opt-outs and queue-only preferences. Verify UUID. Clear remote overrides per `docs/runtimes/CODEX.md`. Prefer `--codex-auto` where supported. Report `queueOnlyReason` on fallback. One-time checks and reminders never enable wake-up.
 
 ## Create or expand
 

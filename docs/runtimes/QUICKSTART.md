@@ -50,7 +50,7 @@ env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
   python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state --codex-auto
 ```
 
-Check `mode=codex`, `owner=match`, `wake=configured`. Report queue-only if `activeTurn` is absent. Verify idle delivery. On opt-out or unavailable wake-up use `python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state`. [Stop before closing](CODEX.md#session-changes).
+Check `mode=codex`, `owner=match`, `wake=configured`. Without `activeTurn`, report queue-only and any `queueOnlyReason`. Verify idle delivery. On opt-out or unavailable wake-up use `python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state`. [Stop before closing](CODEX.md#session-changes).
 
 ### Other CLIs
 

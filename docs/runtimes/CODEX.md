@@ -70,6 +70,21 @@ Check the agent and watcher independently. If only the watcher can reach Git, th
 
 The [quickstart](QUICKSTART.md#codex) uses `--codex-auto` for local threads, including Git replicas. It checks the existing private interpreter below once at startup. When available, notices go to the active turn or wake the idle thread. Otherwise `CODEX_QUEUE_ONLY` reports that notices will wait until idle. An invalid target stops startup. No automatic installation or settings changes.
 
+**Tell Codex** “Check why SAMS in <folder> as <name> waits for idle. Leave monitoring and settings unchanged.”
+
+> Check why SAMS in /shared/auth-review as author waits for idle. Leave monitoring and settings unchanged.
+
+Read `queueOnlyReason` in `status --watcher` for the startup result. To retest, run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --codex` from the trusted bundle. This adds a private interpreter and dependency check to the [usual access checks](../PLAYBOOK.md#access). `OK CODEX_ENV` leaves the daemon, thread and actual delivery untested.
+
+| Reason | Next step |
+|---|---|
+| `missing-python` | Check whether the private environment exists. Set it up below if desired. |
+| `websockets-import` | Check the `websockets` installation in that environment. |
+| `permission-denied` | Check permission to run the private interpreter from this session. |
+| `timeout` or `python-failed` | Verify the interpreter starts normally and retest before changing monitoring. |
+
+A running watcher keeps its startup mode. After a fix, follow the [handoff procedure](#session-changes) and verify `activeTurn` on the replacement. If an active watcher falls back during a particular delivery, check that event’s reason in the watcher output.
+
 Honor pauses and opt-outs first. For an explicit queue-only preference, replace `--codex-auto` with `--notify scripts/notify_codex.py`. Preserve preferences across handoffs. Queue-only notices can accumulate during a long turn even if the agent checks messages manually. SAMS cannot safely retract a submitted notice that the owner may have edited.
 
 Use a trusted private environment with Python 3.10+ and `websockets`. Create it once with owner approval if absent. Never overwrite an existing environment.

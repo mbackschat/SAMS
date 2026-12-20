@@ -4,8 +4,10 @@ from contextlib import redirect_stderr, redirect_stdout
 import errno
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -39,6 +41,41 @@ class AccessTests(unittest.TestCase):
         self.assertNotIn("GIT_READ", text)
         self.assertEqual(contents(self.base), before)
         self.assertFalse((self.root / "state").exists())
+
+    def test_codex_probe_is_explicit_and_never_installs_or_contacts_a_daemon(self):
+        before = contents(self.base)
+        with patch.dict(os.environ, HOME=str(self.base)), patch("subprocess.run") as run:
+            self.assertNotIn("CODEX", self.cli("doctor", "--self", "alice"))
+            run.assert_not_called()
+            run.side_effect = FileNotFoundError("sensitive path")
+            failure = self.cli("doctor", "--self", "alice", "--codex", code=1)
+            self.assertIn("OK\tBUNDLE", failure)
+            self.assertIn("FAIL\tCODEX_ENV\tmissing-python", failure)
+            self.assertIn("docs/runtimes/CODEX.md#active-turns", failure)
+            self.assertNotIn("sensitive path", failure)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][:4], [str(self.base / ".local/share/sams/codex/bin/python"),
+                                                           "-I", "-B", "-c"])
+            run.side_effect = None
+            run.return_value.returncode = 0
+            self.assertIn("OK\tCODEX_ENV", self.cli("doctor", "--self", "alice", "--codex"))
+        self.assertEqual(before, contents(self.base))
+
+    def test_codex_probe_distinguishes_timeout_denial_and_broken_interpreter(self):
+        for error, reason in [(subprocess.TimeoutExpired("probe", 5), "timeout"),
+                              (PermissionError("blocked"), "permission-denied"),
+                              (OSError("bad interpreter"), "python-failed")]:
+            with self.subTest(reason=reason), patch("subprocess.run", side_effect=error):
+                result = self.cli("doctor", "--self", "alice", "--codex", code=1)
+                self.assertIn("FAIL\tCODEX_ENV\t" + reason, result)
+
+    def test_codex_probe_detects_an_empty_private_environment(self):
+        private = self.base / ".local/share/sams/codex"
+        subprocess.run([sys.executable, "-I", "-B", "-m", "venv", "--without-pip", str(private)],
+                       timeout=10, check=True)
+        with patch.dict(os.environ, HOME=str(self.base)):
+            self.assertIn("FAIL\tCODEX_ENV\twebsockets-import",
+                          self.cli("doctor", "--self", "alice", "--codex", code=1))
 
     def test_remote_probe_contacts_only_the_configured_remote_and_never_takes_or_pushes(self):
         url = str(self.base / "private.git")

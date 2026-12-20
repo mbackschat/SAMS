@@ -17,6 +17,33 @@ import time
 import uuid
 
 
+def private_python():
+    return str(Path.home() / ".local/share/sams/codex/bin/python")
+
+
+def environment_issue(python):
+    """Test the hook's isolated interpreter even if the watcher runs with -S."""
+    import_error = 42
+    probe = ("try:\n    from websockets.sync.client import unix_connect\n"
+             f"except ImportError:\n    raise SystemExit({import_error})")
+    try:
+        result = subprocess.run([python, "-I", "-B", "-c", probe], timeout=5,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except FileNotFoundError:
+        return "missing-python"
+    except PermissionError:
+        return "permission-denied"
+    except subprocess.TimeoutExpired:
+        return "timeout"
+    except (OSError, subprocess.SubprocessError):
+        return "python-failed"
+    if result.returncode == import_error:
+        return "websockets-import"
+    if result.returncode:
+        return "python-failed"
+    return None
+
+
 def active_target():
     thread = str(uuid.UUID(os.environ.get("MAILBOX_CODEX_THREAD_ID", "")))
     if (thread != os.environ.get("CODEX_THREAD_ID") or os.environ.get("MAILBOX_CODEX_REMOTE")

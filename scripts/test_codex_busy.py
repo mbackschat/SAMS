@@ -263,6 +263,7 @@ wire_api = "responses"
         private = self.root / ".local/share/sams/codex"
         private.parent.mkdir(parents=True)
         private.symlink_to(sys.prefix, target_is_directory=True)
+        self.assertIn("OK\tCODEX_ENV", self.mailbox("doctor", "--self", "green", "--codex"))
         self.server.build_seconds = 0
         self.env.update(SELF_ID="green")
         notices = queue.Queue()

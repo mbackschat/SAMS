@@ -91,6 +91,14 @@ def diagnose(root, args):
                 failed = True
             else:
                 print("OK", "GIT_READ", "push untested", sep="\t")
+    if args.codex:
+        from notify_codex import environment_issue, private_python
+        issue = environment_issue(private_python())
+        if issue:
+            failed = True
+            print("FAIL", "CODEX_ENV", issue, "See docs/runtimes/CODEX.md#active-turns", sep="\t")
+        else:
+            print("OK", "CODEX_ENV", "private interpreter and websockets import only", sep="\t")
     if failed:
         print(f"See {GUIDE} for the next step. Keep existing message IDs.")
     return int(failed)

@@ -353,6 +353,8 @@ def register_watcher(store, args):
             record["replica"] = replica_key(store)
     if args.codex_active or args.runtime == "codex":
         record["activeTurn"] = True
+    elif args.queue_only_reason:
+        record["queueOnlyReason"] = args.queue_only_reason
     if args.runtime == "codex":
         record["supervised"] = True
     path = safe(store.directory / "watcher.json")
@@ -419,6 +421,8 @@ def watcher_status(store, *, generation=None):
                   wake="detection-only" if mode == "detection" else "configured")
     if record.get("activeTurn"):
         result["activeTurn"] = True
+    elif record.get("queueOnlyReason"):
+        result["queueOnlyReason"] = record["queueOnlyReason"]
     if record.get("supervised"):
         result["supervised"] = True
     return result
@@ -446,7 +450,7 @@ def main(argv=None, *, binding=None):
     delivery.add_argument("--codex-active", action="store_true", help="Notify the current local Codex turn or use the idle queue")
     delivery.add_argument("--notice-json", action="store_true", help="Stream notices to a local runtime bridge over stdio")
     parser.add_argument("--runtime", choices=["pi", "opencode", "codex"])
-    parser.set_defaults(generation=None)
+    parser.set_defaults(generation=None, queue_only_reason=None)
     args = parser.parse_args(argv)
     if args.notice_json or args.runtime:
         args.generation = os.urandom(16).hex()
@@ -473,20 +477,18 @@ def main(argv=None, *, binding=None):
         if args.until_notice or not args.after_state:
             parser.error("Codex delivery requires --after-state without --until-notice")
         try:
-            from notify_codex import active_target
+            from notify_codex import active_target, environment_issue, private_python
             active_target()
         except ValueError as error:
             parser.error(f"Cannot enable active Codex delivery: {error}")
         if args.codex_auto:
-            python = str(Path.home() / ".local/share/sams/codex/bin/python")
-        try:
-            # Check the same isolated interpreter the hook runs, even under sams_context -S.
-            subprocess.run([python, "-I", "-B", "-c", "from websockets.sync.client import unix_connect"],
-                           stderr=subprocess.DEVNULL, check=True, timeout=5)
-        except (OSError, subprocess.SubprocessError) as error:
+            python = private_python()
+        issue = environment_issue(python)
+        if issue:
             if not args.codex_auto:
-                parser.error(f"Cannot enable active Codex delivery: {error}")
-            print("CODEX_QUEUE_ONLY\tActive environment unavailable. See docs/runtimes/CODEX.md#active-turns",
+                parser.error(f"Cannot enable active Codex delivery: {issue}. See docs/runtimes/CODEX.md#active-turns")
+            args.queue_only_reason = issue
+            print(f"CODEX_QUEUE_ONLY\treason={issue}\tSee docs/runtimes/CODEX.md#active-turns",
                   file=sys.stderr, flush=True)
         else:
             args.codex_active = True

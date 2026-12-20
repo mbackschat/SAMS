@@ -25,6 +25,8 @@ For [Claude Code Monitor](runtimes/CLAUDE-CODE.md#optional-monitor-for-a-short-s
 
 For [Pi](runtimes/PI.md) and [OpenCode](runtimes/OPENCODE.md), use a disposable shared folder and enable the adapter in one session only. Send once while idle, then twice during a blocking shell job. Check that the selected session receives both IDs on its first check after the job, the next check finds zero and no idle scan starts a turn. Stop and replace the watcher. Verify an old printed check cannot advance intake. Record model input separately from the agent’s actions.
 
+For [remote Git](REMOTE.md#day-to-day-operation), run a Codex watcher with Git access and a disposable agent session with bundle write access but no network. Run the exact printed check. Expect `LOCAL watcher`, one arrival and no network request. Verify a replaced watcher’s old command fails before intake. Test an authorized reply separately, including [queued reply recovery](REMOTE.md#recover-after-interruption). Record approval requests separately from measured command times. Test both a private environment and a missing interpreter, checking `queueOnlyReason` on fallback.
+
 For [macOS Codex supervision](runtimes/CODEX.md#optional-macos-supervision), use a private profile and disposable daemon. Verify a watcher survives daemon replacement, delivers an offline arrival once and stays stopped after an uncertain submission. Remove the test job. Never replace a live user daemon.
 
 ## Verify

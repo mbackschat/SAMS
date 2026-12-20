@@ -236,6 +236,9 @@ class ConversationTests(ContextFixture):
                 self.assertIn("--generation", check)
                 self.assertIn("alpha", check)
                 self.assertNotIn("# ping", notice)
+                watcher = json.loads(self.manage("run", "codex", "--name", "alpha", "status", "--watcher")
+                                     .splitlines()[-1])
+                self.assertEqual(watcher["queueOnlyReason"], "missing-python")
                 if remote:
                     self.assertEqual(check[-4:-1], ["check", "--read", "--if-watcher"])
                     result = subprocess.run(check, cwd=self.project, env=self.env, capture_output=True, timeout=5)

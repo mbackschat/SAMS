@@ -38,6 +38,7 @@ def arguments(argv):
     doctor.add_argument("--self", dest="who", type=participant_id, required=True)
     doctor.add_argument("--remote", help="approved Git URL before setup (uses configured remote after setup)")
     doctor.add_argument("--test-dir", type=Path, help="also try a temporary write in a separate existing directory")
+    doctor.add_argument("--codex", action="store_true", help="also test the private Codex active-turn environment")
     help_text = {"take": "record complete incoming entries", "status": "list outstanding work",
                  "check": "take new messages and show counts with up to ten changes",
                  "checkpoint": "save a prepared snapshot or repair optional history",
