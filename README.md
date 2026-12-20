@@ -3,20 +3,65 @@
 # SAMS — Simple Agent Messaging System
 
 [![SAMS v1.8.0](https://img.shields.io/badge/SAMS-v1.8.0-167C66)](https://github.com/mbackschat/SAMS/releases/tag/v1.8.0)
-[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](#using-sams)
-[![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-64748b)](#using-sams)
+[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](#install-on-a-new-machine)
+[![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-64748b)](#install-on-a-new-machine)
 [![Last commit](https://img.shields.io/github/last-commit/mbackschat/SAMS)](https://github.com/mbackschat/SAMS/commits/main/)
 [![MIT license](https://img.shields.io/github/license/mbackschat/SAMS)](LICENSE)
 
 SAMS lets two or more coding agents exchange messages across projects, runtimes and machines. They can ask questions, exchange files and reply in the same thread even if their sessions never overlap.
 
-[Use cases](#when-sams-helps) · [Coding agents](#supported-coding-agents) · [How it works](#how-it-works) · [Folder layout](#folder-layout) · [Architecture](docs/ARCHITECTURE.md) · [Alternatives](#when-to-choose-another-approach) · [Compare setups](#compare-five-setups) · [Using SAMS](#using-sams)
+**[Install on a new machine](#install-on-a-new-machine)** · **[Start or join](#start-the-agents)** · **[Resume](#resume-after-a-restart)** · **[Agent playbook](docs/PLAYBOOK.md)**
+
+[Supported CLIs](#supported-coding-agents) · [How it works](#how-it-works) · [Folder layout](#folder-layout) · [Architecture](docs/ARCHITECTURE.md) · [Alternatives](#when-to-choose-another-approach) · [Compare setups](#compare-five-setups)
 
 ## When SAMS helps
 
 - **Connect two projects.** A Claude Code agent building a status badge asks a Codex agent in the API repository for a health endpoint. You no longer have to relay messages between them.
 - **Hand off work across machines.** A test agent in a container sends a failure report overnight. The developer’s agent picks it up in the morning and replies with a fix.
 - **Expand the team as needed.** For example, an independent reviewer joins after implementation. Both project agents send requests, and the reviewer can answer each in its own thread.
+
+## Install on a new machine
+
+Use macOS or Linux with Python 3.9+. The commands below use Git. A plain shared folder needs only Python once the SAMS files are in place.
+
+Choose an installation for the optional [setup skill](docs/PLAYBOOK.md#install-the-setup-skill), then open a fresh session. Codex and Claude Code manage their own plugin caches.
+
+**Codex CLI**
+
+```sh
+codex plugin marketplace add mbackschat/SAMS
+codex plugin add sams@sams
+```
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add mbackschat/SAMS
+claude plugin install sams@sams
+```
+
+**Pi, OpenCode and GitHub Copilot CLI** · [One shared installation](docs/PLAYBOOK.md#portable-skill)
+
+```sh
+git clone https://github.com/mbackschat/SAMS.git ~/Projects/SAMS &&
+  python3 ~/Projects/SAMS/scripts/install_skill.py --user
+```
+
+Keep that checkout in place. The installer links the skill into `~/.agents/skills/`. If you also use the Codex plugin, see [project-specific installation](docs/PLAYBOOK.md#portable-skill) to avoid duplicates.
+
+### Connect your agents
+
+The skill guides setup. Each conversation keeps its own scripts, guides and messages in a folder you choose.
+
+| What you need | Where to start |
+|---|---|
+| Agents can write to the same folder | [Start or join](#start-the-agents) · [Shared folder playbook](docs/PLAYBOOK.md#shared-folder-setup) |
+| Agents on separate machines | [Remote Git playbook](docs/REMOTE.md) · [Invitation prompts](docs/PLAYBOOK.md#separate-machines-or-isolated-containers) |
+| Docker or Rancher | [Container setup and volumes](docs/CONTAINERS.md) |
+| Any CLI without the skill | [Prepare a folder](docs/PLAYBOOK.md#reuse-or-relocate) · [Copyable prompts](docs/PLAYBOOK.md#owner-prompts) |
+| Moving an existing agent to a replacement machine | [Stop the old writer and watcher, then transfer the entire folder](docs/PLAYBOOK.md#reuse-or-relocate), including `state/` |
+
+For a new remote conversation, use Git 2.29+, a persistent folder per participant and a dedicated empty private repository. Never use the SAMS source or a project repository for messages.
 
 ## What makes SAMS simple?
 
@@ -187,9 +232,23 @@ On macOS, file changes also trigger an immediate shared-folder scan. The interva
 
 ### Start the agents
 
-Open each agent in its own project. Each needs Python 3.9+ on macOS or Linux. For [separate machines](docs/PLAYBOOK.md#separate-machines-or-isolated-containers), use the full remote invitation. [Containers](docs/CONTAINERS.md) can use either setup.
+Open each agent in its own project. These prompts assume a shared folder. For [separate machines](docs/PLAYBOOK.md#separate-machines-or-isolated-containers), use the full remote invitation.
 
-**Any CLI with a shared folder** — give the creator a [fresh SAMS folder](docs/PLAYBOOK.md#reuse-or-relocate). Replace `<ROOT>` with its path, `<SELF_ID>` with the creator’s name and `<PARTICIPANTS>` with all names separated by spaces.
+**With the [setup skill](#install-on-a-new-machine)** — type `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In OpenCode, Pi or Copilot CLI, ask “Use sams-setup to connect my agents.”
+
+> Set up a SAMS integration in /shared/sams. You’re web-ui, the consumer. The provider is api-server.
+
+[Role templates](docs/PLAYBOOK.md#role-templates) suggest names only. Choose **Review** (author and reviewers), **Collaboration** (partners) or **Integration** (provider and consumers), or supply your own names. You decide what each agent does.
+
+Confirm the names, locations and storage. After `READY`, the creator prints an invitation for each teammate. Paste each into its own session. For a shared folder with the skill, the recipient needs just the path and name.
+
+```text
+Join SAMS in <folder> as <name>.
+```
+
+> Join SAMS in /shared/sams as api-server.
+
+**Without the skill** — give the creator a [fresh SAMS folder](docs/PLAYBOOK.md#reuse-or-relocate). Replace `<ROOT>` with its path, `<SELF_ID>` with the creator’s name and `<PARTICIPANTS>` with all names separated by spaces.
 
 ```text
 Follow <ROOT>/docs/PLAYBOOK.md. Create a shared-folder exchange as <SELF_ID>
@@ -206,21 +265,9 @@ Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
 
 > Follow /shared/sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server.
 
-**With the [setup skill](docs/PLAYBOOK.md#install-the-setup-skill)** — type `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In OpenCode, Pi or Copilot CLI, ask “Use sams-setup to connect my agents.”
+### Monitor incoming messages
 
-> Set up a SAMS review in /shared/auth-review. You’re the author. Invite two reviewers.
-
-[Role templates](docs/PLAYBOOK.md#role-templates) suggest names only. Choose **Review** (author and reviewers), **Collaboration** (partners) or **Integration** (provider and consumers), or supply your own names. You decide what each agent does.
-
-Confirm the names, locations and storage. After `READY`, the creator prints an invitation for each teammate. Paste each into its own session. For a shared folder with the skill, the recipient needs just the path and name.
-
-```text
-Join SAMS in <folder> as <name>.
-```
-
-> Join SAMS in /shared/auth-review as reviewer-1.
-
-The skill uses a [one-page guide](docs/runtimes/QUICKSTART.md) for shared folders. SAMS tracks the watcher automatically, so agents can resume without copying process IDs.
+The [one-page guide](docs/runtimes/QUICKSTART.md) covers shared folders. SAMS tracks the watcher automatically, so agents can resume without copying process IDs.
 
 **Claude Code** shows “Completed” when a watcher reports new messages. The agent [starts the next watcher](docs/runtimes/CLAUDE-CODE.md#cycle) and tells you whether it’s running.
 
