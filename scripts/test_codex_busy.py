@@ -54,7 +54,7 @@ class BusyTurn(unittest.TestCase):
         home.mkdir()
         (root / "docs").mkdir()
         (root / "docs/COMMUNICATION.md").touch()
-        self.env = dict(PATH=os.environ["PATH"], HOME=str(root), CODEX_HOME=str(home),
+        self.env = dict(PATH=os.environ["PATH"], HOME=str(root), CODEX_HOME=str(home), GIT_ALLOW_PROTOCOL="file",
                         TMPDIR=os.environ.get("TMPDIR", "/tmp"))
         self.server = server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
         server.requests = queue.Queue()
@@ -65,6 +65,9 @@ class BusyTurn(unittest.TestCase):
         self.addCleanup(server.shutdown)
         (home / "config.toml").write_text(f'''model_provider = "simulator"
 model = "gpt-5"
+[features]
+plugins = false
+remote_plugin = false
 [model_providers.simulator]
 name = "simulator"
 base_url = "http://127.0.0.1:{server.server_port}/v1"
@@ -91,6 +94,9 @@ wire_api = "responses"
         self.pending = []
         self.rpc(1, "initialize", clientInfo=dict(name="sams-test", version="1"), capabilities=dict(experimentalApi=True))
         self.client.send(json.dumps(dict(method="initialized", params={})))
+        # Codex 0.179.0 left a plugin clone writing into a profile during teardown.
+        features = self.rpc(10, "experimentalFeature/list", limit=500)["data"]
+        self.assertIs({item["name"]: item["enabled"] for item in features}.get("plugins"), False)
         started = self.rpc(2, "thread/start", cwd=str(root), sandbox="read-only", approvalPolicy="never")
         self.thread = started["thread"]["id"]
         self.env.update(CODEX_THREAD_ID=self.thread, MAILBOX_CODEX_THREAD_ID=self.thread)
