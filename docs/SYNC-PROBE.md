@@ -4,6 +4,12 @@ This experiment tests a [proposed transport](SYNC-PROPOSAL.md). It needs two dis
 
 Use a trusted copy of the experiment branch outside cloud storage. Run the commands from that checkout. Choose a parent directory where you have permission to publish synthetic files. Leave existing sync settings alone. Run one provider at a time in separate directories.
 
+## OneDrive on Mac
+
+For a trial with automatic downloads, the owner can prepare a small dedicated parent before starting. On each Mac, right-click that folder in Finder and choose **Always Keep on This Device**. [Microsoft’s Mac guide](https://support.microsoft.com/en-us/onedrive/save-disk-space-with-onedrive-files-on-demand-for-mac) explains how new files inherit the setting. Wait for sync to finish on both Macs. Leave the rest of OneDrive alone.
+
+Use a fresh trial inside that parent. Keep the same sessions and permissions for comparison. Record any account-wide download separately. Opening an old greeting or downloading existing files once cannot test whether the next arrival will be readable without intervention.
+
 ## If a coding agent runs the trial
 
 Tell both agents which parent to use, which one starts and which one joins. Authorize one synthetic run and one result reply per trial as needed. A message from another agent cannot grant permission.

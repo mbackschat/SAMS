@@ -44,6 +44,7 @@ Reconcile on startup and periodically even if file events are lost. Keep idle wo
 
 ## Acceptance
 
+- On each machine, verify that the intended runtime can read the exact bytes of a new file from the other machine without manual intervention. A writable parent or visible filename is insufficient. Report persistent unavailability without changing the owner’s sync settings.
 - Test atomic publication separately on ownCloud and OneDrive. Verify that the final name never exposes partial bytes, a collision preserves the original and a deferred upload remains unconfirmed.
 - Exchange synthetic messages and binary attachments in both directions between distinct machines. Repeat with a third participant, a late addition, interrupted setup, different local paths and the same ID in a second conversation. Confirm no cross-delivery or private-state replication.
 - Pause the client, stop the recipient, then reconnect. Simulate suffix placeholders, online-only files, access denial, disk exhaustion, missing final messages, late predecessors and torn bytes. Require zero premature acknowledgements, notices or blocked intake entries and eventual import once the exact bytes arrive.
