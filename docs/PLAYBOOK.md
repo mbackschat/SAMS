@@ -30,6 +30,27 @@ Resume SAMS in <folder> as <name>.
 
 For a first connection [across machines](#separate-machines-or-isolated-containers), use the full invitation. For [setup without the skill](#owner-prompts), point the agent to this playbook. To [invite someone later](#add-a-participant-later), ask the creator for a new invitation.
 
+## Access
+
+**Tell the agent** “Check SAMS access in <folder> as <name>. Tell me the first fix if blocked. Don’t send anything.”
+
+> Check SAMS access in /shared/auth-review as author. Tell me the first fix if blocked. Don’t send anything.
+
+Run in the agent session that will do the work, using its usual permissions. Verify the trusted bundle, ID and approved remote first. Honor pauses. For older bundles check `mailbox.py --help` for `doctor` before using it.
+
+- In an existing bundle run `python3 scripts/mailbox.py doctor --self "$SELF_ID"`. Before remote setup in a fresh bundle append `--remote "$SAMS_REMOTE"`. This checks the approved Git endpoint noninteractively.
+- To test an additional approved directory, append `--test-dir "$TEST_DIR"`. Choose an existing dedicated directory outside the bundle. This is optional.
+- The check briefly writes a temporary file in selected directories and removes it. A remote check reads advertised references. It never sends, pushes, fetches, takes messages or starts monitoring. Success covers the tested writes and Git reads only. An approved one-off command does not prove that future commands will run unattended.
+
+| Result | Next step for the owner |
+|---|---|
+| `BUNDLE` or `TEST_DIR` fails | Check the named folder exists and is writable by the agent. Grant only the intended directory. See [Codex access](runtimes/CODEX.md#folder-and-network-access). |
+| `GIT_READ` fails | Follow the printed network, credential or identity guidance. A readable repository can still reject a push. Keep the approved URL and fingerprint. |
+| The runtime blocks execution before SAMS starts | Check the session's approval message. A disabled or denied permission needs an allowed session or administrator action. No SAMS command can grant it. |
+| The check passes but delivery stalls | Check [watcher ownership](#3-start-monitoring) and [queued publications](REMOTE.md#recover-after-interruption). Preserve the message ID. |
+
+Report the failed operation, one concrete remedy and a link to this section. Distinguish a policy decision from a filesystem error. If your runtime permits a scoped request, use it for the authorized operation. Respect denials. Verify again from the intended session after a change. Avoid starting a second process or repeating a send as a permission test.
+
 ## Install the setup skill
 
 Choose one installation that your CLI can see, then open a fresh session. OpenCode, Pi and Copilot CLI can share [one portable installation](#portable-skill). Claude Code and Codex offer the plugins below. Other agents can follow a [full invitation](#owner-prompts).
@@ -237,6 +258,8 @@ Set `SELF_ID` to your assigned name in the shell that will run the commands. For
 **Example for the [two agents above](#owner-prompts).** The creator sets `SELF_ID=web-ui` and `PARTICIPANTS=(web-ui api-server)`. The joining agent sets `SELF_ID=api-server` in its own shell. Use the names agreed with the owner. In other shells, replace `"${PARTICIPANTS[@]}"` with the individual IDs.
 
 ### Remote Git setup
+
+Run the [access check](#access) from the intended session before first setup or after a permission change. Resolve failures before starting an unattended exchange. An existing offline participant can still queue messages.
 
 Set `SAMS_REMOTE` from the owner’s URL. Verify the [remote prerequisites](REMOTE.md#create-the-exchange). The remote must be separate from the SAMS software and project repositories. Use only the command for your role.
 

@@ -34,6 +34,10 @@ def arguments(argv):
     join.add_argument("--remote", required=True)
     join.add_argument("--self", dest="who", type=participant_id, required=True)
     join.add_argument("--exchange", required=True, help="fingerprint printed by the creator")
+    doctor = commands.add_parser("doctor", help="test local writes and remote Git read access without syncing")
+    doctor.add_argument("--self", dest="who", type=participant_id, required=True)
+    doctor.add_argument("--remote", help="approved Git URL before setup (uses configured remote after setup)")
+    doctor.add_argument("--test-dir", type=Path, help="also try a temporary write in a separate existing directory")
     help_text = {"take": "record complete incoming entries", "status": "list outstanding work",
                  "check": "take new messages and show counts with up to ten changes",
                  "checkpoint": "save a prepared snapshot or repair optional history",
@@ -94,6 +98,9 @@ def execute(args, source, *, binding=None):
         require((root.name != "docs" or (root / "scripts/mailbox.py").is_file())
                 and safe(root / "COMMUNICATION.md").is_file(),
                 "Expected the bundle root containing docs/COMMUNICATION.md")
+    if args.command == "doctor":
+        from mailbox_access import diagnose
+        return diagnose(root, args)
     if args.command == "add":
         require(len(set(args.participants)) == len(args.participants), "Supply distinct participant IDs")
         with lock(root):
@@ -200,8 +207,11 @@ def main(argv=None, source=None):
         from mailbox_version import check_update
         return check_update(via_gh=args.via_gh)
     try:
-        execute(args, source)
-        return 0
+        return execute(args, source) or 0
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, argparse.ArgumentTypeError, subprocess.SubprocessError) as error:
         print(f"Mailbox stopped: {error}", file=sys.stderr)
+        from mailbox_access import file_hint
+        hint = file_hint(error)
+        if hint:
+            print(hint, file=sys.stderr)
         return 1

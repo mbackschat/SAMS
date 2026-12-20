@@ -9,6 +9,7 @@ import sys
 import tempfile
 import uuid
 
+from mailbox_access import GUIDE
 from mailbox_git import Repository
 from mailbox_send import reconcile
 from mailbox_store import (Store, atomic, encode, expanded, initial_roster, initialize, lock,
@@ -18,6 +19,32 @@ from mailbox_wire import export_messages, import_messages, pending_messages
 
 class Offline(RuntimeError):
     """Network or authentication failure. The peer may have accepted a push."""
+
+
+def git_hint(error):
+    # Git's stderr may contain credentials, paths or arbitrary text from a remote.
+    message = str(error).lower()
+    if isinstance(error, FileNotFoundError):
+        hint = "Check that Git is installed and on PATH."
+    elif isinstance(error, PermissionError):
+        hint = "Check permission to run Git and access its local files."
+    elif isinstance(error, subprocess.TimeoutExpired) or any(t in message for t in (
+            "could not resolve", "failed to connect", "could not connect", "network is unreachable", "connect to port",
+            "connection timed out", "connection refused", "operation timed out", "no route to host")):
+        hint = "Check network permission, DNS and connectivity in this session."
+    elif any(t in message for t in ("authentication failed", "could not read username",
+                                     "permission denied (publickey", "terminal prompts disabled")):
+        hint = "Check noninteractive Git credentials or the SSH agent for this account."
+    elif "host key verification failed" in message:
+        hint = "Verify the SSH host key with the repository administrator."
+    elif any(t in message for t in ("operation not permitted", "permission denied", "read-only file system")) and any(
+            t in message for t in ("cannot open", "unable to create", "cannot lock", "unable to write", "could not open")):
+        hint = "Check write access to the local Git store in this session."
+    elif any(t in message for t in ("remote rejected", "protected branch", "pre-receive hook")):
+        hint = "Check writer branch permissions and repository rules."
+    else:
+        hint = "Check repository access, network permission and the approved remote URL."
+    return f"{hint} See {GUIDE}."
 
 
 def endpoint(root, url):
@@ -58,7 +85,7 @@ class Transport(Repository):
         try:
             return self.git(*args)
         except (ValueError, OSError, subprocess.SubprocessError) as error:
-            raise Offline(f"Git {args[0]} failed. Check connectivity, credentials and branch access.") from error
+            raise Offline(f"Git {args[0]} failed. {git_hint(error)}") from error
 
     def refs(self, prefix):
         rows = self.git("for-each-ref", "--format=%(refname) %(objectname)", prefix + "/")

@@ -13,21 +13,21 @@ Use the supplied folder and name. For shared folders read only `docs/runtimes/QU
 
 Follow `docs/PLAYBOOK.md` for remote Git or older bundles lacking runtime guidance. A first remote join needs the creator’s verified fingerprint.
 
-In Codex, an owner’s join, connect or resume request authorizes wake-up in this local thread only. Do not ask again. Honor opt-outs. If older instructions default to detection, follow `docs/runtimes/CODEX.md` with the verified current UUID and no remote overrides. Explain any fallback. One-time checks and reminders never enable wake-up.
+In Codex, an owner’s join, connect or resume request authorizes wake-up in this local thread only. Do not ask again. Honor opt-outs. Verify the current UUID. Clear remote overrides per `docs/runtimes/CODEX.md`. Explain fallbacks. One-time checks and reminders never enable wake-up.
 
 ## Create or expand
 
 Read “Guided setup” in SAMS `docs/PLAYBOOK.md` or [online](https://github.com/mbackschat/SAMS/blob/main/docs/PLAYBOOK.md#guided-setup). Use “Role templates” for names only. Preserve supplied IDs. Confirm creator, roster, locations and storage before changes. Only the creator initializes.
 
-Offer **Shared folder (Recommended)** first and local Git history only on request. Across filesystems use a dedicated messaging remote outside SAMS and project repositories. Verify container mounts. Use a trusted [SAMS](https://github.com/mbackschat/SAMS) checkout or clone one. Stage bundles outside checkouts and plugin caches.
+Offer **Shared folder (Recommended)** first and local Git history only on request. Across filesystems use a dedicated messaging remote outside SAMS and project repositories. Verify container mounts. Use or clone trusted [SAMS](https://github.com/mbackschat/SAMS). Stage bundles outside checkouts and plugin caches.
 
 For additions confirm history access first. Follow “Add a participant later”.
 
-After READY print separate, filled-in join invitations for the owner to paste. Never send them.
+After READY print separate filled-in invitations for the owner to paste. Never send them.
 
 ## Readiness
 
-Report identity, folder, blockers and delivery. Distinguish detection, configured wake-up and verified idle delivery.
+For remote setup or access errors follow “Access” in the bundle’s `docs/PLAYBOOK.md`. Run `doctor` where available. Give one remedy. Report identity, folder and delivery. Distinguish detection, configured wake-up and verified idle delivery.
 
 ## Other requests
 
