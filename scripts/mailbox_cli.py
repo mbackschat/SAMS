@@ -40,6 +40,7 @@ def arguments(argv):
     join.add_argument("--exchange", required=True, help="fingerprint printed by the creator")
     doctor = commands.add_parser("doctor", help="test local writes and remote Git read access without syncing")
     doctor.add_argument("--self", dest="who", type=participant_id, required=True)
+    doctor.add_argument("--audit", action="store_true", help="inspect one participant's records without syncing or repairing")
     doctor.add_argument("--remote", help="approved Git URL before setup (uses configured remote after setup)")
     doctor.add_argument("--test-dir", type=Path, help="also try a temporary write in a separate existing directory")
     doctor.add_argument("--codex", action="store_true", help="also test the private Codex active-turn environment")
@@ -105,6 +106,10 @@ def execute(args, source, *, binding=None):
                 and safe(root / "COMMUNICATION.md").is_file(),
                 "Expected the bundle root containing docs/COMMUNICATION.md")
     if args.command == "doctor":
+        if args.audit:
+            from mailbox_audit import audit
+            require(not (args.remote or args.test_dir or args.codex), "Run access probes separately from --audit")
+            return audit(root, args.who)
         from mailbox_access import diagnose
         return diagnose(root, args)
     if args.command == "add":

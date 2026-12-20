@@ -187,7 +187,7 @@ def save(root, cfg):
     atomic(root / "state/exchange/config.json", encode(validate_config(cfg)))
 
 
-def refresh(root, cfg, files):
+def refresh(root, cfg, files, *, persist=True):
     folder = Path(cfg["remote"])
     data = read_record(folder, "manifest.json", LIMIT)
     require(digest(data) == cfg["anchor"] and data == manifest(cfg), "Sync manifest changed")
@@ -195,7 +195,7 @@ def refresh(root, cfg, files):
     updated = follow(cfg, files, issues)
     claims = writers(updated, files, issues)
     updated = dict(updated, claims={**updated["claims"], **claims})
-    if updated != cfg:
+    if persist and updated != cfg:
         save(root, updated)
     return updated, claims, issues
 

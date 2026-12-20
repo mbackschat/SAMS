@@ -57,6 +57,29 @@ Run in the agent session that will do the work, using its usual permissions. Ver
 
 Report the failed operation, one concrete remedy and a link to this section. Distinguish a policy decision from a filesystem error. If your runtime permits a scoped request, use it for the authorized operation. Respect denials. Verify again from the intended session after a change. Avoid starting a second process or repeating a send as a permission test.
 
+## Check a conversation
+
+```text
+Audit SAMS in <private bundle or shared folder> as <participant ID>.
+Explain the first problem and the safest next step. Leave everything unchanged.
+```
+
+> Audit SAMS in ~/sams-sync-peer as peer. Explain the first problem and the safest next step. Leave everything unchanged.
+
+Run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --audit` in the established bundle. Use the assigned participant ID. Role templates grant no extra access. Audit is an explicit, read-only inspection. It can read the entire local message history for that participant, including its own outgoing publications, but leaves other participants' processing records alone. It never writes test files, takes messages, repairs records, starts monitoring or contacts Git servers. The sync client may download membership records on read.
+
+| Finding | What to do |
+|---|---|
+| `IDENTITY` or `RECORDS` fails | Check the assigned ID, private bundle and original state. Do not initialize again. |
+| `BUSY` or `RECOVERY` | Allow the current writer to finish. For interrupted work, follow [recovery](#4-recover-relocate-or-close) as the same participant. |
+| `INDEX`, `LEDGER` or `PAYLOAD` fails | Preserve the evidence. Verify original logs, receipt history and the indicated message and attachments. Never reset a cursor. |
+| `UNREAD`, `PENDING`, `BLOCKED`, `OUTGOING` or `QUEUED` | Review outstanding work when authorized. Preserve IDs and check for an existing reply before retrying. |
+| `LOCAL_MATERIAL` | This participant has local references. Check whether a needed file was explicitly attached. [Material](COMMUNICATION.md#exchange-material) stays local across machines. |
+| `UNEXPECTED_FILE`, `PLACEHOLDER` or `SYNC_FOLDER` | Inspect [provider settings](SYNC.md#provider-quirks) and membership. Preserve conflict copies. Only SAMS records belong in the replicated directory. |
+| `WATCHER` or `OWNER` | A stopped watcher may be intentional. Respect pauses and verify [ownership](#3-start-monitoring) before a handoff. |
+
+Warnings can describe normal work. A failed or busy check exits nonzero. A clean audit verifies the inspected evidence only. Use [access checks](#access) separately for permissions and a [round trip](#optional-round-trip-test) for actual delivery. On a shared filesystem an unread message has no prior receipt, so the first inspection can check file availability but cannot establish original contents.
+
 ## Install the setup skill
 
 Choose one installation that your CLI can see, then open a fresh session. OpenCode, Pi and Copilot CLI can share [one portable installation](#portable-skill). Claude Code and Codex offer the plugins below. Other agents can follow a [full invitation](#owner-prompts).

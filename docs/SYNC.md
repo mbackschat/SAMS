@@ -96,6 +96,8 @@ The provider sees a visible JSON record. The recipient gets a copy named `<messa
 
 ## Delivery and recovery
 
+For a read-only [conversation audit](PLAYBOOK.md#check-a-conversation), run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --audit` on each machine. It checks local records, watcher ownership, the pinned manifest and visible membership. Only a verified round trip can demonstrate delivery between these two sessions.
+
 Each message travels as one immutable JSON file with its attachments. Other records identify the exchange, roster and writers or acknowledge import. SAMS checks the exact bytes and per-sender order before exposing an arrival. Keep these records intact. Scripts, processing records, notes and `material/` stay local.
 
 Use the [ordinary commands](COMMUNICATION.md#sending). Limit each message to 16 attachments and 8 MiB total including the generated Markdown. The index line can use up to 16 KiB. Use attachment names up to 120 ASCII letters, digits, dots, underscores or hyphens. Avoid leading or trailing dots and reserved Windows device names.

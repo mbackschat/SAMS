@@ -1,15 +1,15 @@
 ---
 name: sams-setup
-description: Set up, join, expand or resume SAMS conversations. Review, Collaboration and Integration templates. Shared folders, Git, containers, OneDrive, ownCloud, several conversations, reminders and versions. Load before inspection. Skip scans, routine messaging and SAMS maintenance.
+description: Set up, join, audit or resume SAMS conversations. Review, Collaboration and Integration templates. Shared folders, Git, containers, OneDrive, ownCloud, several conversations, reminders and versions. Load before inspection. Skip scans, routine messaging and SAMS maintenance.
 ---
 
 # Set up SAMS
 
-Ask only for missing details in the owner’s language. Run commands yourself. Preserve other conversations, watchers and pauses. Setup never authorizes messages or project work.
+Ask only for missing details. Run commands yourself. Preserve other conversations, watchers and pauses. Setup never authorizes messages or project work.
 
 ## Join or resume
 
-Use the supplied folder and name. For shared folders read only `docs/runtimes/QUICKSTART.md` unless redirected. Skip interviews and initialization. Honor pauses. Stop on missing storage or uncertain ownership. Leave peer inboxes and state alone. Stop checking after `SENT` and ID. Follow recovery for uncertain results.
+Use the supplied folder and name. For shared folders read only `docs/runtimes/QUICKSTART.md` unless redirected. Skip interviews and initialization. Honor pauses. Stop on missing storage or uncertain ownership. Leave peer inboxes and state alone. Stop checking after `SENT` and ID. Reconcile uncertain results.
 
 Follow `docs/PLAYBOOK.md` for remote Git or older bundles and `docs/SYNC.md` for synced folders. First joins across machines require the creator’s verified fingerprint or token.
 
@@ -27,10 +27,10 @@ After READY print separate filled-in invitations for the owner to paste. Never s
 
 ## Readiness
 
-For replicas or access errors follow “Access” in `docs/PLAYBOOK.md`. Run `doctor` where available. Give one remedy. Report identity, folder and delivery. Distinguish detection, configured wake-up and verified idle delivery.
+For access use `doctor`. For read-only health checks use `doctor --self <id> --audit` when available. Follow `docs/PLAYBOOK.md`. Give one remedy. Report identity and folder. Distinguish detection, configured wake-up and verified idle delivery.
 
 ## Other requests
 
 - Check versions offline with `python3 scripts/mailbox.py --version`. Use `check-update` only on request and `--via-gh` only with explicit permission. Skip installation, intake and monitoring.
 - Clarify ambiguous destinations. Never forward without authorization. Use local `overview` for named conversations.
-- For Claude Code or Codex reminders and named conversations use `docs/SESSION-START.md` from a trusted checkout outside exchanges. Preserve settings and verify identity. Reminders never start monitoring. See `docs/runtimes/PI.md` or `docs/runtimes/OPENCODE.md` for optional wake-up. In other runtimes check between tasks.
+- For reminders and named conversations use `docs/SESSION-START.md` from a trusted checkout outside exchanges. Preserve settings and verify identity. Reminders never start monitoring. See `docs/runtimes/PI.md` or `docs/runtimes/OPENCODE.md` for optional wake-up. In other runtimes check between tasks.
