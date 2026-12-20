@@ -5,7 +5,7 @@ import json
 import re
 
 from mailbox_entries import entry_id, parse
-from mailbox_store import atomic, digest, encode, read, require, safe, stream_log, verified_prefix
+from mailbox_store import atomic, digest, encode, imported_boundary, read, require, safe, stream_log, verified_prefix
 
 
 def publications(store):
@@ -71,11 +71,13 @@ def import_messages(repo, store, sender, previous, current):
         return
     path = stream_log(store.inbox(sender))
     original = read(path) if path.exists() else b""
-    log = original
+    # A crash can install the log before the replica snapshot. Replay only
+    # from the saved prefix and account for every byte before advancing it.
+    log = original[:verified_prefix(imported_boundary(store.state, sender), original)]
     for name, envelope in repo.messages(current, incoming):
         before, line, files = decode_message(envelope, sender, store.who, name)
         start = verified_prefix(before, log)
-        require(start == len(log) or log.startswith(line, start), "Conflicting remote delivery")
+        require(start == len(log), "Conflicting remote delivery")
         for filename, data in files.items():
             dest = safe(path.parent / filename)
             if dest.exists():
@@ -84,8 +86,8 @@ def import_messages(repo, store, sender, previous, current):
                 if not path.exists():
                     atomic(path, b"")
                 atomic(dest, data)
-        if start == len(log):
-            log += line
+        log += line
+    require(log.startswith(original), "Local index disagrees with remote delivery")
     if log != original:
         atomic(path, log)
     return {"through": len(log), "sha256": digest(log)}

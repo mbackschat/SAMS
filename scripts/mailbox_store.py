@@ -104,6 +104,12 @@ def empty_boundary():
     return {"through": 0, "sha256": digest(b"")}
 
 
+def imported_boundary(state, sender):
+    """A branch can exist long before it publishes anything to this recipient."""
+    record = state.get("replicas", {}).get(sender, {})
+    return record if "through" in record else empty_boundary()
+
+
 def parse_config(path):
     return validate_config(json.loads(read(path)))
 

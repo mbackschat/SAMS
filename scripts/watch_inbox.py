@@ -116,6 +116,7 @@ class Monitor:
         self.target = log.resolve()
         self.required = required
         self.observed = b""
+        self.imported = None
         self.fast = False
         self.signature = None
         self.verify_at = 0
@@ -149,6 +150,9 @@ class Monitor:
                 raise LogChanged(f"Observed log disappeared: {self.log}")
             return b"", False
         self.required = True
+        if self.imported is not None:
+            from mailbox_store import verified_prefix
+            data = data[:verified_prefix(self.imported, data)]
         if not data.startswith(self.observed):
             raise LogChanged(f"Append-only log was rewritten or truncated: {self.log}")
         if self.fast:
@@ -549,6 +553,13 @@ def watch(root, args, hook, binding=None):
                                 "An established stream changed")
                         refreshed[sender] = monitor
                     monitors = refreshed
+                if store.cfg["storage"] == "remote":
+                    # A concurrent or interrupted import can leave the log ahead
+                    # of the last saved replica. Only announce the saved bytes.
+                    from mailbox_store import imported_boundary, load_current
+                    state = load_current(root, args.recipient, store.exchange_id)
+                    for sender, monitor in monitors.items():
+                        monitor.imported = imported_boundary(state, sender)
             if interval < 30:
                 for monitor in monitors.values():
                     monitor.fast = True

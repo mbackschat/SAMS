@@ -272,6 +272,65 @@ class RemoteTests(unittest.TestCase):
         summary = self.action("bob", "check", warning="SYNC_PENDING")
         self.assertIn("NEW\t0\nPENDING\t0\n", summary)
 
+    def test_replica_rejects_complete_bytes_beyond_last_import(self):
+        mid = self.send()
+        self.watch("bob")
+        root = self.base / "bob"
+        stream = root / "inboxes/bob"
+        if len(self.roster) > 2:
+            stream /= "alice"
+        log = stream / "MESSAGE_LOG.md"
+        original = log.read_bytes()
+        saved = (root / "state/bob.json").read_bytes()
+        log.write_bytes(original + original)
+        self.action("bob", "check", "--read", code=1)
+        self.assertEqual((root / "state/bob.json").read_bytes(), saved)
+        log.write_bytes(original)
+        self.assertIn(mid, self.action("bob", "check"))
+
+    def test_replay_does_not_seal_extra_local_bytes_after_interrupted_import(self):
+        first = self.send()
+        root = self.base / "bob"
+        args = ["--root", str(root), "take", "--self", "bob"]
+        with patch.object(mailbox_cli.Store, "save", side_effect=RuntimeError("power loss")), redirect_stderr(io.StringIO()):
+            self.assertEqual(mailbox_cli.main(args), 1)
+        log, = (root / "inboxes/bob").rglob("MESSAGE_LOG.md")
+        interrupted = log.read_bytes()
+        log.write_bytes(interrupted + interrupted)
+        self.action("bob", "take", code=1)
+        log.write_bytes(interrupted)
+        second = self.send()
+        taken = self.action("bob", "take")
+        self.assertIn(first, taken)
+        self.assertIn(second, taken)
+        self.assertEqual(taken.count("NEW\t"), 2)
+        self.assertNotIn("NEW", self.action("bob", "take"))
+
+    def test_offline_watcher_waits_for_interrupted_import_to_resume(self):
+        mid = self.send()
+        args = ["--root", str(self.base / "bob"), "take", "--self", "bob"]
+        with patch.object(mailbox_cli.Store, "save", side_effect=RuntimeError("power loss")), redirect_stderr(io.StringIO()):
+            self.assertEqual(mailbox_cli.main(args), 1)
+        offline = self.repo.rename(self.base / "offline.git")
+        notice = self.run_cli("bob", "--recipient", "bob", "--once", "--after-state",
+                              script="watch_inbox.py", warning="SYNC_PENDING")
+        self.assertEqual(notice, "")
+        offline.rename(self.repo)
+        self.assertIn("INBOX_CHANGED", self.watch("bob"))
+        self.assertIn(mid, self.action("bob", "take"))
+
+    def test_failed_replica_save_never_announces_uncommitted_log(self):
+        mid = self.send()
+        args = ["--root", str(self.base / "bob"), "--recipient", "bob", "--after-state", "--once"]
+        out = io.StringIO()
+        with patch.object(mailbox_cli.Store, "save", side_effect=OSError("disk full")), \
+                redirect_stdout(out), redirect_stderr(io.StringIO()):
+            code = watch_inbox.main(args)
+        self.assertEqual(out.getvalue(), "")
+        self.assertNotEqual(code, 0)
+        self.assertIn("INBOX_CHANGED", self.watch("bob"))
+        self.assertIn(mid, self.action("bob", "take"))
+
     def test_local_pages_show_remote_queue_without_network_activity(self):
         offline = self.repo.rename(self.base / "offline.git")
         mids = [self.send(label="QUEUED", warning="SYNC_PENDING") for _ in range(2)]

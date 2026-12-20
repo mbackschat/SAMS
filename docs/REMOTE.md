@@ -65,6 +65,8 @@ A sender cannot speed up an idle watcher on another machine. The first message c
 
 ## Recover after interruption
 
+SAMS announces imported messages only after saving the matching Git progress. If a local index has extra bytes after an interruption, restore connectivity and run a regular `check` to replay the import. If the bytes disagree with the remote history, stop and preserve both copies for investigation. Never trim the log by hand.
+
 The recipient can be offline when you send. After remote confirmation, it can collect the message later even if the sender has stopped. Until then, keep the sender’s original volume and allow its watcher or a command to synchronize again.
 
 If a sender stops after completing the local index entry but before saving its receipt, the sender’s next watcher poll, `check`, `take`, unpaged `status` or `send` recovers the publication under its original ID and attempts delivery. A partial entry stays unpublished. Preserve the original inputs and follow the `OUTGOING` procedure below.

@@ -5,7 +5,7 @@ from datetime import datetime
 import json
 import re
 
-from mailbox_store import digest, empty_boundary, encode, read, require, safe, verified_prefix
+from mailbox_store import digest, empty_boundary, encode, imported_boundary, read, require, safe, verified_prefix
 from mailbox_retirement import archived
 
 
@@ -139,6 +139,9 @@ def intake(store, record):
             continue
         data = read(path)
         try:
+            if store.cfg["storage"] == "remote":
+                require(verified_prefix(imported_boundary(store.state, sender), data) == len(data),
+                        "Unconfirmed local index bytes. Resume Git sync before intake.")
             start = verified_prefix(empty_boundary() if boundary is None else boundary, data)
         except ValueError as exc:
             raise ValueError(f"{path}: {exc}") from exc

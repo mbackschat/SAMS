@@ -327,7 +327,11 @@ def receive_messages(repo, store, heads):
         repo.git("merge-base", "--is-ancestor", base, tip)
         boundary = import_messages(repo, store, sender, repo.tree(base), repo.tree(tip))
         replicas[sender] = dict(boundary or previous, tip=tip)
-        store.save()
+        try:
+            store.save()
+        except OSError as error:
+            # The in-memory tip is unsafe for intake until the snapshot commits.
+            raise ValueError(f"Could not save imported stream from {sender}: {error}") from error
 
 
 def confirmed_tree(repo, store):
