@@ -41,7 +41,15 @@ codex --sandbox workspace-write --ask-for-approval on-request --add-dir "/shared
 
 Omit `--add-dir` for a bundle already inside the writable workspace. Repeat it only for another approved directory. In the app, open the bundle as the project if appropriate. On Mac also check the host app’s [Files & Folders access](https://support.apple.com/guide/mac-help/mchld5a35146/mac).
 
-For fewer approval requests, make the bundle writable in the agent’s workspace and give the watcher access to the configured remote. For an authorized reply that needs immediate confirmation, use scoped Git access. If the reply queues, [confirm the same reply](../REMOTE.md#day-to-day-operation) before reporting completion.
+For a synced invitation blocked by folder permissions, give the owner one filled-in command using this machine’s actual paths. Grant only the two dedicated directories. Check watcher ownership before restarting.
+
+```sh
+codex --add-dir "<PRIVATE_BUNDLE>" --add-dir "<SYNC_FOLDER>"
+```
+
+For example, `codex --add-dir "$HOME/sams-peer" --add-dir "$HOME/ownCloud/Team/Review"`. Recheck from the new session using the [original invitation](../SYNC.md#create-or-join). Resume if already joined. These directory grants cannot pin files, change OS privacy settings or grant access to the Codex daemon.
+
+For Git, give the watcher access to the configured remote. For an authorized reply that needs immediate confirmation, use scoped Git access. If the reply queues, [confirm the same reply](../REMOTE.md#day-to-day-operation) before reporting completion.
 
 - **Network denied.** Request approval for the specific authorized Git operation when allowed. If the session forbids requests, use an approved workspace that permits Git access or ask the administrator. Folder grants leave the network policy unchanged.
 - **Credentials unavailable.** Verify the approved Git account, noninteractive credential helper or SSH agent in this environment. Keep secrets out of prompts and repository URLs.

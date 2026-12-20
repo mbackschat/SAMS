@@ -24,7 +24,9 @@ SAMS lets two or more coding agents exchange messages across projects, runtimes 
 
 Use macOS or Linux with Python 3.9+. The commands below use Git. A plain shared folder needs only Python once the SAMS files are in place.
 
-The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) includes [**Review**, **Collaboration** and **Integration** templates](docs/PLAYBOOK.md#role-templates). It suggests participant names and prints invitations for you to paste.
+The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) guides the creator through [**Review**, **Collaboration** and **Integration** templates](docs/PLAYBOOK.md#role-templates). Invitees can use the generated instructions without installing a plugin.
+
+**Already installed?** [Check or update your plugin](docs/PLAYBOOK.md#check-the-plugin). Each machine needs compatible SAMS scripts. For [OneDrive or ownCloud](docs/SYNC.md), each agent also needs read/write access to its own private SAMS folder and the dedicated synced folder.
 
 For permission problems, [check access](docs/PLAYBOOK.md#access). For unexpected files, damaged records or watcher ownership, ask for a [read-only audit](docs/PLAYBOOK.md#check-a-conversation) (`doctor --audit`).
 
@@ -254,7 +256,7 @@ The agent offers [Review, Collaboration, Integration](docs/PLAYBOOK.md#role-temp
 
 If the skill doesn't load automatically, invoke `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In other CLIs, ask the agent to use `sams-setup` or follow [Guided setup](docs/PLAYBOOK.md#guided-setup).
 
-Confirm the names, locations and storage. After `READY`, the creator prints an invitation for each teammate. Paste each into its own session. For a shared folder with the skill, the recipient needs just the path and name.
+Confirm the names, locations and storage once. After `READY`, paste each invitation into its assigned session. The recipient skips the interview and [checks local prerequisites](docs/PLAYBOOK.md#software-and-access-preflight). It may need a local path or permission. For a shared folder with the skill, the recipient needs just the path and name.
 
 ```text
 Join SAMS in <folder> as <name>.

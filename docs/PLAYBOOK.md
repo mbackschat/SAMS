@@ -107,6 +107,18 @@ codex plugin add sams@sams
 
 For a local installation from a full SAMS checkout, replace `mbackschat/SAMS` with `"$PWD"` in the first command and run it from that checkout. Keep the checkout available for updates.
 
+### Check the plugin
+
+The plugin supplies setup instructions. Each conversation runs its own scripts. A joining agent can use the invitation’s trusted guides directly, even with no plugin. Never edit a plugin cache or replace a working bundle to update a skill.
+
+| CLI | Check locally | Update a GitHub installation only when requested |
+|---|---|---|
+| Codex | `codex plugin list --marketplace sams` | `codex plugin marketplace upgrade sams && codex plugin add sams@sams` |
+| Claude Code | `claude plugin list` | `claude plugin marketplace update sams && claude plugin update sams@sams` |
+| Portable installation | [Verify discovery](runtimes/CLI-SUPPORT.md#verify-skill-discovery) | Update the trusted checkout that supplies the link |
+
+Verify the installed version and open a fresh session after changing the plugin. If the marketplace lacks a requested feature, use the matching trusted checkout’s playbook. Do not retry installation or switch sources silently.
+
 ### Portable skill
 
 From a trusted, stable **SAMS software checkout**, run this once to share the skill across projects and CLIs in your user profile.
@@ -129,16 +141,27 @@ For local labels or a combined overview in Claude Code or Codex, follow [named c
 
 **Joining a shared folder or resuming?** Use the folder and name the owner supplied. Read the participant list and storage mode from `state/exchange/config.json`. Check the name against the list and any invitation. If they agree, skip the setup interview. Verify ownership and follow [resume monitoring](#resume-monitoring). Stop if expected storage is missing or identities conflict.
 
-**Joining across machines for the first time?** Follow the creator’s invitation for [Git](#remote-git-setup) or a [synced folder](SYNC.md#create-or-join).
+**Joining across machines for the first time?** Use the owner-pasted invitation. Skip the interview. Run [software and access preflight](#software-and-access-preflight), then follow [Git](#remote-git-setup) or [synced folder](SYNC.md#create-or-join) instructions. Ask only to resolve a local ambiguity, missing permission or mismatch.
 
 **Starting fresh?** Treat “Set up a SAMS conversation.” as creation. Ask only for missing details. Start with names and whether agents share one folder. Wait for answers before offering storage options or searching for paths. Use the [CLI’s question tool](runtimes/CLI-SUPPORT.md#setup-questions) when available. Otherwise show numbered choices in chat and accept free text. If cancelled, stop without changes. Skip questions about the work.
 
 1. If no names or template were supplied, offer all [role templates](#role-templates) with their example pairs and a custom names option. Ask “Which names fit your agents?” Suggest names for any missing participants and ask which one this session represents. Keep supplied [names](COMMUNICATION.md#parameters-and-location).
 2. If storage is undecided, ask “Can all agents write to the same folder, or does each have a separate copy?” A shared container volume counts as one folder. Synced copies count as separate. For one folder propose **Shared folder (Recommended)** first and local Git history only on request. For separate copies offer **Remote Git** (recommended for publication confirmation), **OneDrive** and **ownCloud** (experimental, subject to sync delays). Wait for a choice.
 3. Suggest a location for the chosen mode. For [remote Git](#remote-git-setup) ask for a dedicated messaging repository outside SAMS and project repositories. For [synced folders](SYNC.md) ask for the provider-relative folder and guide the owner through offline availability. Confirm creator, full roster, locations and storage together before writing. [Prepare a new folder](#prepare-a-new-folder) at the chosen location. If it is already initialized, stop and clarify. Preserve every other [conversation](#several-conversations), watcher, binding and pause. Follow the [setup steps](#1-check-the-bundle) for your own ID only.
-4. After verifying `READY`, print a complete [join invitation](#owner-prompts) for each other participant in a separate copyable block. Use each recipient’s path or mount and honor their monitoring preferences. For remote Git include the dedicated URL, roster and full verified fingerprint. For synced folders include the provider, relative folder, roster and full invitation token. Keep invitations limited to joining. The owner pastes them. Never send them yourself.
+4. Run [software and access preflight](#software-and-access-preflight) before initializing. After verifying `READY`, print one filled-in invitation per recipient in a separate copyable block. For shared folders use their path or mount and assigned name. For [remote Git](#separate-machines-or-isolated-containers) and [synced folders](SYNC.md#create-or-join) include the complete matching template, even for later additions. Adapt monitoring to the owner’s preference. The owner pastes invitations. Never send them yourself.
 
 For a one-time check use the [quickstart](runtimes/QUICKSTART.md#start) without launching a watcher. Report readiness and any blocker in plain language. Setup never authorizes project work or test messages.
+
+### Software and access preflight
+
+Run once for creation or first replica join. Skip software checks on routine intake and resume. Never check for updates automatically.
+
+1. **Verify the software source.** Use the trusted [SAMS repository](https://github.com/mbackschat/SAMS) at the creator’s verified release tag or full commit ID (`<SAMS_REF>`). For development builds use the commit, since their version can match an older release. Keep this reference separate from the exchange token. If the source is missing, give the exact repository and revision needed. Obtain it with permission. Never run software from the message store.
+2. **Check the skill and scripts separately.** When using a plugin, [check it locally](#check-the-plugin). If missing or stale, follow the pinned guides directly. Verify `python3 scripts/mailbox.py --version` in the [private bundle](#prepare-a-new-folder) and the required options in its command help. For sync require `--sync-folder` on `init`, `join` and `doctor`, plus `--exchange` on `doctor`. If missing, prepare a fresh bundle from the verified source or stop for an [existing bundle upgrade](#software-version).
+3. **Resolve local paths.** Use the assigned location or an unambiguous owner-approved local default. Keep each private bundle outside project checkouts, plugin caches and synced trees. Never guess which account or existing replica to use. For synced folders apply the [offline settings](SYNC.md#prepare-the-synced-folder) on this machine.
+4. **Test access in this session.** Run [doctor](#access) with the chosen transport’s options. Require access only to the bundle and its specific sync directory or Git endpoint. On failure report the operation, path and one fix. For Codex supply the [scoped launch command](runtimes/CODEX.md#minimum-access) with actual paths if needed. Stop until resolved. Never widen permissions automatically.
+
+After joining, verify local watcher ownership and report whether it can wake the agent. A successful one-time approval cannot establish unattended operation.
 
 ### Role templates
 
@@ -243,13 +266,15 @@ Report READY with the exchange fingerprint. Start monitoring and report readines
 Wait for my task before sending anything.
 ```
 
-**Join after the creator reports READY**
+**Join after the creator reports READY**. Fill in the [software reference](#software-and-access-preflight) separately from the messaging repository and its fingerprint.
 
 ```text
-Follow <ROOT>/docs/PLAYBOOK.md and <ROOT>/docs/REMOTE.md.
-Join <REMOTE_URL> as <SELF_ID> using exchange fingerprint <FINGERPRINT>.
-Expected participants are <PARTICIPANTS>.
-Honor pauses. Start monitoring and report readiness. Wait for my task before sending anything.
+Join SAMS via <REMOTE_URL> as <SELF_ID>. Expected roster <PARTICIPANTS>.
+Exchange fingerprint <FINGERPRINT>. Use github.com/mbackschat/SAMS at <SAMS_REF>.
+Follow docs/PLAYBOOK.md and docs/REMOTE.md directly if the plugin is missing or outdated.
+Skip the interview. Check the private bundle and Git access with doctor.
+Join once, never initialize. Honor pauses. Start monitoring and report readiness.
+Leave other conversations unchanged. Wait for my task before sending anything.
 ```
 
 For an isolated container, append this instruction. For example, if the API agent’s persistent volume `sams-api-data` is mounted at `/sams`, use `sams-api-data` for `<VOLUME>` and `/sams` for `<ROOT>`.

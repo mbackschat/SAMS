@@ -4,8 +4,8 @@
 
 ## Tell the agents
 
-1. [Prepare the synced folder](#prepare-the-synced-folder) on both machines. Install the [setup skill](PLAYBOOK.md#install-the-setup-skill) or point each agent to this guide in its own [fresh bundle](PLAYBOOK.md#prepare-a-new-folder).
-2. Give the creator this prompt. Use the folder name relative to the provider and your own participant names.
+1. Tell the creator “Set up a SAMS conversation.” Choose separate copies and your provider. The [setup skill](PLAYBOOK.md#install-the-setup-skill) or [guided setup](PLAYBOOK.md#guided-setup) walks you through [folder preparation](#prepare-the-synced-folder).
+2. To skip questions, include known details up front. Use the folder name relative to the provider and your own participant names.
 
 ```text
 Set up SAMS through <provider> in <synced folder>. You are <creator>.
@@ -16,7 +16,7 @@ Invite <other agents>. Start monitoring and print the invitations for me.
 
 > Set up SAMS through ownCloud in Team/Review. You are author. Invite reviewer. Start monitoring and print the invitations for me.
 
-3. Paste each invitation into the assigned agent’s session on its own machine. Confirm the local paths there. Run the [two-machine check](#verify-both-directions) before relying on delivery.
+3. Paste each invitation into the assigned session. The recipient checks local software and access. It can follow the included source reference without installing a plugin. Run the [two-machine check](#verify-both-directions) before relying on delivery.
 
 To resume, give the agent its **private bundle path** and name. For example, “Resume SAMS in ~/sams-sync-peer as peer.” Keep the original bundle even when changing sessions.
 
@@ -39,6 +39,8 @@ Wait for synchronization to finish. Use the actual directory on each machine. Le
 
 ## Create or join
 
+Follow [software and access preflight](PLAYBOOK.md#software-and-access-preflight) on each machine. Use the supplied choices. Ask only for unresolved local details or permissions.
+
 Run commands in the [private bundle](PLAYBOOK.md#1-check-the-bundle). Keep it outside all sync trees on the same filesystem as the synced folder. SAMS needs an exclusive atomic move from private staging. It never runs code from the synced folder. Copying an entire bundle into cloud storage would expose recovery notes and allow separate copies of the same lock.
 
 Set [`SELF_ID` and the creator’s `PARTICIPANTS` array](PLAYBOOK.md#2-create-or-join). Set `SYNC_FOLDER` to the actual absolute directory, for example `SYNC_FOLDER="$HOME/ownCloud/Team/Review"`. Run the access check for your role from the intended session. It lists the folder and tests temporary writes to both directories. Stop on failure and follow [access guidance](PLAYBOOK.md#access). A pass cannot prove unattended access or delivery.
@@ -53,12 +55,19 @@ python3 scripts/mailbox.py doctor --self "${SELF_ID:?Set SELF_ID}" --sync-folder
 Verify the sorted roster and `sync` in `READY`. Copy the **entire last field** as the invitation token. It pins the manifest and, after an [addition](PLAYBOOK.md#add-a-participant-later), the approved roster revision. Print a separate filled-in invitation for the owner to pass through a trusted channel. Include the provider and folder relative to it. Each participant uses its own local path.
 
 ```text
-Join SAMS through <provider> in <synced folder> as <name>.
-Expected roster <participants>. Exchange token <token>.
+Join SAMS through <provider> in <synced folder> as <SELF_ID>.
+Expected roster <PARTICIPANTS>. Exchange token <token>.
+Use github.com/mbackschat/SAMS at <SAMS_REF>. Follow docs/SYNC.md directly
+if the plugin is missing or outdated. Skip the interview. <offline instruction>
+Use a private local bundle. Run doctor --sync-folder with --exchange and
+verify access and roster. Join once, never initialize. Honor pauses.
 Start monitoring and report readiness. Leave other conversations unchanged.
+Wait for my task before sending anything.
 ```
 
-> Join SAMS through OneDrive in Team/Sync as peer. Expected roster coordinator peer. Exchange token 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. Start monitoring and report readiness. Leave other conversations unchanged.
+Use the verified software tag or full commit for `<SAMS_REF>`. Replace `<offline instruction>` with the [provider-specific step](#prepare-the-synced-folder). The identifiers below are illustrative.
+
+> Join SAMS through OneDrive in Team/Sync as peer. Expected roster coordinator peer. Exchange token 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. Use github.com/mbackschat/SAMS at v1.11.0. Follow docs/SYNC.md directly if the plugin is missing or outdated. Skip the interview. On Mac, select Always Keep on This Device for this folder. Use a private local bundle. Run doctor --sync-folder with --exchange and verify access and roster. Join once, never initialize. Honor pauses. Start monitoring and report readiness. Leave other conversations unchanged. Wait for my task before sending anything.
 
 **First join** — set `SAMS_EXCHANGE` from the creator’s invitation. Never derive it from a downloaded file. Wait for the manifest, creator’s writer declaration and any roster revisions. A missing manifest never authorizes initialization.
 

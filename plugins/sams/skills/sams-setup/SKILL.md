@@ -3,7 +3,7 @@ name: sams-setup
 description: Set up a SAMS conversation. Join, resume, audit, manage several conversations, reminders and versions. Load before inspection. Skip scans, routine messaging and SAMS maintenance.
 ---
 
-Ask only for missing details. Run commands yourself. Preserve conversations, watchers and pauses. Setup never authorizes messages or project work.
+Ask only for missing details. Run commands yourself. Preserve conversations, watchers and pauses. Setup never authorizes messages or work.
 
 Use your row. Without the tool, offer numbered choices in chat and end the turn. Wait for answers. Stop on cancellation.
 
@@ -15,13 +15,13 @@ Use your row. Without the tool, offer numbered choices in chat and end the turn.
 |OpenCode|`question`|Plugin, `OPENCODE.md`|
 |Other|chat|Check between tasks, `OTHER.md`|
 
-Pi/OpenCode adapters support shared folders only. Pi/OpenCode without adapters follow Other. Skip unrelated guides.
+Pi/OpenCode adapters support shared folders only. Without adapters Pi/OpenCode follow Other. Skip unrelated guides.
 
 ## Join or resume
 
-Shared folder? Follow `docs/runtimes/QUICKSTART.md` with supplied folder and name. Skip interviews and initialization. Stop on missing storage or uncertain ownership. Avoid peer inboxes and state. Trust `SENT` plus ID. Reconcile uncertainty.
+Use invitation details. Skip interviews and initialization. Stop on missing storage or uncertain ownership. Shared folders use `docs/runtimes/QUICKSTART.md`. Avoid peer inboxes and state. Trust `SENT` plus ID. Reconcile uncertainty.
 
-Follow `docs/PLAYBOOK.md` for remote Git or older bundles, `docs/SYNC.md` for sync. First cross-machine joins require the creator’s verified fingerprint or token.
+Follow `docs/PLAYBOOK.md` for remote Git or older bundles, `docs/SYNC.md` for sync. First replica joins require preflight and verified fingerprint or token.
 
 Codex owner-requested join, connect or resume authorizes local-thread wake-up only. Honor opt-outs and queue-only preferences. Verify UUID. Clear remote overrides. Report `queueOnlyReason` on fallback. One-time checks and reminders never enable wake-up.
 
@@ -34,15 +34,15 @@ Codex owner-requested join, connect or resume authorizes local-thread wake-up on
 
 After answers, offer **Shared folder (Recommended)** for one folder and mention local Git history only on request. For separate copies offer Remote Git (recommended), OneDrive or ownCloud (both experimental, `docs/SYNC.md`). Verify container mounts.
 
-Then follow “Guided setup” in trusted `docs/PLAYBOOK.md` or [online](https://github.com/mbackschat/SAMS/blob/main/docs/PLAYBOOK.md#guided-setup). “Role templates” suggest names only. Preserve IDs. Confirm creator, roster, locations and storage before changes. Only creators initialize. Keep bundles outside checkouts, synced trees and plugin caches.
+Follow “Guided setup” in trusted `docs/PLAYBOOK.md` or [online](https://github.com/mbackschat/SAMS/blob/main/docs/PLAYBOOK.md#guided-setup). “Role templates” suggest names only. Preserve IDs. Confirm creator, roster, locations and storage before changes. Run software and access preflight. Only creators initialize. Keep bundles outside checkouts, synced trees and plugin caches.
 
 Confirm history access before “Add a participant later”.
 
-After READY print separate filled-in invitations to paste. Never send them.
+After READY print separate filled-in invitations including replica prerequisites. Never send them.
 
 ## Readiness and maintenance
 
-- Check access with `doctor`, integrity with read-only `doctor --self "$SELF_ID" --audit` when available. Give one remedy. Report identity, folder, detection, configured wake-up and verified idle delivery separately.
+- Access uses `doctor`, read-only integrity uses `doctor --self "$SELF_ID" --audit` when available. Give one remedy. Report identity, folder, detection, configured wake-up and verified idle delivery separately.
 - Check `python3 scripts/mailbox.py --version`. Use `check-update` on request and `--via-gh` with explicit permission. Skip installation, intake and monitoring.
 - Clarify ambiguous destinations. Never forward without authorization. Use local `overview`.
 - Follow trusted `docs/SESSION-START.md` for reminders and named conversations. Preserve settings. Verify identity. Reminders never start monitoring.

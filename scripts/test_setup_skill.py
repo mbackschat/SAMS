@@ -100,6 +100,53 @@ class SetupSkillTests(unittest.TestCase):
         self.assertIn("wait for answers", skill.lower())
         self.assertIn("end the turn", skill.lower())
 
+    def test_replica_invitations_work_without_the_setup_plugin(self):
+        root = Path(__file__).resolve().parents[1]
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        join, create = skill.split("## Create or expand")
+        self.assertIn("invitation", join.lower())
+        self.assertIn("preflight", create.lower())
+        for guide, start, fields in (
+                ("SYNC.md", "Join SAMS through", ("<provider>", "<synced folder>", "<token>")),
+                ("PLAYBOOK.md", "Join SAMS via", ("<REMOTE_URL>", "<FINGERPRINT>"))):
+            with self.subTest(guide=guide):
+                contents = (root / "docs" / guide).read_text()
+                prompt, = [text for text in re.findall(r"^```text\n(.*?)^```", contents, re.M | re.S)
+                           if text.startswith(start)]
+                for field in (*fields, "<SELF_ID>", "<PARTICIPANTS>", "mbackschat/SAMS", "<SAMS_REF>",
+                              "plugin", "doctor", "monitoring", "never init"):
+                    self.assertIn(field, prompt)
+                self.assertNotIn("<ROOT>", prompt)
+
+    def test_sync_guide_executes_first_connection_with_the_printed_token(self):
+        root = Path(__file__).resolve().parents[1]
+        guide = (root / "docs/SYNC.md").read_text().split("## Create or join")[1].split("\n## ")[0]
+        creator, check, join = re.findall(r"^```sh\n(.*?)^```", guide, re.M | re.S)
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            folder = base / "synced folder"
+            folder.mkdir()
+
+            def run(name, command, **extra):
+                bundle = base / name
+                if not bundle.exists():
+                    (bundle / "docs").mkdir(parents=True)
+                    (bundle / "docs/COMMUNICATION.md").touch()
+                    shutil.copytree(root / "scripts", bundle / "scripts",
+                                    ignore=shutil.ignore_patterns("test_*", "__pycache__"))
+                env = dict(os.environ, SELF_ID=name, SYNC_FOLDER=str(folder), **extra)
+                return subprocess.check_output(["bash", "-ec", command], cwd=bundle, env=env,
+                                               text=True, timeout=10)
+
+            output = run("first", "PARTICIPANTS=(first second)\n" + creator)
+            self.assertIn("OK\tSYNC_FOLDER\tempty", output)
+            token = output.split()[-1]
+            verified = run("second", check, SAMS_EXCHANGE=token)
+            self.assertIn("OK\tSYNC_FOLDER\tfirst second", verified)
+            self.assertFalse((base / "second/state").exists())
+            self.assertEqual(run("second", join, SAMS_EXCHANGE=token).split(),
+                             ["READY", "first", "second", "sync", token])
+
     def test_skill_routes_questions_and_monitoring_by_runtime(self):
         root = Path(__file__).resolve().parents[1]
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
