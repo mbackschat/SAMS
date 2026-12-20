@@ -50,6 +50,8 @@ For a new greeting under the same pinned folder, two Python 3.15.3 processes on 
 
 Both readers saw `dataless` clear about 60 seconds after the first denial. Access still failed at their deadlines, 474 and 477 seconds later. Scoped approval made no observable difference. The flag change alone cannot establish when the bytes became readable or which layer denied access.
 
+After both readers exited, a new Python 3.15.3 process in the same Codex session tried once under normal sandbox permissions. It read zero bytes and returned `PermissionError` (`errno 1`). Terminal had not opened this greeting. Restarting Python alone did not restore access. The earlier greeting was readable after a Terminal read, but the two files had different access histories.
+
 ### Recommendation
 
 One ownCloud success gives no reliability estimate. OneDrive failed unattended delivery in both configurations. Pinning alone did not establish read access. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
