@@ -71,6 +71,8 @@ The next trial tested both directions. The peer reported a scheduling warning fr
 
 On the receiving Mac, a new workspace-write session with Codex CLI 0.179.0 read the existing 47-byte greeting. Temporary file creation failed with `errno 1` in both the OneDrive trial folder and the SAMS state directory, both outside the writable workspace. Git could not resolve the remote host, so authentication was untested. The baseline explicitly excluded elevation. No [approval request](runtimes/CODEX.md#folder-and-network-access) was made. A fresh arrival in that session remains untested.
 
+With **Ask for approval** selected, the agent then requested approval for one temporary write in the SAMS state directory. Codex rejected the request before execution because `sandbox_approval` was false. The owner saw no prompt. The agent reported no folder permission tool even though `request_permissions` was true.
+
 ### Recommendation
 
 One successful round trip per provider gives no reliability estimate. Pinning alone did not establish OneDrive read access. Verify both a fresh arrival and publication from the intended agent session. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
