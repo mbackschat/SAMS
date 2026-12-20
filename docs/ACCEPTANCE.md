@@ -74,6 +74,8 @@ Repeat with real agents. Start a long editing turn. Send before the build, then 
 
 ## One session in two conversations
 
+For [Pi](runtimes/PI.md) and [OpenCode](runtimes/OPENCODE.md), start two shared folders in one session using the same participant ID. Stop one with `/sams-stop-folder` and its absolute path. Verify the other keeps its original watcher and still receives a notice. A missing argument, unknown folder or different session must never stop either watcher.
+
 Use one disposable profile, one project and a stable session ID from the runtime. Keep a trusted software checkout separate from the exchanges. The [automated tests](../scripts/test_conversations.py) cover identical IDs, stale notices, suspension, operating from a different directory and simultaneous watcher ownership.
 
 1. Prepare two folders with the same basename and the same participant names. Use one shared folder and a separate [remote replica](REMOTE.md). Give one peer access to each conversation. Register both with [local labels](SESSION-START.md#several-conversations-in-one-session). Check that an ambiguous request for a reply causes no action.

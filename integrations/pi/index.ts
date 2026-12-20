@@ -7,6 +7,14 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
 
+function resolveFolder(path: string) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
 interface Watch {
   session: string;
   generation: string;
@@ -35,7 +43,8 @@ export default function sams(pi: ExtensionAPI) {
       const match = /^([a-z0-9][a-z0-9_-]{0,63}) +(\/[^\x00-\x1f]+)$/.exec(args.trim());
       const session = ctx.sessionManager.getSessionId();
       if (!session || !match) return ctx.ui.notify("Use /sams-start participant /absolute/shared/folder", "error");
-      const root = realpathSync(match[2]);
+      const root = resolveFolder(match[2]);
+      if (!root) return ctx.ui.notify("Cannot resolve SAMS folder " + match[2], "error");
       const existing = watches.get(root);
       if (existing) return ctx.ui.notify("SAMS already monitoring " + existing.label, "warning");
       const id = match[1];
@@ -126,9 +135,26 @@ export default function sams(pi: ExtensionAPI) {
     await Promise.all([...watches.values()].map(watch => watch.stop()));
   }
   pi.on("session_shutdown", stopAll);
+  // Older /sams-stop handlers ignore arguments and would stop every folder.
+  pi.registerCommand("sams-stop-folder", {
+    description: "Stop one SAMS watcher: /sams-stop-folder /absolute/shared/folder",
+    async handler(args, ctx) {
+      const path = args.trim();
+      if (!path.startsWith("/")) return ctx.ui.notify("Use /sams-stop-folder /absolute/shared/folder", "error");
+      const root = resolveFolder(path);
+      if (!root) return ctx.ui.notify("Cannot resolve SAMS folder " + path, "error");
+      const watch = watches.get(root);
+      if (!watch || watch.session !== ctx.sessionManager.getSessionId()) {
+        return ctx.ui.notify("No SAMS watcher for this folder in this session", "error");
+      }
+      await watch.stop();
+      ctx.ui.notify("SAMS stopped for " + watch.label, "info");
+    },
+  });
   pi.registerCommand("sams-stop", {
     description: "Stop all SAMS watchers in this session",
-    async handler(_args, ctx) {
+    async handler(args, ctx) {
+      if (args.trim()) return ctx.ui.notify("Use /sams-stop-folder /absolute/shared/folder", "error");
       await stopAll();
       ctx.ui.notify("SAMS stopped", "info");
     },

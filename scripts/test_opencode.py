@@ -129,18 +129,47 @@ class OpenCodeDelivery(unittest.TestCase):
             data = response.read()
         return json.loads(data) if data else None
 
-    def cli(self, *args):
-        return subprocess.check_output([sys.executable, "-B", str(self.root / "scripts/mailbox.py"), *args],
-                                       env=self.env, cwd=self.root, text=True, input="PRIVATE_PAYLOAD", timeout=5)
+    def cli(self, *args, root=None):
+        root = root or self.root
+        return subprocess.check_output([sys.executable, "-B", str(root / "scripts/mailbox.py"), *args],
+                                       env=self.env, cwd=root, text=True, input="PRIVATE_PAYLOAD", timeout=5)
 
     def publish(self):
         return self.cli("send", "--self", "blue", "--to", "green", "--subject", "PRIVATE_SUBJECT").split("\t")[1]
 
-    def command(self, session, name):
-        self.api(f"session/{session}/command", dict(name=name, text=f"green {self.root}" if name == "sams-start" else ""))
+    def command(self, session, name, text=None):
+        if text is None:
+            text = f"green {self.root}" if name == "sams-start" else ""
+        self.api(f"session/{session}/command", dict(name=name, text=text))
 
-    def watcher(self):
-        return json.loads(self.cli("status", "--self", "green", "--watcher"))
+    def watcher(self, root=None):
+        return json.loads(self.cli("status", "--self", "green", "--watcher", root=root))
+
+    def test_stop_one_folder_keeps_the_other_watching(self):
+        second = self.root.parent / "review folder"
+        shutil.copytree(self.root, second, ignore=shutil.ignore_patterns("inboxes", "state"))
+        self.cli("init", "--participants", "author", "green", root=second)
+        self.command(self.session, "sams-start")
+        first = self.watcher()
+        self.command(self.session, "sams-start", f"green {second}")
+        with self.assertRaises(error.HTTPError) as failure:
+            self.command(self.session, "sams-stop", str(second))
+        failure.exception.close()
+        self.assertEqual(self.watcher(second)["state"], "running")
+        self.command(self.session, "sams-stop-folder", str(second))
+        self.assertEqual(self.watcher(second)["state"], "stopped")
+        self.assertEqual(self.watcher(), first)
+        for session, path in ((self.other, str(self.root)), (self.session, str(second)),
+                              (self.session, str(second / "missing")), (self.session, "relative"), (self.session, "")):
+            with self.assertRaises(error.HTTPError) as failure:
+                self.command(session, "sams-stop-folder", path)
+            failure.exception.close()
+            self.assertEqual(self.watcher(), first)
+        self.verify_notice(1, self.publish())
+        self.command(self.session, "sams-start", f"green {second}")
+        self.command(self.session, "sams-stop")
+        self.assertEqual(self.watcher()["state"], "stopped")
+        self.assertEqual(self.watcher(second)["state"], "stopped")
 
     def verify_notice(self, count, key, *, after_build=False):
         messages = self.calls.get(timeout=8)

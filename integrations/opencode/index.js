@@ -103,9 +103,22 @@ export default Plugin.define({
     }
 
     const stopAll = filter => Promise.all([...watches.values()].filter(filter).map(w => w.stop()))
+    // Older /sams-stop handlers ignore arguments and would stop every folder.
+    async function stopFolder({ sessionID, prompt }) {
+      const path = prompt.text.trim()
+      if (!path.startsWith("/")) throw new Error("Use /sams-stop-folder /absolute/shared/folder")
+      const watch = watches.get(realpathSync(path))
+      if (!watch || watch.sessionID !== sessionID) throw new Error("No SAMS watcher for this folder in this session")
+      await watch.stop()
+    }
+
     await ctx.command.transform(editor => {
       editor.add({ name: "sams-start", description: "Start SAMS for participant /absolute/shared/folder", execute: start })
-      editor.add({ name: "sams-stop", description: "Stop this session's SAMS watchers", execute: ({ sessionID }) => stopAll(w => w.sessionID === sessionID) })
+      editor.add({ name: "sams-stop-folder", description: "Stop one SAMS watcher for /absolute/shared/folder", execute: stopFolder })
+      editor.add({ name: "sams-stop", description: "Stop this session's SAMS watchers", execute: ({ sessionID, prompt }) => {
+        if (prompt.text.trim()) throw new Error("Use /sams-stop-folder /absolute/shared/folder")
+        return stopAll(w => w.sessionID === sessionID)
+      } })
     })
     return () => stopAll(() => true)
   },

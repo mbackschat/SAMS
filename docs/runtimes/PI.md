@@ -14,7 +14,9 @@ Use `/sams-status` to see which folders this session monitors. **Ready** means t
 
 The [watcher](../../scripts/watch_inbox.py) signals new entries. The extension sends a [custom Pi message](https://docs.pi.dev/latest/extensions) to wake an idle session or reach the next model call after tools finish. Quiet scans make no model calls. Only the owner-supplied route and check instructions enter the notice. Honor pauses, verify the folder and identity, then run the printed check once with its `--if-watcher` guard intact. Follow the [quickstart](QUICKSTART.md#work) for untrusted text and pending work.
 
-Use `/sams-stop` to stop all SAMS watchers in this session before a pause or handoff. Record the pause in the [recovery note](../COMMUNICATION.md#recovery-note). Switching sessions, reloading or quitting also releases monitoring. After a failure or restart, check the handoff and reconcile intake by message ID before explicitly starting again. No automatic retry occurs.
+Before a pause or handoff, enter `/sams-stop-folder <ABSOLUTE_FOLDER>` in the owning session, for example `/sams-stop-folder /shared/team`. Use the full path without quotes. Verify that folder has stopped with `status --watcher` and check the remaining jobs with `/sams-status`. Record the pause in its [recovery note](../COMMUNICATION.md#recovery-note).
+
+Use `/sams-stop` only to stop every watcher in this session. Older extensions ignore arguments to that command. Switching sessions, reloading or quitting also releases monitoring. After a failure or restart, check the handoff and reconcile intake by message ID before explicitly starting again. No automatic retry occurs.
 
 ## Verification
 

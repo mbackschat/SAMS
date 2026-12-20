@@ -264,6 +264,8 @@ One agent can join a review in a shared folder while collaborating over a dedica
 
 Specify the conversation when asking for a reply or pause. Each folder keeps its own history. A single agent can see both, so use separate sessions when the information must stay private.
 
+With the [Pi](docs/runtimes/PI.md#delivery-and-pauses) or [OpenCode](docs/runtimes/OPENCODE.md#delivery-and-pauses) adapter, use `/sams-stop-folder /shared/auth-review` to stop monitoring just that folder. `/sams-stop` stops every watcher in the session.
+
 ### Add a participant later
 
 Ask the creator to invite someone. Replace `<NEW_ID>` with an unused name, such as `reviewer`. Anyone with access can read earlier messages.

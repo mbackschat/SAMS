@@ -89,9 +89,10 @@ class PiDelivery(unittest.TestCase):
         self.reader.join(1)
         self.pi.stdout.close()
 
-    def cli(self, *args):
-        return subprocess.check_output([sys.executable, "-B", str(SCRIPTS / "mailbox.py"), "--root", str(self.root), *args],
-                                       env=self.env, cwd=self.root, text=True, input="PRIVATE_PAYLOAD", timeout=5)
+    def cli(self, *args, root=None):
+        root = root or self.root
+        return subprocess.check_output([sys.executable, "-B", str(SCRIPTS / "mailbox.py"), "--root", str(root), *args],
+                                       env=self.env, cwd=root, text=True, input="PRIVATE_PAYLOAD", timeout=5)
 
     def publish(self):
         return self.cli("send", "--self", "blue", "--to", "green", "--subject", "PRIVATE_SUBJECT").split("\t")[1]
@@ -116,8 +117,34 @@ class PiDelivery(unittest.TestCase):
         notice = self.event("extension_ui_request", method="notify")
         self.assertIn(expected, notice["message"])
 
-    def watcher(self):
-        return json.loads(self.cli("status", "--self", "green", "--watcher"))
+    def watcher(self, root=None):
+        return json.loads(self.cli("status", "--self", "green", "--watcher", root=root))
+
+    def test_stop_one_folder_keeps_the_other_watching(self):
+        second = self.root.parent / "review folder"
+        shutil.copytree(self.root, second, ignore=shutil.ignore_patterns("inboxes", "state"))
+        self.cli("init", "--participants", "author", "green", root=second)
+        self.command(self.start, "SAMS ready")
+        first = self.watcher()
+        self.command(f"/sams-start green {second}/missing", "Cannot resolve")
+        self.command(f"/sams-start green {second}", "SAMS ready")
+        self.command(f"/sams-stop {second}", "/sams-stop-folder")
+        self.assertEqual(self.watcher(second)["state"], "running")
+        self.command(f"/sams-stop-folder {second}", "SAMS stopped")
+        self.assertEqual(self.watcher(second)["state"], "stopped")
+        self.assertEqual(self.watcher(), first)
+        self.command(f"/sams-stop-folder {second}", "No SAMS watcher")
+        self.command("/sams-stop-folder relative", "absolute")
+        self.command("/sams-stop-folder", "absolute")
+        self.command(f"/sams-stop-folder {second}/missing", "Cannot resolve")
+        self.assertEqual(self.watcher(), first)
+        key = self.publish()
+        self.verify_notice(1)
+        self.assertIn(key, self.cli("check", "--self", "green"))
+        self.command(f"/sams-start green {second}", "SAMS ready")
+        self.command("/sams-stop", "SAMS stopped")
+        self.assertEqual(self.watcher()["state"], "stopped")
+        self.assertEqual(self.watcher(second)["state"], "stopped")
 
     def verify_notice(self, count):
         messages = self.calls.get(timeout=10)
