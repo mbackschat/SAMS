@@ -40,7 +40,11 @@ Recommend full local availability for just the conversation directory. Avoid cha
 | OneDrive 26.213 and 26.228, online-only greeting | The receiver saw the greeting as an online-only file. The probe reported `errno 1` and timed out after 600 seconds without verifying its bytes. The first probe could not identify which operation failed. |
 | Same OneDrive clients, [folder pinned on both Macs](SYNC-PROBE.md#onedrive-on-mac-and-windows) | The sender reported the new 47-byte greeting uploaded. The peer read its metadata and saw `dataless` clear. File access still failed with `errno 1` despite command approval. Both probes timed out after 600 seconds before any sample transfer. |
 
-One ownCloud success gives no reliability estimate. OneDrive failed unattended delivery in both configurations. Pinning alone did not establish read access. The source of the denial remains unknown. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
+After the timeout, Terminal and then a fresh Codex session on the receiving Mac read the pinned greeting using `cat` and its exact path. The fresh session needed no extra approval. The earlier Python probe had already located the file and read its metadata. Timing, process and session differed, so these checks cannot isolate the cause of the earlier denial.
+
+On the sending Mac, both Unicode normalizations (NFC and NFD) of the localized folder name identified the same file. The probe verified identical bytes through both paths. This check covers the sender only.
+
+One ownCloud success gives no reliability estimate. OneDrive failed unattended delivery in both configurations. Pinning alone did not establish read access. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
 
 ## Decision criteria
 
