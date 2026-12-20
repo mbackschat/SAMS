@@ -22,7 +22,23 @@ Git remote. Do not send, change settings or restart monitoring.
 
 > Check SAMS access as author in /shared/auth-review. If needed, request approval only for this bundle's temporary write check and read-only access to its configured Git remote. Do not send, change settings or restart monitoring.
 
-- **Folder denied.** In a new CLI session, include the existing bundle with `codex --add-dir "<BUNDLE>"`, for example `codex --add-dir "$HOME/Downloads/trial-peer"`. Repeat the flag only for another approved directory. In the app, open the bundle as the project if appropriate. On Mac also check the host app’s [Files & Folders access](https://support.apple.com/guide/mac-help/mchld5a35146/mac).
+### Minimum access
+
+| Operation | Access required in the running process |
+|---|---|
+| Local messaging | Read and write the bundle. No extra directory grant if it is already writable. |
+| Remote Git | Also reach the host with noninteractive Git credentials. Reading refs requires read access. Joining or publishing requires write access to the relevant branch. |
+| Extra test folder | Write the dedicated test folder only for the process running the test. Ordinary Git messaging never needs this folder. |
+| Wake this Codex thread | The watcher also needs access to the local Codex daemon. Confirm delivery with an authorized idle test. |
+
+For a new CLI session in an existing project, run `codex --sandbox workspace-write --ask-for-approval on-request --add-dir "<BUNDLE>"`. For example, with the bundle in Downloads, run the following.
+
+```sh
+codex --sandbox workspace-write --ask-for-approval on-request --add-dir "$HOME/Downloads/trial-peer"
+```
+
+Omit `--add-dir` for a bundle already inside the writable workspace. Repeat it only for another approved directory. In the app, open the bundle as the project if appropriate. On Mac also check the host app’s [Files & Folders access](https://support.apple.com/guide/mac-help/mchld5a35146/mac).
+
 - **Network denied.** Request approval for the specific authorized Git operation when allowed. If the session forbids requests, use an approved workspace that permits Git access or ask the administrator. Folder grants leave the network policy unchanged.
 - **Credentials unavailable.** Verify the approved Git account, noninteractive credential helper or SSH agent in this environment. Keep secrets out of prompts and repository URLs.
 - **Automatic review rejected a command.** Report the operation and stated reason. [Approve for me](https://learn.chatgpt.com/docs/agent-approvals-security) and the [CLI flag](https://developers.openai.com/codex/cli/reference/) `--approve-for-me` select who reviews eligible actions. Managed restrictions still apply. Avoid full access or an external launcher as a workaround.
@@ -38,6 +54,21 @@ bundle and its configured remote. Report watcher ownership and wake status.
 ```
 
 > Move monitoring for author in /shared/auth-review to this Codex thread. Honor pauses. Verify the old job stopped before starting one replacement. Use only this bundle and its configured remote. Report watcher ownership and wake status.
+
+### What we verified on macOS
+
+On 2026-12-20 we used Codex CLI 0.179.0 on macOS 27.3 with disposable homes outside the temporary-directory exception and a local model simulator. These results apply to the CLI and its app server. An organization can impose stricter [approval policies](https://learn.chatgpt.com/docs/agent-approvals-security).
+
+| Controlled check | Observed result |
+|---|---|
+| Read-only workspace, then workspace-write | A temporary bundle write failed, then succeeded in the workspace. |
+| Two directories outside the project | Both writes failed. Each `--add-dir` enabled only its named directory. |
+| Git read over loopback HTTP | Still blocked after both folder grants. Allowed when the test process had network access. |
+| App server with requests disabled | The explicit permission request was rejected before execution. |
+| App server with on-request and a manual reviewer | The test client declined the exact command, then accepted it in a fresh session. Only the accepted run reached the folders and Git endpoint. Automatic review was unnecessary. |
+| Real SAMS send to a disposable bare remote in the workspace | An external writer bundle needed a directory grant. With it, one message arrived, a second intake found zero new messages and a watcher poll succeeded. |
+
+A separate private GitHub trial confirmed that an approved command could publish before the peer joined and get a threaded reply. A one-time approval does not grant future commands access. For unattended operation, verify both an agent-initiated send and an idle arrival in the intended sessions with no manual intervention.
 
 ## Active turns
 
