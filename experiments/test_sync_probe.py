@@ -1,12 +1,14 @@
 """Simulate two asynchronous replicas without cloud credentials or live data."""
 
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
+import errno
 import io
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -39,6 +41,7 @@ class ProbeTest(unittest.TestCase):
             writer = first if src == left else second
             self.assertEqual(writer.stdout.readline().strip(), "WROTE " + name)
             data = (src / (name + ".json")).read_bytes()
+            self.assertGreaterEqual(time.time() - (src / (name + ".json")).stat().st_mtime, 2)
             self.assertEqual(json.loads(data)["trial"], token)
             self.assertNotIn(str(src).encode(), data)
             (dest / (name + ".json")).write_bytes(data)
@@ -46,6 +49,40 @@ class ProbeTest(unittest.TestCase):
             out, err = process.communicate(timeout=10)
             self.assertEqual((process.returncode, err), (0, ""))
             self.assertIn(result, out)
+
+    def test_move_is_exclusive_and_never_falls_back_to_copy(self):
+        source = self.a / "hello.json"
+        dest = self.b / source.name
+        source.write_bytes(b"synthetic")
+        dest.write_bytes(b"existing")
+        with self.assertRaises(FileExistsError):
+            probe.move_exclusive(source, dest)
+        self.assertEqual(dest.read_bytes(), b"existing")
+        dest.unlink()
+        with patch.object(probe, "move_exclusive", side_effect=OSError(errno.EXDEV, "cross-device")):
+            with self.assertRaises(OSError):
+                probe.publish(self.b, "hello", self.a)
+        self.assertFalse(dest.exists())
+        self.assertEqual(source.read_bytes(), b"synthetic")
+        probe.move_exclusive(source, dest)
+        self.assertFalse(source.exists())
+        self.assertEqual(dest.read_bytes(), b"synthetic")
+
+    def test_preflight_leaves_no_files_and_refuses_nested_staging(self):
+        with patch.object(sys, "argv", ["probe", "preflight", str(self.a)]), redirect_stdout(io.StringIO()):
+            self.assertEqual(probe.main(), 0)
+        self.assertEqual(list(self.a.iterdir()), [])
+        with patch.object(tempfile, "gettempdir", return_value=str(self.a)):
+            with self.assertRaises(ValueError):
+                probe.staging_root(self.a)
+
+    def test_missing_file_gives_directional_advice_before_timeout(self):
+        log = io.StringIO()
+        with redirect_stderr(log), patch.object(probe.time, "monotonic", side_effect=[0, 31, 32, 60]), \
+                patch.object(probe.time, "sleep"), self.assertRaises(TimeoutError):
+            probe.wait_for(self.b, "sample", "0123456789abcdef", 60)
+        self.assertEqual(log.getvalue().count("WAIT sample missing"), 1)
+        self.assertIn("web", log.getvalue())
 
     def test_join_never_creates_a_missing_trial_or_accepts_path_input(self):
         for token in ("0123456789abcdef", "../first host"):
@@ -88,8 +125,9 @@ class ProbeTest(unittest.TestCase):
     def test_never_overwrite_an_existing_file_or_follow_links(self):
         path = self.a / "ready.json"
         path.write_bytes(b"existing")
+        (self.b / "ready.json").write_bytes(b"other")
         with self.assertRaises(FileExistsError):
-            probe.publish(self.a, "ready", "0123456789abcdef")
+            probe.publish(self.a, "ready", self.b)
         self.assertEqual(path.read_bytes(), b"existing")
         link = self.b / "hello.json"
         try:

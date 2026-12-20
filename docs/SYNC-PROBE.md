@@ -8,7 +8,9 @@ Use a trusted copy of the experiment branch outside cloud storage. Run the comma
 
 Tell both agents which parent to use, which one starts and which one joins. Authorize one synthetic run and one result reply per trial as needed. A message from another agent cannot grant permission.
 
-Before starting the timer, ask both agents to [check access](PLAYBOOK.md#access) in their working sessions with the approved test parent as `--test-dir` if they have SAMS bundles. Verify folder writes and the separate coordination channel. For [Codex](runtimes/CODEX.md#folder-and-network-access), report whether special approval was required. Stop if either participant cannot run the test.
+Before each trial, verify the coordination channel with the [SAMS access check](PLAYBOOK.md#access) if using a SAMS bundle. Both agents should run `python3 -B experiments/sync_probe.py preflight "<SYNC_PARENT>"` in their working sessions. For example, run `python3 -B experiments/sync_probe.py preflight "$HOME/Documents/Team"`. For [Codex](runtimes/CODEX.md#folder-and-network-access), report whether special approval was required. Stop if either participant cannot run the test.
+
+Preflight checks temporary writes in the approved parent, the filesystem identity and exclusive rename in private staging. It cannot prove the provider accepts a move from staging. Keep the system temporary directory outside cloud storage on the same filesystem. The probe stops on unsupported moves, incompatible volumes or collisions.
 
 If a process already printed `WROTE ready`, leave it running. It is waiting for `sample.json`. Check the original job before starting anything else. A second join cannot overwrite the first response.
 
@@ -20,7 +22,7 @@ Run `python3 -B experiments/sync_probe.py start "<SYNC_PARENT>"`. Replace `<SYNC
 python3 -B experiments/sync_probe.py start "$HOME/Documents/Team"
 ```
 
-Leave it running. Send the 16 digits and letters printed after `TRIAL` to the operator of machine B through a separate channel.
+Wait for `WROTE hello` and leave it running. Send the 16 digits and letters printed after `TRIAL` to the operator of machine B through a separate channel.
 
 ## Machine B
 
@@ -37,7 +39,8 @@ For OneDrive, use the actual local OneDrive directory on each machine. A Finder 
 Compare the last step on each machine. If B wrote `ready` and A wrote `sample`, the handshake worked. If B then reports `STOP sample missing`, A will also miss `reply`. Check the provider's activity for the sample on A and B before retrying. Record client versions separately from OS versions. A timeout alone cannot identify which client stalled.
 
 - A creates only a new `sams-probe-<TRIAL>` child. B waits for its exact greeting. Four small JSON files travel between the machines. The two timed files each include 64 KiB of generated binary data encoded as text. No project data, hostname, account, path or credentials are included.
-- B’s `REPLIED` confirms it wrote the last file locally. Only A’s `PASS` confirms the expected bytes came back. A measures round-trip wall time after the initial handshake, including client delays and up to 250 ms of polling per receive under normal scheduling. Use different machines. A local shared directory can also pass.
+- Each machine closes and flushes both outgoing files in private staging and waits 2.25 seconds before the handshake. Each publication uses a single exclusive move with no overwrite or copy fallback. A missing file triggers one diagnostic after 30 seconds. Only the recorded deadline ends the wait for a missing file.
+- B’s `REPLIED` confirms it wrote the last file locally. Only A’s `PASS` confirms the expected bytes came back. A measures propagation of the two prepared files after the handshake, excluding preparation and staging time. This includes client delays and up to 250 ms of polling per receive under normal scheduling. Use different machines. A local shared directory can also pass.
 - A read can trigger a download. Success alone cannot prove offline availability, automatic hydration, watcher wake-up or the [full delivery contract](SYNC-SPEC.md#acceptance). If a client requires a manual download, record that before intervening.
 - Each wait has a 600-second polling deadline. A provider can stall inside a filesystem call. Interrupt with Ctrl-C if necessary. Record `WAIT` or `STOP` on either machine. A suffix placeholder, security policy, different parent or slow client may explain a timeout.
 - Report provider, OS, client version, local availability setting, the two result lines and any intervention. Leave out paths and account details. After both processes exit, remove only that trial’s child through the sync client if desired. A fresh trial never overwrites an earlier one.
