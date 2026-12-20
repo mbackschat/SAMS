@@ -200,7 +200,7 @@ def notify(log, complete_bytes, hook=None):
     print(f"INBOX_CHANGED\t{complete_bytes}\t{log}", flush=True)
 
 
-def rearm_command(root, recipient, after):
+def rearm_command(root, recipient, after, interval):
     """Return the command that starts the next single-notice watcher after `after` processed bytes.
 
     Single-notice watchers end by design, and nothing restarts them; printing the exact command in the
@@ -209,6 +209,8 @@ def rearm_command(root, recipient, after):
     """
     script = Path(__file__).resolve()
     resume = ["--after-state"] if after is None else ["--after", str(after)]
+    if interval is not None:
+        resume.extend(["--interval", str(interval)])
     return shlex.join(["python3", str(script), "--root", str(root), "--recipient", recipient, *resume, "--until-notice"])
 
 
@@ -521,7 +523,7 @@ def watch(root, args, hook, binding=None):
     if args.until_notice and delivered is None:
         print("Watcher stopped without a notice: owner exited or interrupted", file=sys.stderr)
         if not binding:
-            print(f"REARM\t{rearm_command(root, args.recipient, None if args.after_state else args.after)}", file=sys.stderr)
+            print(f"REARM\t{rearm_command(root, args.recipient, None if args.after_state else args.after, args.interval)}", file=sys.stderr)
         return 3
     if args.until_notice and binding:
         print("TAKE", binding.command("run", "take"), sep="\t")
@@ -529,10 +531,10 @@ def watch(root, args, hook, binding=None):
     elif args.until_notice and args.after_state:
         command = shlex.join(["python3", str(root / "scripts/mailbox.py"), "--root", str(root), "take", "--self", args.recipient])
         print(f"TAKE\t{command}")
-        print(f"REARM\t{rearm_command(root, args.recipient, None)}", flush=True)
+        print(f"REARM\t{rearm_command(root, args.recipient, None, args.interval)}", flush=True)
     elif args.until_notice:
         state = root / "state" / f"{args.recipient}.md"
-        print(f"NEXT\tRecord these entries in {state}, then re-arm in the background with:\t{rearm_command(root, args.recipient, delivered)}", flush=True)
+        print(f"NEXT\tRecord these entries in {state}, then re-arm in the background with:\t{rearm_command(root, args.recipient, delivered, args.interval)}", flush=True)
     return 0
 
 

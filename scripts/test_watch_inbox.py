@@ -309,6 +309,15 @@ class ProcessedPrefixTests(unittest.TestCase):
         self.assertEqual(label, "REARM")
         self.assert_rearm_resumes_after(shlex.split(command), len(self.first))
 
+    def test_fixed_interval_survives_notice_and_interrupted_rearm(self):
+        for offset in (0, len(self.first)):
+            with self.subTest(offset=offset):
+                code, out, err, _ = self.run_main("--until-notice", "--interval", "75.5", "--after", str(offset))
+                self.assertEqual(code, 3 if offset else 0)
+                command = shlex.split((err or out).splitlines()[-1].split("\t")[-1])
+                self.assertIn("--interval", command)
+                self.assertEqual(command[command.index("--interval") + 1], "75.5")
+
     def test_until_notice_stays_silent_on_unchanged_log_and_partial_entry(self):
         # The simulated interruption ends the wait, which --until-notice reports as exit 3.
         for change in (None, lambda: self.log.write_bytes(self.first + b"- partial")):
