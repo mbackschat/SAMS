@@ -22,9 +22,7 @@ class AccessTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
-        self.root = self.base / "agent bundle"
-        (self.root / "docs").mkdir(parents=True)
-        (self.root / "docs/COMMUNICATION.md").touch()
+        self.fresh_bundle("agent bundle")
 
     def cli(self, *args, code=0):
         out = io.StringIO()
@@ -40,6 +38,66 @@ class AccessTests(unittest.TestCase):
         self.assertIn("OK\tBUNDLE", text)
         self.assertNotIn("GIT_READ", text)
         self.assertEqual(contents(self.base), before)
+        self.assertFalse((self.root / "state").exists())
+
+    def fresh_bundle(self, name):
+        self.root = self.base / name
+        (self.root / "docs").mkdir(parents=True)
+        (self.root / "docs/COMMUNICATION.md").touch()
+
+    def test_sync_preflight_checks_creator_and_joiner_without_claiming_an_id(self):
+        folder = self.base / "Team Sync"
+        folder.mkdir()
+        location = ("--sync-folder", str(folder))
+        before = contents(self.base)
+        self.assertIn("OK\tSYNC_FOLDER", self.cli("doctor", "--self", "alice", *location))
+        self.assertEqual(contents(self.base), before)
+        token = self.cli("init", "--self", "alice", "--participants", "alice", "bob", *location).split()[-1]
+        self.cli("doctor", "--self", "alice", *location, code=1)
+        self.fresh_bundle("peer")
+        probe = ("doctor", "--self", "bob", *location)
+        before = contents(self.base)
+        with patch("mailbox_access.write_probe", side_effect=AssertionError):
+            self.assertIn("fingerprint", self.cli(*probe, "--exchange", "0" * 64, code=1))
+            self.assertIn("empty", self.cli(*probe, code=1))
+            self.cli(*probe, "--audit", code=1)
+            self.cli("doctor", "--self", "bob", "--exchange", token, code=1)
+        invite = (*probe, "--exchange", token)
+        with patch("mailbox_sync_members.read_record", side_effect=PermissionError("read denied")):
+            self.assertIn("FAIL\tSYNC_FOLDER", self.cli(*invite, code=1))
+        self.assertIn("OK\tSYNC_FOLDER\talice bob", self.cli(*invite))
+        self.assertEqual(contents(self.base), before)
+        self.assertFalse((self.root / "state").exists())
+        self.assertIn("READY", self.cli("join", "--self", "bob", *location, "--exchange", token))
+
+    def test_preflight_for_late_participant_needs_the_new_token_and_free_identity(self):
+        folder = self.base / "sync"
+        folder.mkdir()
+        location = ("--sync-folder", str(folder))
+        old = self.cli("init", "--self", "alice", "--participants", "alice", "bob", *location).split()[-1]
+        token = self.cli("add", "--participants", "casey").split()[-1]
+        self.assertTrue(token.startswith(old + "."))
+        self.fresh_bundle("first")
+        probe = ("doctor", "--self", "casey", *location, "--exchange")
+        self.assertIn("current invitation", self.cli(*probe, old, code=1))
+        self.assertIn("alice bob casey", self.cli(*probe, token))
+        self.cli("join", "--self", "casey", *location, "--exchange", token)
+        self.fresh_bundle("duplicate")
+        self.assertIn("already claimed", self.cli(*probe, token, code=1))
+        self.assertFalse((self.root / "state").exists())
+
+    def test_sync_preflight_catches_listing_and_write_denials_independently(self):
+        folder = self.base / "Sync"
+        folder.mkdir()
+        probe = ("doctor", "--self", "alice", "--sync-folder", str(folder))
+        with patch("mailbox_sync_io.inventory", side_effect=PermissionError("listing denied")):
+            self.assertIn("listing denied", self.cli(*probe, code=1))
+        with patch("mailbox_access.write_probe", side_effect=[None, PermissionError(errno.EPERM, "denied")]):
+            text = self.cli(*probe, code=1)
+        self.assertIn("OK\tBUNDLE", text)
+        self.assertIn("FAIL\tSYNC_FOLDER", text)
+        self.assertIn(str(folder), text)
+        self.assertIn("docs/PLAYBOOK.md#access", text)
         self.assertFalse((self.root / "state").exists())
 
     def test_codex_probe_is_explicit_and_never_installs_or_contacts_a_daemon(self):

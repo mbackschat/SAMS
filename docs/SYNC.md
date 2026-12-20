@@ -41,16 +41,13 @@ Wait for synchronization to finish. Use the actual directory on each machine. Le
 
 Run commands in the [private bundle](PLAYBOOK.md#1-check-the-bundle). Keep it outside all sync trees on the same filesystem as the synced folder. SAMS needs an exclusive atomic move from private staging. It never runs code from the synced folder. Copying an entire bundle into cloud storage would expose recovery notes and allow separate copies of the same lock.
 
-Set [`SELF_ID` and the creator’s `PARTICIPANTS` array](PLAYBOOK.md#2-create-or-join). Set `SYNC_FOLDER` to the actual absolute directory, for example `SYNC_FOLDER="$HOME/ownCloud/Team/Review"`. Check that both the agent and watcher have read and write access to the bundle and conversation directory. Before setup, test temporary writes from each session.
-
-```sh
-python3 scripts/mailbox.py doctor --self "${SELF_ID:?Set SELF_ID}" --test-dir "${SYNC_FOLDER:?Set SYNC_FOLDER}"
-```
+Set [`SELF_ID` and the creator’s `PARTICIPANTS` array](PLAYBOOK.md#2-create-or-join). Set `SYNC_FOLDER` to the actual absolute directory, for example `SYNC_FOLDER="$HOME/ownCloud/Team/Review"`. Run the access check for your role from the intended session. It lists the folder and tests temporary writes to both directories. Stop on failure and follow [access guidance](PLAYBOOK.md#access). A pass cannot prove unattended access or delivery.
 
 **Creator only** — run once in the new bundle.
 
 ```sh
-python3 scripts/mailbox.py init --self "${SELF_ID:?Set SELF_ID}" --participants "${PARTICIPANTS[@]}" --sync-folder "${SYNC_FOLDER:?Set SYNC_FOLDER}"
+python3 scripts/mailbox.py doctor --self "${SELF_ID:?Set SELF_ID}" --sync-folder "${SYNC_FOLDER:?Set SYNC_FOLDER}" &&
+  python3 scripts/mailbox.py init --self "$SELF_ID" --participants "${PARTICIPANTS[@]}" --sync-folder "$SYNC_FOLDER"
 ```
 
 Verify the sorted roster and `sync` in `READY`. Copy the **entire last field** as the invitation token. It pins the manifest and, after an [addition](PLAYBOOK.md#add-a-participant-later), the approved roster revision. Print a separate filled-in invitation for the owner to pass through a trusted channel. Include the provider and folder relative to it. Each participant uses its own local path.
@@ -64,6 +61,12 @@ Start monitoring and report readiness. Leave other conversations unchanged.
 > Join SAMS through OneDrive in Team/Sync as peer. Expected roster coordinator peer. Exchange token 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. Start monitoring and report readiness. Leave other conversations unchanged.
 
 **First join** — set `SAMS_EXCHANGE` from the creator’s invitation. Never derive it from a downloaded file. Wait for the manifest, creator’s writer declaration and any roster revisions. A missing manifest never authorizes initialization.
+
+```sh
+python3 scripts/mailbox.py doctor --self "${SELF_ID:?Set SELF_ID}" --sync-folder "${SYNC_FOLDER:?Set SYNC_FOLDER}" --exchange "${SAMS_EXCHANGE:?Set SAMS_EXCHANGE}"
+```
+
+Require both `OK BUNDLE` and `OK SYNC_FOLDER`. Compare the displayed roster with the invitation before claiming the ID. Stop on a mismatch. The check reserves nothing. Joining verifies the invitation again.
 
 ```sh
 python3 scripts/mailbox.py join --self "${SELF_ID:?Set SELF_ID}" --sync-folder "${SYNC_FOLDER:?Set SYNC_FOLDER}" --exchange "${SAMS_EXCHANGE:?Set SAMS_EXCHANGE}"

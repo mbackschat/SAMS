@@ -38,10 +38,12 @@ def arguments(argv):
     location.add_argument("--sync-folder", type=Path, help="local replica of the creator's synced folder")
     join.add_argument("--self", dest="who", type=participant_id, required=True)
     join.add_argument("--exchange", required=True, help="fingerprint printed by the creator")
-    doctor = commands.add_parser("doctor", help="test local writes and remote Git read access without syncing")
+    doctor = commands.add_parser("doctor", help="check access or audit records without exchanging messages")
     doctor.add_argument("--self", dest="who", type=participant_id, required=True)
     doctor.add_argument("--audit", action="store_true", help="inspect one participant's records without syncing or repairing")
     doctor.add_argument("--remote", help="approved Git URL before setup (uses configured remote after setup)")
+    doctor.add_argument("--sync-folder", type=Path, help="check a fresh creator or joiner before synced setup")
+    doctor.add_argument("--exchange", help="with --sync-folder, verify a join invitation without claiming the ID")
     doctor.add_argument("--test-dir", type=Path, help="also try a temporary write in a separate existing directory")
     doctor.add_argument("--codex", action="store_true", help="also test the private Codex active-turn environment")
     help_text = {"take": "record complete incoming entries", "status": "list outstanding work",
@@ -106,6 +108,9 @@ def execute(args, source, *, binding=None):
                 and safe(root / "COMMUNICATION.md").is_file(),
                 "Expected the bundle root containing docs/COMMUNICATION.md")
     if args.command == "doctor":
+        require(args.exchange is None or args.sync_folder is not None, "Use --exchange with --sync-folder")
+        require(args.sync_folder is None or not (args.audit or args.remote is not None or args.test_dir),
+                "Check --sync-folder separately from --audit, --remote and --test-dir")
         if args.audit:
             from mailbox_audit import audit
             require(not (args.remote or args.test_dir or args.codex), "Run access probes separately from --audit")

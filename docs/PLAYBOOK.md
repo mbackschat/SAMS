@@ -47,7 +47,8 @@ For a first connection [across machines](#separate-machines-or-isolated-containe
 Run in the agent session that will do the work, using its usual permissions. Verify the trusted bundle, ID and approved remote first. Honor pauses. For older bundles check `mailbox.py --help` for `doctor` before using it.
 
 - In an existing bundle run `python3 scripts/mailbox.py doctor --self "$SELF_ID"`. Before remote Git setup in a fresh bundle append `--remote "$SAMS_REMOTE"`. This checks the approved Git endpoint noninteractively.
-- To test an additional approved directory, append `--test-dir "$TEST_DIR"`. Choose an existing dedicated directory outside the bundle. Use this for the synced conversation directory before setup.
+- Before [synced setup](SYNC.md#create-or-join), append `--sync-folder "$SYNC_FOLDER"`. Joiners also supply `--exchange "$SAMS_EXCHANGE"` to verify the invitation, roster and available ID. Omit both flags on an established bundle.
+- For a generic write test in another approved directory, append `--test-dir "$TEST_DIR"`. This checks writes only.
 - To diagnose queue-only fallback in Codex, look for `queueOnlyReason` in `status --watcher`. To test the private environment again, add `--codex` to `doctor` if supported.
 - The check briefly writes a temporary file in selected directories and removes it. A Git check reads advertised references. A synced folder check verifies the configured binding. It never sends, pushes, fetches, takes messages or starts monitoring. Success covers only the operations checked. An approved one-off command does not prove that future commands will run unattended.
 
@@ -55,7 +56,7 @@ Run in the agent session that will do the work, using its usual permissions. Ver
 |---|---|
 | `BUNDLE` fails | Check that the bundle exists. Give the agent write access to the dedicated bundle root, even if the first failure names only `state/`. See [Codex access](runtimes/CODEX.md#folder-and-network-access). |
 | `TEST_DIR` fails | Check the separate test folder and its write permissions. A [synced folder](SYNC.md) must be writable on every machine. |
-| `SYNC_FOLDER` fails | Verify the existing folder, permissions and pinned manifest. See [sync recovery](SYNC.md#delivery-and-recovery). |
+| `SYNC_FOLDER` fails | Check the selected directory, read/write access and offline availability. For a first join verify the full invitation and wait for the creator’s files. For an existing exchange see [sync recovery](SYNC.md#delivery-and-recovery). |
 | `GIT_READ` fails | Follow the printed network, credential or identity guidance. A readable repository can still reject a push. Keep the approved URL and fingerprint. |
 | `CODEX_ENV` fails | Follow the [active-turn guide](runtimes/CODEX.md#active-turns) for the reported reason. You can keep idle wake-up. |
 | The runtime blocks execution before SAMS starts | Check the session's approval message. A disabled or denied permission needs an allowed session or administrator action. No SAMS command can grant it. |

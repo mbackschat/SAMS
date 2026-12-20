@@ -30,6 +30,21 @@ def write_probe(directory):
         os.fsync(handle.fileno())
 
 
+def check_new_sync(root, folder, who, token):
+    """Check the intended role before touching either directory with a write probe."""
+    from mailbox_sync_io import check_folder, inventory
+    from mailbox_sync_members import new_config
+
+    check_folder(root, folder)
+    files = inventory(folder)
+    if token is None:
+        require(not files, "Creator needs an empty folder. For a first join supply --exchange.")
+        return "empty"
+    require("manifest.json" in files, "Wait for the creator's manifest to download")
+    proposed = new_config(who, folder, files, token=token)
+    return " ".join(proposed["participants"])
+
+
 def diagnose(root, args):
     from mailbox_remote import Offline, Transport
 
@@ -38,6 +53,7 @@ def diagnose(root, args):
     anchor = None
     directories = [root]
     if safe(root / "state/exchange/config.json").exists():
+        require(args.sync_folder is None, "Use doctor without --sync-folder for an established bundle")
         cfg = configuration(root)
         store = Store(root, args.who, cfg)
         directories = [root / "state", store.directory]
@@ -63,14 +79,22 @@ def diagnose(root, args):
     elif args.remote is not None:
         repo = Transport(root, args.remote)
 
-    checks = {"BUNDLE": directories}
+    checks = [("BUNDLE", directories, "temporary write")]
+    if args.sync_folder is not None:
+        trial = args.sync_folder.expanduser().absolute()
+        try:
+            roster = check_new_sync(root, trial, args.who, args.exchange)
+        except (OSError, ValueError) as error:
+            print("FAIL", "SYNC_FOLDER", trial, error, "See docs/SYNC.md#create-or-join", sep="\t")
+            return 1
+        checks.append(("SYNC_FOLDER", [trial], f"{roster}\ttemporary write, delivery untested"))
     if args.test_dir is not None:
         trial = args.test_dir.expanduser().absolute()
         require(trial.resolve() == trial and trial != root and root not in trial.parents and trial not in root.parents,
                 "Choose a separate test directory outside the SAMS bundle")
-        checks["TEST_DIR"] = [trial]
+        checks.append(("TEST_DIR", [trial], "temporary write"))
     failed = False
-    for label, paths in checks.items():
+    for label, paths, success in checks:
         try:
             for path in paths:
                 write_probe(path)
@@ -84,7 +108,7 @@ def diagnose(root, args):
                 action = "Verify the existing directory and available space."
             print("FAIL", label, f"{path} ({reason}). {action}", sep="\t")
         else:
-            print("OK", label, "temporary write", sep="\t")
+            print("OK", label, success, sep="\t")
     if folder is not None:
         from mailbox_sync_io import check_folder, inventory, read_record
         from mailbox_store import digest

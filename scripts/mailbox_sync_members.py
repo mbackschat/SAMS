@@ -212,12 +212,13 @@ def verify_invitation(cfg, token):
     require(cfg["self"] in members, "Get the creator's current invitation for this ID")
 
 
-def new_config(args, folder, files):
-    cfg = dict(storage="sync", remote=str(folder), ready=False, self=args.who,
-               client=uuid.uuid4().hex, joining=args.command == "join", revisions=[])
+def new_config(who, folder, files, *, token=None, participants=None):
+    """Validate a proposed replica in memory before any local or synced writes."""
+    cfg = dict(storage="sync", remote=str(folder), ready=False, self=who,
+               client=uuid.uuid4().hex, joining=token is not None, revisions=[])
     if cfg["joining"]:
         data = read_record(folder, "manifest.json", LIMIT)
-        require(args.exchange.split(".")[0] == digest(data), "Exchange fingerprint mismatch")
+        require(token.split(".")[0] == digest(data), "Exchange fingerprint mismatch")
         creator, client, ids, exchange = decode(data, "creator", "client", "participants", "exchangeId")
         verify_ids(ids)
         require(len(ids) >= 2 and creator in ids, "Invalid manifest roster")
@@ -225,15 +226,15 @@ def new_config(args, folder, files):
                    claims={creator: client}, exchangeId=exchange)
         require(data == manifest(cfg), "Invalid sync manifest")
         cfg = follow(cfg, files, [])
-        verify_invitation(cfg, args.exchange)
+        verify_invitation(cfg, token)
         require(creator in writers(cfg, files, []), "Wait for the creator's verified writer declaration")
-        require(args.who != creator and not any(n.startswith(claim_prefix(args.who)) for n in files),
+        require(who != creator and not any(n.startswith(claim_prefix(who)) for n in files),
                 "ID already claimed. Resume the original bundle.")
-        cfg["claims"][args.who] = cfg["client"]
+        cfg["claims"][who] = cfg["client"]
     else:
         require(not files, "Choose an empty dedicated sync folder")
-        cfg.update(creator=args.who, claims={args.who: cfg["client"]},
-                   exchangeId=uuid.uuid4().hex, participants=sorted(args.participants))
+        cfg.update(creator=who, claims={who: cfg["client"]},
+                   exchangeId=uuid.uuid4().hex, participants=sorted(participants))
         require(len(manifest(cfg)) <= LIMIT, "Initial roster is too large")
         cfg["anchor"] = digest(manifest(cfg))
     cfg["version"] = 1 if len(cfg["participants"]) == 2 else 2
@@ -262,8 +263,10 @@ def setup(root, args):
             verify_invitation(cfg, args.exchange)
         else:
             require(initial_roster(cfg) == sorted(args.participants), "Participant mismatch")
+    elif args.command == "join":
+        cfg = new_config(args.who, folder, files, token=args.exchange)
     else:
-        cfg = new_config(args, folder, files)
+        cfg = new_config(args.who, folder, files, participants=args.participants)
     initialize(root, cfg["participants"], remote=cfg)
     if not cfg["ready"]:
         if not cfg["joining"] and "manifest.json" not in files:
