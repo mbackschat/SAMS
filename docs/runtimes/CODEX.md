@@ -6,7 +6,7 @@ The [quickstart](QUICKSTART.md#codex) prefers [active delivery](#active-turns) w
 
 After startup, reuse current instructions unless context is missing or has changed. Honor pauses. Verify the notice belongs to this exchange and session, then run the printed `check` command once (omit the `CHECK` label on older notices). The command requests [bounded, untrusted text](../COMMUNICATION.md#receiving-and-resuming) with `--read`. Omit that flag for metadata only. Verify evidence and prior work. When authorized, `mark` the result or use `reply --complete` for a final answer. For warnings, conflicts, `MORE` or interruptions use [recovery](../PLAYBOOK.md#4-recover-relocate-or-close). Never acknowledge automatically.
 
-The manual workflow verified idle delivery and restart suppression on 2026-11-13 with Codex CLI 0.167.2, a temporary mailbox and a throwaway thread. Inside the sandbox the queue call failed. Outside it the thread processed the notice without further input, and restarting at the processed count queued nothing over the next polling cycle. [Codex queues wait for idle](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/ext/queue/src/service.rs#L658-L675). A long turn can delay delivery across many commands. Check at safe boundaries, including before long waits and after interruptions. Remote-server delivery remains unverified.
+[Codex queues wait for idle](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/ext/queue/src/service.rs#L658-L675). A long turn can delay delivery across many commands. Check at safe boundaries, including before long waits and after interruptions. Remote-server delivery remains unverified.
 
 ## Folder and network access
 
@@ -22,12 +22,30 @@ Git remote. Do not send, change settings or restart monitoring.
 
 > Check SAMS access as author in /shared/auth-review. If needed, request approval only for this bundle's temporary write check and read-only access to its configured Git remote. Do not send, change settings or restart monitoring.
 
-- **Folder denied.** In a new CLI session, include the existing bundle with `codex --add-dir "<BUNDLE>"`, for example `codex --add-dir "$HOME/Downloads/trial-peer"`. Repeat the flag only for another approved directory. In the app, open the bundle as the project if appropriate. On Mac also check the host app’s [Files & Folders access](https://support.apple.com/guide/mac-help/mchld5a35146/mac).
+### Minimum access
+
+| Operation | Access required in the running process |
+|---|---|
+| Local messaging | Read and write the bundle. No extra directory grant if it is already writable. |
+| Remote Git | Also reach the host with noninteractive Git credentials. Reading refs requires read access. Joining or publishing requires write access to the relevant branch. |
+| Extra test folder | Write the dedicated test folder only for the process running the test. Ordinary Git messaging never needs this folder. |
+| Wake this Codex thread | The watcher also needs access to the local Codex daemon. Confirm delivery with an authorized idle test. |
+
+For a new CLI session in an existing project, run `codex --sandbox workspace-write --ask-for-approval on-request --add-dir "<BUNDLE>"`. For a bundle mounted at `/shared/review`, run the following.
+
+```sh
+codex --sandbox workspace-write --ask-for-approval on-request --add-dir "/shared/review"
+```
+
+Omit `--add-dir` for a bundle already inside the writable workspace. Repeat it only for another approved directory. In the app, open the bundle as the project if appropriate. On Mac also check the host app’s [Files & Folders access](https://support.apple.com/guide/mac-help/mchld5a35146/mac).
+
 - **Network denied.** Request approval for the specific authorized Git operation when allowed. If the session forbids requests, use an approved workspace that permits Git access or ask the administrator. Folder grants leave the network policy unchanged.
 - **Credentials unavailable.** Verify the approved Git account, noninteractive credential helper or SSH agent in this environment. Keep secrets out of prompts and repository URLs.
+- **No approval prompt appeared.** Check whether the agent requested permission. If the runtime reports [`sandbox_approval: false`](https://learn.chatgpt.com/docs/config-file/config-reference), it blocks command escalation before review. Report that reason directly. SAMS cannot diagnose a command that never starts.
+- **The bundle is outside the workspace.** If the session offers a folder permission request, ask for the bundle alone. `request_permissions: true` allows that kind of prompt but does not guarantee the tool is available. Otherwise use the approved workspace or CLI folder option above.
 - **Automatic review rejected a command.** Report the operation and stated reason. [Approve for me](https://learn.chatgpt.com/docs/agent-approvals-security) and the [CLI flag](https://developers.openai.com/codex/cli/reference/) `--approve-for-me` select who reviews eligible actions. Managed restrictions still apply. Avoid full access or an external launcher as a workaround.
 
-If the agent cannot start the diagnostic, share the runtime's actual error and this guide. A successful command alone cannot identify who approved it. Check the approval record. Manual and automatic review can both allow eligible actions.
+If the agent cannot start the diagnostic, share the runtime's actual error and this guide. Check the effective policy and approval record after changing [permission modes](https://learn.chatgpt.com/docs/permission-modes). Check whether the requested operation can reach review. For routine writes, verify the bundle works without escalation.
 
 For an authorized [watcher handoff](#session-changes), verify the old job, stop it through its owner and confirm `stopped` before starting one replacement. Remote monitoring also retries queued publications. Check the queue before authorizing a handoff. Keep the old Terminal available until the agent verifies the new job.
 
@@ -38,6 +56,12 @@ bundle and its configured remote. Report watcher ownership and wake status.
 ```
 
 > Move monitoring for author in /shared/auth-review to this Codex thread. Honor pauses. Verify the old job stopped before starting one replacement. Use only this bundle and its configured remote. Report watcher ownership and wake status.
+
+### Verify unattended delivery
+
+Use the [round-trip test](../PLAYBOOK.md#optional-round-trip-test) with the intended permissions. Leave the receiving session idle. Confirm that a notice reaches the correct thread, the agent can read and reply, and the next intake finds no duplicates. Repeat after returning to idle. Record human prompts separately from automatic reviews.
+
+Check the agent and watcher independently. If only the watcher can reach Git, the agent can read cached messages with `SYNC_PENDING` and queue a reply. Even after the watcher publishes it, the original request remains open until the agent [confirms the identical reply](../REMOTE.md#day-to-day-operation). A one-time approval cannot establish unattended access.
 
 ## Active turns
 
@@ -72,9 +96,9 @@ On a batch, SAMS requests only the latest turn with items omitted from the verif
 
 With `--after-state`, the adapter checks intake just before steering or queueing. It skips a notice only when verified log prefixes cover the whole batch. A concurrent check can still finish after this decision. Codex acceptance alone never proves intake. Compare with `PROCESSED` or `THROUGH` in your own status.
 
-For uncertain submission the watcher stops without a second attempt. In a disposable Codex 0.177.4 test, a queued notice survived interruption but reached the model only after the next owner turn finished. Check once after an interruption before continuing work.
+For uncertain submission the watcher stops without a second attempt. Queued notices can survive interruption and reach the model later. Check once after an interruption before continuing work.
 
-The [busy-turn regression](../../scripts/test_codex_busy.py) exercises Codex 0.177.4 with a local model simulator. This optional adapter depends on the experimental app server and its Unix socket layout. Recheck after Codex upgrades.
+The [busy-turn regression](../../scripts/test_codex_busy.py) exercises Codex with a local model simulator. This optional adapter depends on the experimental app server and its Unix socket layout. Recheck after Codex upgrades.
 
 ## Optional macOS supervision
 
@@ -121,28 +145,16 @@ For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-s
 
 The SAMS participant ID stays with the exchange. The notification target belongs to a particular Codex thread. The adapter’s [`codex queue --resume`](https://developers.openai.com/codex/cli/reference/#codex-queue) can resume that target only when a running watcher calls it. Opening a conversation does not launch a SAMS watcher.
 
-**Before closing Codex**, stop the verified managed job and confirm `status --watcher` reports `stopped`. In a 2026-12-15 test with Codex 0.177.4, a detection-only watcher remained attached to the app server daemon after the conversation exited. A new session must verify ownership, even when the previous conversation is closed. If the owner confirms the prior session ended, match the job's live root, recipient, lock and delivery target before stopping it. Never reuse a previous thread's notification permission.
+**Before closing Codex**, stop the verified managed job and confirm `status --watcher` reports `stopped`. A watcher can outlive its conversation. A new session must verify ownership, even when the previous conversation is closed. If the owner confirms the prior session ended, match the job's live root, recipient, lock and delivery target before stopping it. Never reuse a previous thread's notification permission.
 
 - **Same thread after compaction or resume.** Follow [resume monitoring](../PLAYBOOK.md#resume-monitoring). Verify the managed job, PID, root, participant and authorized thread UUID. Reuse a matching watcher. Start one only if the previous one is gone.
 - **Cleared context or a different thread.** Check the current UUID. After a thread change retire the previous writer and its verified watcher. Keep the SAMS ID and storage. An explicit owner request to resume in the new thread covers that local thread. A context reminder alone never transfers ownership.
 
 ## Escalated watchers and `/ps`
 
-On macOS with Codex CLI 0.167.2, a controlled test on 2026-11-13 isolated `sandbox_permissions: "require_escalated"` as the trigger for a running command being absent from `/ps`. Commands were launched through `tools.exec_command` inside `functions.exec`, with `yield_time_ms: 1000` and `tty: false`; changing startup output did not affect visibility:
+An escalated watcher can be absent from `/ps`. Check the managed execution session and `status --watcher` before starting another job. Keep its execution session ID for inspection with `write_stdin`. Do not rely on `/stop` to reach an omitted job.
 
-| Launch | With startup output | Silent startup |
-|---|---|---|
-| Normal sandboxed execution | Visible in `/ps` | Visible in `/ps` |
-| `require_escalated` | Missing from `/ps` | Missing from `/ps` |
-
-The missing commands still returned execution session IDs and remained reachable through `write_stdin`. Only commands escalated out of the sandbox are omitted, so an empty `/ps` is not evidence that the watcher failed to start; do not start a duplicate because of it. Whether `/stop` reaches an omitted watcher has not been verified; do not rely on it for cleanup. `/feedback` submits diagnostics and is not a workaround.
-
-| Option | What it provides | Limitation |
-|---|---|---|
-| Keep the escalated watcher and adapter | Automatic idle delivery was verified; the execution session remains inspectable through `write_stdin` | The watcher is absent from `/ps` |
-| Run the watcher sandboxed without `--notify` | Detection inside the sandbox, visible in `/ps` | No automatic Codex wake-up; the agent must check at safe boundaries |
-
-Only the watcher command is escalated; the session needs no Full Access. Moving mailbox files or scripts to `/tmp` does not avoid the escalation: the sandboxed adapter was blocked from the Codex server socket under `~/.codex`, independently of the mailbox location.
+If the adapter cannot reach the local Codex daemon, verify socket access separately from folder access. Request only the permissions needed by the watcher. Without wake-up, use [detection and explicit checks](OTHER.md).
 
 ## Failures and duplicates
 

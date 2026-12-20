@@ -38,6 +38,8 @@ The CLI permits changes only from the creator’s bundle. Restrict writes to `ma
 
 Run the familiar commands from each agent’s own bundle. SAMS performs Git operations internally. No manual checkout, pull, merge or push is needed.
 
+The remote watcher waits 30 seconds between sync cycles by default. A message sent just after a poll can spend nearly that long waiting for the next one, plus time for Git and the agent runtime. Both directions of a conversation can incur this delay. The [watcher](COMMUNICATION.md#monitoring-and-tokens) makes no model calls while the inbox is unchanged.
+
 | Operation | Remote behavior |
 |---|---|
 | `send`, `reply` | Publishes locally first and attempts to push outgoing messages. `SENT` confirms publication to the remote. `QUEUED` preserves the same ID while confirmation is outstanding. Neither proves receipt or completion. |

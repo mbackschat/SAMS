@@ -149,6 +149,8 @@ Use the pair by default. The creator can occupy any slot and counts once. For la
 
 Identical paths inside containers can refer to different volumes. Always verify the mount.
 
+Keep bundles outside OneDrive and ownCloud. Use [remote Git](REMOTE.md) across machines with separate filesystems.
+
 ## Owner prompts
 
 Choose a short name for each agent. This is its participant ID. Use the [shared folder](#shared-folder) prompts if all agents share storage, or the [remote Git](#separate-machines-or-isolated-containers) prompts if they have separate storage.
@@ -226,7 +228,7 @@ is missing or a different exchange is present, stop and report the mismatch.
 
 For a shared folder the creator does this once. For remote Git each participant prepares a separate local folder. If you have an existing conversation, [resume or relocate it](#reuse-or-relocate).
 
-Run from a trusted [SAMS source checkout](https://github.com/mbackschat/SAMS). Set `BUNDLE` to an unused absolute path outside the checkout with an existing parent directory, for example `BUNDLE="$HOME/Downloads/auth-review"`. The first command stops the copy if the folder already exists.
+Run from a trusted [SAMS source checkout](https://github.com/mbackschat/SAMS). Set `BUNDLE` to an unused absolute path outside the checkout with an existing parent directory, for example `BUNDLE="$HOME/auth-review"`. The first command stops the copy if the folder already exists.
 
 ```sh
 mkdir "${BUNDLE:?Set BUNDLE}" &&
@@ -351,6 +353,8 @@ Report the agent, folder, unfinished work, pending sends, warnings and blockers.
 > Connected as api-server in /shared/sams. Wake-up configured. No unfinished work.
 
 ## Routine checks
+
+While a job runs, wait on that job or its completion event. Leave inbox monitoring to the watcher. Repeated `wc` calls on logs or notes cannot sync Git, verify intake or tell you whether the job finished.
 
 After startup, reuse current guidance while it remains in context. Honor any pause before checking at a safe work boundary, even if no notice arrived. Use `python3 scripts/mailbox.py check --self "$SELF_ID"` for one intake and a summary. For a [Claude Code notice](runtimes/CLAUDE-CODE.md#cycle), keep the separate intake, re-arm and status steps.
 

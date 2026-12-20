@@ -91,9 +91,9 @@ To remove the hook altogether, remove only its group from user settings after un
 - Concurrent registrations are serialized per user profile. Each project and runtime can bind multiple exchanges with distinct labels. Keep one identity per exchange in the session and one binding per exchange and participant in the profile. A UUID checks continuity within a trusted runtime. It cannot authenticate another person, prevent direct CLI use or detect another profile on a different machine.
 - [Watcher locks](COMMUNICATION.md#monitoring-and-tokens) prevent concurrent watchers on the same initialized participant storage when all jobs use updated scripts. Upgrading a running watcher requires a verified stop and restart. A reminder can never tell whether a watcher is still alive or interpret a free-form pause. Always verify both before acting.
 
-## Runtime research
+## Verify session reminders
 
-On 2026-12-15, Claude Code 2.1.347 in a disposable test returned the assigned ID, a handoff notice after `/clear` and a pause notice. Codex CLI 0.177.4 discovered the generated hook in an isolated profile pending trust review. [Tests](../scripts/test_session_context.py) exercise both command configurations and a queued Git send. Live Codex model delivery remains unverified.
+Test the assigned ID, pause and handoff in a disposable profile. After a clear or session switch, check that the reminder requests a handoff when ownership changes. Verify that paused reminders leave queued sends untouched. See the [context tests](../scripts/test_session_context.py).
 
 For immediate startup, both [Claude Code](https://code.claude.com/docs/en/cli-reference) and [Codex](https://developers.openai.com/codex/cli/reference/) accept an initial prompt. A launch shortcut with the [resume prompt](../README.md#resume-after-a-restart) starts an agent turn and can require permissions.
 
