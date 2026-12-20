@@ -42,6 +42,14 @@ Compare the last step on each machine. If B wrote `ready` and A wrote `sample`, 
 - Each wait has a 600-second polling deadline. A provider can stall inside a filesystem call. Interrupt with Ctrl-C if necessary. Record `WAIT` or `STOP` on either machine. A suffix placeholder, security policy, different parent or slow client may explain a timeout.
 - Report provider, OS, client version, local availability setting, the two result lines and any intervention. Leave out paths and account details. After both processes exit, remove only that trial’s child through the sync client if desired. A fresh trial never overwrites an earlier one.
 
+## Interpreting an ownCloud retry
+
+If the sender reports a local file change during synchronization, check for a later successful upload of that exact name. In ownCloud Desktop 6.0.1, [the upload guard](https://github.com/owncloud/client/blob/v6.0.1/src/libsync/propagateupload.cpp#L248-L263) can defer even a complete file based on [its age](https://github.com/owncloud/client/blob/v6.0.1/src/libsync/propagateupload.cpp#L56-L64). The [threshold is two seconds](https://github.com/owncloud/client/blob/v6.0.1/src/libsync/syncengine.cpp#L50). A scheduled retry provides no delivery evidence.
+
+- If the file is absent from the provider's web view, check the sending client's activity and errors first. Preserve the local file.
+- If it is visible there, check the receiving client's selected folders and local availability. Record any manual downloads separately.
+- Never infer a successful upload from a green folder icon or a client restart. Require a verified reply for this trial.
+
 ## Local verification
 
 From the checkout run `nice -n 10 python3 -B -m unittest discover -s experiments -v` on macOS or Linux. The [probe tests](../experiments/test_sync_probe.py) relay bytes between two disposable directories. The [envelope tests](../experiments/test_sync_envelopes.py) exercise the existing SAMS exporter, importer and intake with a simulated object source. The standalone [probe](../experiments/sync_probe.py) uses only standard Python.
