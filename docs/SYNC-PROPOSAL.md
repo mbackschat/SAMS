@@ -54,6 +54,8 @@ After both readers exited, a new Python 3.15.3 process in the same Codex session
 
 A single sandboxed Python process then compared both greetings. Both reported the same owner, mode `0700` and flags `0x40`, with `dataless` clear. The older file opened and returned 47 bytes. The newer file failed at `open` with `errno 1`, before any read. The difference is specific to the files or their paths in this comparison. It does not establish that opening the older file in Terminal granted access.
 
+In a new terminal on the receiving Mac, `cat` on the newer greeting also returned `Operation not permitted`. The denial therefore extends beyond the Codex sandbox. The earlier successful terminal read involved a different file and session.
+
 ### Recommendation
 
 One ownCloud success gives no reliability estimate. OneDrive failed unattended delivery in both configurations. Pinning alone did not establish read access. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
