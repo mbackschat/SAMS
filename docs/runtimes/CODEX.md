@@ -72,6 +72,17 @@ On 2026-12-20 we used Codex CLI 0.179.0 on macOS 27.3 with disposable homes outs
 
 A separate private GitHub trial confirmed that an approved command could publish before the peer joined and get a threaded reply. A one-time approval does not grant future commands access. For unattended operation, verify both an agent-initiated send and an idle arrival in the intended sessions with no manual intervention.
 
+### Idle delivery with preconfigured access
+
+On 2026-12-20 we tested Codex 0.179.0 on macOS with a real app server and scripted model responses. Each disposable workspace-write thread had write access to its external bundle. Only the HTTPS test thread had network access enabled. The harness started one watcher per test outside the agent sandbox and sent two messages to the idle thread in sequence. Every turn ran `check --read` and `reply --complete` with no approval request. Both replies arrived once per test and the final checks found no outstanding work.
+
+| Transport | Time from `SENT` to the first model request of each idle turn |
+|---|---|
+| Shared folder | 0.24 s, 0.23 s |
+| Git over loopback HTTPS | 28.31 s, 27.81 s |
+
+These are individual observations. The Git messages arrived early in a [30-second polling interval](../REMOTE.md#day-to-day-operation). The experiment excludes human setup, watcher launch permissions, hosted Git latency and live model decisions.
+
 ## Active turns
 
 The [quickstart](QUICKSTART.md#codex) uses `--codex-auto` for local threads, including Git replicas. It checks the existing private interpreter below once at startup. When available, notices go to the active turn or wake the idle thread. Otherwise `CODEX_QUEUE_ONLY` reports that notices will wait until idle. An invalid target stops startup. No automatic installation or settings changes.
