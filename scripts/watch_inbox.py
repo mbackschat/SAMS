@@ -454,6 +454,9 @@ def watch(root, args, hook, binding=None):
         if args.after_state:
             from mailbox_store import configuration, require
             monitors, store = resume_monitors(root, args.recipient)
+            if args.notify and args.notify.resolve() == Path(__file__).resolve().with_name("notify_codex.py"):
+                hook = [hook] if isinstance(hook, str) else hook
+                hook.extend(["--exchange-id", store.exchange_id])
             if args.notice_json:
                 require(store.cfg["storage"] != "remote", "Notice streams require local storage")
                 hook = stream_notice

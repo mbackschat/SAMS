@@ -2,7 +2,9 @@
 
 from contextlib import redirect_stderr
 import io
+import json
 import os
+from pathlib import Path
 import shlex
 import subprocess
 import sys
@@ -11,10 +13,54 @@ import uuid
 from unittest.mock import MagicMock, patch
 
 import codex_watch
+import notify_codex
+import watch_inbox
 from test_mailbox import Exchange
 
 
 class GuardTests(Exchange):
+    def test_check_during_turn_lookup_suppresses_steer_and_idle_fallback(self):
+        for status in ("inProgress", "completed"):
+            with self.subTest(status=status):
+                self.action("send", "--subject", status, "--to", "b", who="a", body=b"payload")
+                job = MagicMock()
+                job.poll.return_value = None
+                client = MagicMock()
+                def receive(timeout):
+                    request = json.loads(client.send.call_args.args[0])
+                    if request["id"] == 2:
+                        self.action("take")
+                        turn = dict(id="current", status=status, itemsView="notLoaded")
+                        return json.dumps(dict(id=2, result=dict(data=[turn])))
+                    return json.dumps(dict(id=request["id"], result=dict(turnId="current")))
+                client.recv.side_effect = receive
+                env = dict(self.env, MAILBOX_CODEX_THREAD_ID=self.thread)
+                with patch.dict(os.environ, env, clear=True), patch.object(codex_watch, "connect_local", return_value=client), \
+                        patch.object(notify_codex.subprocess, "run") as queue:
+                    queue.return_value = subprocess.CompletedProcess([], 0, "queued", "")
+                    codex_watch.dispatch(self.store, {"a": self.log.stat().st_size}, job)
+                self.assertNotIn("turn/steer", str(client.send.call_args_list))
+                queue.assert_not_called()
+
+    def test_manual_check_after_scan_before_queue_verifies_the_processed_prefix(self):
+        self.action("send", "--subject", "ping", "--to", "b", who="a", body=b"payload")
+        env = dict(self.env, MAILBOX_CODEX_THREAD_ID=self.thread)
+        command = ["--root", str(self.root), "--recipient", "b", "--after-state", "--once",
+                   "--notify", str(Path(notify_codex.__file__))]
+        def delayed_hook(hook, *args):
+            self.action("take")
+            with patch.object(notify_codex.subprocess, "run") as queue:
+                queue.return_value = subprocess.CompletedProcess([], 0, "queued", "")
+                if isinstance(hook, str):
+                    hook = [hook]
+                self.assertEqual(notify_codex.main([*hook[1:], *args]), 0)
+                queue.assert_not_called()
+                self.log.write_bytes(b"!" + self.log.read_bytes()[1:])
+                self.assertEqual(notify_codex.main([*hook[1:], *args]), 1)
+                queue.assert_not_called()
+        with patch.dict(os.environ, env, clear=True), patch.object(watch_inbox, "run_hook", side_effect=delayed_hook):
+            self.assertEqual(watch_inbox.main(command), 0)
+
     def setUp(self):
         super().setUp()
         self.thread = str(uuid.uuid4())

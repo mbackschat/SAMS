@@ -205,6 +205,25 @@ class MultiHistoryTests(MultiDeliveryTests):
 
 
 class MultiWatcherTests(Team):
+    def test_codex_suppresses_only_fully_processed_batches_from_the_same_exchange(self):
+        import notify_codex
+        self.send("a")
+        self.action("take")
+        self.send("c")
+        counts = {sender: self.stream(sender).stat().st_size for sender in ("a", "c")}
+        args = ["--streams", str(self.root / "inboxes/b"), json.dumps(counts), "--exchange-id"]
+        exchange = json.loads((self.root / "state/exchange/config.json").read_text())["exchangeId"]
+        env = dict(MAILBOX_CODEX_THREAD_ID="01234567-89ab-4cde-8012-3456789abcde")
+        with patch.dict(os.environ, env, clear=True), patch.object(notify_codex.subprocess, "run") as queue:
+            queue.return_value = subprocess.CompletedProcess([], 0, "queued", "")
+            self.assertEqual(notify_codex.main([*args, "another"]), 1)
+            queue.assert_not_called()
+            self.assertEqual(notify_codex.main([*args, exchange]), 0)
+            queue.assert_called_once()
+            self.assertIn("NEW\t1", self.action("check"))
+            self.assertEqual(notify_codex.main([*args, exchange]), 0)
+            queue.assert_called_once()
+
     def test_notice_stream_revokes_old_check_after_stop_or_replacement(self):
         import select
         self.send("a")

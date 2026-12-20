@@ -65,11 +65,14 @@ On a batch, SAMS requests only the latest turn with items omitted from the verif
 | Watcher output | Meaning |
 |---|---|
 | `CODEX_STEER_ACCEPTED` | Codex accepted the notice for the expected turn. No second queue call. |
+| `CODEX_ALREADY_PROCESSED` | Intake already covered every changed stream. The adapter skipped submission. |
 | `CODEX_ACTIVE_UNAVAILABLE` | Local preflight failed. Check the subsequent queue result. |
 | `CODEX_QUEUE_RETURNED_OK` | The CLI accepted a queued notice. Check `reason` for `queue-only`, `no-turn`, the turn status (e.g. `turn-interrupted`), `steer-rejected` with its code, or a `preflight` failure class. The notice can wait until idle. |
 | `INBOX_CHANGED` | The watcher finished the hook for this batch. Match counts with the timestamped adapter result. |
 
-None proves intake. Compare with `PROCESSED` in your own status. For uncertain submission the watcher stops without a second attempt. In a disposable Codex 0.177.4 test, a queued notice survived interruption but reached the model only after the next owner turn finished. Check once after an interruption before continuing work.
+With `--after-state`, the adapter checks intake just before steering or queueing. It skips a notice only when verified log prefixes cover the whole batch. A concurrent check can still finish after this decision. Codex acceptance alone never proves intake. Compare with `PROCESSED` or `THROUGH` in your own status.
+
+For uncertain submission the watcher stops without a second attempt. In a disposable Codex 0.177.4 test, a queued notice survived interruption but reached the model only after the next owner turn finished. Check once after an interruption before continuing work.
 
 The [busy-turn regression](../../scripts/test_codex_busy.py) exercises Codex 0.177.4 with a local model simulator. This optional adapter depends on the experimental app server and its Unix socket layout. Recheck after Codex upgrades.
 
@@ -110,7 +113,7 @@ On a mode change stop only your own verified job, confirm `stopped`, then restar
 
 Keep the managed job’s execution `session_id` and check it with `write_stdin` (see [escalated watchers](#escalated-watchers-and-ps)). A short-lived launcher is unsuitable as `--owner-pid`. Check at safe boundaries, honor pauses and use [routine checks](../PLAYBOOK.md#routine-checks). Report wake-up as configured until the intended idle thread actually receives a notice. A successful `codex queue --help` cannot prove server access.
 
-For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-state` with `--after <PROCESSED_BYTES>` using the recorded count.
+For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-state` with `--after <PROCESSED_BYTES>` using the recorded count and use `--notify scripts/notify_codex.py` instead of `--codex-auto`.
 
 `--resume` needs a running local daemon. For a separately authorized remote Codex server, replace `--codex-auto` with `--notify scripts/notify_codex.py`, omit the two `-u` options and use the verified `MAILBOX_CODEX_REMOTE` endpoint. Optional `MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV` names the environment variable holding the token. Never put the token itself there.
 

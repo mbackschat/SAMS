@@ -61,7 +61,7 @@ def response(client, number):
     raise TimeoutError
 
 
-def steer(thread, notice, connection=None):
+def steer(thread, notice, connection=None, *, processed=None):
     """Return None on acceptance or a safe reason to use the idle queue."""
     submitted = False
     try:
@@ -86,6 +86,8 @@ def steer(thread, notice, connection=None):
             turn = turns[0]["id"]
             if not turn or turns[0]["itemsView"] != "notLoaded":
                 raise ValueError
+            if processed and processed():
+                return "processed"
             # The turn may finish between lookup and submission. Never address a successor.
             submitted = True
             send("turn/steer", dict(threadId=thread, expectedTurnId=turn,
@@ -96,12 +98,36 @@ def steer(thread, notice, connection=None):
             if reply["result"]["turnId"] != turn:
                 raise ValueError
             return None
+    except IntakeError:
+        raise
     except Exception as error:
         # A dropped connection after send can mean the server accepted the notice.
         if submitted:
             raise RuntimeError("Codex steer outcome uncertain. Inspect the target session before retrying.") from error
         print(f"CODEX_ACTIVE_UNAVAILABLE\t{type(error).__name__}\tusing idle queue", flush=True)
         return "preflight-" + type(error).__name__
+
+
+class IntakeError(RuntimeError):
+    """An invalid local record cannot be resolved by falling back to the queue."""
+
+
+def covered(store, counts):
+    """Suppress a batch only if every observed stream has a verified intake prefix."""
+    from mailbox_store import load_current, read, verified_prefix
+    if not counts:
+        return True
+    state = load_current(store.root, store.who, store.exchange_id)
+    store.refresh()
+    boundaries = store.boundaries(state)
+    complete = True
+    for sender, size in counts.items():
+        boundary = boundaries.get(sender)
+        if boundary is None or boundary["through"] < size:
+            complete = False
+        else:
+            verified_prefix(boundary, read(store.inbox(sender)))
+    return complete
 
 
 def check_prefix(log, count):
@@ -136,6 +162,7 @@ def main(argv=None, *, connection=None, preview_bytes=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--context-check", help=argparse.SUPPRESS)
     parser.add_argument("--if-watcher", help=argparse.SUPPRESS)
+    parser.add_argument("--exchange-id", help=argparse.SUPPRESS)
     parser.add_argument("--active", action="store_true", help="Notify the active turn of this local session when available")
     parser.add_argument("--streams", action="store_true", help="Receive an inbox path and JSON byte counts by sender")
     parser.add_argument("path", type=Path)
@@ -153,6 +180,19 @@ def main(argv=None, *, connection=None, preview_bytes=None):
         return 1
 
     root = inbox.parent.parent
+
+    def processed():
+        if args.exchange_id is None:
+            return False
+        from mailbox_store import Store, configuration, require
+        try:
+            store = Store(root, inbox.name, configuration(root))
+            require(store.exchange_id == args.exchange_id, "Changed exchange")
+            counts = json.loads(args.counts) if args.streams else {store.pair_peer: int(args.counts)}
+            return covered(store, counts)
+        except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
+            raise IntakeError(f"Cannot verify Codex notice against intake: {error}") from error
+
     protocol = root / "docs/COMMUNICATION.md"
     if not protocol.is_file():
         protocol = root / "COMMUNICATION.md"
@@ -179,9 +219,12 @@ def main(argv=None, *, connection=None, preview_bytes=None):
         print(f"{event}\t{stamp}\t{args.counts}{detail}\tintake unconfirmed", flush=True)
 
     try:
-        reason = steer(thread, notice, connection) if args.active else "queue-only"
+        reason = steer(thread, notice, connection, processed=processed) if args.active else "queue-only"
         if reason is None:
             report("CODEX_STEER_ACCEPTED")
+            return 0
+        if reason == "processed" or processed():
+            print(f"CODEX_ALREADY_PROCESSED\t{args.counts}", flush=True)
             return 0
     except RuntimeError as error:
         print(error, file=sys.stderr)

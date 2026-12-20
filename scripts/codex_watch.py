@@ -19,8 +19,8 @@ if __name__ == "__main__" and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from mailbox_entries import PREVIEW_SIZES
-from mailbox_store import Store, configuration, load_current, require, safe
-from notify_codex import active_target, connect_local, main as notify
+from mailbox_store import Store, configuration, require, safe
+from notify_codex import active_target, connect_local, covered, main as notify
 from watch_inbox import participant_id, watcher_status
 
 
@@ -58,16 +58,9 @@ def dispatch(store, counts, job, generation=None, *, preview_bytes=None):
             sender, = counts
             target = [str(store.inbox(sender)), str(counts[sender])]
         guard = ["--if-watcher", generation] if generation else []
-        require(not notify(["--active", *guard, *target], connection=connection, preview_bytes=preview_bytes),
+        require(not notify(["--active", "--exchange-id", store.exchange_id, *guard, *target],
+                           connection=connection, preview_bytes=preview_bytes),
                 "Inspect the target before restarting")
-
-
-def covered(store, counts):
-    if not counts:
-        return True
-    store.refresh()
-    boundaries = store.boundaries(load_current(store.root, store.who, store.exchange_id))
-    return all((boundaries.get(sender) or {}).get("through", 0) >= size for sender, size in counts.items())
 
 
 class WatcherStalled(TimeoutError):
