@@ -50,7 +50,7 @@ def resolve_reply(store, args):
     return thread
 
 
-def prepare(store, args, source, mid, stamp, thread):
+def prepare(store, args, source, mid, stamp, thread, *, retry=False):
     subject = args.subject
     require(subject.strip() and subject.isprintable(), "Invalid subject")
     message = mid + ".md"
@@ -82,7 +82,17 @@ def prepare(store, args, source, mid, stamp, thread):
     if links:
         headers.append("- Attachments: " + " ".join(links))
     body = source.read() if remaining is None else source.read(remaining + 1)
-    require(body.decode().strip(), "A Markdown body is required")
+    text = body.decode()
+    require(text.strip(), "A Markdown body is required")
+    if not retry and store.cfg["storage"] in ("remote", "sync"):
+        attached = {path.absolute() for path in args.attach}
+        base = re.escape(str(store.root))
+        refs = re.finditer(rf"""(?:^|[\s(\["'`<])(?:{base}/|(?:\.\.?/)*)material/([\w./-]+)""", text)
+        for match in refs:
+            relative = match[1].rstrip(".")
+            require(store.root / "material" / relative in attached,
+                    "Local material reference. Use --attach with the exact approved file or remove the path. "
+                    "See docs/COMMUNICATION.md#exchange-material")
     files[message] = ("\n".join(headers) + "\n\n").encode() + body
     if remaining is not None:
         require(len(files[message]) <= remaining and len(index.encode()) <= 16384,
@@ -190,7 +200,7 @@ def send(store, args, source):
     require(not prior or prior.get("status") != "cancelled", "ID was cancelled")
     require(not prior or store.destination(prior) == args.to, "Retry recipient mismatch")
     stamp = prior["stamp"] if prior else now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    line, files = prepare(store, args, source, mid, stamp, thread)
+    line, files = prepare(store, args, source, mid, stamp, thread, retry=bool(prior))
     hashes = {name: digest(data) for name, data in files.items()}
     path = log.parent / (mid + ".md")
     if prior:

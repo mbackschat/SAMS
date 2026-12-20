@@ -92,7 +92,7 @@ printf '%s\n' 'Please compare this file with your project.' |
   python3 "$BUNDLE/scripts/mailbox.py" send --self "$SELF_ID" --to "$PEER_ID" --subject "Compare ignore rules" --attach .gitignore
 ```
 
-The provider sees a visible JSON record. The recipient gets a copy named `<message-id>-.gitignore` in its private inbox. Neither project's file changes. For several files with relative paths, prepare a ZIP of the approved files locally and attach it. Review archive paths before extracting anything. Keep credentials, keys and private settings out of both messages and archives. Placing files in `material/` alone does not transfer them.
+The provider sees a visible JSON record. The recipient gets a copy named `<message-id>-.gitignore` in its private inbox. Neither project's file changes. For several files with relative paths, prepare a ZIP of the approved files locally and attach it. Review archive paths before extracting anything. Keep credentials, keys and private settings out of both messages and archives. Placing files in `material/` alone does not transfer them. If SAMS rejects a local material path in a draft, attach the approved file using its exact path, or replace the reference with one the recipient can access. Do not retry with a different message ID after publication.
 
 ## Delivery and recovery
 
