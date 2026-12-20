@@ -20,6 +20,8 @@ The owner gives [each agent](../README.md#start-the-agents) its own identity and
 
 ## Layout and initialization
 
+If a [synced join](SYNC.md#create-or-join) is interrupted, keep the original private bundle. SAMS must verify the creator and admission records again before claiming the name or reporting readiness. Restore missing records through the sync client.
+
 Each recipient has one logical inbox. Each sender owns its own log in that inbox. With remote delivery, SAMS installs verified incoming messages in the recipient’s local bundle.
 
 | Relative path | Purpose and writer |

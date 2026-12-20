@@ -228,6 +228,61 @@ class Membership(unittest.TestCase):
             self.add("c")
         self.assertEqual(configuration(self.a)["participants"], ["a", "b"])
 
+    def test_interrupted_join_verifies_creator_and_admission_before_claim(self):
+        self.setup(self.a)
+        token = self.add("c")
+        for kind in ("claim", "roster"):
+            for damage in ("missing", "changed"):
+                with self.subTest(kind=kind, damage=damage):
+                    folder = self.base / (kind + "-" + damage)
+                    shutil.copytree(self.folder, folder)
+                    root = self.directory(folder.name + "-bundle")
+                    with patch.object(members, "publish", side_effect=InterruptedError), self.assertRaises(InterruptedError):
+                        self.setup(root, "c", token, folder)
+                    original = configuration(root)
+                    path = next(folder.glob(kind + "-*"))
+                    if damage == "missing":
+                        path.unlink()
+                    else:
+                        path.write_bytes(b"{}")
+                    with self.assertRaises(ValueError):
+                        self.setup(root, "c", token, folder)
+                    self.assertEqual(configuration(root), original)
+                    self.assertFalse(list(folder.glob(members.claim_prefix("c") + "*")))
+
+    def test_interrupted_join_accepts_a_later_verified_addition(self):
+        self.setup(self.a)
+        token = self.add("c")
+        with patch.object(members, "publish", side_effect=InterruptedError), self.assertRaises(InterruptedError):
+            self.setup(self.b, "c", token)
+        original = configuration(self.b)
+        latest = self.add("d")
+        self.assertEqual(latest, self.setup(self.b, "c", token))
+        self.assertEqual(configuration(self.b)["client"], original["client"])
+
+    def test_join_rechecks_creator_and_admission_after_publishing_claim(self):
+        self.setup(self.a)
+        token = self.add("c")
+        publish = members.publish
+        for kind in ("claim", "roster"):
+            folder = self.base / kind
+            shutil.copytree(self.folder, folder)
+            path = next(folder.glob(kind + "-*"))
+            saved = path.read_bytes()
+            root = self.directory(folder.name + "-bundle")
+
+            def race(*args):
+                publish(*args)
+                path.unlink()
+
+            with self.subTest(kind=kind):
+                with patch.object(members, "publish", race), self.assertRaises(ValueError):
+                    self.setup(root, "c", token, folder)
+                self.assertFalse(configuration(root)["ready"])
+                path.write_bytes(saved)
+                self.assertEqual(token, self.setup(root, "c", token, folder))
+                self.assertEqual(len(list(folder.glob(members.claim_prefix("c") + "*"))), 1)
+
     def test_interrupted_publications_retry_original_bytes(self):
         publish = members.publish
 

@@ -100,16 +100,18 @@ def follow(cfg, files, issues):
                 raise ValueError("Unexpected manifest or roster copy. Preserve and inspect both versions.")
     for revision, record in enumerate(cfg["revisions"], 1):
         name = seen.pop(revision, None)
-        if name is None:
-            issues.append("SYNC_PENDING\tMissing previously verified roster revision")
-        else:
+        data = None
+        if name is not None:
             require(name.endswith(record["hash"] + ".json"), "Roster revision changed")
             try:
                 data = metadata(cfg, files, name)
             except OSError:
-                issues.append("SYNC_PENDING\tPreviously verified roster revision unavailable")
-            else:
-                require(digest(data) == record["hash"], "Roster record changed")
+                pass
+        if data is None:
+            require(cfg["ready"], "Wait for the approved roster before joining")
+            issues.append("SYNC_PENDING\tPreviously verified roster revision unavailable")
+        else:
+            require(digest(data) == record["hash"], "Roster record changed")
     if issues:
         return cfg
     while seen:
@@ -194,6 +196,8 @@ def refresh(root, cfg, files, *, persist=True):
     issues = []
     updated = follow(cfg, files, issues)
     claims = writers(updated, files, issues)
+    if cfg["joining"] and not cfg["ready"]:
+        require(cfg["creator"] in claims, "Wait for the creator's verified writer declaration")
     updated = dict(updated, claims={**updated["claims"], **claims})
     if persist and updated != cfg:
         save(root, updated)
@@ -269,10 +273,16 @@ def setup(root, args):
         cfg = new_config(args.who, folder, files, participants=args.participants)
     initialize(root, cfg["participants"], remote=cfg)
     if not cfg["ready"]:
-        if not cfg["joining"] and "manifest.json" not in files:
-            require(not files, "Sync folder is no longer empty")
-            publish(root, folder, "manifest.json", manifest(cfg))
-        require(read_record(folder, "manifest.json", LIMIT) == manifest(cfg), "Sync manifest changed")
+        if cfg["joining"]:
+            # A setup marker preserves the writer ID, but the provider can lose
+            # the declaration or admission between attempts to publish it.
+            files = inventory(folder)
+            cfg, _, _ = refresh(root, cfg, files, persist=False)
+        else:
+            if "manifest.json" not in files:
+                require(not files, "Sync folder is no longer empty")
+                publish(root, folder, "manifest.json", manifest(cfg))
+            require(read_record(folder, "manifest.json", LIMIT) == manifest(cfg), "Sync manifest changed")
         claim = declaration(cfg, args.who, cfg["client"])
         prefix = claim_prefix(args.who)
         name = prefix + digest(claim) + ".json"
