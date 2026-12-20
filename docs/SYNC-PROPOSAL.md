@@ -44,6 +44,14 @@ After the timeout, Terminal read the pinned greeting with `cat`. The original Co
 
 On the sending Mac, both Unicode normalizations (NFC and NFD) of the localized folder name identified the same file. The probe verified identical bytes through both paths. This check covers the sender only.
 
+### Concurrent OneDrive reads
+
+For a new greeting under the same pinned folder, two Python 3.15.3 processes on the receiver started waiting before publication. One ran in the normal Codex sandbox and the other with scoped approval. Both saw the same file metadata and reported `errno 1` during file access. Neither verified the contents within its 600-second deadline. No one opened the file manually.
+
+Both readers saw `dataless` clear about 60 seconds after the first denial. Access still failed at their deadlines, 474 and 477 seconds later. Scoped approval made no observable difference. The flag change alone cannot establish when the bytes became readable or which layer denied access.
+
+### Recommendation
+
 One ownCloud success gives no reliability estimate. OneDrive failed unattended delivery in both configurations. Pinning alone did not establish read access. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
 
 ## Decision criteria
