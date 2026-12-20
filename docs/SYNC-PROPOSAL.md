@@ -39,6 +39,7 @@ Recommend full local availability for just the conversation directory. Avoid cha
 | ownCloud 6.0.1 and 5.3.2 | All four files verified without intervention. The sample and reply took 59.86 seconds together after the handshake. An earlier direct write needed manual intervention. Both file age and publication method changed, so the improvement cannot be attributed to either alone. |
 | OneDrive 26.213 and 26.228, online-only greeting | The receiver saw the greeting as an online-only file. The probe reported `errno 1` and timed out after 600 seconds without verifying its bytes. The first probe could not identify which operation failed. |
 | Same OneDrive clients, [folder pinned on both Macs](SYNC-PROBE.md#onedrive-on-mac-and-windows) | The sender reported the new 47-byte greeting uploaded. The peer read its metadata and saw `dataless` clear. File access still failed with `errno 1` despite command approval. Both probes timed out after 600 seconds before any sample transfer. |
+| Same pinned folder after the [Finder and Terminal checks](#finder-and-terminal-on-the-receiving-mac) | A new trial verified all four files without manual downloads. The peer reported `REPLIED` and the coordinator reported `PASS`. The two 64 KiB payloads took 9.17 seconds together after the handshake. |
 
 After the timeout, Terminal read the pinned greeting with `cat`. The original Codex session then read it with `cat` and Python 3.15.3 without additional approval. Python used the same binary open and 48-byte read as the probe and returned all 47 bytes. The failed probe did not record its interpreter. Timing, process, prior access and approval context differed, so the earlier denial remains unexplained. No fresh Codex session participated on the receiving Mac.
 
@@ -62,11 +63,13 @@ After a Finder drag into Terminal, the newer greeting became readable by exact p
 
 After the owner dragged the pinned parent into Terminal, a new Terminal window could list both directories and read the greeting using the same typed paths that had failed earlier. [Apple describes how drag and drop can grant access to selected items](https://developer.apple.com/videos/play/wwdc2019/701/?time=1460). This observation covers existing files in Terminal. Test the agent separately and repeat with a fresh arrival before relying on unattended access.
 
-The existing Codex session then listed both directories and read the same greeting under normal sandbox permissions. This result covers the previously accessed greeting only.
+The existing Codex session then listed both directories and read the same greeting under normal sandbox permissions. The sender published a new 47-byte greeting in a new subdirectory of the same pinned parent. Finder showed the [checkmark and cloud together](SYNC-PROBE.md#onedrive-on-mac-and-windows). Prompted by the owner, the same agent listed the new directory and returned the expected greeting on its first attempt without elevation or manual download.
+
+The next trial tested both directions. The peer reported a scheduling warning from `nice` and a separate `Operation not permitted` from the probe during normal preflight. The probe did not identify the failing operation. Both Macs used scoped approval for the successful run. The peer joined once. No one changed settings or downloaded files manually. Automatic wake-up, offline availability and access in a fresh session remain unverified.
 
 ### Recommendation
 
-One ownCloud success gives no reliability estimate. OneDrive failed unattended delivery in both configurations. Pinning alone did not establish read access. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
+One successful round trip per provider gives no reliability estimate. Pinning alone did not establish OneDrive read access. Verify both a fresh arrival and publication from the intended agent session. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
 
 ## Decision criteria
 
