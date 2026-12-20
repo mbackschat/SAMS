@@ -1,0 +1,228 @@
+"""Bounded access to a flat directory replicated by a desktop sync client.
+
+Run nice -n 10 python3 -B -m unittest discover -s scripts -p test_sync_io.py
+on macOS and Linux to exercise each platform's exclusive rename with a race.
+The tests use disposable directories and cannot prove provider replication.
+"""
+
+from concurrent.futures import Future
+from contextlib import contextmanager
+import ctypes
+import errno
+import os
+import re
+import secrets
+import stat
+import sys
+import threading
+import time
+
+
+TIMEOUT = 2.0
+_active = {}
+_guard = threading.Lock()
+
+
+def _bounded(key, operation):
+    """Keep provider stalls out of local locks. Callers must tolerate a late rename."""
+    deadline = time.monotonic() + TIMEOUT
+    result = Future()
+
+    def run():
+        try:
+            result.set_result(operation(deadline))
+        except Exception as error:
+            result.set_exception(error)
+        finally:
+            with _guard:
+                del _active[result]
+
+    # A provider may block even in stat(). Pool threads would hold up interpreter
+    # shutdown. Cap stuck daemon threads and never pile retries onto a stalled path.
+    worker = threading.Thread(target=run, daemon=True)
+    with _guard:
+        if len(_active) >= 8 or any(path == key and end <= time.monotonic() for path, end in _active.values()):
+            raise TimeoutError("Sync provider still busy. Check local availability.")
+        _active[result] = key, deadline
+        try:
+            worker.start()
+        except Exception:
+            del _active[result]
+            raise
+    worker.join(TIMEOUT)
+    if not result.done() or time.monotonic() >= deadline:
+        raise TimeoutError("Sync provider timed out. Check local availability.")
+    return result.result()
+
+
+def _validate(name):
+    if (len(name) > 200 or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*\.json", name)
+            or re.fullmatch(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])\.json", name)):
+        raise ValueError("Unsafe sync record name")
+
+
+@contextmanager
+def _directory(path):
+    if not path.is_absolute() or ".." in path.parts:
+        raise ValueError("Choose an absolute sync path without traversal")
+    # Anchor every lookup to an opened directory, including the final move.
+    flags = os.O_DIRECTORY | os.O_NOFOLLOW
+    search = getattr(os, "O_PATH", getattr(os, "O_SEARCH", os.O_RDONLY))
+    fd = os.open("/", flags | search)
+    parents = set()
+    try:
+        for index, component in enumerate(path.parts[1:], 1):
+            info = os.fstat(fd)
+            parents.add((info.st_dev, info.st_ino))
+            access = os.O_RDONLY if index == len(path.parts) - 1 else search
+            try:
+                child = os.open(component, flags | access, dir_fd=fd)
+            except OSError as error:
+                if error.errno in (errno.ENOTDIR, errno.ELOOP):
+                    raise ValueError("Expected directories without links") from error
+                raise
+            os.close(fd)
+            fd = child
+        yield fd, parents
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def _pair(root, folder):
+    with _directory(root) as (src, ancestors), _directory(folder) as (dst, parents):
+        private, shared = os.fstat(src), os.fstat(dst)
+        if (os.path.samestat(private, shared) or (private.st_dev, private.st_ino) in parents
+                or (shared.st_dev, shared.st_ino) in ancestors):
+            raise ValueError("Keep the sync folder and private bundle separate")
+        if private.st_dev != shared.st_dev:
+            raise OSError(errno.EXDEV, "Keep private staging and sync folder on the same filesystem")
+        yield src, dst
+
+
+def check_folder(root, folder):
+    def check(deadline):
+        with _pair(root, folder):
+            _rename_api()
+
+    _bounded(folder, check)
+
+
+def _signature(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size,
+            info.st_mtime_ns, info.st_ctime_ns, getattr(info, "st_flags", 0))
+
+
+def folder_signature(folder):
+    """Return a cheap hint for idle scans. File content can change without altering this."""
+    def inspect(deadline):
+        with _directory(folder) as (fd, _):
+            return _signature(os.fstat(fd))
+
+    return _bounded(folder, inspect)
+
+
+def inventory(folder):
+    """Include placeholders and conflict copies. An empty tuple cannot validate a cache hit."""
+    def scan(deadline, *, metadata=True):
+        with _directory(folder) as (fd, _):
+            result = dict.fromkeys(os.listdir(fd), ())
+            result.pop(".DS_Store", None)
+            if metadata:
+                for name in result:
+                    if time.monotonic() >= deadline:
+                        break
+                    try:
+                        result[name] = _signature(os.stat(name, dir_fd=fd, follow_symlinks=False))
+                    except OSError:
+                        continue
+            return result
+
+    try:
+        return _bounded((folder, "metadata"), scan)
+    except TimeoutError:
+        # A single stalled stat must not prevent discovery on unrelated routes.
+        return _bounded(folder, lambda deadline: scan(deadline, metadata=False))
+
+
+def _read(fd, name, limit):
+    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError("Expected a regular sync record without links")
+    if info.st_size > limit:
+        raise ValueError("Oversized sync record")
+    with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd), "rb") as handle:
+        before = os.fstat(handle.fileno())
+        if not os.path.samestat(info, before) or before.st_nlink != 1 or before.st_size > limit:
+            raise OSError("Sync record replaced before read")
+        data = handle.read(before.st_size + 1)
+        after = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        if len(data) != before.st_size or _signature(before) != _signature(after):
+            raise OSError("Sync record changed during read")
+        return data
+
+
+def read_record(folder, name, limit):
+    _validate(name)
+    if limit < 0:
+        raise ValueError("Invalid size limit")
+
+    def read(deadline):
+        with _directory(folder) as (fd, _):
+            return _read(fd, name, limit)
+
+    return _bounded(folder / name, read)
+
+
+def _rename_api():
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin" and hasattr(libc, "renameatx_np"):
+        return libc.renameatx_np, 4  # Darwin sys/stdio.h RENAME_EXCL
+    if sys.platform == "linux" and hasattr(libc, "renameat2"):
+        return libc.renameat2, 1  # Linux renameat2(2) RENAME_NOREPLACE
+    raise OSError(errno.ENOTSUP, "Exclusive rename unavailable")
+
+
+def _move(src, temp, dst, name):
+    rename, flags = _rename_api()
+    if rename(src, os.fsencode(temp), dst, os.fsencode(name), flags):
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
+
+
+def publish(root, folder, name, data):
+    """Stage privately and atomically expose the closed file without replacing a winner."""
+    _validate(name)
+
+    def write(deadline):
+        with _pair(root, folder) as (src, dst):
+            # A suffix placeholder is an existing provider record under a
+            # different local name. Wait for hydration before attempting repair.
+            for suffix in (".ownCloud", ".owncloud"):
+                try:
+                    os.stat(name + suffix, dir_fd=dst, follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                raise OSError("Sync placeholder present. Keep the folder available locally.")
+            temp = ".sams-" + secrets.token_hex(16)
+            fd = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=src)
+            try:
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(data)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Sync publication timed out before rename")
+                try:
+                    _move(src, temp, dst, name)
+                except FileExistsError:
+                    if _read(dst, name, len(data)) != data:
+                        raise ValueError("Conflicting sync record")
+                os.fsync(dst)
+            finally:
+                try:
+                    os.unlink(temp, dir_fd=src)
+                except FileNotFoundError:
+                    pass
+
+    _bounded(folder / name, write)
