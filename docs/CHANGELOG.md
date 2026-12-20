@@ -2,6 +2,16 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.9.0 — 2026-12-20
+
+- Remote Git watchers wait 3 seconds between syncs during active exchanges, then back off to 10 and 30 seconds. A new local send can shorten the idle wait. Re-arming a watcher preserves an explicit polling interval.
+- Run `python3 scripts/mailbox.py doctor --self "$SELF_ID"` in the agent session to check temporary writes and configured Git read access without sending a message. The playbook explains how to resolve permission failures.
+- The setup skill offers Review, Collaboration and Integration role templates. The initiator prints invitations for you to paste. You decide what work to request.
+- Codex can use active-turn notices automatically when the private SAMS environment is available. It skips notices already covered by verified intake. Supervised watchers can request larger previews in the printed check command. Message content stays out of notifications.
+- Pi and OpenCode can stop monitoring one shared folder while other conversations continue. Delivery notices print the intake command on its own line.
+
+Stop watchers and writers before updating the scripts and guides. Refresh the setup skill and any private supervision source, then resume monitoring from the owning sessions. No exchange data migration is needed.
+
 ## 1.8.0 — 2026-12-18
 
 - Supervised Codex watchers now use standard macOS scheduling. This fixes a failure under load where the watcher and its replacement could both miss their heartbeat deadlines. Stall logs include the UTC time, PID and startup or scan phase. Delivery timeouts require reconciliation.
