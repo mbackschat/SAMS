@@ -14,6 +14,19 @@ from test_mailbox import Exchange
 
 
 class CodexJoinTests(Exchange):
+    def test_auto_delivery_never_falls_back_to_another_thread_or_remote_server(self):
+        thread = "01234567-89ab-4cde-8012-3456789abcde"
+        env = dict(HOME=str(self.root), CODEX_THREAD_ID=thread, MAILBOX_CODEX_THREAD_ID=thread)
+        watcher = Path(__file__).with_name("watch_inbox.py")
+        for override in (dict(CODEX_THREAD_ID=""), dict(MAILBOX_CODEX_THREAD_ID="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+                         dict(MAILBOX_CODEX_REMOTE="unix:///tmp/stale.sock"), dict(MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV="OLD")):
+            with self.subTest(override=override):
+                result = subprocess.run([sys.executable, "-B", str(watcher), "--root", str(self.root), "--recipient", "b",
+                                         "--after-state", "--codex-auto", "--once"], env=dict(env, **override),
+                                        text=True, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, 2, result)
+                self.assertIn("exact local Codex thread", result.stderr)
+
     def test_quickstart_wakes_only_the_current_local_thread_and_resumes_after_intake(self):
         source = Path(__file__).resolve().parents[1]
         guide = (source / "docs/runtimes/QUICKSTART.md").read_text()
@@ -25,7 +38,7 @@ class CodexJoinTests(Exchange):
         fake.chmod(0o755)
         record = self.root / "queue-args"
         thread = "01234567-89ab-4cde-8012-3456789abcde"
-        env = dict(SELF_ID="b", PATH=os.pathsep.join((str(self.root), str(Path(sys.executable).parent), os.defpath)),
+        env = dict(SELF_ID="b", HOME=str(self.root), PATH=os.pathsep.join((str(self.root), str(Path(sys.executable).parent), os.defpath)),
                    MAILBOX_CODEX_THREAD_ID="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
                    MAILBOX_CODEX_REMOTE="unix:///tmp/stale.sock", MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV="OLD_TOKEN")
 
@@ -37,6 +50,8 @@ class CodexJoinTests(Exchange):
         env["CODEX_THREAD_ID"] = thread
         result = poll()
         self.assertEqual(result.returncode, 0, result)
+        self.assertIn("CODEX_QUEUE_ONLY", result.stderr)
+        self.assertIn("reason=queue-only", result.stdout)
         self.assertTrue(record.exists(), "Codex printed a notice but never queued it")
         args = record.read_text().splitlines()
         self.assertEqual(args[:4], ["queue", "--thread", thread, "--message"])

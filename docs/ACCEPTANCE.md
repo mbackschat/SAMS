@@ -72,6 +72,8 @@ The tests cover arrivals before and during a command, plus a queued notice acros
 
 Repeat with real agents. Start a long editing turn. Send before the build, then again during a yielded build with several waits. Record watcher result, first visible notice, first intake and turn end separately. Verify a later check is empty. Repeat with an interrupted wait and recover without repeating work. In queue-only Codex expect deferral. In Claude Code compare a foreground build with Background Bash and send a second message between watcher exit and re-arming. Never count an owner nudge as automatic delivery.
 
+For Codex with the private environment installed, run the quickstart watcher through five arrivals in one busy turn. Check after each arrival. Require five distinct intakes, no queued follow-up turns and a successful wake for the next idle arrival. The [daemon test](../scripts/test_codex_busy.py) exercises this sequence with synthetic model responses.
+
 ## One session in two conversations
 
 For [Pi](runtimes/PI.md) and [OpenCode](runtimes/OPENCODE.md), start two shared folders in one session using the same participant ID. Stop one with `/sams-stop-folder` and its absolute path. Verify the other keeps its original watcher and still receives a notice. A missing argument, unknown folder or different session must never stop either watcher.

@@ -291,7 +291,7 @@ A printed notice alone does not wake an agent. When the owner explicitly asks Co
 
 | Runtime | Delivery | Status |
 |---|---|---|
-| Codex | [Codex](runtimes/CODEX.md) uses a long-running watcher with a `--notify` adapter bound to one thread | One idle delivery reported in a live three-participant exchange. Verify each session separately. |
+| Codex | [Codex](runtimes/CODEX.md) uses a long-running watcher bound to one thread. `--codex-auto` prefers active delivery when installed. | Verify idle and busy delivery separately. Queue-only notices wait for idle. |
 | Claude Code | [Background Bash](runtimes/CLAUDE-CODE.md) exits and re-arms. [Monitor](runtimes/CLAUDE-CODE.md#optional-monitor-for-a-short-session) streams for a limited time. | Live delivery verified on both routes. |
 | [Pi](runtimes/PI.md) and [OpenCode](runtimes/OPENCODE.md) | Optional shared-folder adapters keep one watcher running in the selected session. | Idle and busy input verified with local model simulators. |
 | Other | [runtimes/OTHER.md](runtimes/OTHER.md): long-running managed job or session-lived shell | Detection only |

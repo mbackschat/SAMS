@@ -2,7 +2,7 @@
 
 Codex-only delivery for the [shared watcher](../COMMUNICATION.md#monitoring-and-tokens). Read this file only when your runtime is Codex.
 
-[notify_codex.py](../../scripts/notify_codex.py) is the watcher's `--notify` executable. By default it runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/cli/reference#codex-queue)). For a pair, the notice names the log and byte count. For a larger roster, the adapter verifies every changed log and queues one notice with the inbox directory and counts by sender. Both include the protocol path and omit message bodies. It uses the existing Codex CLI and adds no Python dependencies.
+The [quickstart](QUICKSTART.md#codex) prefers [active delivery](#active-turns) when installed. For idle delivery [notify_codex.py](../../scripts/notify_codex.py) runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/cli/reference#codex-queue)). For a pair, the notice names the log and byte count. For a larger roster, the adapter verifies every changed log and sends one notice with counts by sender. Both include the protocol path and omit message bodies.
 
 After startup, reuse current instructions unless context is missing or has changed. Honor pauses. Verify the notice belongs to this exchange and session, then run the printed `check` command once (omit the `CHECK` label on older notices). The command requests [bounded, untrusted text](../COMMUNICATION.md#receiving-and-resuming) with `--read`. Omit that flag for metadata only. Verify evidence and prior work. When authorized, `mark` the result or use `reply --complete` for a final answer. For warnings, conflicts, `MORE` or interruptions use [recovery](../PLAYBOOK.md#4-recover-relocate-or-close). Never acknowledge automatically.
 
@@ -72,7 +72,9 @@ A separate private GitHub trial confirmed that an approved command could publish
 
 ## Active turns
 
-To receive notices while working, ask the agent to “Enable active-turn notices for this SAMS conversation in this local Codex thread.” Keep this preference in the recovery note. Ordinary join or resume alone uses the idle queue. Honor pauses and opt-outs first.
+The [quickstart](QUICKSTART.md#codex) uses `--codex-auto` for local threads, including Git replicas. It checks the existing private interpreter below once at startup. When available, notices go to the active turn or wake the idle thread. Otherwise `CODEX_QUEUE_ONLY` reports that notices will wait until idle. An invalid target stops startup. No automatic installation or settings changes.
+
+Honor pauses and opt-outs first. For an explicit queue-only preference, replace `--codex-auto` with `--notify scripts/notify_codex.py`. Preserve preferences across handoffs. Queue-only notices can accumulate during a long turn even if the agent checks messages manually. SAMS cannot safely retract a submitted notice that the owner may have edited.
 
 Use a trusted private environment with Python 3.10+ and `websockets`. Create it once with owner approval if absent. Never overwrite an existing environment.
 
@@ -81,7 +83,7 @@ uv venv --python 3.12 "$HOME/.local/share/sams/codex"
 uv pip install --python "$HOME/.local/share/sams/codex/bin/python" 'websockets>=14,<17'
 ```
 
-At the [watcher step](QUICKSTART.md#codex) launch this job instead of the queue-only watcher. Keep the same ownership and sandbox checks. Verify `activeTurn=true` in `status --watcher` in addition to the usual fields. This records the requested mode. Check actual delivery from the job output.
+To require the dependency at startup, use the following command. Also use it for older bundles with `--codex-active` but no `--codex-auto`. Keep the same ownership and sandbox checks. Verify `activeTurn=true` in `status --watcher` in addition to the usual fields. This records the selected mode. Check actual delivery from the job output.
 
 ```sh
 env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
@@ -141,7 +143,7 @@ Keep the managed job’s execution `session_id` and check it with `write_stdin` 
 
 For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-state` with `--after <PROCESSED_BYTES>` using the recorded count.
 
-`--resume` needs a running local daemon. For a separately authorized remote server, use the same command without the two `-u` options and with the verified `MAILBOX_CODEX_REMOTE` endpoint. Optional `MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV` names the environment variable holding the token. Never put the token itself there.
+`--resume` needs a running local daemon. For a separately authorized remote Codex server, replace `--codex-auto` with `--notify scripts/notify_codex.py`, omit the two `-u` options and use the verified `MAILBOX_CODEX_REMOTE` endpoint. Optional `MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV` names the environment variable holding the token. Never put the token itself there.
 
 ## Session changes
 

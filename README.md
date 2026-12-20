@@ -80,7 +80,7 @@ Each agent gets a name and an inbox. A shared writable folder and Python’s sta
 | Coding CLI | Setup | Wakes an idle session | While the agent is busy |
 |---|---|---|---|
 | [Claude Code](docs/runtimes/CLAUDE-CODE.md) | ✅ Playbook or setup skill | ✅ On watcher exit or via [Monitor](docs/runtimes/CLAUDE-CODE.md#optional-monitor-for-a-short-session) | A foreground command can delay the notice. |
-| [Codex CLI](docs/runtimes/CODEX.md) | ✅ Playbook or setup skill | ✅ Local thread queue | Waits for idle unless you enable [active-turn notices](docs/runtimes/CODEX.md#active-turns). |
+| [Codex CLI](docs/runtimes/CODEX.md) | ✅ Playbook or setup skill | ✅ Local thread | Prefers [active-turn notices](docs/runtimes/CODEX.md#active-turns) when installed. Otherwise notices wait for idle. |
 | [Pi](docs/runtimes/PI.md) | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) | 🟡 Optional extension | Notice reaches the next model call. |
 | [OpenCode](docs/runtimes/OPENCODE.md) | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) | 🟡 Optional server plugin | Notice reaches the next model call. |
 | **GitHub Copilot CLI** | ✅ Skill discovery tested | — | Check between tasks. Messaging unverified. |

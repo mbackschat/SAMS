@@ -193,11 +193,12 @@ class ConversationTests(ContextFixture):
         fake.write_text(f"#!{sys.executable}\nimport json,sys,pathlib\npathlib.Path({str(record)!r}).write_text(json.dumps(sys.argv))\n")
         fake.chmod(0o755)
         self.env.update(PATH=str(self.home), MAILBOX_CODEX_THREAD_ID=str(uuid.uuid4()))
-        self.manage("watch", "codex", "--name", "alpha", "--codex", code=1)
+        for flag in ("--codex", "--codex-auto"):
+            self.manage("watch", "codex", "--name", "alpha", flag, code=1)
         self.assertFalse(record.exists())
         self.env.update(MAILBOX_CODEX_THREAD_ID=self.session, PATH=f"{self.home}:{Path(sys.executable).parent}:/usr/bin:/bin")
         command = [sys.executable, "-I", "-B", str(Path(__file__).with_name("sams_context.py").resolve()),
-                   "watch", "--runtime", "codex", "--name", "alpha", "--codex"]
+                   "watch", "--runtime", "codex", "--name", "alpha", "--codex-auto"]
         with subprocess.Popen(command, cwd=self.project, env=self.env, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, text=True) as p:
             try:
