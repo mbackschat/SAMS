@@ -75,6 +75,8 @@ With **Ask for approval** selected, the agent then requested approval for one te
 
 After the owner selected **Approve for me** in the same session, the agent reported that command escalation was available. The sandbox stayed in workspace-write mode with restricted networking. Automatic review approved one temporary write in the same state directory. The operation succeeded. The owner reported 30 seconds for the first review. No persistent rule was requested. This comparison cannot isolate the effect of the reviewer because the effective command policy also changed.
 
+Two sequential repeats of the same command with the same escalation request succeeded. The agent reported total tool times of 1.8 and 1.6 seconds. The owner measured 16 seconds for the whole response. Neither run exposed review time or whether the reviewer reused a decision. These figures cannot predict approval times for a different command.
+
 ### Recommendation
 
 One successful round trip per provider gives no reliability estimate. Pinning alone did not establish OneDrive read access. Verify both a fresh arrival and publication from the intended agent session. Both providers still need [transport acceptance](SYNC-SPEC.md#acceptance).
