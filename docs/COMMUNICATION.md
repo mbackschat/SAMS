@@ -231,6 +231,8 @@ Repeated IDs represent the same delivery. Conflicting content under one ID or mi
 
 Check at session start and safe work or commit boundaries. Process requests at those boundaries, except for an explicitly expiring coordination window. Unavailable peers do not block independent work.
 
+Let the watcher monitor arrivals. Do not loop over file sizes or intake commands while waiting. A timer tick is not a work boundary. Wait for the original job to finish or for a notice. Check once when resuming work, even if no notice arrived.
+
 ## Recovery note
 
 Write a short handoff for the next session using your ID. An empty initial note means there is no handoff yet. Pipe the complete replacement in UTF-8 to `python3 scripts/mailbox.py checkpoint --self "$SELF_ID" --stdin`. SAMS rejects blank input and replaces the note atomically. Preserve obligations and pauses. Never redirect directly into a state file. A paused example might contain the following.

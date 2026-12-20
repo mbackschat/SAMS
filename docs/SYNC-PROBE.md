@@ -25,7 +25,7 @@ Before each trial, verify the coordination channel with the [SAMS access check](
 
 Preflight checks temporary writes in the approved parent, the filesystem identity and exclusive rename in private staging. It cannot prove the provider accepts a move from staging. Keep the system temporary directory outside cloud storage on the same filesystem. The probe stops on unsupported moves, incompatible volumes or collisions.
 
-If a process already printed `WROTE ready`, leave it running. It is waiting for `sample.json`. Check the original job before starting anything else. A second join cannot overwrite the first response.
+After launch, wait on the original probe job. It checks files itself. Leave SAMS delivery to the watcher and avoid repeated shell checks of logs or notes. After `WROTE ready`, the peer is waiting for `sample.json`. Never start a second join.
 
 ## Machine A
 
