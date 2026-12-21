@@ -97,7 +97,8 @@ class AccessTests(unittest.TestCase):
             text = self.cli(*probe, code=1)
         self.assertIn("OK\tBUNDLE", text)
         self.assertIn("FAIL\tSYNC_FOLDER", text)
-        self.assertIn(str(folder), text)
+        self.assertIn(f"write access to the synced folder: {folder}", text)
+        self.assertNotIn("test folder", text)
         self.assertIn("docs/PLAYBOOK.md#access", text)
         self.assertFalse((self.root / "state").exists())
 

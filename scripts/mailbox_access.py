@@ -108,7 +108,11 @@ def diagnose(root, args):
             if isinstance(error, TimeoutError):
                 action = "Check provider status and offline availability before retrying."
             elif denied(error):
-                target = f"whole bundle: {root}" if label == "BUNDLE" else f"test folder: {path}"
+                target = {
+                    "BUNDLE": f"whole bundle: {root}",
+                    "SYNC_FOLDER": f"synced folder: {path}",
+                    "TEST_DIR": f"test folder: {path}",
+                }[label]
                 action = f"Check this session's write access to the {target}"
             else:
                 action = "Verify the existing directory and available space."
