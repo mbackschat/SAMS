@@ -91,6 +91,65 @@ class SetupSkillTests(unittest.TestCase):
                 self.assertRegex(instructions, r"(?i)offer .*Remote Git.*OneDrive.*ownCloud")
                 self.assertIn("Confirm creator", instructions)
 
+    def test_codex_explains_folder_access_before_creator_and_invitee_writes(self):
+        root = Path(__file__).resolve().parents[1]
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        playbook = (root / "docs/PLAYBOOK.md").read_text()
+        sync = (root / "docs/SYNC.md").read_text()
+        guided = playbook.split("## Guided setup")[1].split("[Prepare a new folder]")[0]
+        invite = sync.split("Join SAMS through <provider>")[1].split("Run doctor")[0]
+        for route, text in (("skill", skill.split("## Join or resume")[0]),
+                            ("creator", guided), ("recipient", invite)):
+            with self.subTest(route=route):
+                self.assertRegex(text, r"(?i)Codex[^\n]*before (?:the first |any )?writ(?:e|ing)")
+                self.assertIn("--add-dir", text)
+                self.assertIn("approval", text)
+        self.assertIn("watcher", guided)
+        self.assertIn("SAMS/<conversation>", guided)
+        self.assertIn("without scanning", guided)
+
+    def test_codex_preflight_checks_effective_policy_before_creating_folders(self):
+        root = Path(__file__).resolve().parents[1]
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        codex = (root / "docs/runtimes/CODEX.md").read_text()
+        section = codex.split("### Minimum access")[1].split("| Operation")[0]
+        for route, text in (("skill", skill.split("## Join or resume")[0]), ("codex", section)):
+            with self.subTest(route=route):
+                for term in ("writable", "policy", "stop", "Approve for me", "--add-dir"):
+                    self.assertIn(term, text)
+        for term in ("sandbox_approval: false", "mkdir", "doctor", "watcher", "optional",
+                     "before preparing the bundle", "stop on denial"):
+            self.assertIn(term, section)
+        self.assertIn("verify external access before mkdir", skill)
+
+    def test_scoped_sync_check_runs_before_either_private_bundle_exists(self):
+        source = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            folder = base / "shared sync"
+            folder.mkdir()
+            probe = base / "probe"
+            (probe / "docs").mkdir(parents=True)
+            shutil.copyfile(source / "docs/COMMUNICATION.md", probe / "docs/COMMUNICATION.md")
+            cli = [sys.executable, "-B", str(source / "scripts/mailbox.py"), "--root"]
+            location = ["--sync-folder", str(folder)]
+            check = [*cli, str(probe), "doctor", *location, "--self"]
+            creator = subprocess.check_output([*check, "author"], text=True, timeout=5)
+            self.assertIn("OK\tSYNC_FOLDER\tempty", creator)
+            self.assertEqual(list(folder.iterdir()), [])
+            self.assertEqual(list(probe.iterdir()), [probe / "docs"])
+            bundle = base / "creator"
+            shutil.copytree(probe, bundle)
+            ready = subprocess.check_output(
+                [*cli, str(bundle), "init", *location, "--self", "author",
+                 "--participants", "author", "reviewer"], text=True, timeout=5)
+            before = {p.name: p.read_bytes() for p in folder.iterdir()}
+            joiner = subprocess.check_output([*check, "reviewer", "--exchange", ready.split()[-1]],
+                                             text=True, timeout=5)
+            self.assertIn("OK\tSYNC_FOLDER\tauthor reviewer", joiner)
+            self.assertEqual({p.name: p.read_bytes() for p in folder.iterdir()}, before)
+            self.assertEqual(list(probe.iterdir()), [probe / "docs"])
+
     def test_interview_has_native_and_plain_chat_paths(self):
         root = Path(__file__).resolve().parents[1]
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()

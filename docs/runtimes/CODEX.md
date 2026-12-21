@@ -24,6 +24,22 @@ Git remote. Do not send, change settings or restart monitoring.
 
 ### Minimum access
 
+**Before the first setup write**, compare the proposed bundle and any synced folder with the session’s writable roots and approval policy. Do this for creators and joiners as soon as the paths are known. If the policy is unknown, say so. Treat unverified external paths as outside scope.
+
+| What the session allows | What to tell the owner |
+|---|---|
+| All required folders are writable | Continue without a permissions question. |
+| A folder is outside scope | For routine use and the watcher, recommend [`--add-dir`](https://developers.openai.com/codex/cli/reference/) for that directory alone. For a one-off check, request only the specific operation if allowed. |
+| No write grant or permitted approval route | Name the blocked folder and stop before creating **either** directory or copying scripts. Explain the scoped CLI option and whether changing approval mode could help. Never request the whole cloud account. |
+
+[**Approve for me**](https://learn.chatgpt.com/docs/permission-modes) is optional. It sends eligible requests to automatic review and leaves the sandbox in place. **Ask for approval** can also work when manual requests are allowed. If `sandbox_approval: false` blocks command escalation, no review prompt appears. The owner can change modes if permitted. Recheck the effective policy in that session before continuing. Never change it yourself.
+
+An approved `mkdir` says nothing about Python access. An approved `doctor` covers that invocation alone. Later sends and watcher launches may require separate approval. Test from the intended session and distinguish approval failures from provider or OS errors.
+
+**If relying on command approval**, verify external sync access before preparing the bundle. If policy rules out approval or the synced folder is missing, stop before even creating a probe. Otherwise run the role’s [sync check](../SYNC.md#create-or-join) once with scoped approval. Always stop on denial.
+
+Use trusted scripts with a disposable `--root` containing only a copy of `docs/COMMUNICATION.md`. Include `--exchange` for a join. Use a system temporary directory on the same filesystem, with automatic cleanup on exit. Keep the project and proposed bundle untouched. Repeat the ordinary check in the actual bundle before initializing or joining.
+
 | Operation | Access required in the running process |
 |---|---|
 | Local messaging | Read and write the bundle. No extra directory grant if it is already writable. |
@@ -41,21 +57,20 @@ codex --sandbox workspace-write --ask-for-approval on-request --add-dir "/shared
 
 Omit `--add-dir` for a bundle already inside the writable workspace. Repeat it only for another approved directory. In the app, open the bundle as the project if appropriate. On Mac also check the host app’s [Files & Folders access](https://support.apple.com/guide/mac-help/mchld5a35146/mac).
 
-For a synced invitation blocked by folder permissions, give the owner one filled-in command using this machine’s actual paths. Grant only the two dedicated directories. Check watcher ownership before restarting.
+For setup outside the workspace, give the owner one filled-in command with only the missing grants. Prefer an unused bundle path inside a writable workspace outside any checkout. Keep it absent until [bundle preparation](../PLAYBOOK.md#prepare-a-new-folder). The example below assumes both directories already exist. Only the creator prepares the synced directory. Joiners wait for it to arrive. Check watcher ownership before restarting.
 
 ```sh
 codex --add-dir "<PRIVATE_BUNDLE>" --add-dir "<SYNC_FOLDER>"
 ```
 
-For example, `codex --add-dir "$HOME/sams-peer" --add-dir "$HOME/ownCloud/Team/Review"`. Recheck from the new session using the [original invitation](../SYNC.md#create-or-join). Resume if already joined. These directory grants cannot pin files, change OS privacy settings or grant access to the Codex daemon.
+For example, `codex --add-dir "$HOME/sams-peer" --add-dir "$HOME/ownCloud/Team/Review"`. To resume from the original workspace with a writable bundle, use `codex resume --add-dir "$HOME/ownCloud/Team/Review" "${THREAD_ID:?Set the verified thread ID}"`. Recheck access using the confirmed choices or [original invitation](../SYNC.md#create-or-join). Resume if already joined. Directory grants cannot pin files, change OS privacy settings or grant access to the Codex daemon.
 
 For Git, give the watcher access to the configured remote. For an authorized reply that needs immediate confirmation, use scoped Git access. If the reply queues, [confirm the same reply](../REMOTE.md#day-to-day-operation) before reporting completion.
 
 - **Network denied.** Request approval for the specific authorized Git operation when allowed. If the session forbids requests, use an approved workspace that permits Git access or ask the administrator. Folder grants leave the network policy unchanged.
 - **Credentials unavailable.** Verify the approved Git account, noninteractive credential helper or SSH agent in this environment. Keep secrets out of prompts and repository URLs.
-- **No approval prompt appeared.** Check whether the agent requested permission. If the runtime reports [`sandbox_approval: false`](https://learn.chatgpt.com/docs/config-file/config-reference), it blocks command escalation before review. Report that reason directly. SAMS cannot diagnose a command that never starts.
 - **The bundle is outside the workspace.** If the session offers a folder permission request, ask for the bundle alone. `request_permissions: true` allows that kind of prompt but does not guarantee the tool is available. Otherwise use the approved workspace or CLI folder option above.
-- **Automatic review rejected a command.** Report the operation and stated reason. [Approve for me](https://learn.chatgpt.com/docs/agent-approvals-security) and the [CLI flag](https://developers.openai.com/codex/cli/reference/) `--approve-for-me` select who reviews eligible actions. Managed restrictions still apply. Avoid full access or an external launcher as a workaround.
+- **Automatic review rejected a command.** Report the operation and stated reason. Managed restrictions still apply with `--approve-for-me`. Avoid full access or an external launcher as a workaround.
 
 If the agent cannot start the diagnostic, share the runtime's actual error and this guide. Check the effective policy and approval record after changing [permission modes](https://learn.chatgpt.com/docs/permission-modes). Check whether the requested operation can reach review. For routine writes, verify the bundle works without escalation.
 

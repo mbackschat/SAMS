@@ -22,6 +22,8 @@ To resume, give the agent its **private bundle path** and name. For example, “
 
 ## Prepare the synced folder
 
+**Codex on either machine** — [check folder permissions](runtimes/CODEX.md#minimum-access) before creating the bundle or synced directory. The agent and watcher need to write to both. Keeping files offline and granting sandbox access are separate steps.
+
 Create one empty directory per conversation. Wait for it to appear on every machine. Use one provider per directory. Everyone with access can read the entire history. Use this mode only with trusted writers and one installation per participant. Checksums detect corruption and mix-ups. They cannot authenticate a folder member or prevent a second writer on a disconnected machine.
 
 | Provider | On every machine |
@@ -64,6 +66,7 @@ Join SAMS through <provider> in <synced folder> as <SELF_ID>.
 Expected roster <PARTICIPANTS>. Exchange token <token>.
 Use github.com/mbackschat/SAMS at <SAMS_REF>. Follow docs/SYNC.md directly
 if the plugin is missing or outdated. Skip the interview. <offline instruction>
+In Codex, before writes check both folders and approval policy. If blocked, stop and explain --add-dir and “Approve for me”.
 Use a private local bundle. Run doctor --sync-folder with --exchange and
 verify access and roster. Join once with --participants from this invitation, never initialize. Honor pauses.
 Start monitoring and report readiness. Leave other conversations unchanged.
@@ -72,7 +75,7 @@ Wait for my task before sending anything.
 
 Use the verified software tag or full commit for `<SAMS_REF>`. Replace `<offline instruction>` with the [provider-specific step](#prepare-the-synced-folder). The identifiers below are illustrative.
 
-> Join SAMS through OneDrive in Team/Sync as peer. Expected roster coordinator peer. Exchange token 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. Use github.com/mbackschat/SAMS at v1.11.0. Follow docs/SYNC.md directly if the plugin is missing or outdated. Skip the interview. On Mac, select Always Keep on This Device for this folder. Use a private local bundle. Run doctor --sync-folder with --exchange and verify access and roster. Join once with --participants from this invitation, never initialize. Honor pauses. Start monitoring and report readiness. Leave other conversations unchanged. Wait for my task before sending anything.
+> Join SAMS through OneDrive in Team/Sync as peer. Expected roster coordinator peer. Exchange token 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. Use github.com/mbackschat/SAMS at v1.11.0. Follow docs/SYNC.md directly if the plugin is missing or outdated. Skip the interview. On Mac, select Always Keep on This Device for this folder. In Codex, before writes check both folders and approval policy. If blocked, stop and explain --add-dir and “Approve for me”. Use a private local bundle. Run doctor --sync-folder with --exchange and verify access and roster. Join once with --participants from this invitation, never initialize. Honor pauses. Start monitoring and report readiness. Leave other conversations unchanged. Wait for my task before sending anything.
 
 **First join** — set `SAMS_EXCHANGE` from the creator’s invitation. Never derive it from a downloaded file. Wait for the manifest, creator’s writer declaration and any roster revisions. A missing manifest never authorizes initialization.
 

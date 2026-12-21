@@ -252,6 +252,8 @@ Set up a SAMS conversation.
 
 The agent offers [Review, Collaboration, Integration](docs/PLAYBOOK.md#role-templates) or custom names. It asks how the agents share files and suggests a shared folder or offers Remote Git, OneDrive and ownCloud. Supply any details up front to skip those questions.
 
+**Codex** checks folder access before setup. For folders outside the workspace, [`--add-dir`](docs/runtimes/CODEX.md#minimum-access) gives the session and watcher scoped access. **Approve for me** reviews eligible requests individually.
+
 > Set up a SAMS integration in /shared/sams. You’re web-ui, the consumer. The provider is api-server.
 
 If the skill doesn't load automatically, invoke `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In other CLIs, ask the agent to use `sams-setup` or follow [Guided setup](docs/PLAYBOOK.md#guided-setup).
