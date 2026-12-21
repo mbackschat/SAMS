@@ -252,7 +252,7 @@ Set up a SAMS conversation.
 
 Choose [Review, Collaboration, Integration](docs/PLAYBOOK.md#role-templates) or custom names. Choose **Shared folder** when everyone writes to the same files. For separate copies, choose **Remote Git**, **OneDrive** or **ownCloud** directly. You can correct a choice in chat before confirming setup.
 
-**Codex** checks folder access before setup. For folders outside the workspace, [`--add-dir`](docs/runtimes/CODEX.md#minimum-access) gives the session and watcher scoped access. **Approve for me** reviews eligible requests individually.
+**Codex** checks folder access before setup. For folders outside the workspace, [start a fresh session](docs/runtimes/CODEX.md#start-with-folder-access) with `--sandbox workspace-write` and `--add-dir`. **Approve for me** reviews eligible requests individually.
 
 > Set up a SAMS integration in /shared/sams. You’re web-ui, the consumer. The provider is api-server.
 

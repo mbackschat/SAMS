@@ -1,6 +1,6 @@
 # Join or resume an existing shared folder
 
-Work in absolute `$ROOT` as `$SELF_ID`. Limit access, e.g. `codex --add-dir /shared/sams`. Skip scans. Unused inboxes may be absent.
+Use absolute `$ROOT` as `$SELF_ID`. Start fresh with `codex --sandbox workspace-write --add-dir /shared/sams`. Skip scans.
 
 [Named conversations](../SESSION-START.md#work-in-a-named-conversation) use `run` and `watch` from the bound project.
 

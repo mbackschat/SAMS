@@ -29,7 +29,7 @@ Git remote. Do not send, change settings or restart monitoring.
 | What the session allows | What to tell the owner |
 |---|---|
 | All required folders are writable | Continue without a permissions question. |
-| A folder is outside scope | For routine use and the watcher, recommend [`--add-dir`](https://developers.openai.com/codex/cli/reference/) for that directory alone. For a one-off check, request only the specific operation if allowed. |
+| A folder is outside scope | For routine use and the watcher, offer a [fresh launch with `--sandbox workspace-write` and `--add-dir`](#start-with-folder-access). For a one-off check, request only the specific operation if allowed. |
 | No write grant or permitted approval route | Name the blocked folder and stop before creating **either** directory or copying scripts. Explain the scoped CLI option and whether changing approval mode could help. Never request the whole cloud account. |
 
 [**Approve for me**](https://learn.chatgpt.com/docs/permission-modes) is optional. It sends eligible requests to automatic review and leaves the sandbox in place. **Ask for approval** can also work when manual requests are allowed. If `sandbox_approval: false` blocks command escalation, no review prompt appears. The owner can change modes if permitted. Recheck the effective policy in that session before continuing. Never change it yourself.
@@ -49,21 +49,21 @@ Use trusted scripts with a disposable `--root` containing only a copy of `docs/C
 | Extra test folder | Write the dedicated test folder only for the process running the test. Ordinary Git messaging never needs this folder. |
 | Wake this Codex thread | The watcher also needs access to the local Codex daemon. Confirm delivery with an authorized idle test. |
 
-For a new CLI session in an existing project, run `codex --sandbox workspace-write --ask-for-approval on-request --add-dir "<BUNDLE>"`. For a bundle mounted at `/shared/review`, run the following.
+### Start with folder access
+
+Give the owner one filled-in command. Use a **fresh** [Codex CLI](https://developers.openai.com/codex/cli/reference/) with explicit workspace-write permissions. Confirm policy allows that mode. Keep the original workspace and add only the exact existing directories outside it. Omit grants for paths already writable.
 
 ```sh
-codex --sandbox workspace-write --ask-for-approval on-request --add-dir "/shared/review"
+codex --sandbox workspace-write -C "<WORKSPACE>" --add-dir "<EXTERNAL_FOLDER>"
 ```
 
-Omit `--add-dir` for a bundle already inside the writable workspace. Repeat it only for another approved directory. In the app, open the bundle as the project if appropriate. On Mac also check the host app’s [Files & Folders access](https://support.apple.com/guide/mac-help/mchld5a35146/mac).
+For example, with the private bundle inside a dedicated workspace and only the synced folder outside it, use `codex --sandbox workspace-write -C "$HOME/sams-work" --add-dir "$HOME/ownCloud/Team/Review"`. For an existing external bundle, append a second `--add-dir` for that bundle only. Keep new bundle paths unused until [bundle preparation](../PLAYBOOK.md#prepare-a-new-folder). Only the creator prepares the synced directory. Joiners wait for it to arrive.
 
-For setup outside the workspace, give the owner one filled-in command with only the missing grants. Prefer an unused bundle path inside a writable workspace outside any checkout. Keep it absent until [bundle preparation](../PLAYBOOK.md#prepare-a-new-folder). The example below assumes both directories already exist. Only the creator prepares the synced directory. Joiners wait for it to arrive. Check watcher ownership before restarting.
+**Carry the setup choices forward.** A fresh session has no previous answers. Include a short prompt with the confirmed role, roster, storage and paths or reuse the [original invitation](../SYNC.md#create-or-join). Recheck permissions with `doctor`. For an existing exchange, verify [watcher ownership and handoff](#session-changes) and resume the same identity. Never initialize again.
 
-```sh
-codex --add-dir "<PRIVATE_BUNDLE>" --add-dir "<SYNC_FOLDER>"
-```
-
-For example, `codex --add-dir "$HOME/sams-peer" --add-dir "$HOME/ownCloud/Team/Review"`. To resume from the original workspace with a writable bundle, use `codex resume --add-dir "$HOME/ownCloud/Team/Review" "${THREAD_ID:?Set the verified thread ID}"`. Recheck access using the confirmed choices or [original invitation](../SYNC.md#create-or-join). Resume if already joined. Directory grants cannot pin files, change OS privacy settings or grant access to the Codex daemon.
+- **`Cannot confirm --add-dir`** — never add directory flags to `codex resume`. [Codex can reject them even for saved directories](https://github.com/openai/codex/issues/69148). A reopened thread can also lose write access. Verify its effective permissions before continuing.
+- **`Ignoring --add-dir`** — the active permissions exclude additional writable roots. Use the fresh launch above if allowed. If managed policy still blocks the grant, stop and report it. Never disable the sandbox.
+- **Access still fails on Mac** — check [Files & Folders access](https://support.apple.com/guide/mac-help/mchld5a35146/mac) and [offline availability](../SYNC.md#prepare-the-synced-folder) separately. Folder grants cannot change OS privacy settings or grant access to the Codex daemon.
 
 For Git, give the watcher access to the configured remote. For an authorized reply that needs immediate confirmation, use scoped Git access. If the reply queues, [confirm the same reply](../REMOTE.md#day-to-day-operation) before reporting completion.
 

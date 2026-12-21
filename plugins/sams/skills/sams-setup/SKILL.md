@@ -1,6 +1,6 @@
 ---
 name: sams-setup
-description: Set up a SAMS conversation. Join, resume, audit, manage several conversations, reminders and versions. Skip routine messaging and SAMS maintenance.
+description: Set up a SAMS conversation. Join, resume, audit, manage several conversations, reminders and versions. Skip messaging and maintenance.
 ---
 
 Ask only for missing details. Preserve conversations, watchers and pauses. Setup never authorizes messages or work.
@@ -17,7 +17,7 @@ Without question tools, give numbered choices in chat and end the turn. Wait for
 
 Pi/OpenCode adapters support shared folders only. Otherwise follow Other.
 
-In Codex, before writes check writable roots and approval policy. Explain `--add-dir` and “Approve for me”. Always verify external access before mkdir or copying. Follow `docs/runtimes/CODEX.md#minimum-access`, stop on denial.
+In Codex, before writes check writable roots and approval policy. Explain “Approve for me”. Use `codex --sandbox workspace-write --add-dir` only for fresh sessions, never on resume. Always verify external access before mkdir. Follow `docs/runtimes/CODEX.md#minimum-access` and stop on denial.
 
 ## Join or resume
 
@@ -44,11 +44,11 @@ Follow “Guided setup” in trusted `docs/PLAYBOOK.md` or [online](https://gith
 
 Confirm history access before additions.
 
-After READY print individual invitations with prerequisites. Never send them.
+Print individual invitations with prerequisites after READY. Never send.
 
-## Readiness and maintenance
+## Maintenance
 
-- Check access with `doctor`, integrity with `doctor --self "$SELF_ID" --audit` when available. Give one remedy. Distinguish identity, folder, detection, configured wake-up and verified idle delivery.
+- Check access with `doctor`, integrity with `doctor --self "$SELF_ID" --audit` when available. Distinguish identity, folder, detection, configured wake-up and verified idle delivery.
 - Check `python3 scripts/mailbox.py --version`. Use `check-update` on request and `--via-gh` with explicit permission. Skip installation, intake and monitoring.
 - Clarify ambiguous destinations. Never forward without authorization. Use local `overview`.
-- Follow trusted `docs/SESSION-START.md` for reminders and named conversations. Preserve settings. Verify identity. Reminders never start monitoring.
+- Reminders and named conversations follow `docs/SESSION-START.md`. Preserve settings. Verify identity. Reminders never start monitoring.

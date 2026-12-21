@@ -137,6 +137,21 @@ class SetupSkillTests(unittest.TestCase):
             self.assertIn(term, section)
         self.assertIn("verify external access before mkdir", skill)
 
+    def test_codex_setup_grants_folders_only_on_a_fresh_workspace_write_launch(self):
+        root = Path(__file__).resolve().parents[1]
+        for guide in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/runtimes/CODEX.md",
+                      "docs/runtimes/QUICKSTART.md"):
+            with self.subTest(guide=guide):
+                text = (root / guide).read_text()
+                commands = re.findall(r"(?m)\bcodex [^\n`]*--add-dir\b", text)
+                self.assertTrue(commands)
+                for command in commands:
+                    self.assertNotIn("resume", command)
+                    self.assertIn("--sandbox workspace-write", command)
+        guide = (root / "docs/runtimes/CODEX.md").read_text()
+        self.assertIn("Cannot confirm --add-dir", guide)
+        self.assertIn("Ignoring --add-dir", guide)
+
     def test_scoped_sync_check_runs_before_either_private_bundle_exists(self):
         source = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as tmp:

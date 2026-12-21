@@ -8,6 +8,8 @@ Use a [fresh disposable bundle](PLAYBOOK.md#reuse-or-relocate) with the version 
 
 ## Run
 
+For Codex setup, exercise the [documented launch](runtimes/CODEX.md#start-with-folder-access) in the interactive CLI with the ordinary user profile. Put the bundle in the workspace and a simulated sync directory with spaces outside all writable roots, including temporary directories. Test a blocked launch first. Then start fresh with the scoped grant, require both `doctor` writes to pass without escalation and check that a sibling remains unwritable. Close and reopen the test thread without directory flags. Recheck permissions before writes. Record any lost grants and recover with a fresh launch. Help output and noninteractive runs alone cannot verify this path.
+
 Give each agent only the corresponding [join prompt](../README.md#start-the-agents). For example, if the new folder is `/tmp/sams-demo`, use “Join SAMS in /tmp/sams-demo as blue.” Start with an empty inbox. Observe actual runtime jobs and `status --watcher` separately. Never infer idle delivery from launch or queue success. For Codex, check that a direct join or resume needs no second wake-up question and targets only the current thread. Count sandbox approvals separately. In a separate run, opt out with “detection only”, resume and confirm that active checks work without queue calls.
 
 | Step | Owner action | Evidence |

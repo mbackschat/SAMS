@@ -139,7 +139,7 @@ For local labels or a combined overview in Claude Code or Codex, follow [named c
 
 ## Guided setup
 
-**Codex creators and joiners** — before writing anything, compare the proposed bundle and any synced folder with the session’s writable roots and approval policy. For external folders, explain [`--add-dir` for repeated agent and watcher access and “Approve for me” for eligible approvals](runtimes/CODEX.md#minimum-access). Verify access before creating either folder. Stop if blocked. Skip permission questions for covered paths.
+**Codex creators and joiners** — before writing anything, compare the proposed bundle and any synced folder with the session’s writable roots and approval policy. For external folders, explain [`--add-dir` for agent and watcher access and “Approve for me” for eligible approvals](runtimes/CODEX.md#minimum-access). For new grants use a [fresh workspace-write session](runtimes/CODEX.md#start-with-folder-access). Never add grants on resume. Verify access before creating either folder. Stop if blocked. Skip permission questions for covered paths.
 
 **Joining a shared folder or resuming?** Use the folder and name the owner supplied. Read the participant list and storage mode from `state/exchange/config.json`. Check the name against the list and any invitation. If they agree, skip the setup interview. Verify ownership and follow [resume monitoring](#resume-monitoring). Stop if expected storage is missing or identities conflict.
 
