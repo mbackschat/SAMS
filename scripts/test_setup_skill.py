@@ -88,8 +88,23 @@ class SetupSkillTests(unittest.TestCase):
         for source, instructions in (("skill", create), ("playbook", guided)):
             with self.subTest(source=source):
                 self.assertRegex(instructions, r"(?i)offer .*templates.*custom names")
-                self.assertRegex(instructions, r"(?i)offer .*Remote Git.*OneDrive.*ownCloud")
                 self.assertIn("Confirm creator", instructions)
+
+    def test_first_folder_choices_explain_which_transports_they_support(self):
+        root = Path(__file__).resolve().parents[1]
+        for guide, section in (("plugins/sams/skills/sams-setup/SKILL.md", "## Create or expand"),
+                               ("docs/PLAYBOOK.md", "## Guided setup")):
+            with self.subTest(guide=guide):
+                instructions = (root / guide).read_text().split(section, 1)[1]
+                question = instructions.split("\n2. ", 1)[1].split("\n3. ", 1)[0].split("\n\n", 1)[0]
+                self.assertIn("one question", question)
+                for option, detail in (("Shared folder", "volume"), ("Remote Git", "dedicated"),
+                                       ("OneDrive", "offline"), ("ownCloud", "offline")):
+                    line, = [line for line in question.splitlines() if option in line]
+                    self.assertIn(detail, line)
+                    if option != "Shared folder":
+                        self.assertIn("separate copies", line)
+                self.assertIn("corrections", instructions.lower())
 
     def test_codex_explains_folder_access_before_creator_and_invitee_writes(self):
         root = Path(__file__).resolve().parents[1]
@@ -320,10 +335,10 @@ class SetupSkillTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         for guide in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/PLAYBOOK.md"):
             with self.subTest(guide=guide):
-                lines = (root / guide).read_text().splitlines()
-                choices = [line for line in lines if "Shared folder (Recommended)" in line]
-                self.assertTrue(any("local Git history only on request" in line for line in choices))
-                self.assertFalse(any("local git history (recommended)" in line.lower() for line in lines))
+                content = (root / guide).read_text()
+                self.assertIn("Shared folder (Recommended)", content)
+                self.assertIn("local Git history only on request", content)
+                self.assertNotIn("local git history (recommended)", content.lower())
 
     def test_marketplaces_share_one_skill_outside_exchange_storage(self):
         root = Path(__file__).resolve().parents[1]
