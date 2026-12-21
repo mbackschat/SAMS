@@ -2,6 +2,14 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.11.1 — 2026-12-21
+
+- Setup offers Shared folder, Remote Git, OneDrive and ownCloud in a single question. Each choice explains how participants share messages.
+- Codex checks folder permissions before setup. For an external directory, use a fresh session with explicit workspace-write permissions. [Start with folder access](https://github.com/mbackschat/SAMS/blob/v1.11.1/docs/runtimes/CODEX.md#start-with-folder-access) covers rejected grants, session changes and the optional **Approve for me** mode.
+- `doctor` identifies the synced folder when a temporary write fails.
+
+[Update the setup plugin](https://github.com/mbackschat/SAMS/blob/v1.11.1/docs/PLAYBOOK.md#check-the-plugin) and start a fresh session. Existing conversations need no data migration. Stop writers and watchers before replacing any bundle scripts or guides.
+
 ## 1.11.0 — 2026-12-21
 
 - OneDrive and ownCloud can carry messages and attachments between machines. This mode is experimental on macOS and Linux. Keep one private bundle per participant outside the synced folder. Keep the dedicated conversation folder available offline on each machine. [Setup and provider guidance](https://github.com/mbackschat/SAMS/blob/v1.11.0/docs/SYNC.md)
