@@ -310,6 +310,12 @@ class SetupSkillTests(unittest.TestCase):
         create = skill.split("## Create or expand", 1)[1]
         self.assertNotIn("https://", skill)
         self.assertIn("Read SKILL.md alone", skill.split("---", 2)[1])
+        self.assertIn("No ls/test/chaining", skill.split("---", 2)[1])
+        self.assertIn("literal paths", create)
+        self.assertIn("until session end", skill)
+        self.assertIn("MONITORING owner=match", skill)
+        self.assertIn("WATCH/WAIT", skill)
+        self.assertIn("Never report ready without verified monitoring", skill)
         self.assertIn("python3 -ISB <skill>/scripts/setup.py create FOLDER SELF PEER...", create)
         for flag in ("--exchange", "--ref", "--share", "--remote", "--onedrive", "--owncloud"):
             self.assertIn(flag, create)
