@@ -1,5 +1,9 @@
 [
   {
+    "commit": "522c1249304e4ccf2c00e48d7592d3f6932e2548",
+    "sha256": "a5394b93dd052c3c921e850a13935e7a5fb4b57cc4a1b11d94c68e4baddfb8ab"
+  },
+  {
     "commit": "eca4cfb7dcc2ae3535a81abf411eb06af1860aa8",
     "sha256": "89536b815d1850bfdb46d2fb492d9376165d3dd916d21adeb1fb1bba7a12bd91"
   },
