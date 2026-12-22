@@ -1,0 +1,212 @@
+"""Fresh setup runs through the installed skill without project imports or network lookups."""
+
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+SOURCE = Path(__file__).resolve().parents[1]
+SKILL = SOURCE / "plugins/sams/skills/sams-setup"
+
+
+spec = importlib.util.spec_from_file_location("software", SKILL / "scripts/software.py")
+software = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(software)
+
+
+class SetupCommandTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.home = self.root / "home"
+        self.home.mkdir()
+        self.env = dict(HOME=str(self.home), PATH="", PYTHONPATH=str(self.root))
+        (self.root / "mailbox_cli.py").write_text("raise RuntimeError('project code')")
+        self.helper = self.home / "skill/scripts/setup.py"
+        shutil.copytree(SKILL, self.helper.parents[1])
+        self.market = self.home / ".codex/.tmp/marketplaces/sams"
+        self.populate(self.market)
+        # Exercise candidate files without requiring a published revision for work in progress.
+        self.pins = self.helper.with_name("software.json")
+        pins = json.loads(self.pins.read_bytes())
+        pins[0]["sha256"] = software.digest(software.checkout(self.market))
+        self.pins.write_text(json.dumps(pins))
+
+    def populate(self, path):
+        for entry in ("scripts", "docs"):
+            shutil.copytree(SOURCE / entry, path / entry,
+                            ignore=shutil.ignore_patterns("archive", "__pycache__", "test_*"))
+        for entry in ("README.md", "LICENSE"):
+            shutil.copyfile(SOURCE / entry, path / entry)
+
+    def setup_command(self, *args, ok=True):
+        result = subprocess.run([sys.executable, "-ISB", str(self.helper), *map(str, args)],
+                                capture_output=True, text=True, env=self.env, cwd=self.root, timeout=20)
+        if ok:
+            self.assertEqual(result.returncode, 0, result)
+            self.assertFalse(result.stderr, result)
+            self.assertEqual(result.stdout.count("READY\t"), 1)
+        else:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn("READY\t", result.stdout)
+            self.assertNotIn("Traceback", result.stderr)
+        return result.stdout + result.stderr
+
+    def test_one_call_without_git_installs_only_the_verified_runtime_and_prints_invites(self):
+        (self.market / "scripts/untracked.py").write_text("raise RuntimeError")
+        (self.market / "state").mkdir()
+        (self.market / "state/private.md").write_text("private")
+        folder = self.root / "review team"
+        result = self.setup_command("create", folder, "author", "reviewer")
+        self.assertIn("READY\tauthor\treviewer\tlocal", result)
+        self.assertIn(f"Join SAMS in {folder} as reviewer", result)
+        self.assertLessEqual(len(result.encode()), 256)
+        self.assertTrue(os.access(folder / "scripts/notify_codex.py", os.X_OK))
+        self.assertFalse(list((folder / "scripts").glob("test_*")))
+        for f in ("scripts/untracked.py", "state/private.md", "docs/archive", "scripts/__pycache__"):
+            self.assertFalse((folder / f).exists())
+        self.assertEqual((folder / "docs/COMMUNICATION.md").read_bytes(),
+                         (self.market / "docs/COMMUNICATION.md").read_bytes())
+        cfg = json.loads((folder / "state/exchange/config.json").read_bytes())
+        self.assertEqual(cfg["participants"], ["author", "reviewer"])
+        self.assertIn("existing", self.setup_command("create", folder, "c", "d", ok=False).lower())
+        self.assertEqual(cfg, json.loads((folder / "state/exchange/config.json").read_bytes()))
+
+    def test_no_download_without_consent_or_execution_of_tampered_files(self):
+        folder = self.root / "cold"
+        (self.market / "scripts/mailbox.py").write_text("raise RuntimeError")
+        self.assertIn("--download", self.setup_command("create", folder, "a", "b", ok=False))
+        self.assertFalse(folder.exists())
+        self.assertIn("ref", self.setup_command("create", folder, "a", "b", "--ref", "main",
+                                                "--download", ok=False).lower())
+        self.assertFalse(folder.exists())
+
+    def test_pinned_download_uses_only_declared_files_and_refuses_changed_bytes(self):
+        pin = json.loads(self.pins.read_bytes())[0]
+        files = software.checkout(self.market)
+        def archive():
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, "w") as out:
+                for name, body in files.items():
+                    out.writestr(f"SAMS-{pin['commit']}/{name}", body)
+                out.writestr("../never-install", b"untrusted")
+            data.seek(0)
+            return data
+        with patch.object(software, "HERE", self.helper.parent), patch.object(software, "sources", return_value=[]):
+            with patch("urllib.request.urlopen", return_value=archive()) as request:
+                revision, verified = software.load(None, True)
+                self.assertEqual(revision, pin["commit"])
+                self.assertEqual(verified, files)
+                self.assertEqual(request.call_count, 1)
+            files["scripts/mailbox.py"] = b"unexpected"
+            with patch("urllib.request.urlopen", return_value=archive()), self.assertRaisesRegex(ValueError, "verification"):
+                software.load(None, True)
+
+    def test_verified_local_git_objects_avoid_fetch_and_ignore_working_changes(self):
+        self.env["PATH"] = os.environ["PATH"]
+        def git(*args):
+            return subprocess.check_output(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                                            *args], cwd=self.market, env=self.env, text=True).strip()
+        git("init", "--quiet")
+        git("add", "README.md", "LICENSE", "scripts", "docs")
+        git("commit", "-qm", "source")
+        pin = json.loads(self.pins.read_bytes())[0]
+        pin["commit"] = git("rev-parse", "HEAD")
+        self.pins.write_text(json.dumps([pin]))
+        (self.market / "scripts/mailbox_cli.py").write_text("raise RuntimeError")
+        self.setup_command("create", "local", "a", "b", "--ref", pin["commit"])
+        self.assertEqual((self.root / "local/scripts/mailbox_cli.py").read_bytes(),
+                         (SOURCE / "scripts/mailbox_cli.py").read_bytes())
+        self.assertEqual(git("diff", "--name-only"), "scripts/mailbox_cli.py")
+
+    def test_installation_race_has_one_winner_and_one_invitation_per_peer(self):
+        command = [sys.executable, "-ISB", str(self.helper), "create", "team", "a", "b", "c"]
+        def start():
+            return subprocess.Popen(command, cwd=self.root, env=self.env, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        with start() as first, start() as second:
+            results = [p.communicate(timeout=10) for p in (first, second)]
+            self.assertEqual(sorted([first.returncode, second.returncode]), [0, 1])
+        output = "".join(stdout for stdout, _ in results)
+        self.assertEqual(output.count("READY"), 1)
+        for peer in ("b", "c"):
+            self.assertEqual(output.count(f"as {peer}."), 1)
+        self.assertFalse(list(self.root.glob(".sams-*")))
+
+    def test_claude_and_portable_skill_locations_work_without_git(self):
+        claude = self.home / ".claude/plugins/marketplaces/sams"
+        claude.parent.mkdir(parents=True)
+        self.market.rename(claude)
+        self.setup_command("create", "claude", "a", "b")
+        portable = self.root / "software"
+        claude.rename(portable)
+        old_pins = self.pins.read_bytes()
+        self.helper = portable / "plugins/sams/skills/sams-setup/scripts/setup.py"
+        shutil.copytree(SKILL, self.helper.parents[1])
+        self.helper.with_name("software.json").write_bytes(old_pins)
+        self.setup_command("create", "portable", "a", "b")
+
+    def test_sync_first_join_requires_the_pinned_roster_and_identity(self):
+        for flag in ("--onedrive", "--owncloud"):
+            folder = self.root / flag[2:] / "Team" / "team sync"
+            folder.mkdir(parents=True)
+            creator = self.root / (flag[2:] + "-local")
+            args = [flag, str(folder), "--share", "Team/team sync"]
+            self.setup_command("create", folder.parent / "private", "a", "b", *args, ok=False)
+            self.assertFalse((folder.parent / "private").exists())
+            result = self.setup_command("create", creator, "a", "b", *args)
+            ready, invite = result.splitlines()
+            self.assertIn("Team/team sync", invite)
+            self.assertIn("includes doctor", invite)
+            self.assertIn("no extra checks", invite)
+            self.assertNotIn("Verify access with doctor", invite)
+            self.assertNotIn(str(self.root), invite)
+            self.assertIn("Always Keep on This Device" if flag == "--onedrive" else "offline", invite)
+            self.assertLessEqual(len(result.encode()), 1024)
+            ref = invite.split("SAMS at ")[1].split()[0].rstrip(".")
+            args += ["--exchange", ready.split()[-1], "--ref", ref]
+            before = {p.name: p.read_bytes() for p in folder.iterdir()}
+            peer = self.root / (flag[2:] + "-peer")
+            self.setup_command("join", folder.parent / "private", "b", "a", *args, ok=False)
+            self.assertFalse((folder.parent / "private").exists())
+            self.setup_command("join", peer, "b", "c", *args, ok=False)
+            self.assertEqual(before, {p.name: p.read_bytes() for p in folder.iterdir()})
+            self.assertFalse(peer.exists())
+            self.assertIn("READY\ta\tb\tsync", self.setup_command("join", peer, "b", "a", *args))
+
+    def test_remote_and_history_use_only_dedicated_git_storage(self):
+        self.env["PATH"] = os.environ["PATH"]
+        self.assertIn("READY\ta\tb\tgit", self.setup_command("create", "history", "b", "a", "--history"))
+        remote = self.root / "messages.git"
+        subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
+        missing = self.root / "missing.git"
+        self.assertIn("GIT_READ", self.setup_command("create", "local", "a", "b", "--remote", missing, ok=False))
+        self.assertFalse((self.root / "local").exists())
+        result = self.setup_command("create", "local", "a", "b", "--remote", remote)
+        ready, invite = result.splitlines()
+        self.assertIn(str(remote), invite)
+        ref = invite.split("SAMS at ")[1].split()[0].rstrip(".")
+        self.assertIn("READY\ta\tb\tremote", self.setup_command("join", "other", "b", "a",
+                      "--remote", remote, "--exchange", ready.split()[-1], "--ref", ref))
+
+    def test_invalid_requests_cannot_create_or_replace_a_folder(self):
+        link = self.root / "link"
+        link.symlink_to(self.home, target_is_directory=True)
+        for args in (["create", "new", "a", "a"], ["create", "new", "x!", "y"],
+                     ["join", "new", "a", "b"], ["create", "new", "a", "b", "--exchange", "wrong"],
+                     ["create", "new", "a", "b", "--owncloud", self.root, "--share", "team"],
+                     ["create", "new", "a", "b", "--remote", "https://github.com/mbackschat/SAMS.git"],
+                     ["create", "link/new", "a", "b"]):
+            with self.subTest(args=args):
+                self.setup_command(*args, ok=False)
+                self.assertFalse((self.root / "new").exists())
+                self.assertFalse((self.home / "new").exists())

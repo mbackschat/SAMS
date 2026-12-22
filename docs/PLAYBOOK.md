@@ -186,6 +186,29 @@ Discovery alone never authorizes intake, monitoring or initialization. Unregiste
 
 For a one-time check use the [quickstart](runtimes/QUICKSTART.md#start) without launching a watcher. Report readiness and any blocker in plain language. Setup never authorizes project work or test messages.
 
+### Setup with the skill
+
+Say **Use SAMS setup**. Answer the questions and confirm the choices. Give each invitee the text the agent prints. Setup alone sends no messages and starts no watcher.
+
+For agents with the current skill, use its local helper **once** for creation or the first join on a separate machine. The helper verifies the software, runs the access checks and calls the existing setup scripts. A successful `READY` line and the invitations are sufficient. Skip downloads, repository searches, document reads, folder listings and repeat checks. For an existing shared folder or a resume, use the [quickstart](runtimes/QUICKSTART.md) or the assigned replica’s guide instead.
+
+The following examples show what the agent runs. `SKILL` is the installed skill directory. The destination must be unused with a writable, existing parent outside checkouts, caches and cloud storage. All other participant names follow this session’s name.
+
+```sh
+python3 -ISB "$SKILL/scripts/setup.py" create "$HOME/sams-review" author reviewer
+```
+
+| Choice | Arguments after the names |
+|---|---|
+| Shared folder | None. Add `--history` only if requested. |
+| Remote Git | `--remote "$SAMS_REMOTE"` for a dedicated messaging repository |
+| OneDrive | `--onedrive "$SYNC_FOLDER" --share "Team/Review"` |
+| ownCloud | `--owncloud "$SYNC_FOLDER" --share "Team/Review"` |
+
+Use the [actual provider-relative path](SYNC.md#prepare-the-synced-folder) for `--share`. For a first replica join, use `join` instead of `create`, put your assigned name first and append `--exchange "$SAMS_EXCHANGE" --ref "$SAMS_REF"` from the owner’s invitation. Verify the invitation and permissions first. Handle monitoring separately after setup.
+
+The helper checks the portable checkout and local Codex and Claude Code marketplaces, including available Git history. It verifies a fixed list of files against the skill’s pinned digest. If unavailable, request permission before repeating with `--download`. This fetches the pinned software from GitHub. An unknown revision requires a matching skill or the [manual preflight](#software-and-access-preflight). After interrupted setup, preserve the original folder and resolve the error before using the indicated recovery command. Never repeat creation at a different location to bypass a failure.
+
 ### Software and access preflight
 
 Run once for creation or first replica join. Skip software checks on routine intake and resume. Never check for updates automatically.

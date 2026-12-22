@@ -26,6 +26,8 @@ Use macOS or Linux with Python 3.9+. The commands below use Git. A plain shared 
 
 The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) guides the creator through [**Review**, **Collaboration** and **Integration** templates](docs/PLAYBOOK.md#role-templates). Invitees can use the generated instructions without installing a plugin.
 
+After you confirm the choices, [one setup command](docs/PLAYBOOK.md#setup-with-the-skill) checks access, prepares the folder and prints the invitations. It reuses verified local software. If the required files are missing, the agent asks before downloading them.
+
 **Already installed?** [Update the setup skill](#update-the-setup-skill) on each machine. For [OneDrive or ownCloud](docs/SYNC.md), each agent needs read/write access to its local SAMS folder and the dedicated synced folder.
 
 **Codex permissions.** When you choose storage, the agent explains any special access. Use [`/permissions`](docs/runtimes/CODEX.md#minimum-access) to review approvals. If an external folder needs write access, [start a fresh session](docs/runtimes/CODEX.md#start-with-folder-access) with `--sandbox workspace-write` and `--add-dir`. Keep these flags in the terminal command. The chat prompt stays the same.

@@ -302,12 +302,16 @@ class SetupSkillTests(unittest.TestCase):
             self.assertNotEqual(prepare().returncode, 0)
             self.assertEqual(target.read_text(), "existing folder")
 
-    def test_plugin_can_locate_role_templates_before_a_folder_exists(self):
+    def test_plugin_routes_confirmed_setup_directly_to_local_helper(self):
         root = Path(__file__).resolve().parents[1]
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
         create = skill.split("## Create or expand", 1)[1]
-        playbook = "https://github.com/mbackschat/SAMS/blob/main/docs/PLAYBOOK.md#guided-setup"
-        self.assertIn(playbook, create)
+        self.assertNotIn("https://", skill)
+        self.assertIn("Read SKILL.md alone", skill.split("---", 2)[1])
+        self.assertIn("python3 -ISB <skill>/scripts/setup.py create FOLDER SELF PEER...", create)
+        for flag in ("--exchange", "--ref", "--share", "--remote", "--onedrive", "--owncloud"):
+            self.assertIn(flag, create)
+        self.assertIn("--download only with permission", create)
         self.assertIn("## Guided setup", (root / "docs/PLAYBOOK.md").read_text())
 
     def test_role_templates_supply_only_valid_rosters_to_existing_setup(self):
@@ -356,6 +360,7 @@ class SetupSkillTests(unittest.TestCase):
         skill = root / "plugins/sams/skills/sams-setup/SKILL.md"
         quickstart = root / "docs/runtimes/QUICKSTART.md"
         self.assertLessEqual(len(skill.read_text(encoding="utf-8").split()), 400)
+        self.assertLessEqual(len(skill.read_bytes()), 4096)
         self.assertLessEqual(len(quickstart.read_bytes()), 4096)
 
     def test_returning_agents_have_a_short_path_to_safe_monitoring(self):

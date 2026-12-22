@@ -1,0 +1,175 @@
+"""Prepare and initialize one fresh SAMS folder, or join a first remote replica."""
+
+import argparse
+from contextlib import redirect_stdout
+import io
+import os
+import shlex
+from pathlib import Path
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import software
+
+
+def arguments():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("action", choices=("create", "join"))
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("self_id")
+    parser.add_argument("peers", nargs="+", help="all other participant IDs")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--history", action="store_true")
+    mode.add_argument("--remote")
+    mode.add_argument("--onedrive", type=Path)
+    mode.add_argument("--owncloud", type=Path)
+    parser.add_argument("--share", help="provider-relative conversation path for invitations")
+    parser.add_argument("--exchange", help="invited fingerprint or sync token")
+    parser.add_argument("--ref", help="pinned software revision from the invitation")
+    parser.add_argument("--download", action="store_true", help="allow fetching missing software from GitHub")
+    args = parser.parse_args()
+    args.sync = args.onedrive or args.owncloud
+    if args.action == "join":
+        if not (args.sync or args.remote) or not args.exchange or not args.ref:
+            parser.error("First replica join needs its transport, --exchange and --ref. Shared folders use the quickstart.")
+    elif args.exchange is not None:
+        parser.error("Only join accepts an invitation token")
+    if args.remote is not None and not args.remote:
+        parser.error("Supply the dedicated messaging repository")
+    if args.share is not None and not args.sync:
+        parser.error("--share applies only to synced folders")
+    if args.sync:
+        args.sync = args.sync.expanduser().absolute()
+        share = Path(args.share or "")
+        if (not share.parts or share.is_absolute() or ".." in share.parts or not args.share.isprintable()
+                or args.sync.parts[-len(share.parts):] != share.parts):
+            parser.error("Supply --share with the folder relative to the provider, matching the local path")
+        args.provider_root = args.sync.parents[len(share.parts) - 1]
+    return args
+
+
+def destination(args):
+    folder = args.folder.expanduser().absolute()
+    if not str(folder).isprintable() or folder.parent.resolve(strict=True) != folder.parent:
+        raise ValueError("Choose a local SAMS folder with a real, existing parent and no links")
+    if os.path.lexists(folder):
+        raise ValueError("Existing folder left untouched. Check ownership and resume or choose an unused path.")
+    if args.sync and (folder.is_relative_to(args.provider_root) or args.sync.is_relative_to(folder)):
+        raise ValueError("Keep the local SAMS folder outside the synced folder")
+    for parent in folder.parents:
+        if (parent / ".git").exists() or (parent / "state/exchange/config.json").exists():
+            raise ValueError("Choose a folder outside checkouts and other conversations")
+    return folder
+
+
+def stage(root, files):
+    for name, data in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    (root / "scripts/notify_codex.py").chmod(0o755)
+
+
+def prepare(args, root, stage_dir):
+    sys.path.insert(0, str(stage_dir / "scripts"))
+    import mailbox_access
+    import mailbox_cli
+    from mailbox_store import require
+    from watch_inbox import participant_id
+
+    ids = sorted(participant_id(name) for name in [args.self_id, *args.peers])
+    require(len(ids) == len(set(ids)), "Supply each ID once, starting with your own")
+    location = []
+    if args.sync:
+        location = ["--sync-folder", str(args.sync)]
+    elif args.remote:
+        from mailbox_remote import endpoint
+        location = ["--remote", endpoint(root, args.remote)]
+    check = ["doctor", "--self", args.self_id, *location]
+    setup = ["join" if args.action == "join" else "init", "--participants", *ids]
+    if location:
+        setup.extend(["--self", args.self_id, *location])
+    if args.exchange:
+        setup.extend(["--exchange", args.exchange])
+        if args.sync:
+            check.extend(["--exchange", args.exchange])
+    if args.history:
+        setup.extend(["--storage", "git"])
+
+    if location:
+        # A denied provider must not leave a half-installed conversation behind.
+        diagnostic = io.StringIO()
+        with redirect_stdout(diagnostic):
+            failed = mailbox_access.diagnose(stage_dir, mailbox_cli.arguments(check))
+        if failed:
+            raise ValueError(diagnostic.getvalue().strip())
+        if args.sync and args.exchange:
+            require("OK\tSYNC_FOLDER\t" + " ".join(ids) + "\t" in diagnostic.getvalue(),
+                    "Check the invited roster before joining")
+
+    # Reserve the exact path exclusively. Before any claim, a failed probe can
+    # safely release an empty directory. Preserve all software and state after that.
+    root.mkdir(mode=0o700)
+    try:
+        mailbox_access.write_probe(root)
+    except Exception:
+        root.rmdir()
+        raise
+
+    for item in stage_dir.iterdir():
+        item.rename(root / item.name)
+    sys.path[0] = str(root / "scripts")
+    output = io.StringIO()
+    with redirect_stdout(output):
+        code = mailbox_cli.main(["--root", str(root), *setup])
+    if code:
+        retry = shlex.join(["python3", "scripts/mailbox.py", *setup])
+        raise ValueError(f"Preserve {root}. After resolving the cause, retry only in that folder: {retry}")
+    ready = output.getvalue().strip()
+    require(ready.startswith("READY\t"), "Check setup in the original folder before continuing")
+    return ready
+
+
+def invitation(args, root, peer, commit, token):
+    if not (args.sync or args.remote):
+        return f"Join SAMS in {root} as {peer}. Leave other conversations unchanged."
+    if args.sync:
+        provider = "OneDrive" if args.onedrive else "ownCloud"
+        access = "Select Always Keep on This Device." if args.onedrive else "Keep files offline."
+        target = f"through {provider} in {args.share}"
+        guide = "docs/SYNC.md"
+    else:
+        access = "Verify noninteractive Git access."
+        target = f"via {args.remote}"
+        guide = "docs/PLAYBOOK.md"
+    roster = " ".join(sorted([args.self_id, *args.peers]))
+    return (f"Join SAMS {target} as {peer}. Expected roster {roster}. Exchange {token}. "
+            f"Use github.com/mbackschat/SAMS at {commit}. {access} Use a new local SAMS folder outside cloud storage. "
+            "Run only sams-setup join (includes doctor and roster verification, no extra checks). "
+            f"If unavailable follow {guide} with the pinned software. Never initialize. Honor pauses. "
+            "Start monitoring and report readiness. "
+            "Leave other conversations unchanged. Wait for my task before sending.")
+
+
+def main():
+    args = arguments()
+    root = destination(args)
+    if args.sync and not args.sync.is_dir():
+        raise ValueError("Check the existing synced folder and its permissions")
+    commit, files = software.load(args.ref, args.download)
+    with tempfile.TemporaryDirectory(dir=root.parent, prefix=".sams-") as tmp:
+        stage_dir = Path(tmp)
+        stage(stage_dir, files)
+        ready = prepare(args, root, stage_dir)
+    print(ready)
+    if args.action == "create":
+        for peer in args.peers:
+            print(invitation(args, root, peer, commit, ready.split("\t")[-1]))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, argparse.ArgumentTypeError) as error:
+        sys.exit(f"Setup stopped: {error}")

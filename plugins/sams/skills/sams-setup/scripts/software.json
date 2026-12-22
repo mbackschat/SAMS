@@ -1,0 +1,11 @@
+[
+  {
+    "commit": "4347fae178d16088cbfb6ca68aa8fc064fa4ec14",
+    "sha256": "56c6b3e8190bc670327ff93ab97bf476650ab8b5a8202b23ea35c40c7065e1d7"
+  },
+  {
+    "commit": "75393c09b72bdafb53e34b2d16a850d1cc91e1de",
+    "sha256": "3ffa8fd07336178aec218cb9c338c2e2bc71ec839340e4acaf402aee5dc65084",
+    "tag": "v1.11.1"
+  }
+]
