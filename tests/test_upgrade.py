@@ -1,6 +1,7 @@
 """Upgrade an installed conversation in place, without credentials or network access."""
 
 import fcntl
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 from tests.test_setup_command import SKILL, SOURCE, software
@@ -50,9 +52,9 @@ class UpgradeTests(unittest.TestCase):
             (self.market / name).write_bytes(data)
         self.pins.write_text(json.dumps([dict(commit="b" * 40, sha256=software.digest(files)), self.previous]))
 
-    def run_upgrade(self, who="a", *, error=False, launcher=None):
+    def run_upgrade(self, who="a", *, error=False, launcher=None, env=None):
         proc = subprocess.run([*(launcher or self.command), "upgrade", self.folder, who],
-                              env=self.env, cwd=self.base, capture_output=True, timeout=15, text=True)
+                              env=self.env if env is None else env, cwd=self.base, capture_output=True, timeout=15, text=True)
         self.assertEqual(proc.returncode != 0, error, proc)
         self.assertNotIn("Traceback", proc.stderr)
         self.assertLess(len(proc.stdout + proc.stderr), 1024)
@@ -137,12 +139,17 @@ class UpgradeTests(unittest.TestCase):
         handoff = (SKILL / "UPGRADE.md").read_text()
         for term in ("No extra pause prompt", "owner=match", "Ctrl-C", "TaskStop", "Preserve prior pauses"):
             self.assertIn(term, handoff)
+        for directive in ("WAIT_FOR", "YIELD_TO"):
+            for guide in (skill, handoff, (SOURCE / "docs/PLAYBOOK.md").read_text()):
+                self.assertIn(directive, guide)
         for guide in (skill, handoff, (SOURCE / "docs/runtimes/QUICKSTART.md").read_text()):
             self.assertIn("tty=true", guide)
         for doc in ("README.md", "docs/PLAYBOOK.md"):
             text = (SOURCE / doc).read_text()
             self.assertIn("Update SAMS", text)
-            self.assertIn("No separate pause prompt", text)
+            self.assertIn("Pause SAMS for an upgrade", text)
+            self.assertIn("Resume SAMS", text)
+            self.assertNotIn("No separate pause prompt is needed.", text)
         for guide in (SKILL / "SKILL.md", SKILL / "UPGRADE.md", SOURCE / "README.md",
                       SOURCE / "docs/PLAYBOOK.md", SOURCE / "docs/runtimes/PI.md", SOURCE / "docs/runtimes/OPENCODE.md"):
             self.assertIn("/sams-upgrade", guide.read_text())
@@ -172,6 +179,40 @@ class UpgradeTests(unittest.TestCase):
                 if job.poll() is None:
                     job.send_signal(signal.SIGINT)
                 job.wait(timeout=5)
+
+    def test_three_adapters_keep_one_updater_as_peers_pause(self):
+        self.cli("add", "--participants", "c")
+        jobs = {}
+
+        def stop(job):
+            if job.poll() is None:
+                job.send_signal(signal.SIGINT)
+            job.communicate(timeout=5)
+
+        def request(who):
+            job, env, token = jobs[who]
+            result = subprocess.run([*self.command, "upgrade", self.folder, who, "--if-watcher", token],
+                                    env=env, input="", text=True, capture_output=True, timeout=7)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn("PAUSE\t", result.stdout)
+            self.assertIsNone(job.poll())
+            return result.stderr
+
+        for who, mode in (("c", "pi"), ("b", "opencode"), ("a", "pi")):
+            env = dict(self.env, SAMS_SESSION_ID="owner-" + who)
+            job = subprocess.Popen([sys.executable, "-IB", self.folder / "scripts/watch_inbox.py",
+                                    "--recipient", who, "--after-state", "--notice-json", "--runtime", mode,
+                                    "--owner-pid", str(os.getpid())], env=env, stdout=subprocess.PIPE)
+            self.addCleanup(stop, job)
+            self.assertTrue(select.select([job.stdout], [], [], 5)[0])
+            jobs[who] = job, env, json.loads(job.stdout.readline())["generation"]
+        self.assertIn("Ask b, c to pause", request("a"))
+        for who in ("b", "c"):
+            result = request(who)
+            self.assertIn("a coordinates", result)
+            self.assertIn(f"/sams-stop-folder {self.folder}", result)
+            stop(jobs[who][0])
+        self.assertEqual(self.old, software.checkout(self.folder))
 
     def fail_after_move(self, number, failure):
         harness = self.base / "interrupt.py"
@@ -265,6 +306,87 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             if not current:
                 self.assertEqual(self.old, software.checkout(self.folder))
                 self.assertIn("UPGRADED", self.run_upgrade())
+
+    def test_claude_and_codex_agree_on_one_upgrade_in_either_order_and_concurrently(self):
+        codex = self.base / "codex"
+        codex.write_text('#!/bin/sh\n[ "$2" = "--help" ] && echo --resume\n')
+        codex.chmod(0o755)
+        env = {"a": dict(self.env, CLAUDE_CODE_SESSION_ID="author"),
+               "b": dict(self.env, PATH=str(self.base), CODEX_THREAD_ID="01234567-89ab-4cde-8012-3456789abcde")}
+
+        def stop(job):
+            if job.poll() is None:
+                job.send_signal(signal.SIGINT)
+                job.communicate(timeout=6)
+            self.assertEqual(job.returncode, 0)
+
+        def start(who, *, waiter=False):
+            args = (["watch_inbox.py", "--recipient", who, "--after-state", "--claude-wait" if waiter else "--claude"]
+                    if who == "a" else ["codex_watch.py", "session", "--self", who, "--queue-only"])
+            job = subprocess.Popen([sys.executable, "-IB", *args], cwd=self.folder / "scripts",
+                                   env=env[who], stdout=subprocess.PIPE)
+            self.addCleanup(stop, job)
+            if who == "a":
+                deadline = time.monotonic() + 6
+                while True:
+                    status = json.loads(subprocess.check_output([sys.executable, "-B", self.folder / "scripts/mailbox.py",
+                        "status", "--self", who, "--watcher"], env=env[who], timeout=5))
+                    if status.get("waiterPid" if waiter else "pid") == job.pid:
+                        break
+                    self.assertTrue(job.poll() is None and time.monotonic() < deadline)
+                    time.sleep(.05)
+            else:
+                self.assertTrue(select.select([job.stdout], [], [], 6)[0])
+                status = json.loads(job.stdout.readline().split(b"\t")[1])
+                self.assertEqual(status["sessionGuard"], job.pid)
+            self.assertEqual(status["owner"], "match")
+            if waiter or who == "b":
+                self.assertEqual(status["wake"], "configured")
+            return job
+
+        def request(who):
+            return self.run_upgrade(who, env=env[who], error=True)
+
+        self.cli("send", "--self", "b", "--to", "a", "--subject", "pending", data=b"keep")
+        self.cli("take", "--self", "a")
+        jobs = {who: start(who) for who in ("b", "a")}
+        before = self.snapshot()
+        for order in ("ab", "ba", "simultaneous"):
+            with self.subTest(order=order):
+                if order == "simultaneous":
+                    with ThreadPoolExecutor(2) as pool:
+                        results = dict(zip("ab", pool.map(request, "ab")))
+                else:
+                    results = {who: request(who) for who in order}
+                self.assertIn("WAIT_FOR\tb", results["a"])
+                self.assertIn("YIELD_TO\ta", results["b"])
+                self.assertNotIn("WATCHER\t", results["a"])
+                self.assertNotIn(str(jobs["b"].pid), results["a"])
+                self.assertNotIn(str(jobs["a"].pid), results["b"])
+                self.assertEqual(self.snapshot(), before)
+                self.assertTrue(all(job.poll() is None for job in jobs.values()))
+        wrong = self.run_upgrade("b", env=env["a"], error=True)
+        self.assertNotIn("YIELD_TO", wrong)
+        self.assertNotIn("WATCHER\t", wrong)
+        stop(jobs["b"])
+        self.assertNotIn("WATCHER\t", request("b"))
+        self.assertIn("WATCHER\t", request("a"))
+        stop(jobs["a"])
+        self.assertIn("VERIFIED", self.run_upgrade("a", env=env["a"]))
+        self.assertEqual(len(list(self.folder.glob(".sams-backup-*"))), 1)
+        start("a")
+        start("b")
+        waiter = start("a", waiter=True)
+        for who in env:
+            self.assertIn("CURRENT", self.run_upgrade(who, env=env[who]))
+        self.assertIn(b"PENDING\t1", self.cli("status", "--self", "a", "--summary"))
+        self.cli("send", "--self", "b", "--to", "a", "--subject", "after upgrade", data=b"new")
+        notice, _ = waiter.communicate(timeout=6)
+        self.assertEqual(waiter.returncode, 0)
+        self.assertIn(b"INBOX_CHANGED\t", notice)
+        self.assertIn(b"REARM\t", notice)
+        self.assertIn(b"NEW\t1", self.cli("check", "--self", "a"))
+        self.assertIn(b"NEW\t0", self.cli("check", "--self", "a"))
 
     def test_upgrade_preserves_local_history_remote_git_and_synced_replicas(self):
         self.env.update(PATH=os.environ["PATH"], GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_NOSYSTEM="1")

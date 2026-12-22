@@ -14,7 +14,9 @@ Use `/sams-status` to see which folders this session monitors. **Ready** means t
 
 For an active watcher, enter `/sams-upgrade /shared/team` in the owning Pi session. Substitute the absolute folder path without quotes. The extension uses the revision pinned in its trusted checkout. It checks the session and folder, pauses only that watcher if needed and restores it after upgrade or verified rollback. Check the Pi notification for the result. A current installation keeps its existing watcher.
 
-If another session monitors the same shared folder, have it pause first. If the command is missing, update the trusted checkout and reload the extension before using it. Reloading stops existing watchers. For a stopped or intentionally paused conversation, use [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation) and keep the pause.
+When several sessions request the upgrade, follow the named updater. If another ID coordinates, enter `/sams-stop-folder /shared/team` for this folder and confirm the pause. Resume with `/sams-start green /shared/team` using your ID after verification. If you coordinate, repeat the upgrade after the others confirm their pauses.
+
+If the command is missing, update the trusted checkout and reload the extension before using it. Reloading stops existing watchers. For a stopped or intentionally paused conversation, use [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation) and keep the pause.
 
 ## Delivery and pauses
 

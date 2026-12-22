@@ -24,7 +24,7 @@ Commit each feature separately once verified. Include its tests and documentatio
 
 ## Releases
 
-Keep [conversation upgrades](plugins/sams/skills/sams-setup/scripts/upgrade.py) explicit and local to the selected folder. Preserve the [upgrade and recovery tests](tests/test_upgrade.py) for recognized software, busy participants, interrupted replacement, rollback and unchanged records. Refresh the skill without silently upgrading conversations.
+Keep [conversation upgrades](plugins/sams/skills/sams-setup/scripts/upgrade.py) explicit and local to the selected folder. Preserve the [upgrade and recovery tests](tests/test_upgrade.py) for recognized software, busy participants, interrupted replacement, rollback and unchanged records. Exercise simultaneous requests from two active owners sharing one folder through verified monitoring restoration. Refresh the skill without silently upgrading conversations.
 
 Keep the [setup helper](plugins/sams/skills/sams-setup/scripts/setup.py) self-contained. Refresh [software pins](plugins/sams/skills/sams-setup/scripts/software.json) with [pin_setup.py](scripts/pin_setup.py) after committing verified runtime or copied guide changes. Pass the full trusted commit first and any supported older pins after it. Commit the generated pins separately to avoid a self-reference. Before pushing, run `python3 -ISB scripts/pin_setup.py --check` from the full checkout. Verify installation without Git history and check the download path against the published revision. Never trust a version string alone.
 

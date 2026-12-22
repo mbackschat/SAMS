@@ -76,15 +76,16 @@ Open a fresh session and say **Use SAMS**. Existing conversations keep their [ow
 
 ### Update an existing conversation
 
-In the session that owns the conversation, say
+**Update each local SAMS folder once.** [Update the setup skill](#update-the-setup-skill) first.
 
-> Update SAMS
+| How agents connect | What to tell them |
+|---|---|
+| One shared folder, with or without Git history | Choose **one** updater. Tell the others “Pause SAMS for an upgrade”. Once paused, tell the updater “Update SAMS”. After verification tell the paused sessions “Resume SAMS”. |
+| Separate folders with remote Git, OneDrive or ownCloud | Tell **each** session “Update SAMS”. Each updates its own copy independently. |
 
 **Using the [Pi extension](docs/runtimes/PI.md#update-one-conversation) or [OpenCode plugin](docs/runtimes/OPENCODE.md#update-one-conversation) for monitoring?** Once the updated adapter lists `/sams-upgrade`, enter it with the full shared folder path instead. For example, `/sams-upgrade /shared/team`.
 
-**No separate pause prompt is needed.** If the software differs from the installed skill’s verified revision, the agent pauses its own watcher, backs up the old software, verifies the replacement and restores monitoring. An intentional pause stays in effect. Messages, attachments and processing records stay in place.
-
-Run this **once per local SAMS folder**. For remote Git, OneDrive or ownCloud, ask each agent independently. For a shared folder, each other session must pause its own watcher before one agent updates the folder. If ownership or access is unclear, the agent stops and tells you what’s needed. See [upgrade and recovery](docs/PLAYBOOK.md#update-an-existing-conversation).
+The updater handles its own watcher, backs up the software, verifies the replacement and restores monitoring. Existing pauses, messages, attachments and processing records stay in place. If several sessions request the same upgrade, follow the [handoff instructions](docs/PLAYBOOK.md#update-an-existing-conversation).
 
 An [older Codex job](docs/runtimes/CODEX.md) with closed input may need a one-time stop through the runtime before the agent can proceed.
 

@@ -108,6 +108,36 @@ def adapter_owner(store, generation):
             and status.get("mode") in ("opencode", "pi"), "Expected the active adapter in its owning session")
 
 
+def coordinate(root, who, active, generation):
+    """Keep one watcher running until the other owners have paused their jobs."""
+    own = active.get(who)
+    if own and own.get("owner") != "match":
+        raise ValueError(f"Busy: {who} watcher ({own.get('owner', 'unknown')}). "
+                         "Return to its owning session. Leave monitoring unchanged.")
+    if not active:
+        return
+    leader = min(active)
+    if not own:
+        raise ValueError(f"Busy: {leader} watcher. Stay stopped. Ask the other session ({leader}) "
+                         "to run Update SAMS. Do not retry here.")
+    if leader != who:
+        if generation:
+            raise ValueError(f"Busy: {leader} coordinates. Confirm your pause to {leader} and resume "
+                             f"after verification. Enter this in the owning session:\n/sams-stop-folder {root}")
+        print("YIELD_TO", leader, json.dumps(own, separators=(",", ":")), sep="\t", flush=True)
+        raise ValueError(f"Busy: {leader} coordinates. Follow UPGRADE.md. Pause only your verified job. "
+                         f"Report paused for {leader}. Do not retry or ask {leader} to pause.")
+    peers = sorted(active.keys() - {who})
+    if peers:
+        print("WAIT_FOR", *peers, sep="\t", flush=True)
+        raise ValueError(f"Busy: {who} coordinates. Keep monitoring. Ask {', '.join(peers)} to pause "
+                         "SAMS for this upgrade. Continue here after confirmation.")
+    if not generation:
+        print("WATCHER", json.dumps(own, separators=(",", ":")), sep="\t", flush=True)
+        raise ValueError("Busy: verified own watcher. Follow UPGRADE.md. Pause only the matching "
+                         "managed job, retry upgrade, then restore its mode. No PID signals.")
+
+
 def install(root, who, prepared, pins, generation):
     from mailbox_audit import audit
     from mailbox_store import (Store, check_established_files, configuration, local_writers,
@@ -116,7 +146,8 @@ def install(root, who, prepared, pins, generation):
     from watch_inbox import watcher_status
 
     with ExitStack() as locks:
-        locks.enter_context(lock(root))
+        # Two simultaneous upgrade requests should both see the same handoff.
+        locks.enter_context(lock(root, timeout=1))
         cfg = configuration(root)
         store = Store(root, who, cfg)
         writers = local_writers(cfg)
@@ -139,23 +170,17 @@ def install(root, who, prepared, pins, generation):
                 return
             require(installed <= tuple(map(int, VERSION.split("."))), "Refusing a software downgrade")
 
-        # Report other sessions first so the caller can keep listening until
-        # the entire shared folder is available for replacement.
-        for participant in sorted(writers, key=lambda member: member == who):
-            if generation and participant == who:
-                continue
+        active = {}
+        for participant in writers:
             writer = Store(root, participant, cfg)
             directory = writer.directory / "claude-waiter.lock"
             require(not os.path.lexists(directory) or directory.is_dir(), "Invalid waiter lock directory")
             status = watcher_status(writer)
-            if status["state"] != "stopped":
-                owner = status.get("owner", "unknown")
-                if participant == who and owner == "match":
-                    print("WATCHER", json.dumps(status, separators=(",", ":")), sep="\t", flush=True)
-                    raise ValueError("Busy: verified own watcher. Follow UPGRADE.md. Pause only the matching "
-                                     "managed job, retry upgrade, then restore its mode. No PID signals.")
-                raise ValueError(f"Busy: {participant} watcher ({owner}). Resolve ownership or have the "
-                                 "other session pause its own job first. Keep your watcher running.")
+            if status["state"] == "running":
+                active[participant] = status
+                continue
+            require(status["state"] == "stopped",
+                    f"Busy: {participant} watcher changing. Verify ownership before proceeding.")
             for name in ("watcher.lock", "claude-waiter.lock"):
                 directory = writer.directory / name
                 require(directory.resolve() == directory, "Unexpected watcher lock link")
@@ -164,6 +189,8 @@ def install(root, who, prepared, pins, generation):
                 if directory.exists():
                     locks.enter_context(lock(directory))
 
+        require(not recovering or not active, "Stop monitoring before recovering the interrupted upgrade.")
+        coordinate(root, who, active, generation)
         for participant in writers:
             writer = Store(root, participant, cfg)
             locks.enter_context(lock(writer.directory))

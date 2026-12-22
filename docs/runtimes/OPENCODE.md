@@ -14,7 +14,9 @@ Verify `mode=opencode` and `wake=configured` using [watcher status](QUICKSTART.m
 
 For an active watcher, enter `/sams-upgrade /shared/team` in the owning main session. Substitute the absolute folder path without quotes. The plugin uses the revision pinned in its trusted checkout. It checks the session and folder, pauses only that watcher if needed and waits for its replacement after upgrade or verified rollback. A current installation keeps its existing watcher.
 
-If another session monitors the same shared folder, have it pause first. If the command is missing, update the trusted checkout and restart the server at a safe handoff. This can affect other sessions. For a stopped or intentionally paused conversation, use [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation) and keep the pause.
+When several sessions request the upgrade, follow the named updater. If another ID coordinates, enter `/sams-stop-folder /shared/team` for this folder and confirm the pause. Resume with `/sams-start green /shared/team` using your ID after verification. If you coordinate, repeat the upgrade after the others confirm their pauses.
+
+If the command is missing, update the trusted checkout and restart the server at a safe handoff. This can affect other sessions. For a stopped or intentionally paused conversation, use [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation) and keep the pause.
 
 ## Delivery and pauses
 

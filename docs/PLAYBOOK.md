@@ -596,15 +596,21 @@ Only on an explicit update request, run `python3 scripts/mailbox.py check-update
 
 > Update SAMS
 
-This request includes a temporary pause and restart of your own verified monitoring. No separate pause prompt is needed. Preserve existing pauses and opt-outs. If several conversations are active, select one. For example, “Update SAMS in /shared/sams as reviewer.” Keep the assigned ID. Never run `init` or `join` to upgrade.
+**One shared folder** needs one updater. Tell other active sessions “Pause SAMS for an upgrade”. Once paused, tell one session “Update SAMS”. After verification tell the sessions paused for the upgrade “Resume SAMS”.
+
+**Separate local folders** with remote Git, OneDrive or ownCloud update independently. Say “Update SAMS” in each session. Leave the transport alone.
+
+The update includes a temporary pause and restart of your own verified monitoring. Preserve existing pauses and opt-outs. If several conversations are active, select one. For example, “Update SAMS in /shared/sams as reviewer.” Keep the assigned ID. Never run `init` or `join` to upgrade.
 
 **Active [Pi](runtimes/PI.md#update-one-conversation) or [OpenCode](runtimes/OPENCODE.md#update-one-conversation) watcher** — the owner enters `/sams-upgrade /shared/sams` in the monitoring session, using the actual absolute folder path. The adapter runs the helper locally and restores its own watcher. Without active adapter monitoring, use the ordinary skill. Never start a paused watcher to upgrade it.
 
 The upgrade targets the **installed skill’s verified revision**, even when two revisions share a version number. [Update the skill](#check-the-plugin) first for newer software. Only a request for the latest stable release calls for comparing the release and the skill before installation. Stop on a mismatch.
 
 1. Run `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` with the local SAMS folder and assigned ID. `CURRENT` needs no restart. If the pinned software is unavailable locally, ask before adding `--download`.
-2. Before replacement, finish local writes. On a busy watcher, verify ownership, record the previous mode and stop your own job through its runtime, including any waiter or supervisor. Retry once stopped. If another session uses this same folder, arrange its pause first. Stop and report if you cannot coordinate or verify ownership. For remote Git, OneDrive and ownCloud, update each local copy independently. Leave the transport alone.
+2. Finish local writes. If several watchers are running in this folder, the first active ID in sorted order coordinates. On `WAIT_FOR`, keep monitoring until the user confirms the listed sessions have paused, then retry. On `YIELD_TO`, pause only your verified job and direct the user to the named updater. Stay paused. On `WATCHER`, pause your verified job and retry here. Retain its mode and use runtime controls for the job and any waiter or supervisor. Stop on unclear ownership. Never poll for a pause.
 3. The helper checks identity, locks, software and the participant’s records. It moves the original software into a private backup, replaces only `scripts/`, `docs/`, `README.md` and `LICENSE`, then verifies both copies. Keep the printed backup. The agent must [restore and verify](#resume-monitoring) any monitoring it paused, including after a verified rollback. Other sessions restore their own jobs.
+
+If older skills each ask the other to pause, choose one updater and use the shared-folder sequence above. For example, pause the reviewer, let the author update, then resume the reviewer.
 
 On replacement failure the helper restores the original software. After an abrupt interruption, keep everyone stopped and repeat the same command with the same skill and ID. A pending `.sams-upgrade` triggers recovery first. Wait for `ROLLED_BACK` before retrying. If recovery fails, preserve the folder and report the monitoring gap.
 
