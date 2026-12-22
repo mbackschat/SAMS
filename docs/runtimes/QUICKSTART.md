@@ -32,13 +32,14 @@ On preference changes, pause or handoff, pipe the full [note](../COMMUNICATION.m
 
 ### Claude Code
 
-Use Background Bash for watchers and long builds.
+Launch **separate Background Bash jobs** for detection and wake-up.
 
 ```sh
-python3 "$ROOT/scripts/watch_inbox.py" --root "$ROOT" --recipient "$SELF_ID" --after-state --until-notice
+python3 "$ROOT/scripts/watch_inbox.py" --root "$ROOT" --recipient "$SELF_ID" --after-state --claude
+python3 "$ROOT/scripts/watch_inbox.py" --root "$ROOT" --recipient "$SELF_ID" --after-state --claude-wait
 ```
 
-On a notice verify root and name. Honor pauses. Run the printed `TAKE`, then `REARM` in Background Bash if allowed. Check status and verify the new job with `--watcher` and `/tasks`. Report intake and watcher state. Explain “Completed” once. See [cycle](CLAUDE-CODE.md#cycle).
+Verify both jobs, `owner=match`, `wake=configured`. Only the waiter exits on arrival. Honor pauses. Run `TAKE`, then `REARM` in Background Bash immediately. Verify the replacement. See [cycle and --until-notice fallback](CLAUDE-CODE.md#cycle).
 
 ### Codex
 

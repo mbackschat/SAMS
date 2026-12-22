@@ -111,9 +111,14 @@ class SetupCommandTests(unittest.TestCase):
                         job.wait(timeout=5)
 
     def test_claude_start_instructions_require_a_live_background_job(self):
+        self.env["CLAUDE_CODE_SESSION_ID"] = str(uuid.uuid4())
         result = self.setup_command("create", "my folder", "reviewer", "author", monitor="claude")
         self.assertIn("WATCH\t", result)
-        self.assertIn("--until-notice", result)
+        self.assertIn("--claude\n", result)
+        self.assertIn("WAIT\t", result)
+        self.assertIn("--claude-wait", result)
+        self.assertIn("WAIT exit 0", result)
+        self.assertIn("take --self reviewer", result)
         self.assertIn("VERIFY\t", result)
         self.assertNotIn("MONITORING\t", result)
 

@@ -330,9 +330,11 @@ def replica_key(store):
 @contextmanager
 def register_watcher(store, args):
     """Lock a fresh record before publication so a restart never revives a stale PID."""
-    from mailbox_store import encode, require, safe
+    from mailbox_store import require
     mode = "exit" if args.until_notice else "detection"
-    if args.notice_json:
+    if args.claude:
+        mode = "claude"
+    elif args.notice_json:
         mode = args.runtime
     elif args.notify:
         builtin = Path(__file__).resolve().with_name("notify_codex.py")
@@ -343,7 +345,9 @@ def register_watcher(store, args):
         # An existing backlog can invoke the hook before the startup line.
         require(record["session"] and record["session"] == session_key(store, mode),
                 "Could not verify Codex watcher owner")
-    if args.notice_json:
+    if args.claude:
+        args.generation = record["generation"] = os.urandom(16).hex()
+    elif args.notice_json:
         record["generation"] = args.generation
         if args.session_wake:
             record["sessionGuard"] = args.owner_pid
@@ -367,8 +371,15 @@ def register_watcher(store, args):
         record["queueOnlyReason"] = args.queue_only_reason
     if args.runtime == "codex" and not args.session_wake:
         record["supervised"] = True
-    path = safe(store.directory / "watcher.json")
-    with tempfile.NamedTemporaryFile(dir=store.directory, prefix=".watcher-", delete=False) as handle:
+    with locked_record(store.directory / "watcher.json", record):
+        yield
+
+
+@contextmanager
+def locked_record(path, record):
+    from mailbox_store import encode, safe
+    safe(path)
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".watcher-", delete=False) as handle:
         try:
             handle.write(encode(record))
             handle.flush()
@@ -400,21 +411,26 @@ def unregistered_status(store):
         os.close(fd)
 
 
-def watcher_status(store, *, generation=None):
-    """Inspect only this SAMS folder's watcher, without taking messages or contacting a remote."""
-    from mailbox_store import require, safe
-    path = safe(store.directory / "watcher.json")
+def live_record(path):
+    from mailbox_store import safe
     try:
-        handle = path.open("rb")
+        handle = safe(path).open("rb")
     except FileNotFoundError:
-        return unregistered_status(store)
+        return None
     with handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
-            record = json.load(handle)
-        else:
-            return unregistered_status(store)
+            return json.load(handle)
+    return None
+
+
+def watcher_status(store, *, generation=None):
+    """Inspect only this SAMS folder's watcher, without taking messages or contacting a remote."""
+    from mailbox_store import require
+    record = live_record(store.directory / "watcher.json")
+    if record is None:
+        return unregistered_status(store)
     require(record["exchange"] == store.exchange_id and record["recipient"] == store.who,
             "Misplaced watcher record")
     if generation is not None:
@@ -437,7 +453,64 @@ def watcher_status(store, *, generation=None):
         result["supervised"] = True
     if record.get("sessionGuard"):
         result["sessionGuard"] = record["sessionGuard"]
+    if mode == "claude":
+        waiter = live_record(store.directory / "claude-waiter.json")
+        if waiter and waiter["generation"] == record["generation"] and waiter["session"] == record["session"]:
+            result["waiterPid"] = waiter["pid"]
+        else:
+            result["wake"] = "detection-only"
     return result
+
+
+def claude_wait(root, args):
+    """Exit on a verified outstanding batch while the session watcher continues scanning."""
+    from mailbox_store import Store, configuration, covered, lock, read, require
+    store = Store(root, args.recipient, configuration(root))
+    if store.cfg["storage"] in ("remote", "sync"):
+        store.require_replica()
+    watcher = store.directory / "watcher.json"
+    notice = store.directory / "claude-notice.json"
+    owner = session_key(store, "claude")
+    deadline = monotonic() + (120 if store.cfg["storage"] in ("remote", "sync") else 10)
+    while True:
+        record = live_record(watcher)
+        if record:
+            require(record["mode"] == "claude" and record["session"] == owner
+                    and record["exchange"] == store.exchange_id and record["recipient"] == store.who,
+                    "Expected the current Claude session's watcher")
+            if notice.exists() and json.loads(read(notice))["generation"] == record["generation"]:
+                break
+        require(monotonic() < deadline and owner_alive(args.owner_pid), "Start the Claude watcher first")
+        sleep(0.1)
+    folder = store.directory / "claude-waiter.lock"
+    require(folder.resolve() == folder, "Unexpected waiter lock link")
+    folder.mkdir(exist_ok=True)
+    waiter = dict(session=owner, generation=record["generation"], pid=os.getpid())
+    with lock(folder), locked_record(store.directory / "claude-waiter.json", waiter):
+        previous = None
+        while owner_alive(args.owner_pid):
+            with local_events([notice, watcher]) as events:
+                require(live_record(watcher) == record, "Claude watcher stopped or changed")
+                info = notice.stat()
+                signature = info.st_ino, info.st_mtime_ns
+                if signature != previous:
+                    batch = json.loads(read(notice))
+                    require(batch["generation"] == record["generation"], "Stale Claude notice")
+                    counts = batch["counts"]
+                    store.refresh()
+                    require(isinstance(counts, dict) and all(sender in store.peers and type(n) is int and n > 0
+                                                            for sender, n in counts.items()), "Invalid Claude notice")
+                    if not covered(store, counts):
+                        require(live_record(watcher) == record, "Claude watcher stopped or changed")
+                        print("INBOX_CHANGED", json.dumps(counts), root / "inboxes" / store.who, sep="\t")
+                        print("TAKE", shlex.join(["python3", str(root / "scripts/mailbox.py"), "--root",
+                                                  str(root), "take", "--self", store.who]), sep="\t")
+                        print("REARM", shlex.join(["python3", str(Path(__file__).resolve()), "--root", str(root),
+                                                   "--recipient", store.who, "--after-state", "--claude-wait"]), sep="\t")
+                        return 0
+                    previous = signature
+                wait_for_change(events, 2)
+    return 3
 
 
 def main(argv=None, *, binding=None):
@@ -462,10 +535,16 @@ def main(argv=None, *, binding=None):
     delivery.add_argument("--codex-auto", action="store_true", help="Prefer active delivery using the private SAMS Codex environment, otherwise queue")
     delivery.add_argument("--codex-active", action="store_true", help="Notify the current local Codex turn or use the idle queue")
     delivery.add_argument("--notice-json", action="store_true", help="Stream notices to a local runtime bridge over stdio")
+    delivery.add_argument("--claude", action="store_true", help="Keep scanning across Claude task exits")
+    delivery.add_argument("--claude-wait", action="store_true", help="Wake Claude once for the persistent watcher's next batch")
     parser.add_argument("--runtime", choices=["pi", "opencode", "codex"])
     parser.add_argument("--session-wake", help=argparse.SUPPRESS)
     parser.set_defaults(generation=None, queue_only_reason=None)
     args = parser.parse_args(argv)
+    if args.claude or args.claude_wait:
+        if (not os.environ.get("CLAUDE_CODE_SESSION_ID") or not args.after_state or args.until_notice
+                or args.once or binding or args.interval or args.announce_start):
+            parser.error("Claude monitoring needs CLAUDE_CODE_SESSION_ID and --after-state")
     if args.session_wake is not None and (not args.session_wake or args.runtime != "codex"
                                           or args.owner_pid != os.getppid() or args.once):
         parser.error("Expected a managed Codex watcher")
@@ -517,6 +596,8 @@ def main(argv=None, *, binding=None):
         parser.error("--notify must name an executable file")
     root = args.root.resolve()
     try:
+        if args.claude_wait:
+            return claude_wait(root, args)
         with watcher_lock(root, args, binding):
             if args.codex_active:
                 hook = [python, "-I", "-B", hook, "--active"]
@@ -573,6 +654,16 @@ def watch(root, args, hook, binding=None):
         if store and store.cfg["storage"] == "remote" and args.interval is None and not args.once:
             remote_polling = RemotePolling(store.receipts)
         announce_start = args.announce_start
+        if args.claude:
+            from mailbox_store import atomic, encode
+            counts = {}
+
+            def signal_batch(changes):
+                counts.update(changes)
+                atomic(store.directory / "claude-notice.json", encode(dict(generation=args.generation, counts=counts)))
+
+            hook = signal_batch
+            first_scan = True
         while args.once or owner_alive(args.owner_pid):
             delivered = None
             if store:
@@ -611,10 +702,14 @@ def watch(root, args, hook, binding=None):
                     monitor.fast = True
             paths = [root / "state/exchange/config.json", *(m.log for m in monitors.values())]
             with local_events(paths) if interval < 30 and not args.once else nullcontext() as events:
-                if len(monitors) == 1 and not args.notice_json:
+                if len(monitors) == 1 and not (args.notice_json or args.claude):
                     next(iter(monitors.values())).poll(deliver)
                 elif poll_streams(monitors, inbox, hook):
                     delivered = True
+                if args.claude and first_scan:
+                    if not counts:
+                        signal_batch({})
+                    first_scan = False
                 if args.once or (args.until_notice and delivered is not None):
                     break
                 if announce_start:

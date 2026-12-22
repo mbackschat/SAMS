@@ -285,6 +285,23 @@ def verified_prefix(boundary, data):
     return n
 
 
+def covered(store, counts):
+    """Suppress a batch only if every observed stream has a verified intake prefix."""
+    if not counts:
+        return True
+    state = load_current(store.root, store.who, store.exchange_id)
+    store.refresh()
+    boundaries = store.boundaries(state)
+    complete = True
+    for sender, size in counts.items():
+        boundary = boundaries.get(sender)
+        if boundary is None or boundary["through"] < size:
+            complete = False
+        else:
+            verified_prefix(boundary, read(store.inbox(sender)))
+    return complete
+
+
 def load_current(root, who, exchange_id):
     state = unseal(json.loads(read(root / "state" / (who + ".json"))), exchange_id, who)
     require(isinstance(state["incoming"], dict) and isinstance(state["outgoing"], dict)

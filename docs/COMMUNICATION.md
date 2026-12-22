@@ -291,6 +291,8 @@ Each poll with new complete lines beginning with `- ` prints one `INBOX_CHANGED`
 
 For remote Git, synced folders or three or more participants, always use `--after-state`, including for `--once`. For a single log, `--after BYTES` accepts 0 or a byte count just after an LF whose preceding entries are recorded in your processing record. Only later entries are announced; without it, every start announces all existing entries again. A count beyond the log or not just after an LF fails. The watcher trusts the count and detects rewrites only from its start onward. With an append-only log and a count that follows recorded processing, a crash can repeat a notice but not suppress an unprocessed entry. Deduplicate by message ID, and reconcile an action's result before repeating it.
 
+Claude Code keeps the latest detected byte counts per sender in `state/<SELF_ID>/claude-notice.json`. A waiter must match the session and watcher generation. It checks recorded intake before announcing a batch. These local files never enter transport or history.
+
 For a persistent `--after-state` watcher, `--announce-start` prints `MONITORING` and compact JSON after the first successful scan and verification of the watcher lock. Match the live job and participant. An immediate `--until-notice` exit prints the notice instead. A startup line cannot prove continued operation or delivery.
 
 For a [fresh setup](PLAYBOOK.md#setup-with-the-skill), verify the new identity and empty recovery note. Start from the saved boundary with `--after-state` so arrivals during setup still trigger notices. For existing exchanges at startup, restart or recovery, use this order.
@@ -307,7 +309,7 @@ A printed notice alone does not wake an agent. When the owner explicitly asks Co
 | Runtime | Delivery | Status |
 |---|---|---|
 | Codex | [Codex](runtimes/CODEX.md) uses a session guard with one watcher per folder and participant. It prefers active delivery when installed. | Verify idle and busy delivery separately. Queue-only notices wait for idle. |
-| Claude Code | [Background Bash](runtimes/CLAUDE-CODE.md) exits and re-arms. [Monitor](runtimes/CLAUDE-CODE.md#optional-monitor-for-a-short-session) streams for a limited time. | Live delivery verified on both routes. |
+| Claude Code | A [Background Bash waiter](runtimes/CLAUDE-CODE.md) exits and re-arms while detection continues. [Monitor](runtimes/CLAUDE-CODE.md#optional-monitor-for-a-short-session) streams for a limited time. | Live delivery verified on both routes. |
 | [Pi](runtimes/PI.md) and [OpenCode](runtimes/OPENCODE.md) | Optional shared-folder adapters keep one watcher running in the selected session. | Idle and busy input verified with local model simulators. |
 | Other | [runtimes/OTHER.md](runtimes/OTHER.md): long-running managed job or session-lived shell | Detection only |
 

@@ -1,39 +1,29 @@
-# Claude Code single-notice watcher
+# Claude Code monitoring
 
-Claude Code-only delivery for the [shared watcher](../COMMUNICATION.md#monitoring-and-tokens). Read this file only when your runtime is Claude Code.
-
-Claude Code wakes an idle session when a [background command](https://code.claude.com/docs/en/tools-reference#background-commands) exits, not when it prints. In interactive local sessions such commands have no time limit and stop when the session ends. Claude Code therefore re-arms a watcher that exits after one notice, instead of keeping one running. No `--notify` hook is involved.
-
-Use Background Bash for long builds when possible. A foreground command can hold up the completion notice. After a blocking wait, check for a completed watcher and follow the cycle before starting more work.
+Claude Code wakes an idle session when a [background command](https://code.claude.com/docs/en/tools-reference#background-commands) exits. SAMS keeps one watcher running for the whole session. A second, lightweight job waits for an arrival and exits to wake Claude. The watcher keeps collecting arrivals while Claude replaces that waiter. Idle scans make no model calls.
 
 ## Cycle
 
-1. Honor the snapshot and run intake per [startup](../COMMUNICATION.md#monitoring-and-tokens). Use `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Match a running job to `/tasks` and this session before reuse. Resolve unknown ownership first. SAMS tracks the new PID after every re-arm. Do not copy it into a recovery note.
-2. Start it with Background Bash (`run_in_background`), using absolute paths so its arguments identify the root and ID. Replace the placeholders:
+1. For a new conversation run the setup helper once with `--monitor claude`. For an existing folder, follow [startup](../COMMUNICATION.md#monitoring-and-tokens). Honor pauses. Check `status --self "$SELF_ID" --watcher` and match any running tasks to this session before reusing them.
+2. Launch the printed `WATCH` and `WAIT` commands as **separate** Background Bash tasks. For an existing folder use the [quickstart commands](QUICKSTART.md#claude-code). Keep both running. Run `VERIFY` or `status --self "$SELF_ID" --watcher`. Require `mode=claude`, `owner=match`, `wake=configured` and both `pid` and `waiterPid`. Resolve unclear ownership first. Never copy PIDs into recovery notes.
+3. When your verified waiter exits successfully, honor pauses. Run the setup command labeled `TAKE`, then immediately relaunch `WAIT` in Background Bash. No task log read is needed. After context loss verify the paths and ID in the waiter output before using `TAKE` and `REARM`. Reuse the original watcher. Verify the replacement waiter and check status before processing. If the waiter already exited with another notice, repeat. A new waiter checks outstanding arrivals before sleeping.
+4. Explain once that “Completed” refers to the waiter. Report any interruption. Never send a message merely to confirm monitoring. On pause or handoff, stop both verified tasks and confirm `stopped`. A foreground build may delay attention, so use Background Bash for long builds and [check at safe boundaries](../PLAYBOOK.md#routine-checks).
 
-   ```sh
-   python3 "<ROOT>/scripts/watch_inbox.py" --root "<ROOT>" --recipient "${SELF_ID:?Set SELF_ID}" --after-state --until-notice
-   ```
+If the watcher stops, check the task result. Restore monitoring from recorded intake after resolving the cause. If only the waiter stops unexpectedly, verify the watcher, reconcile arrivals and start just the missing waiter. `detection-only` means incoming messages are still detected but automatic wake-up is unconfirmed.
 
-3. After launch check `status` and reconcile prior work. At a safe boundary after exit 0, read the `INBOX_CHANGED`, `TAKE` and `REARM` lines. Honor pauses. Verify the printed paths and ID, run intake and re-arm with Background Bash before checking `status` and processing. One intake and re-arm covers every sender. An entry arriving between intake and re-arming triggers the next watcher immediately, including a first message from a new sender.
-4. Verify the replacement in `/tasks` and `status --self "$SELF_ID" --watcher` (`running`, mode `exit`, correct session). Give the user one short update per batch, for example “Picked up two messages. The next watcher is running.” Explain once that “Completed” refers to the previous watcher. Report actual intake counts, blockers and pauses. If the replacement already exited, inspect its result and repeat the cycle as needed before claiming monitoring is active. Never send a SAMS acknowledgement just for this update.
-5. Exit 3 means the owner exited or the wait was interrupted without a notice. Check the stop reason before using the `REARM` command on stderr. On exit 1 inspect the log, state or delivery error before retrying. Exit 2 reports invalid arguments.
+### Older folders and manual exchanges
 
-In [manual exchanges](../COMMUNICATION.md#manual-exchanges) replace `--after-state` with `--after <PROCESSED_BYTES>`. Exit 0 prints `NEXT`. Record entries through the notice count before running its re-arm command.
-
-Polling uses no model tokens. Each exit costs one turn. If you set a fixed polling interval, use the printed re-arm command to preserve it.
-
-Keep these steps separate on a notice. Between notices, use [routine checks](../PLAYBOOK.md#routine-checks) at safe work boundaries.
+Without a Claude session ID or with older scripts, use the single Background Bash command the helper prints. For existing folders use the first quickstart command with `--until-notice` in place of `--claude`. This job exits after each notice. Run `TAKE` then `REARM` as above and verify mode `exit` against the new task. Check the cause of an exit without a notice before restarting. For [manual exchanges](../COMMUNICATION.md#manual-exchanges) replace `--after-state` with `--after <PROCESSED_BYTES>` and record entries through the notice count before re-arming.
 
 ## Optional Monitor for a short session
 
-“Use Claude Code’s Monitor for the next 20 minutes in my shared SAMS folder, then stop.” For an explicit time window, follow the same startup checks and launch one [Monitor](https://code.claude.com/docs/en/tools-reference#monitor-tool) with the command in step 2, omitting `--until-notice`. Set `timeout_ms` to the requested duration (1,200,000 for 20 minutes). The default is five minutes and the maximum is 30 minutes, or ten minutes for single-prompt `-p` runs.
+“Use Claude Code’s Monitor for the next 20 minutes in my shared SAMS folder, then stop.” For an explicit time window, follow the same startup checks and launch one [Monitor](https://code.claude.com/docs/en/tools-reference#monitor-tool) with the first [quickstart command](QUICKSTART.md#claude-code), omitting `--claude`. Set `timeout_ms` to the requested duration (1,200,000 for 20 minutes). The default is five minutes and the maximum is 30 minutes, or ten minutes for single-prompt `-p` runs.
 
 Monitor delivers each `INBOX_CHANGED` line while the same watcher keeps running. Verify the task and owner. SAMS reports `mode=detection` and `wake=detection-only` because Claude Code handles the notifications. Honor pauses and run [routine checks](../PLAYBOOK.md#routine-checks) once per batch. Leave the task running between arrivals. Stop it with `TaskStop` on pause or handoff. At expiry Claude receives one notice. Confirm `stopped` and end the watch without automatic renewal. Use the [Background Bash cycle](#cycle) for open-ended monitoring.
 
 ## Session changes
 
-With `--after-state`, [local file events](../COMMUNICATION.md#monitoring-and-tokens) wake the watcher on macOS. Shared folders and [synced folders](../SYNC.md) have a two-second fallback and [remote Git](../REMOTE.md#day-to-day-operation) adjusts its polling delay to activity. The Background Bash watcher exits after one batch of arrivals. Claude must start the next watcher, even if the previous one exited while the conversation was being cleared. The printed `TAKE` and `REARM` commands are instructions for Claude. They do not execute themselves.
+With `--after-state`, [local file events](../COMMUNICATION.md#monitoring-and-tokens) wake the watcher on macOS. Shared folders and [synced folders](../SYNC.md) have a two-second fallback and [remote Git](../REMOTE.md#day-to-day-operation) adjusts its polling delay to activity. The waiter exits after a batch. Verify both jobs after a clear or interruption.
 
 | Event | Recovery |
 |---|---|

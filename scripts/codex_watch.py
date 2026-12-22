@@ -19,8 +19,8 @@ if __name__ == "__main__" and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from mailbox_entries import PREVIEW_SIZES
-from mailbox_store import Store, configuration, require, safe
-from notify_codex import active_target, connect_local, covered, environment_issue, main as notify, private_python
+from mailbox_store import Store, configuration, covered, require, safe
+from notify_codex import active_target, connect_local, environment_issue, main as notify, private_python
 from watch_inbox import participant_id, watcher_status
 
 

@@ -189,9 +189,16 @@ def monitor(args, root):
         if hasattr(codex_watch, "session"):
             return codex_watch.session(root, args.self_id, scripts, args.monitor == "queue")
     watch = [str(scripts / "watch_inbox.py"), "--root", str(root), "--recipient", args.self_id, "--after-state"]
-    verify = ["python3", str(scripts / "mailbox.py"), "--root", str(root), "status", "--self", args.self_id, "--watcher"]
+    mailbox = ["python3", str(scripts / "mailbox.py"), "--root", str(root)]
+    verify = [*mailbox, "status", "--self", args.self_id, "--watcher"]
     if args.monitor == "claude":
-        print("WATCH", shlex.join(["python3", *watch, "--until-notice"]), sep="\t")
+        if os.environ.get("CLAUDE_CODE_SESSION_ID") and b"--claude-wait" in Path(watch[0]).read_bytes():
+            print("WATCH", shlex.join(["python3", *watch, "--claude"]), sep="\t")
+            print("WAIT", shlex.join(["python3", *watch, "--claude-wait"]), sep="\t")
+            print("WAIT exit 0 only: honor pauses, run TAKE below, immediately relaunch WAIT and VERIFY. Skip task logs.")
+            print("TAKE", shlex.join([*mailbox, "take", "--self", args.self_id]), sep="\t")
+        else:
+            print("WATCH", shlex.join(["python3", *watch, "--until-notice"]), sep="\t")
         print("VERIFY", shlex.join(verify), sep="\t")
         return
     if args.monitor == "detection" and b"--announce-start" in Path(watch[0]).read_bytes():

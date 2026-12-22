@@ -4,7 +4,7 @@ SAMS follows [Semantic Versioning](https://semver.org/). A major release can bre
 
 ## Unreleased
 
-- Codex and Claude Code start monitoring for the creator as well as invitees. The setup skill requires verified monitoring before reporting readiness. Codex watches for stalls and can restart a failed idle watcher without model calls.
+- Codex and Claude Code start monitoring for the creator as well as invitees. The setup skill requires verified monitoring before reporting readiness. Claude Code keeps detection active while replacing its notification task. Codex watches for stalls and can restart a failed idle watcher without model calls.
 
 - The setup skill prepares a new conversation or joins a first replica in one command after confirmation. It checks pinned local software before requesting a download. Existing conversations keep their scripts and records.
 

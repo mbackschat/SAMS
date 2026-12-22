@@ -7,7 +7,7 @@ description: Use SAMS, use SAMS setup, create new SAMS conversations. Set up a S
 
 Creating or NONE? Ask missing questions immediately. No lookups. Preserve conversations/watchers/pauses. No messages/work.
 
-Without tools offer numbered chat choices. End the turn. Wait for answers. Respect cancellation.
+Without tools offer numbered choices in chat. End the turn. Wait for answers.
 
 |CLI|Questions|--monitor and docs/runtimes/|
 |---|---|---|
@@ -41,7 +41,7 @@ Set up a SAMS conversation.
 
 Offer local Git history only on request. Verify mounts. Accept corrections. Suggest unused local SAMS folder outside checkouts/cloud/caches. Confirm creator, roster, folders, storage. Explain synced folder.
 
-One confirmed command includes preflight. Skip probes/downloads/guides.
+One command includes preflight. Skip probes/downloads/guides.
 
 `python3 -ISB <skill>/scripts/setup.py create FOLDER SELF PEER... --monitor MODE`
 
@@ -53,10 +53,10 @@ Append `--history`, `--remote URL`, or `--onedrive ABSOLUTE_PATH`/`--owncloud AB
 
 ## Monitoring
 
-Owner-requested create/join/resume starts monitoring until session end. Use table mode. Explicit opt-outs only: off/detection/queue.
+Owner-requested create/join/resume starts monitoring until session end. Follow table. Explicit opt-outs only: off/detection/queue.
 
 - Codex: keep managed job running, yield 1500ms. Trust MONITORING owner=match alone. No ps/rechecks. Run VERIFY if printed. Report queueOnlyReason.
-- Claude: run WATCH in Background Bash then VERIFY immediately. Re-arm after notices.
+- Claude: launch WATCH/WAIT separately in Background Bash then VERIFY. On WAIT success TAKE, restart WAIT immediately.
 - Manual: follow adapter guide (Pi/OpenCode shared folders only).
 
 Never report ready without verified monitoring. Relay invitations individually. Stop on errors. Use --download only with permission.

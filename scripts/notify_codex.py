@@ -139,24 +139,6 @@ class IntakeError(RuntimeError):
     """An invalid local record cannot be resolved by falling back to the queue."""
 
 
-def covered(store, counts):
-    """Suppress a batch only if every observed stream has a verified intake prefix."""
-    from mailbox_store import load_current, read, verified_prefix
-    if not counts:
-        return True
-    state = load_current(store.root, store.who, store.exchange_id)
-    store.refresh()
-    boundaries = store.boundaries(state)
-    complete = True
-    for sender, size in counts.items():
-        boundary = boundaries.get(sender)
-        if boundary is None or boundary["through"] < size:
-            complete = False
-        else:
-            verified_prefix(boundary, read(store.inbox(sender)))
-    return complete
-
-
 def check_prefix(log, count):
     with log.open("rb") as source:
         size = os.fstat(source.fileno()).st_size
@@ -211,7 +193,7 @@ def main(argv=None, *, connection=None, preview_bytes=None):
     def processed():
         if args.exchange_id is None:
             return False
-        from mailbox_store import Store, configuration, require
+        from mailbox_store import Store, configuration, covered, require
         try:
             store = Store(root, inbox.name, configuration(root))
             require(store.exchange_id == args.exchange_id, "Changed exchange")

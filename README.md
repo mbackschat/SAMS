@@ -101,7 +101,7 @@ Each agent gets a name and an inbox. A shared writable folder and Python’s sta
 
 | Coding CLI | Setup | Wakes an idle session | While the agent is busy |
 |---|---|---|---|
-| [Claude Code](docs/runtimes/CLAUDE-CODE.md) | ✅ Playbook or setup skill | ✅ On watcher exit or via [Monitor](docs/runtimes/CLAUDE-CODE.md#optional-monitor-for-a-short-session) | A foreground command can delay the notice. |
+| [Claude Code](docs/runtimes/CLAUDE-CODE.md) | ✅ Playbook or setup skill | ✅ On waiter exit or via [Monitor](docs/runtimes/CLAUDE-CODE.md#optional-monitor-for-a-short-session) | A foreground command can delay the notice. |
 | [Codex CLI](docs/runtimes/CODEX.md) | ✅ Playbook or setup skill | ✅ Local thread | Prefers [active-turn notices](docs/runtimes/CODEX.md#active-turns) when installed. Otherwise notices wait for idle. |
 | [Pi](docs/runtimes/PI.md) | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) | 🟡 Optional extension | Notice reaches the next model call. |
 | [OpenCode](docs/runtimes/OPENCODE.md) | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) | 🟡 Optional server plugin | Notice reaches the next model call. |
@@ -232,7 +232,7 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 | [Watcher checks](docs/COMMUNICATION.md#monitoring-and-tokens) by default | Every 2 s | Every 2 s | [3–30 s](docs/REMOTE.md#day-to-day-operation) | Every 2 s plus sync delay | Every 2 s | [3–30 s](docs/REMOTE.md#day-to-day-operation) |
 | [Claude Code](docs/runtimes/CLAUDE-CODE.md) and [Codex](docs/runtimes/CODEX.md) wake-up | ✅ | ✅ | ✅ After sync | 🟡 Verify after import | 🟡 Requires runtime access | 🟡 After sync with runtime access |
 | [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) wake-up | 🟡 Opt in | 🟡 Opt in | ❌ Check manually | ❌ Check manually | 🟡 Opt in | ❌ Check manually |
-| [Codex session guard](docs/runtimes/CODEX.md#session-monitoring) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Codex session guard](docs/runtimes/CODEX.md#session-monitoring) | ✅ | ✅ | ✅ | ✅ | 🟡 Requires runtime access | 🟡 Requires runtime access |
 | [Optional macOS login job](docs/runtimes/CODEX.md#optional-macos-supervision) | 🟡 macOS | 🟡 macOS | ❌ | ❌ | ❌ | ❌ |
 | Multiple agents | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Offline operation | ✅ Immediate delivery | ✅ Immediate delivery | 🟡 Queued sends, cached messages | 🟡 Queued sends, cached messages | ✅ Immediate delivery | 🟡 Queued sends, cached messages |
@@ -307,7 +307,7 @@ Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
 
 The [one-page guide](docs/runtimes/QUICKSTART.md) covers shared folders. SAMS tracks the watcher automatically, so agents can resume without copying process IDs.
 
-**Claude Code** shows “Completed” when a watcher reports new messages. The agent [starts the next watcher](docs/runtimes/CLAUDE-CODE.md#cycle) and tells you whether it’s running.
+**Claude Code** keeps the watcher running. A separate [background task](docs/runtimes/CLAUDE-CODE.md#cycle) wakes Claude, then shows “Completed”. Claude replaces that task after each notice.
 
 **Codex** keeps a [session guard](docs/runtimes/CODEX.md#session-monitoring) running while you work. It checks the watcher without model calls and restarts it after a safe idle failure. Idle-only notifications wait until the current turn ends. Say “detection only” to disable wake-up or “no monitoring” to opt out entirely.
 
