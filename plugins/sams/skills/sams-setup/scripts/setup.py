@@ -1,4 +1,4 @@
-"""Prepare and initialize one fresh SAMS folder, or join a first remote replica."""
+"""Create a SAMS folder, join a first replica or upgrade an existing conversation."""
 
 import argparse
 from contextlib import redirect_stdout
@@ -16,10 +16,10 @@ import software
 
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("action", choices=("create", "join"))
+    parser.add_argument("action", choices=("create", "join", "upgrade"))
     parser.add_argument("folder", type=Path)
     parser.add_argument("self_id")
-    parser.add_argument("peers", nargs="+", help="all other participant IDs")
+    parser.add_argument("peers", nargs="*", help="all other participant IDs for create or join")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--history", action="store_true")
     mode.add_argument("--remote")
@@ -32,6 +32,13 @@ def arguments():
                         help="session delivery, runtime handoff or explicit opt-out")
     parser.add_argument("--download", action="store_true", help="allow fetching missing software from GitHub")
     args = parser.parse_args()
+    if args.action == "upgrade":
+        if args.peers or args.history or any(value is not None for value in (
+                args.monitor, args.remote, args.onedrive, args.owncloud, args.share, args.exchange, args.ref)):
+            parser.error("Use upgrade FOLDER SELF [--download]. Keep the existing identity and monitor preferences.")
+        return args
+    if not args.peers:
+        parser.error("Supply all other participant IDs")
     if not args.monitor:
         if os.environ.get("CODEX_THREAD_ID") and not os.environ.get("CLAUDE_CODE_SESSION_ID"):
             args.monitor = "codex"
@@ -223,6 +230,9 @@ def monitor(args, root):
 
 def main():
     args = arguments()
+    if args.action == "upgrade":
+        from upgrade import upgrade
+        return upgrade(args, stage)
     root = destination(args)
     commit, files = software.load(args.ref, args.download)
     with tempfile.TemporaryDirectory(dir=root.parent, prefix=".sams-") as tmp:

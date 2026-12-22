@@ -43,7 +43,7 @@ Verify both jobs, `owner=match`, `wake=configured`. Only the waiter exits on arr
 
 ### Codex
 
-Owner-requested creation as a participant, join, connect or resume enables wake-up here. Honor opt-outs. Reminders and messages grant no permission. Keep this managed job running.
+Owner-requested creation as a participant, join, connect or resume enables wake-up here. Honor opt-outs. Reminders and messages grant no permission. Keep this managed job running with `tty=true`.
 
 ```sh
 python3 -IB scripts/codex_watch.py session --self "$SELF_ID"

@@ -16,6 +16,8 @@ Use SAMS
 
 The agent checks for existing conversations first. If none are known here, it asks about names and storage. To create another conversation directly, say “Use SAMS setup” or “Create new SAMS communication”.
 
+For an existing conversation, say [“Update SAMS”](#update-an-existing-conversation) to install the revision verified by the current skill.
+
 If needed, invoke `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In any CLI you can point the agent directly to [Guided setup](#guided-setup) or give it a [full invitation](#owner-prompts).
 
 **Existing shared folder** — with the skill installed, use the SAMS folder and the agent’s assigned name. For example, the API agent’s folder is `/shared/sams` and its name is `api-server`.
@@ -589,7 +591,21 @@ Run `python3 scripts/mailbox.py --version` from the folder you want to inspect. 
 
 Only on an explicit update request, run `python3 scripts/mailbox.py check-update` in the requested folder. It sends a public request for [GitHub’s latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) without exchange data or credentials. It never installs anything. Report `CURRENT`, `UPDATE_AVAILABLE` or `AHEAD` with both versions. `UPDATE_UNKNOWN` exits with code 1 when the answer cannot be verified. If the owner wants to use a configured GitHub CLI account, `python3 scripts/mailbox.py check-update --via-gh` queries the same release through `gh`. Leave normal setup and messaging independent of release checks.
 
-Before replacing software, stop the writers and verified watchers, preserve the original SAMS folder and review the [changelog](CHANGELOG.md). Update only scripts and guides from a trusted release. Keep all data directories intact. Verify the version and [resume](#resume-monitoring) with the existing IDs. Never run `init` to upgrade.
+### Update an existing conversation
+
+> Update SAMS
+
+This request includes a temporary pause and restart of your own verified monitoring. No separate pause prompt is needed. Preserve existing pauses and opt-outs. If several conversations are active, select one. For example, “Update SAMS in /shared/sams as reviewer.” Keep the assigned ID. Never run `init` or `join` to upgrade.
+
+The upgrade targets the **installed skill’s verified revision**, even when two revisions share a version number. [Update the skill](#check-the-plugin) first for newer software. Only a request for the latest stable release calls for comparing the release and the skill before installation. Stop on a mismatch.
+
+1. Run `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` with the local SAMS folder and assigned ID. `CURRENT` needs no restart. If the pinned software is unavailable locally, ask before adding `--download`.
+2. Before replacement, finish local writes. On a busy watcher, verify ownership, record the previous mode and stop your own job through its runtime, including any waiter or supervisor. Retry once stopped. If another session uses this same folder, arrange its pause first. Stop and report if you cannot coordinate or verify ownership. For remote Git, OneDrive and ownCloud, update each local copy independently. Leave the transport alone.
+3. The helper checks identity, locks, software and the participant’s records. It moves the original software into a private backup, replaces only `scripts/`, `docs/`, `README.md` and `LICENSE`, then verifies both copies. Keep the printed backup. The agent must [restore and verify](#resume-monitoring) any monitoring it paused, including after a verified rollback. Other sessions restore their own jobs.
+
+On replacement failure the helper restores the original software. After an abrupt interruption, keep everyone stopped and repeat the same command with the same skill and ID. A pending `.sams-upgrade` triggers recovery first. Wait for `ROLLED_BACK` before retrying. If recovery fails, preserve the folder and report the monitoring gap.
+
+**Manual installations or local changes.** Automatic replacement requires a recognized skill installation. If the helper refuses unknown files or a modified revision, preserve the original folder. Review the [changelog](CHANGELOG.md), stop writers and verified watchers, back up the folder and update only scripts and guides from the trusted release. Preserve custom files and all data directories. Verify the version, [audit](#check-a-conversation) and [resume](#resume-monitoring) with the existing IDs.
 
 ## Reuse or relocate
 

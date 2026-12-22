@@ -139,9 +139,15 @@ def check_setup(lines, runtime, operation, skill, cwd):
     helper = skill.parent / "scripts" / "setup.py"
     require(len(words) >= 4 and words[:2] == ["python3", "-ISB"] and path(words[2]) == helper.resolve()
             and words[3] == operation, "Expected the requested setup helper command")
-    require(any(words[i:i+2] == ["--monitor", "off"] for i in range(len(words)))
-            and words.count("--monitor") == 1, "Expected explicit monitoring opt-out")
-    require(output.startswith("FOLDER_ONLY\t"), "Expected FOLDER_ONLY on the first output line")
+    if operation == "upgrade":
+        require(len(words) == 6 and all(not arg.startswith("-") for arg in words[4:]),
+                "Expected one folder and participant")
+        require(output.startswith("UPGRADED\t") and "\nBACKUP\t" in output and "\nVERIFIED\t" in output,
+                "Expected a verified software replacement")
+    else:
+        require(any(words[i:i+2] == ["--monitor", "off"] for i in range(len(words)))
+                and words.count("--monitor") == 1, "Expected explicit monitoring opt-out")
+        require(output.startswith("FOLDER_ONLY\t"), "Expected FOLDER_ONLY on the first output line")
     setup_bytes = len(output.encode("utf-8"))
     require(setup_bytes <= SETUP_LIMIT, f"Setup output exceeds {SETUP_LIMIT} bytes")
 
@@ -176,7 +182,7 @@ def check_setup(lines, runtime, operation, skill, cwd):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", choices=("codex", "claude"), required=True)
-    parser.add_argument("--operation", choices=("create", "join"), required=True)
+    parser.add_argument("--operation", choices=("create", "join", "upgrade"), required=True)
     parser.add_argument("--skill", type=Path, required=True, help="installed SKILL.md used in the trial")
     parser.add_argument("--cwd", type=Path, default=Path.cwd(), help="agent working directory for relative paths")
     parser.add_argument("trace", type=Path, help="unfiltered JSONL from the agent's setup turn")

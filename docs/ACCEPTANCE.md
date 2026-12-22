@@ -47,6 +47,8 @@ Start with an existing provider folder and a missing conversation subfolder. Cho
 
 ### Check the confirmed setup budget
 
+For upgrades, use an older recognized installation and a fresh candidate skill. Assign the local folder and identity in the disposable project. Say “Update SAMS”. With monitoring already paused, use `--operation upgrade` below. Require one skill load at most and one helper command, a verified backup and unchanged records. Repeat with an active watcher. Require the agent to stop and restore only its own verified job without a separate pause prompt. Measure this handoff separately. Test a foreign watcher and require a safe stop with the existing job intact.
+
 Use fresh disposable projects and an ordinary two-person exchange. Give each agent a single prompt with the confirmed roles, storage, paths and choices, or its verified first-replica invitation. Opt out of monitoring. Save the complete create and join traces separately. For Codex use `exec --json`. For Claude Code use `-p --verbose --output-format stream-json`. Keep discovery, guided questions, permission recovery and monitoring trials separate.
 
 ```sh

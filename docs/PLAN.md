@@ -42,6 +42,8 @@ The [shared installer](../scripts/install_skill.py) supports the [portable workf
 
 ## Regression coverage
 
+- **Update a conversation.** [Upgrade tests](../tests/test_upgrade.py) check each storage choice, active and stopped watchers, offline recovery at every swap step, backup integrity and preservation of records. [Trace tests](../tests/test_setup_acceptance.py) reject repeated verification calls.
+
 - **Initialize a local exchange.** [SetupTests and RecoveryTests](../tests/test_mailbox.py) cover fresh and interrupted setup, independent roots, relocation, legacy ledgers, lost records and local operation without Git.
 - **Recover incoming work.** [InboxTests and RecoveryTests](../tests/test_mailbox.py) interrupt intake and completion, check original fingerprints and prevent changed or misplaced state from suppressing pending work.
 - **Publish and retry safely.** [SendTests](../tests/test_mailbox.py) exercise replies, attachments, cancellation, partial appends, lost confirmations and conflicting retries.

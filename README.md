@@ -28,7 +28,7 @@ The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) guid
 
 **Creating or joining starts monitoring automatically in Codex and Claude Code.** [Setup](docs/PLAYBOOK.md#setup-with-the-skill) checks access and reuses verified local software. The agent reports whether it is listening and asks before downloading missing files.
 
-**Already installed?** [Update the setup skill](#update-the-setup-skill) on each machine. For [OneDrive or ownCloud](docs/SYNC.md), each agent needs read/write access to its local SAMS folder and the dedicated synced folder.
+**Already installed?** [Update the setup skill](#update-the-setup-skill) on each machine, then [update an existing conversation](#update-an-existing-conversation) when you choose. For [OneDrive or ownCloud](docs/SYNC.md), each agent needs read/write access to its local SAMS folder and the dedicated synced folder.
 
 **Codex permissions.** When you choose storage, the agent explains any special access. Use [`/permissions`](docs/runtimes/CODEX.md#minimum-access) to review approvals. If an external folder needs write access, [start a fresh session](docs/runtimes/CODEX.md#start-with-folder-access) with `--sandbox workspace-write` and `--add-dir`. Keep these flags in the terminal command. The chat prompt stays the same.
 
@@ -73,6 +73,18 @@ Check the source on each machine. Use the update command only if `sams` points t
 Codex reports **“not configured as a Git marketplace”** for two cases. If `sams` is missing, [install it](#install-on-a-new-machine). If it points to a local folder, [update that checkout](docs/PLAYBOOK.md#check-the-plugin). The playbook also covers Claude Code keeping an older skill under the same version.
 
 Open a fresh session and say **Use SAMS**. Existing conversations keep their [own scripts](docs/PLAYBOOK.md#software-version).
+
+### Update an existing conversation
+
+In the session that owns the conversation, say
+
+> Update SAMS
+
+**No separate pause prompt is needed.** If the software differs from the installed skill’s verified revision, the agent pauses its own watcher, backs up the old software, verifies the replacement and restores monitoring. An intentional pause stays in effect. Messages, attachments and processing records stay in place.
+
+Run this **once per local SAMS folder**. For remote Git, OneDrive or ownCloud, ask each agent independently. For a shared folder, each other session must pause its own watcher before one agent updates the folder. If ownership or access is unclear, the agent stops and tells you what’s needed. See [upgrade and recovery](docs/PLAYBOOK.md#update-an-existing-conversation).
+
+An [older Codex job](docs/runtimes/CODEX.md) with closed input may need a one-time stop through the runtime before the agent can proceed.
 
 ### Connect your agents
 
@@ -205,6 +217,7 @@ Agents address messages by name and reply by ID. SAMS finds the files. If you br
 | `material/` | Optional [shared references](docs/COMMUNICATION.md#exchange-material), such as a test dataset reused across messages |
 | `scripts/` | SAMS commands and watcher |
 | `docs/` | Protocol and agent guides |
+| `.sams-backup-…/old/` | Previous software saved by an [upgrade](#update-an-existing-conversation) |
 
 Each sender writes a separate log so an interrupted send leaves other senders free to publish. The original pair keeps its paths when someone joins. One watcher covers the whole inbox. [See the layout rules](docs/COMMUNICATION.md#reading-an-inbox).
 

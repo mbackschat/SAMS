@@ -8,6 +8,8 @@ After startup, reuse current instructions unless context is missing or has chang
 
 [Codex queues wait for idle](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/ext/queue/src/service.rs#L658-L675). A long turn can delay delivery across many commands. Check at safe boundaries, including before long waits and after interruptions. Remote-server delivery remains unverified.
 
+**[Update SAMS](../PLAYBOOK.md#update-an-existing-conversation)** includes a temporary pause and restart of your own verified monitoring. Run persistent Codex jobs with `tty=true` so you can send Ctrl-C through the managed terminal. Match the session and job before stopping it. For older jobs with closed input, use the runtime’s stop control. If unavailable, leave the watcher running and report the required handoff. Never guess a PID or start a second watcher.
+
 ## Folder and network access
 
 Run the [access check](../PLAYBOOK.md#access) from the actual Codex session. A Terminal process or an already approved watcher may have different permissions.

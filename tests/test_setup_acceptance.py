@@ -81,6 +81,23 @@ class SetupTraceTests(unittest.TestCase):
         self.assertEqual(result["calls"], 1)
         self.assertIsNone(result["guidance_bytes"])
 
+    def test_paused_upgrade_allows_one_call_and_no_reverification_or_state_inspection(self):
+        command = self.command.split(" create ")[0] + " upgrade 'test dir' blue"
+        result = "UPGRADED\t1.2.3\t" + "a" * 40 + "\nBACKUP\t/test/old\nVERIFIED\tsoftware and backup"
+        for runtime in ("codex", "claude"):
+            def trace(*commands):
+                if runtime == "codex":
+                    return self.codex(*commands)
+                return self.claude(*[("Bash", {"command": cmd}, out) for cmd, out in commands])
+
+            first = (command, result)
+            self.assertEqual(self.check(runtime, trace(first), "upgrade")["calls"], 1)
+            for calls in ((first, first), (first, ("cat state/blue.md", "")),
+                          ((command, "CURRENT\t1.2.3"),), ((command + "; ls", result),),
+                          ((command, result.split("VERIFIED")[0]),)):
+                with self.subTest(runtime=runtime, calls=calls), self.assertRaises(ValueError):
+                    self.check(runtime, trace(*calls), "upgrade")
+
     def test_opt_out_trace_cannot_pass_as_monitored_setup(self):
         for command, output in ((self.command, "READY\tblue\n"),
                                 (self.command.replace(" --monitor off", ""), self.ready)):

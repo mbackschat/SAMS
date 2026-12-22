@@ -33,11 +33,15 @@ def digest(files):
     return signature.hexdigest()
 
 
-def checkout(root):
+def checkout(root, *, moved=None):
+    """Read the fixed manifest, including whole entries moved during an interrupted upgrade."""
     files = {}
     remaining = LIMIT
     for name in FILES:
-        path = root / name
+        base = root
+        if moved is not None and os.path.lexists(moved / name.split("/", 1)[0]):
+            base = moved
+        path = base / name
         if not path.is_file() or path.resolve() != path or path.stat().st_size > remaining:
             raise ValueError("Incomplete software checkout")
         files[name] = path.read_bytes()

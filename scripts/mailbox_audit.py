@@ -1,6 +1,7 @@
 """Inspect one participant's existing evidence without advancing or repairing it."""
 
 from argparse import ArgumentTypeError
+from contextlib import nullcontext
 from pathlib import Path
 import subprocess
 
@@ -91,7 +92,8 @@ def inspect_payload(store, sender, mid, folder, files):
         require(checksum is None or actual == checksum, "Payload changed")
 
 
-def audit(root, who):
+def audit(root, who, *, writers_locked=False):
+    """Audit one participant. An upgrade already holds every local writer lock."""
     stage, remedy = "IDENTITY", "Verify the existing SAMS folder, assigned name and completed setup."
     try:
         cfg = configuration(root)
@@ -100,7 +102,7 @@ def audit(root, who):
         if mode in ("remote", "sync"):
             store.require_replica()
         print("IDENTITY", who, mode, sep="\t")
-        with lock(store.directory):
+        with nullcontext() if writers_locked else lock(store.directory):
             stage, remedy = "RECOVERY", "Resume the original participant to finish its transaction."
             require(not safe(store.transaction).exists(), "Interrupted transaction")
             stage, remedy = "RECORDS", "Check the original state, receipts and established logs. Never reset them."

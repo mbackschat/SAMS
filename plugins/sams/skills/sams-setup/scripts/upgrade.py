@@ -1,0 +1,199 @@
+"""Upgrade only the pinned software in a stopped, established SAMS folder."""
+
+from contextlib import ExitStack, redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+import uuid
+
+import software
+
+
+# Remove the old entry points first and expose the replacement scripts last.
+PARTS = ("scripts", "docs", "README.md", "LICENSE")
+
+
+def version(files):
+    match = re.search(rb'^VERSION = "(\d+)\.(\d+)\.(\d+)"$', files["scripts/mailbox_version.py"], re.M)
+    if not match:
+        raise ValueError("Invalid software version")
+    return tuple(map(int, match.groups()))
+
+
+def recognized(root, pins, moved=None):
+    files = software.checkout(root, moved=moved)
+    checksum = software.digest(files)
+    pin = next((p for p in pins if p["sha256"] == checksum), None)
+    if not pin:
+        raise ValueError("Unknown or modified software. Check the original installation and trusted skill.")
+    for name in ("scripts", "docs"):
+        base = moved if moved and (moved / name).exists() else root
+        for path in (base / name).rglob("*"):
+            if path.is_symlink() or (not path.is_dir() and str(path.relative_to(base)) not in files
+                                     and path.name != ".DS_Store" and path.parent.name != "__pycache__"):
+                raise ValueError(f"Unexpected software file {path}. Preserve custom files separately.")
+    return pin, version(files)
+
+
+def move(source, destination):
+    from mailbox_store import require, sync_directory
+    require(not os.path.lexists(destination), f"Preserve existing path {destination}")
+    source.rename(destination)
+    sync_directory(destination.parent)
+    if source.parent != destination.parent:
+        sync_directory(source.parent)
+
+
+def restore(root, transaction, pins, identity):
+    """The old directory plus unmoved entries must reconstruct one complete trusted revision."""
+    from mailbox_store import read, require
+    old, new = transaction / "old", transaction / "new"
+    for folder in (transaction, old, new):
+        require(folder.resolve() == folder and folder.is_dir(), "Invalid upgrade recovery directory")
+    pin, _ = recognized(root, pins, old)
+    require(read(transaction / "source") == identity + pin["commit"].encode(),
+            "Upgrade backup belongs to a different conversation or revision")
+    for name in PARTS:
+        if (old / name).exists() and os.path.lexists(root / name):
+            move(root / name, new / name)
+    for name in reversed(PARTS):
+        if (old / name).exists():
+            move(old / name, root / name)
+    require(software.digest(software.checkout(root)) == pin["sha256"], "Verify the original software backup")
+    move(transaction, root / (".sams-failed-" + uuid.uuid4().hex))
+
+
+def replace(root, prepared, transaction, pins, identity, previous):
+    from mailbox_store import atomic, require, sync_directory
+    backup = root / (".sams-backup-" + previous["commit"])
+    require(not os.path.lexists(backup), f"Preserve the previous backup before retrying: {backup}")
+    # The journal must never point to a revision still buffered in memory.
+    for directory, _, names in os.walk(prepared / "new", topdown=False):
+        for name in names:
+            with (Path(directory) / name).open("rb") as handle:
+                os.fsync(handle.fileno())
+        sync_directory(directory)
+    (prepared / "old").mkdir()
+    atomic(prepared / "source", identity + previous["commit"].encode())
+    try:
+        move(prepared, transaction)
+        for name in PARTS:
+            move(root / name, transaction / "old" / name)
+        for name in reversed(PARTS):
+            move(transaction / "new" / name, root / name)
+        require(software.digest(software.checkout(root)) == pins[0]["sha256"]
+                and os.access(root / "scripts/notify_codex.py", os.X_OK), "Installed software failed verification")
+        require(software.digest(software.checkout(transaction / "old")) == previous["sha256"],
+                "Backup failed verification")
+        transaction.rename(backup)
+    except BaseException as error:
+        if transaction.exists():
+            restore(root, transaction, pins, identity)
+            raise ValueError(f"ROLLED_BACK. Original software restored. {error}") from error
+        raise
+    sync_directory(root)
+    return backup
+
+
+def install(root, who, prepared, pins):
+    from mailbox_audit import audit
+    from mailbox_store import (Store, check_established_files, configuration, local_writers,
+                               lock, require, safe)
+    from mailbox_version import VERSION
+    from watch_inbox import watcher_status
+
+    with ExitStack() as locks:
+        locks.enter_context(lock(root))
+        cfg = configuration(root)
+        store = Store(root, who, cfg)
+        writers = local_writers(cfg)
+        if cfg["storage"] in ("remote", "sync"):
+            store.require_replica()
+        check_established_files(root, cfg)
+        require(not safe(root / "state/exchange/adding.json").exists(), "Finish the roster change first")
+        transaction = root / ".sams-upgrade"
+        recovering = os.path.lexists(transaction)
+        identity = (cfg["exchangeId"] + "\n" + who + "\n").encode()
+        if not recovering:
+            previous, installed = recognized(root, pins)
+            require(os.access(root / "scripts/notify_codex.py", os.X_OK),
+                    "Original software hook is not executable. Verify the installation and file permissions.")
+            if previous["sha256"] == pins[0]["sha256"]:
+                print("CURRENT", VERSION, previous["commit"], "Verified. Leave monitoring unchanged. No rechecks.", sep="\t")
+                return
+            require(installed <= tuple(map(int, VERSION.split("."))), "Refusing a software downgrade")
+
+        # Report other sessions first so the caller can keep listening until
+        # the entire shared folder is available for replacement.
+        for participant in sorted(writers, key=lambda member: member == who):
+            writer = Store(root, participant, cfg)
+            directory = writer.directory / "claude-waiter.lock"
+            require(not os.path.lexists(directory) or directory.is_dir(), "Invalid waiter lock directory")
+            status = watcher_status(writer)
+            if status["state"] != "stopped":
+                owner = status.get("owner", "unknown")
+                if participant == who and owner == "match":
+                    print("WATCHER", json.dumps(status, separators=(",", ":")), sep="\t", flush=True)
+                    raise ValueError("Busy: verified own watcher. Follow UPGRADE.md. Pause only the matching "
+                                     "managed job, retry upgrade, then restore its mode. No PID signals.")
+                raise ValueError(f"Busy: {participant} watcher ({owner}). Resolve ownership or have the "
+                                 "other session pause its own job first. Keep your watcher running.")
+            for name in ("watcher.lock", "claude-waiter.lock"):
+                directory = writer.directory / name
+                require(directory.resolve() == directory, "Unexpected watcher lock link")
+                if name == "watcher.lock":
+                    directory.mkdir(exist_ok=True)
+                if directory.exists():
+                    locks.enter_context(lock(directory))
+
+        for participant in writers:
+            writer = Store(root, participant, cfg)
+            locks.enter_context(lock(writer.directory))
+            require(not safe(writer.transaction).exists(), "Finish pending participant recovery first")
+        require(configuration(root) == cfg, "Membership changed. Verify this folder before retrying.")
+        if recovering:
+            restore(root, transaction, pins, identity)
+            raise ValueError("ROLLED_BACK. Interrupted upgrade restored. Retry the upgrade when ready.")
+        report = io.StringIO()
+        with redirect_stdout(report):
+            failed = audit(root, who, writers_locked=True)
+        if failed:
+            raise ValueError(report.getvalue().strip().splitlines()[-1])
+        backup = replace(root, prepared, transaction, pins, identity, previous)
+        print("UPGRADED", VERSION, pins[0]["commit"], sep="\t")
+        print("BACKUP", backup / "old", sep="\t")
+        print("VERIFIED\tNew software and backup match their respective revisions. Records and pauses unchanged. Watchers stopped.")
+        print("No rechecks. Restore only monitoring paused for this upgrade, in each owning session.")
+
+
+def upgrade(args, stage):
+    root = args.folder.expanduser().absolute()
+    config = root / "state/exchange/config.json"
+    if (not str(root).isprintable() or config.resolve() != config or not config.is_file()
+            or os.path.lexists(root / ".git") or any(os.path.lexists(p / ".git") or
+                os.path.lexists(p / "state/exchange/config.json") for p in root.parents)):
+        raise ValueError("Choose the original local SAMS folder outside checkouts and other conversations, without links")
+    pins = json.loads((software.HERE / "software.json").read_bytes())
+    # Both a current installation and a split, interrupted move can supply the
+    # exact pinned bytes offline. Import only a fresh copy without bytecode.
+    try:
+        files = software.checkout(root, moved=root / ".sams-upgrade/new")
+    except (OSError, ValueError):
+        files = None
+    if not files or software.digest(files) != pins[0]["sha256"]:
+        _, files = software.load(pins[0]["commit"], args.download)
+    with tempfile.TemporaryDirectory(dir=root, prefix=".sams-stage-") as tmp:
+        prepared = Path(tmp)
+        stage(prepared / "new", files)
+        if software.digest(software.checkout(prepared / "new")) != pins[0]["sha256"]:
+            raise ValueError("Staged software differs from the trusted skill")
+        # Never import the conversation's scripts, stale bytecode or user extensions.
+        sys.path.insert(0, str(prepared / "new/scripts"))
+        try:
+            install(root, args.self_id, prepared, pins)
+        except (KeyError, TypeError, AttributeError) as error:
+            raise ValueError("Check the original SAMS configuration and records") from error
