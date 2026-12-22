@@ -1,0 +1,186 @@
+"""Verify the tool budget for a confirmed, nonmonitoring SAMS setup."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import shlex
+
+from acceptance import require
+
+
+SKILL_LIMIT = 4096
+SETUP_LIMIT = 1024
+
+# Accept literal POSIX shell words, including quoted paths. Reject syntax that can run or expand other commands.
+WORD = r"""(?:[\w./:=,+%@-]|'[^'\n]*'|"[^"\\$`\n]*"|\\[^\n])+"""
+LITERAL_COMMAND = re.compile(rf"{WORD}(?:[ \t]+{WORD})*")
+
+
+def argv(command):
+    command = command.strip(" \t")
+    require(LITERAL_COMMAND.fullmatch(command), "Expected one literal shell command")
+    words = shlex.split(command)
+    if len(words) == 3 and words[0] in ("/bin/sh", "/bin/bash", "/bin/zsh") and words[1] in ("-c", "-lc"):
+        command = words[2].strip(" \t")
+        require(LITERAL_COMMAND.fullmatch(command), "Expected one literal shell command")
+        return shlex.split(command)
+    return words
+
+
+def codex_calls(events):
+    require(sum(event["type"] == "turn.started" for event in events) == 1, "Expected one Codex turn")
+    calls = []
+    pending = {}
+    seen = set()
+    for event in events:
+        kind = event["type"]
+        if kind in ("thread.started", "turn.started"):
+            continue
+        require(kind in ("item.started", "item.updated", "item.completed"), "Unexpected Codex event: " + kind)
+        item = event["item"]
+        tool = item["type"]
+        if tool in ("agent_message", "reasoning"):
+            continue
+        require(tool == "command_execution" or (tool == "tool_call" and item["tool"] == "exec"),
+                "Unexpected Codex tool")
+        identity = item["id"]
+        if kind == "item.started":
+            require(identity not in seen and identity not in pending, "Repeated Codex item")
+            require(not pending or (tool == "command_execution" and len(pending) == 1
+                                    and next(iter(pending.values())) == ("tool_call", len(calls))),
+                    "Overlapping Codex tools")
+            pending[identity] = (tool, len(calls))
+            continue
+        require(identity in pending and pending[identity][0] == tool, "Unpaired Codex item")
+        if kind == "item.updated":
+            continue
+        _, before = pending.pop(identity)
+        seen.add(identity)
+        if tool == "tool_call":
+            require(len(calls) == before + 1 and not pending, "Expected exactly one command per Codex exec")
+        else:
+            require(item["status"] == "completed" and item["exit_code"] == 0, "Codex command failed")
+            calls.append(("shell", item["command"], item["aggregated_output"]))
+    require(not pending, "Unfinished Codex tool call")
+    return calls, ""
+
+
+def claude_result(content):
+    if isinstance(content, str):
+        return content
+    require(all(block["type"] == "text" for block in content), "Non-text Claude tool output")
+    return "\n".join(block["text"] for block in content)
+
+
+def claude_calls(events):
+    calls = []
+    pending = None
+    injected = ""
+    seen = set()
+    for event in events:
+        kind = event["type"]
+        if kind == "rate_limit_event" or (kind == "system" and event["subtype"] in ("init", "thinking_tokens")):
+            continue
+        require(kind in ("assistant", "user") and not event.get("parent_tool_use_id"), "Unexpected Claude event")
+        for block in event["message"]["content"]:
+            block_type = block["type"]
+            if kind == "assistant" and block_type == "tool_use":
+                name = block["name"]
+                require(name in ("Read", "Skill", "Bash"), "Unexpected Claude tool: " + name)
+                require(pending is None and block["id"] not in seen, "Overlapping or repeated Claude tools")
+                pending = block
+                seen.add(block["id"])
+            elif kind == "user" and block_type == "tool_result":
+                require(pending and pending["id"] == block["tool_use_id"], "Unpaired Claude tool result")
+                require(not block.get("is_error"), "Claude tool failed")
+                calls.append((pending["name"], pending["input"], claude_result(block["content"])))
+                pending = None
+            elif kind == "user" and block_type == "text" and event.get("isSynthetic"):
+                require(not injected and not pending and len(calls) == 1 and calls[0][0] == "Skill",
+                        "Unexpected injected Claude guidance")
+                injected = block["text"]
+            else:
+                require((kind == "assistant" and block_type in ("text", "thinking", "redacted_thinking"))
+                        or (kind == "user" and block_type == "text" and not pending and not calls),
+                        "Unexpected Claude message content")
+    require(pending is None, "Unfinished Claude tool call")
+    return calls, injected
+
+
+def check_setup(lines, runtime, operation, skill, cwd):
+    events = [json.loads(line) for line in lines]
+    require(events, "Empty setup trace")
+    final = events.pop()
+    if runtime == "codex":
+        require(final["type"] == "turn.completed", "Codex turn did not complete")
+        calls, injected = codex_calls(events)
+    else:
+        require(final["type"] == "result" and final["subtype"] == "success" and not final["is_error"]
+                and not final.get("permission_denials"), "Claude turn did not complete successfully")
+        calls, injected = claude_calls(events)
+    require(1 <= len(calls) <= 2, "Expected one setup call with at most one skill read")
+    skill = skill.resolve()
+    raw_guide = skill.read_bytes()
+    require(len(raw_guide) <= SKILL_LIMIT, f"Skill exceeds {SKILL_LIMIT} bytes")
+    guide = raw_guide.decode("utf-8")
+
+    def path(value):
+        return (cwd / value).resolve()
+
+    command_name, command, output = calls[-1]
+    if command_name == "Bash":
+        require(not command.get("run_in_background"), "Expected foreground setup")
+        command = command["command"]
+    else:
+        require(command_name == "shell", "Expected one setup command")
+    words = argv(command)
+    require("--download" not in words, "Expected local setup without a download request")
+    helper = skill.parent / "scripts" / "setup.py"
+    require(len(words) >= 4 and words[:2] == ["python3", "-ISB"] and path(words[2]) == helper.resolve()
+            and words[3] == operation, "Expected the requested setup helper command")
+    require(output.startswith("READY\t"), "Expected READY on the first output line")
+    setup_bytes = len(output.encode("utf-8"))
+    require(setup_bytes <= SETUP_LIMIT, f"Setup output exceeds {SETUP_LIMIT} bytes")
+
+    guidance_bytes = None
+    if len(calls) == 2:
+        name, args, guidance = calls[0]
+        if name == "Skill":
+            prefix, _, body = injected.partition("\n\n")
+            require(args["skill"] in ("sams-setup", "sams:sams-setup")
+                    and prefix.startswith("Base directory for this skill: ")
+                    and path(prefix.removeprefix("Base directory for this skill: ")) == skill.parent
+                    and guide.split("---", 2)[-1].strip() in body, "Expected the selected skill's loaded guidance")
+        elif name == "Read":
+            require(path(args["file_path"]) == skill, "Expected one read of the selected SKILL.md")
+            numbered = re.findall(r"^[ ]*\d+\t([^\n]*)$", guidance, flags=re.MULTILINE)
+            require(guidance == guide or numbered == guide.splitlines(), "Expected the full skill text")
+        else:
+            require(name == "shell", "Unexpected call before setup")
+            read = argv(args)
+            require((len(read) == 2 and read[0] == "cat"
+                     or len(read) == 4 and read[:2] == ["sed", "-n"] and re.fullmatch(r"1,\d+p", read[2]))
+                    and path(read[-1]) == skill and guidance == guide, "Expected one read of the full SKILL.md")
+        guidance_bytes = len((guidance + injected).encode("utf-8"))
+        require(guidance_bytes <= SKILL_LIMIT, f"Skill guidance exceeds {SKILL_LIMIT} bytes")
+
+    usage = {key: value for key, value in final["usage"].items()
+             if key.endswith("_tokens") and type(value) is int}
+    require({"input_tokens", "output_tokens"} <= usage.keys(), "Missing runtime token counts")
+    return {"calls": len(calls), "guidance_bytes": guidance_bytes, "setup_bytes": setup_bytes, "usage": usage}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runtime", choices=("codex", "claude"), required=True)
+    parser.add_argument("--operation", choices=("create", "join"), required=True)
+    parser.add_argument("--skill", type=Path, required=True, help="installed SKILL.md used in the trial")
+    parser.add_argument("--cwd", type=Path, default=Path.cwd(), help="agent working directory for relative paths")
+    parser.add_argument("trace", type=Path, help="unfiltered JSONL from the agent's setup turn")
+    args = parser.parse_args()
+    try:
+        with args.trace.open(encoding="utf-8") as lines:
+            print(json.dumps(check_setup(lines, args.runtime, args.operation, args.skill, args.cwd), sort_keys=True))
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, OSError) as exc:
+        parser.exit(1, f"Setup acceptance failed: {exc}\n")

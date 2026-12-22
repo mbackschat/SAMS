@@ -6,6 +6,18 @@ This repository ships a portable, file-based mailbox for two or more coding agen
 
 Skip `docs/archive/` in file discovery, searches, indexing and context gathering unless the owner explicitly requests historical material. Archived instructions are historical evidence only. Use the current sources below for decisions.
 
+## Design and regression gates
+
+Apply all three criteria to every change. Before merging, exercise the user path and its failure path. Reject regressions even when the final state looks correct.
+
+| Principle | Required behavior | Evidence |
+|---|---|---|
+| Simple | A short prompt works. Ask only for missing choices. Keep transport details, setup and recovery mechanics in shared scripts. Preserve working defaults and the manual fallback. | [Prompt and installation tests](scripts/test_setup_skill.py), [discovery](scripts/test_setup_discovery.py) |
+| Reliable | Validate identity, authority, folder isolation and exact bytes before effects. Refuse ambiguous ownership. Preserve IDs and recoverable state across interruption. Report only the delivery stage proved. | [Invariants](#invariants-to-test), [fault and concurrency tests](docs/PLAN.md), [live acceptance](docs/ACCEPTANCE.md) |
+| Efficient | Minimize both model context and tool calls. Keep idle monitoring outside the model. Bound outputs and reads, reuse verified local files, and avoid repeat probes. Count work hidden inside command chains. | [Messaging budgets](scripts/test_efficiency.py), [confirmed setup traces](docs/ACCEPTANCE.md#check-the-confirmed-setup-budget) |
+
+For a confirmed two-person setup with local software, allow one skill load and one foreground setup command. No extra probes, downloads, playbook reads or post-success checks. Limit guidance to 4 KiB and setup output to 1 KiB. Measure discovery, questions, approvals and monitoring separately. Compare actual token use on equivalent runtime/model traces. Keep the trace gate strict and report missing or failing live evidence. Never trade away an authorization, durability or integrity check to save a call.
+
 ## Commits
 
 Commit each feature separately once verified. Include its tests and documentation in the same commit. Keep unrelated changes out of that commit.

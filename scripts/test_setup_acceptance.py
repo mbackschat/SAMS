@@ -1,0 +1,153 @@
+"""Verify that setup trace budgets count calls rather than transport events."""
+
+import json
+from pathlib import Path
+import shlex
+import tempfile
+import unittest
+
+from setup_acceptance import check_setup
+
+
+class SetupTraceTests(unittest.TestCase):
+    def setUp(self):
+        project = tempfile.TemporaryDirectory()
+        self.addCleanup(project.cleanup)
+        self.cwd = Path(project.name).resolve()
+        self.skill = self.cwd / "skill with spaces" / "SKILL.md"
+        self.skill.parent.mkdir()
+        self.guide = "---\nname: sams-setup\n---\n\nRun the setup helper.\n"
+        self.skill.write_text(self.guide, encoding="utf-8")
+        entry = self.skill.parent.relative_to(self.cwd) / "scripts" / "setup.py"
+        self.command = f"python3 -ISB {shlex.quote(str(entry))} create 'test dir' blue green"
+        self.ready = "READY\tblue\n"
+        self.usage = {"input_tokens": 120, "output_tokens": 24}
+
+    def check(self, runtime, events, operation="create"):
+        return check_setup((json.dumps(event) for event in events), runtime, operation, self.skill, self.cwd)
+
+    def codex(self, *commands, wrapped=True):
+        yield {"type": "thread.started", "thread_id": "test"}
+        yield {"type": "turn.started"}
+        for number, (command, output) in enumerate(commands):
+            tool = {"type": "tool_call", "tool": "exec", "id": f"tool{number}"}
+            execution = {"type": "command_execution", "id": f"command{number}",
+                         "command": "/bin/zsh -lc " + shlex.quote(command)}
+            if wrapped:
+                yield {"type": "item.started", "item": tool}
+            yield {"type": "item.started", "item": dict(execution, status="in_progress")}
+            yield {"type": "item.completed",
+                   "item": dict(execution, status="completed", aggregated_output=output, exit_code=0)}
+            if wrapped:
+                yield {"type": "item.completed", "item": tool}
+        yield {"type": "turn.completed", "usage": self.usage}
+
+    def claude(self, *tools):
+        def message(kind, blocks, **fields):
+            return dict(type=kind, message={"content": blocks}, **fields)
+
+        yield {"type": "system", "subtype": "init"}
+        for number, (name, args, output) in enumerate(tools):
+            identifier = f"tool{number}"
+            yield message("assistant", [{"type": "tool_use", "name": name, "input": args, "id": identifier}])
+            yield message("user", [{"type": "tool_result", "tool_use_id": identifier, "content": output}])
+            if name == "Skill":
+                guidance = f"Base directory for this skill: {self.skill.parent}\n\nRun the setup helper.\n"
+                yield message("user", [{"type": "text", "text": guidance}], isSynthetic=True)
+        yield {"type": "result", "subtype": "success", "is_error": False, "usage": self.usage}
+
+    def test_counts_codex_exec_wrapper_and_command_once(self):
+        read = "cat " + shlex.quote(str(self.skill))
+        for wrapped in (True, False):
+            with self.subTest(wrapped=wrapped):
+                result = self.check("codex", self.codex((read, self.guide), (self.command, self.ready),
+                                                       wrapped=wrapped))
+                self.assertEqual(result["calls"], 2)
+                self.assertEqual(result["guidance_bytes"], len(self.guide))
+                self.assertEqual(result["setup_bytes"], len(self.ready))
+                self.assertEqual(result["usage"], self.usage)
+
+    def test_skill_activation_counts_as_one_call_and_measures_injected_text(self):
+        launch = ("Skill", {"skill": "sams:sams-setup"}, "Launching skill: sams:sams-setup")
+        command = self.command.replace(" create ", " join ") + " --owncloud /tmp/sync --exchange token --ref ref"
+        setup = ("Bash", {"command": command}, self.ready)
+        result = self.check("claude", self.claude(launch, setup), operation="join")
+        self.assertEqual(result["calls"], 2)
+        self.assertGreater(result["guidance_bytes"], len(launch[2]))
+        self.assertEqual(result["setup_bytes"], len(self.ready))
+
+    def test_accepts_preloaded_guidance_with_no_observed_read(self):
+        result = self.check("codex", self.codex((self.command, self.ready)))
+        self.assertEqual(result["calls"], 1)
+        self.assertIsNone(result["guidance_bytes"])
+
+    def test_rejects_probes_chained_in_one_shell_command(self):
+        for extra in ("; pwd", " && pwd", "\npwd", " | cat", ' "$(pwd)"', " > foo",
+                      " `pwd`", " $(pwd)", " *"):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                self.check("codex", self.codex((self.command + extra, self.ready)))
+
+    def test_local_setup_cannot_request_software_download_or_chain_a_listing_with_the_skill(self):
+        with self.assertRaises(ValueError):
+            self.check("codex", self.codex((self.command + " --download", self.ready)))
+        with self.assertRaises(ValueError):
+            command = "cat " + shlex.quote(str(self.skill)) + "; ls -ld review"
+            self.check("codex", self.codex((command, self.guide), (self.command, self.ready)))
+
+    def test_rejects_repeated_setup_and_any_extra_tool_call(self):
+        with self.assertRaises(ValueError):
+            self.check("codex", self.codex((self.command, self.ready), (self.command, self.ready)))
+        for item in ({"type": "tool_call", "tool": "write_stdin"}, {"type": "web_search"},
+                     {"type": "mcp_tool_call"}):
+            with self.subTest(item=item), self.assertRaises(ValueError):
+                events = list(self.codex((self.command, self.ready)))
+                events.insert(-1, {"type": "item.started", "item": dict(item, id="extra")})
+                self.check("codex", events)
+        with self.assertRaises(ValueError):
+            self.check("claude", self.claude(("Bash", {"command": self.command}, self.ready),
+                                           ("Glob", {"pattern": "*"}, "extra")))
+
+    def test_rejects_background_claude_setup(self):
+        with self.assertRaises(ValueError):
+            self.check("claude", self.claude(("Bash", {"command": self.command, "run_in_background": True},
+                                             self.ready)))
+
+    def test_rejects_missing_result_wrong_helper_and_wrong_operation(self):
+        for command in (self.command.replace("setup.py", "other.py"), self.command.replace(" create ", " join ")):
+            with self.subTest(command=command), self.assertRaises(ValueError):
+                self.check("codex", self.codex((command, self.ready)))
+        with self.assertRaises(ValueError):
+            self.check("codex", list(self.codex((self.command, self.ready)))[:-1])
+        for output in ("", "WAITING\n", "NOT READY\tblue\n", "Warning\n" + self.ready):
+            with self.subTest(output=output), self.assertRaises(ValueError):
+                self.check("codex", self.codex((self.command, output)))
+
+    def test_checks_utf8_byte_budgets_for_skill_and_setup_output(self):
+        with self.assertRaisesRegex(ValueError, "Setup output"):
+            self.check("codex", self.codex((self.command, self.ready + "é" * 512)))
+        self.skill.write_text("é" * 2049, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Skill"):
+            self.check("codex", self.codex((self.command, self.ready)))
+
+    def test_rejects_unpaired_wrappers_and_missing_claude_tool_results(self):
+        events = list(self.codex((self.command, self.ready)))
+        with self.assertRaises(ValueError):
+            self.check("codex", events[:3] + events[-2:])
+        events = list(self.claude(("Bash", {"command": self.command}, self.ready)))
+        with self.assertRaises(ValueError):
+            self.check("claude", events[:2] + events[-1:])
+
+    def test_requires_full_guidance_from_the_selected_skill(self):
+        wrong = "cat /tmp/other-skill/SKILL.md"
+        selected = "cat " + shlex.quote(str(self.skill))
+        for read, output in ((wrong, self.guide), (selected, self.guide[:20])):
+            with self.subTest(read=read, output=output), self.assertRaises(ValueError):
+                self.check("codex", self.codex((read, output), (self.command, self.ready)))
+        numbered = "\n".join(f"{line:6d}\t{text}" for line, text in enumerate(self.guide.splitlines(), 1))
+        read = ("Read", {"file_path": str(self.skill)}, numbered)
+        setup = ("Bash", {"command": self.command}, self.ready)
+        self.assertEqual(self.check("claude", self.claude(read, setup))["calls"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

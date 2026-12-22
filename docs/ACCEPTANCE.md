@@ -39,6 +39,19 @@ For [macOS Codex supervision](runtimes/CODEX.md#optional-macos-supervision), use
 
 From the checkout run `python3 -B scripts/acceptance.py "$ROOT"` with the disposable exchange path. The [read-only checker](../scripts/acceptance.py) compares both indexes, payloads, threads, active records and receipts. It cannot establish who woke up or who authorized a send.
 
+### Check the confirmed setup budget
+
+Use fresh disposable projects and an ordinary two-person exchange. Give each agent a single prompt with the confirmed roles, storage, paths and choices, or its verified first-replica invitation. Opt out of monitoring. Save the complete create and join traces separately. For Codex use `exec --json`. For Claude Code use `-p --verbose --output-format stream-json`. Keep discovery, guided questions, permission recovery and monitoring trials separate.
+
+```sh
+python3 -B scripts/setup_acceptance.py --runtime codex --operation create \
+  --skill "$CREATOR_SKILL" --cwd "$CREATOR_PROJECT" "$TRACES/create.jsonl"
+python3 -B scripts/setup_acceptance.py --runtime claude --operation join \
+  --skill "$JOINER_SKILL" --cwd "$JOINER_PROJECT" "$TRACES/join.jsonl"
+```
+
+Use the installed `SKILL.md` paths and repeat with the runtimes swapped. Simple setup takes one confirmed helper invocation, with at most one call to load the skill. The checker rejects extra calls, chained commands and failed invocations. Reliable setup reports `READY`. Verify the intended participant and storage, retained local registration, no watcher, and delivery in the separate two-way check. Efficient setup stays within 4 KiB of skill text and observed guidance and 1 KiB of setup output. Output reports visible UTF-8 bytes, using `null` for guidance with no recorded read. Runtime token counts are reported separately and include that runtime’s other model input and output. Compare token counts only across equivalent runs on the same runtime and model.
+
 ### Check what the agents actually did
 
 For a focused test, use a fresh disposable pair and one-time checks without monitoring. Ask green to send one greeting requesting a reply and to confirm it was published once. Ask blue to reply, complete the request and send a separate greeting asking for a reply. Have green complete both arrivals and reply once to blue’s greeting. Have blue complete the final reply. Ask each for feedback without describing the behavior under test.
