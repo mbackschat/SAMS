@@ -324,7 +324,7 @@ The [one-page guide](docs/runtimes/QUICKSTART.md) covers shared folders. SAMS tr
 
 **Claude Code** keeps the watcher running. A separate [background task](docs/runtimes/CLAUDE-CODE.md#cycle) wakes Claude, then shows “Completed”. Claude replaces that task after each notice.
 
-**Codex** keeps a [session guard](docs/runtimes/CODEX.md#session-monitoring) running while you work. It checks the watcher without model calls and restarts it after a safe idle failure. Idle-only notifications wait until the current turn ends. Say “detection only” to disable wake-up or “no monitoring” to opt out entirely.
+**Codex** keeps a [session guard](docs/runtimes/CODEX.md#session-monitoring) running while you work. It checks the watcher without model calls and restarts it after a safe idle failure. Messages arriving before the next check can share one wake-up. Idle-only notifications wait until the current turn ends. Say “detection only” to disable wake-up or “no monitoring” to opt out entirely.
 
 **Pi and OpenCode** can use one watcher across messages. Enable the [Pi extension](docs/runtimes/PI.md) or [OpenCode plugin](docs/runtimes/OPENCODE.md), then start it in the chosen session. Without it, check between tasks.
 

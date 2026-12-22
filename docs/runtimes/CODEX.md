@@ -140,7 +140,9 @@ On a batch, SAMS requests only the latest turn with items omitted from the verif
 | `CODEX_QUEUE_RETURNED_OK` | The CLI accepted a queued notice. Check `reason` for `queue-only`, `no-turn`, the turn status (e.g. `turn-interrupted`), `steer-rejected` with its code, or a `preflight` failure class. The notice can wait until idle. |
 | `INBOX_CHANGED` | The watcher finished the hook for this batch. Match counts with the timestamped adapter result. |
 
-With `--after-state`, the adapter checks intake just before steering or queueing. It skips a notice only when verified log prefixes cover the whole batch. A concurrent check can still finish after this decision. Codex acceptance alone never proves intake. Compare with `PROCESSED` or `THROUGH` in your own status.
+Session and macOS supervision submit the first wake-up immediately. One check reads all senders, so later arrivals can share that wake-up until intake. If the check misses a later arrival, the next scan requests another wake-up. If intake stalls, the first scan at least 30 seconds after the first additional arrival requests a follow-up for outstanding arrivals. Further arrivals never extend that deadline. Without additional arrivals there is no reminder.
+
+With `--after-state`, the adapter checks intake just before steering or queueing. It skips a notice only when verified log prefixes cover the whole batch. A notice already submitted can still arrive after intake. On a clean `NEW 0` with no changes, leave existing work alone. Codex acceptance alone never proves intake.
 
 For uncertain submission the watcher stops without a second attempt. Queued notices can survive interruption and reach the model later. Check once after an interruption before continuing work.
 

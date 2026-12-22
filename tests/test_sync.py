@@ -67,6 +67,25 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(result, 0, self.err)
         return out.getvalue()
 
+    def test_codex_wake_covers_later_imports_without_treating_pending_as_unread(self):
+        self.send()
+        self.send()
+        self.mirror("alice", "bob")
+        self.assertIn("NEW\t2", self.action("bob", "check"))
+        _, store = watch_inbox.resume_monitors(self.base / "bob", "bob")
+        wake = watch_inbox.CodexNotices(store)
+        with patch.object(watch_inbox, "stream_notice") as submit:
+            for _ in range(2):
+                self.send()
+                self.mirror("alice", "bob")
+                self.assertIn("INBOX_CHANGED", self.watch("bob"))
+                wake({"alice": store.inbox("alice").stat().st_size})
+            submit.assert_called_once()
+            self.assertIn("NEW\t2\nPENDING\t4\nBLOCKED\t0", self.action("bob", "check"))
+            wake({})
+            submit.assert_called_once()
+            self.assertIn("NEW\t0\nPENDING\t4\nBLOCKED\t0", self.action("bob", "check"))
+
     def test_round_trip_binary_ack_before_intake_and_final_reply_retry(self):
         attachment = self.base / "data.bin"
         attachment.write_bytes(bytes(range(256)))

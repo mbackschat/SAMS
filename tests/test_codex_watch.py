@@ -22,6 +22,79 @@ from tests.test_mailbox import Exchange
 
 
 class GuardTests(Exchange):
+    def scan_sequence(self, steps):
+        thread = dict(self.env, MAILBOX_CODEX_THREAD_ID=self.thread)
+        command = ["--root", str(self.root), "--recipient", "b", "--after-state",
+                   "--notice-json", "--runtime", "codex"]
+        self.batches = []
+        with patch.dict(os.environ, thread, clear=True), patch.object(watch_inbox, "monotonic") as clock, \
+                patch.object(watch_inbox, "stream_notice", side_effect=self.batches.append), \
+                patch.object(watch_inbox, "owner_alive") as alive, patch.object(watch_inbox, "wait_for_change"):
+            def scans():
+                for now in steps():
+                    clock.return_value = now
+                    yield True
+                yield False
+            alive.side_effect = scans()
+            self.assertEqual(watch_inbox.main(command), 0)
+
+    def publish(self):
+        self.action("send", "--subject", "Request", "--to", "b", who="a", body=b"payload")
+        return {"a": self.log.stat().st_size}
+
+    def test_one_wake_covers_later_scans_until_intake_then_rearms_immediately(self):
+        def steps():
+            first = self.publish()
+            yield 0
+            self.assertEqual(self.batches, [first])
+            self.publish()
+            yield 2
+            self.publish()
+            yield 4
+            self.assertEqual(self.batches, [first])
+            self.assertIn("NEW\t3", self.action("check"))
+            yield 6
+            self.assertEqual(self.batches, [first])
+            following = self.publish()
+            yield 7
+            self.assertEqual(self.batches, [first, following])
+        self.scan_sequence(steps)
+
+    def test_partial_intake_releases_followup_without_another_arrival(self):
+        def steps():
+            first = self.publish()
+            yield 0
+            original = self.record.read_bytes()
+            self.action("take")
+            partial = self.record.read_bytes()
+            self.record.write_bytes(original)
+            second = self.publish()
+            yield 1
+            self.assertEqual(self.batches, [first])
+            # A check that began before the second send commits after its detection.
+            self.record.write_bytes(partial)
+            yield 2
+            self.assertEqual(self.batches, [first, second])
+            self.assertIn("NEW\t1", self.action("check"))
+        self.scan_sequence(steps)
+
+    def test_missing_intake_bounds_wait_for_later_messages_without_retrying_first(self):
+        def steps():
+            first = self.publish()
+            yield 0
+            yield 60
+            self.assertEqual(self.batches, [first])
+            self.publish()
+            yield 61
+            last = self.publish()
+            yield 90
+            self.assertEqual(self.batches, [first])
+            yield 91
+            yield 180
+            self.assertEqual(self.batches, [first, last])
+            self.assertIn("NEW\t3", self.action("check"))
+        self.scan_sequence(steps)
+
     def test_check_during_turn_lookup_suppresses_steer_and_idle_fallback(self):
         for status in ("inProgress", "completed"):
             with self.subTest(status=status):

@@ -416,6 +416,45 @@ wire_api = "responses"
         self.assertIn("NEW\t2", self.mailbox("check", "--self", "green"))
         self.assertIn("NEW\t0", self.mailbox("check", "--self", "green"))
 
+    def test_session_queues_once_across_senders_until_intake(self):
+        import select
+        command = [sys.executable, "-IB", str(SCRIPTS / "codex_watch.py"), "session",
+                   "--root", self.root, "--self", "green", "--queue-only"]
+        with subprocess.Popen(command, cwd=self.root, env=self.env, stdout=subprocess.PIPE, bufsize=0) as job:
+            def expect(prefix):
+                self.assertTrue(select.select([job.stdout], [], [], 10)[0], prefix)
+                self.assertTrue(job.stdout.readline().decode().startswith(prefix))
+            try:
+                expect("MONITORING")
+                for sender in ("blue", "third"):
+                    self.mailbox("send", "--self", sender, "--to", "green", "--subject", "request")
+                    if sender == "blue":
+                        expect("CODEX_QUEUE_RETURNED_OK")
+                # Wait past a full safety scan while the first turn is still busy.
+                self.assertFalse(select.select([job.stdout], [], [], 3)[0])
+                queued = self.rpc(4, "thread/queue/list", threadId=self.thread)["data"]
+                self.assertEqual(len(queued), 1)
+                self.server.build_seconds = 0
+                self.server.ready.set()
+                self.assertEqual(self.completed_turn(), self.turn)
+                inputs = self.server.requests.get(timeout=10)
+                notice, = [part["text"] for item in inputs if item.get("role") == "user"
+                           for part in item["content"] if "SAMS delivery" in part.get("text", "")]
+                self.assertNotIn("PRIVATE_PAYLOAD", notice)
+                check = shlex.split(notice.splitlines()[-1])
+                self.assertIn("--if-watcher", check)
+                self.assertIn("NEW\t2", self.mailbox(*check[4:]))
+                self.assertIn("NEW\t0", self.mailbox(*check[4:]))
+                self.assertNotEqual(self.completed_turn(), self.turn)
+                self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "after intake")
+                expect("CODEX_QUEUE_RETURNED_OK")
+                self.assertIn("SAMS delivery", str(self.server.requests.get(timeout=10)))
+                self.assertIn("NEW\t1", self.mailbox(*check[4:]))
+                self.assertEqual(self.rpc(5, "thread/queue/list", threadId=self.thread)["data"], [])
+            finally:
+                job.terminate()
+                job.wait(timeout=5)
+
     def test_queue_across_interruption_and_next_turn(self):
         self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "test")
         self.server.build_seconds = 25

@@ -213,6 +213,42 @@ def resume_monitors(root, recipient):
     return monitors, store
 
 
+class CodexNotices:
+    """Let one accepted wake cover all streams read by the next check."""
+
+    def __init__(self, store):
+        self.store = store
+        self.announced = {}
+        self.later = {}
+        self.deadline = 0
+
+    def __call__(self, changes):
+        from mailbox_store import covered
+        if not self.later:
+            if not changes:
+                return
+            if covered(self.store, self.announced):
+                stream_notice(changes)
+                self.announced = changes
+                return
+            # Start the deadline with the first additional arrival. A busy sender
+            # must never postpone a follow-up indefinitely if Codex misses a wake.
+            self.deadline = monotonic() + 30
+            self.later = changes
+            return
+        self.later.update(changes)
+        if monotonic() < self.deadline and not covered(self.store, self.announced):
+            return
+        # A concurrent check can commit an older snapshot after a newer scan.
+        # Only the verified intake prefix can retire the additional arrivals.
+        if covered(self.store, self.later):
+            self.announced = {}
+        else:
+            stream_notice(self.later)
+            self.announced = self.later
+        self.later = {}
+
+
 def stream_notice(counts):
     """Wait for the local bridge to accept the batch before advancing detection."""
     print(json.dumps(dict(event="arrival", counts=counts)), flush=True)
@@ -630,7 +666,7 @@ def watch(root, args, hook, binding=None):
                     hook.extend(["--if-watcher", args.generation])
             if args.notice_json:
                 require(args.session_wake or store.cfg["storage"] not in ("remote", "sync"), "Notice streams require local storage")
-                hook = stream_notice
+                hook = CodexNotices(store) if args.runtime == "codex" else stream_notice
                 ready = dict(event="ready")
                 if not args.once:
                     ready["generation"] = args.generation
@@ -706,6 +742,8 @@ def watch(root, args, hook, binding=None):
                     next(iter(monitors.values())).poll(deliver)
                 elif poll_streams(monitors, inbox, hook):
                     delivered = True
+                elif args.runtime == "codex":
+                    hook({})
                 if args.claude and first_scan:
                     if not counts:
                         signal_batch({})
