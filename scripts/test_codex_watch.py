@@ -4,10 +4,13 @@ from contextlib import redirect_stderr
 import io
 import json
 import os
+import select
+import signal
 from pathlib import Path
 import shlex
 import subprocess
 import sys
+import time
 import unittest
 import uuid
 from unittest.mock import MagicMock, patch
@@ -79,6 +82,53 @@ class GuardTests(Exchange):
             with self.assertRaises(ValueError):
                 codex_watch.label(self.store)
 
+    def test_session_keeps_monitoring_after_idle_crash_but_respects_stop(self):
+        fake = self.root / "codex"
+        fake.write_text('#!/bin/sh\nif [ "$2" = "--help" ]; then echo --resume; else printf "%s\\n" "$@" >> "$HOME/queued"; fi\n')
+        fake.chmod(0o755)
+        env = dict(self.env, PATH=str(self.root) + os.pathsep + os.environ["PATH"],
+                   MAILBOX_CODEX_REMOTE="unix:///stale", MAILBOX_CODEX_THREAD_ID=str(uuid.uuid4()))
+        scripts = Path(codex_watch.__file__).parent
+        guide = (scripts.parent / "docs/runtimes/QUICKSTART.md").read_text()
+        example = guide.split("### Codex\n")[1].split("```sh\n")[1].split("\n```")[0]
+        self.assertEqual(shlex.split(example), ["python3", "-IB", "scripts/codex_watch.py", "session", "--self", "$SELF_ID"])
+        command = [sys.executable, "-IB", codex_watch.__file__, "session", "--root", self.root, "--self", "b"]
+        with subprocess.Popen(command, stdout=subprocess.PIPE, env=env) as job:
+            def line():
+                self.assertTrue(select.select([job.stdout], [], [], 10)[0], "session timed out")
+                return job.stdout.readline().decode().strip()
+
+            def running():
+                result = line()
+                self.assertTrue(result.startswith("MONITORING\t"), result)
+                status = json.loads(result.split("\t")[1])
+                with patch.dict(os.environ, self.env, clear=True):
+                    self.assertEqual(status, json.loads(self.action("status", "--watcher")))
+                self.assertEqual(status["owner"], "match")
+                self.assertEqual(status["sessionGuard"], job.pid)
+                self.assertEqual(status["queueOnlyReason"], "missing-python")
+                self.assertNotIn("activeTurn", status)
+                return status["pid"]
+
+            try:
+                first = running()
+                os.kill(first, signal.SIGKILL)
+                self.assertNotEqual(first, running())
+                for i in range(2):
+                    self.action("send", "--subject", str(i), "--to", "b", who="a", body=b"private message")
+                    self.assertIn("CODEX_QUEUE_RETURNED_OK", line())
+                    self.assertIn("NEW\t1", self.action("check"))
+                queue = (self.root / "queued").read_text()
+                self.assertEqual(queue.count(self.thread), 2)
+                self.assertNotIn("private message", queue)
+                self.assertNotIn("--remote", queue)
+                job.send_signal(signal.SIGINT)
+                self.assertEqual(job.wait(timeout=5), 0)
+                self.assertEqual(json.loads(self.action("status", "--watcher")), {"state": "stopped"})
+            finally:
+                if job.poll() is None:
+                    job.terminate()
+
     def test_preview_choice_changes_only_the_guarded_command(self):
         self.action("send", "--subject", "test", "--to", "b", who="a", body=b"private" * 180)
         job = MagicMock()
@@ -130,6 +180,40 @@ os.kill(os.getpid(),signal.SIGKILL)
 """
                 self.assertEqual(codex_watch.supervise(self.store, [sys.executable, "-c", source]), 1)
                 self.assertEqual(len(starts.read_text()), attempts)
+
+    def test_long_sessions_can_recover_independent_idle_crashes(self):
+        starts = self.root / "starts"
+        source = f"""import os, signal
+with open({str(starts)!r},'a') as log:
+    log.write('1')
+if os.stat({str(starts)!r}).st_size < 3: os.kill(os.getpid(),signal.SIGKILL)
+"""
+        with patch.object(codex_watch, "monotonic", side_effect=[100, 200]):
+            with patch.object(codex_watch, "events", return_value=()):
+                self.assertEqual(codex_watch.supervise(self.store, [sys.executable, "-c", source],
+                                                        session_hook=["unused"]), 0)
+        self.assertEqual(starts.read_text(), "111")
+
+    def test_lost_session_parent_stops_before_notifying(self):
+        source = """import json, time
+print(json.dumps(dict(event="arrival", counts={"a":12})), flush=True)
+time.sleep(10)"""
+        with patch.object(codex_watch.os, "getppid", side_effect=[100, 101]), \
+                patch.object(codex_watch, "submit") as call:
+            result = codex_watch.supervise(self.store, [sys.executable, "-c", source], session_hook=["unused"])
+        self.assertEqual(result, 0)
+        call.assert_not_called()
+
+    def test_interruption_during_queue_cannot_report_clean_session_shutdown(self):
+        marker = self.root / "late"
+        child = "import time, pathlib; time.sleep(.6); pathlib.Path('late').touch()"
+        hook = f"""import os, subprocess, sys
+os.chdir({str(self.root)!r})
+subprocess.run([sys.executable, "-c", {child!r}])"""
+        with self.assertRaisesRegex(ValueError, "uncertain"):
+            codex_watch.submit([sys.executable, "-c", hook], timeout=0.25)
+        time.sleep(.8)
+        self.assertFalse(marker.exists())
 
     def test_unavailable_daemon_does_not_consume_or_queue_arrivals(self):
         self.action("send", "--subject", "test", "--to", "b", who="a", body=b"payload")

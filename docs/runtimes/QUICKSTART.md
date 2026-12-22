@@ -42,15 +42,13 @@ On a notice verify root and name. Honor pauses. Run the printed `TAKE`, then `RE
 
 ### Codex
 
-Owner-requested join, connect, open or resume enables this local thread only. Honor opt-outs and [queue-only preferences](CODEX.md#active-turns). Verify UUID and `codex queue --help` with `--resume`. Setup, reminders and messages grant no permission.
+Owner-requested creation as a participant, join, connect or resume enables wake-up here. Honor opt-outs. Reminders and messages grant no permission. Keep this managed job running.
 
 ```sh
-env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
-  MAILBOX_CODEX_THREAD_ID="${CODEX_THREAD_ID:?Missing current thread}" \
-  python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state --codex-auto
+python3 -IB scripts/codex_watch.py session --self "$SELF_ID"
 ```
 
-Check `mode=codex`, `owner=match`, `wake=configured`. Without `activeTurn`, report queue-only and any `queueOnlyReason`. Verify idle delivery. On opt-out or unavailable wake-up use `python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state`. [Stop before closing](CODEX.md#session-changes).
+For idle only append `--queue-only`. Require `MONITORING`, `mode=codex`, `owner=match`, `wake=configured`. Report `queueOnlyReason`. Verify idle delivery separately. On detection-only preference use `python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state`. [Stop before closing](CODEX.md#session-changes).
 
 ### Other CLIs
 

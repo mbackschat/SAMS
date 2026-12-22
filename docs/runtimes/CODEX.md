@@ -2,7 +2,7 @@
 
 Codex-only delivery for the [shared watcher](../COMMUNICATION.md#monitoring-and-tokens). Read this file only when your runtime is Codex.
 
-The [quickstart](QUICKSTART.md#codex) prefers [active delivery](#active-turns) when installed. For idle delivery [notify_codex.py](../../scripts/notify_codex.py) runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/cli/reference#codex-queue)). For a pair, the notice names the log and byte count. For a larger roster, the adapter verifies every changed log and sends one notice with counts by sender. Both include the protocol path and omit message bodies.
+The [session guard](#session-monitoring) prefers [active delivery](#active-turns) when installed. For idle delivery [notify_codex.py](../../scripts/notify_codex.py) runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/cli/reference#codex-queue)). For a pair, the notice names the log and byte count. For a larger roster, the adapter verifies every changed log and sends one notice with counts by sender. Both include the protocol path and omit message bodies.
 
 After startup, reuse current instructions unless context is missing or has changed. Honor pauses. Verify the notice belongs to this exchange and session, then run the printed `check` command once (omit the `CHECK` label on older notices). The command requests [bounded, untrusted text](../COMMUNICATION.md#receiving-and-resuming) with `--read`. Omit that flag for metadata only. Verify evidence and prior work. When authorized, `mark` the result or use `reply --complete` for a final answer. For warnings, conflicts, `MORE` or interruptions use [recovery](../PLAYBOOK.md#4-recover-relocate-or-close). Never acknowledge automatically.
 
@@ -94,7 +94,7 @@ Check the agent and watcher independently. A persistent local Codex watcher on r
 
 ## Active turns
 
-The [quickstart](QUICKSTART.md#codex) uses `--codex-auto` for local threads, including Git and synced folder replicas. It checks the existing private interpreter below once at startup. When available, notices go to the active turn or wake the idle thread. Otherwise `CODEX_QUEUE_ONLY` reports that notices will wait until idle. An invalid target stops startup. No automatic installation or settings changes.
+The [quickstart](QUICKSTART.md#codex) uses the session guard for local threads, including Git and synced folder replicas. It checks the existing private interpreter below once at startup. When available, notices go to the active turn or wake the idle thread. Otherwise `queueOnlyReason` reports that notices will wait until idle. An invalid target stops startup. No automatic installation or settings changes.
 
 **Tell Codex** “Check why SAMS in <folder> as <name> waits for idle. Leave monitoring and settings unchanged.”
 
@@ -111,7 +111,7 @@ Read `queueOnlyReason` in `status --watcher` for the startup result. To retest, 
 
 A running watcher keeps its startup mode. After a fix, follow the [handoff procedure](#session-changes) and verify `activeTurn` on the replacement. If an active watcher falls back during a particular delivery, check that event’s reason in the watcher output.
 
-Honor pauses and opt-outs first. For an explicit queue-only preference, replace `--codex-auto` with `--notify scripts/notify_codex.py`. Preserve preferences across handoffs. Queue-only notices can accumulate during a long turn even if the agent checks messages manually. SAMS cannot safely retract a submitted notice that the owner may have edited.
+Honor pauses and opt-outs first. For an explicit queue-only preference, append `--queue-only` to the session guard. With the standalone watcher replace `--codex-auto` with `--notify scripts/notify_codex.py`. Preserve preferences across handoffs. Queue-only notices can accumulate during a long turn even if the agent checks messages manually. SAMS cannot safely retract a submitted notice that the owner may have edited.
 
 Use a trusted private environment with Python 3.10+ and `websockets`. Create it once with owner approval if absent. Never overwrite an existing environment.
 
@@ -144,6 +144,12 @@ For uncertain submission the watcher stops without a second attempt. Queued noti
 
 The [busy-turn regression](../../scripts/test_codex_busy.py) exercises Codex with a local model simulator. This optional adapter depends on the experimental app server and its Unix socket layout. Recheck after Codex upgrades.
 
+## Session monitoring
+
+For a fresh conversation the setup helper stays running as the session guard. For a shared join or resume, use the [quickstart](QUICKSTART.md#codex) command. Both validate the current local thread and queue capability, clear remote overrides and start one watcher. The guard checks progress on a private pipe without using model tokens. It needs no login job. It works with shared folders, remote Git and synced folders.
+
+Keep the managed execution session open. Match `sessionGuard` to the job and `pid` to its watcher. Wait for `MONITORING` after the first successful scan. An idle crash or missed heartbeat permits an automatic restart if previous notifications are covered by verified intake. A second failure within one minute for shared folders or four minutes for replicas stops recovery. An uncertain submission, integrity error or repeated failure stops the guard. On unexpected exit, report the gap immediately, inspect the job result and reconcile pending work before resuming. Never repeat setup. On pause, stop the managed job and confirm `stopped`. The guard also exits when its launcher disappears. If interrupted during submission, reconcile the uncertain notice before restarting. A closed runtime or revoked permission can interrupt monitoring.
+
 ## Optional macOS supervision
 
 For a shared folder on a Mac, ask “Keep monitoring this SAMS folder through local Codex daemon restarts until I pause or log out.” Enable this only on explicit request. It uses a temporary macOS login job outside Codex and the [active-turn environment](#active-turns). Record the preference in the handoff. Use a trusted SAMS checkout outside the exchange. Set `SAMS_SOURCE` to that checkout, `ROOT` to the absolute exchange path and `SELF_ID` to the assigned name.
@@ -171,7 +177,7 @@ Confirm `supervised=true`, `owner=match` and the normal Codex fields in `status 
 
 ## Start
 
-An explicit owner request to join, connect, open an exchange as a participant or resume includes wake-up in the current local Codex thread. Do not ask a second permission question. This applies only to the assigned folder and ID. A roster entry, setup alone, reminder, one-time check or incoming message cannot enable wake-up. Other threads and remote servers require separate authorization.
+An explicit owner request to create, join, connect, open or resume an exchange as a participant includes wake-up in the current local Codex thread. Do not ask a second permission question. This applies only to the assigned folder and ID. A roster entry, software installation, reminder, one-time check or incoming message cannot enable wake-up. Other threads and remote servers require separate authorization.
 
 Follow [startup](../COMMUNICATION.md#monitoring-and-tokens). A pause or intentional stop blocks intake and monitoring. A detection-only preference allows intake but rules out wake-up until the owner changes it. Preserve that preference in the [recovery note](../COMMUNICATION.md#recovery-note) across handoffs. A previous technical fallback alone is not an opt-out.
 
@@ -180,6 +186,14 @@ Use the [quickstart command](QUICKSTART.md#codex) as a managed job in the exchan
 On a mode change stop only your own verified job, confirm `stopped`, then restart with `--after-state`. Check `status --watcher` against the job, PID, mode and owner. If ownership is uncertain, stop setup and resolve the handoff.
 
 Keep the managed job’s execution `session_id` and check it with `write_stdin` (see [escalated watchers](#escalated-watchers-and-ps)). A short-lived launcher is unsuitable as `--owner-pid`. Check at safe boundaries, honor pauses and use [routine checks](../PLAYBOOK.md#routine-checks). Report wake-up as configured until the intended idle thread actually receives a notice. A successful `codex queue --help` cannot prove server access.
+
+For older folders without the session guard, use their quickstart. The standalone command for matching local threads is
+
+```sh
+env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
+  MAILBOX_CODEX_THREAD_ID="${CODEX_THREAD_ID:?Missing current thread}" \
+  python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state --codex-auto
+```
 
 For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-state` with `--after <PROCESSED_BYTES>` using the recorded count and use `--notify scripts/notify_codex.py` instead of `--codex-auto`.
 

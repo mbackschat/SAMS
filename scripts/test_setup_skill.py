@@ -27,11 +27,13 @@ class CodexJoinTests(Exchange):
                 self.assertEqual(result.returncode, 2, result)
                 self.assertIn("exact local Codex thread", result.stderr)
 
-    def test_quickstart_wakes_only_the_current_local_thread_and_resumes_after_intake(self):
+    def test_legacy_watcher_wakes_only_the_current_local_thread_and_resumes_after_intake(self):
         source = Path(__file__).resolve().parents[1]
         guide = (source / "docs/runtimes/QUICKSTART.md").read_text()
         codex = guide.split("### Codex", 1)[1].split("### Other CLIs", 1)[0]
-        command, = re.findall(r"```sh\n(.*?)\n```", codex, re.S)
+        # Older folders keep their pinned watcher after a skill update.
+        legacy = (source / "docs/runtimes/CODEX.md").read_text().split("For older folders without the session guard")[1]
+        command = legacy.split("```sh\n")[1].split("\n```")[0]
         shutil.copytree(source / "scripts", self.root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
         fake = self.root / "codex"
         fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> queue-args\n')

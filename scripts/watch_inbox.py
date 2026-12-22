@@ -345,6 +345,10 @@ def register_watcher(store, args):
                 "Could not verify Codex watcher owner")
     if args.notice_json:
         record["generation"] = args.generation
+        if args.session_wake:
+            record["sessionGuard"] = args.owner_pid
+            if store.cfg["storage"] in ("remote", "sync"):
+                record["replica"] = replica_key(store)
     elif mode == "codex" and not args.until_notice and store.cfg["storage"] in ("remote", "sync") and record["session"]:
         from notify_codex import active_target
         try:
@@ -355,11 +359,13 @@ def register_watcher(store, args):
         else:
             args.generation = record["generation"] = os.urandom(16).hex()
             record["replica"] = replica_key(store)
-    if args.codex_active or args.runtime == "codex":
+    if args.session_wake and args.session_wake != "active":
+        record["queueOnlyReason"] = args.session_wake
+    elif args.codex_active or args.runtime == "codex":
         record["activeTurn"] = True
     elif args.queue_only_reason:
         record["queueOnlyReason"] = args.queue_only_reason
-    if args.runtime == "codex":
+    if args.runtime == "codex" and not args.session_wake:
         record["supervised"] = True
     path = safe(store.directory / "watcher.json")
     with tempfile.NamedTemporaryFile(dir=store.directory, prefix=".watcher-", delete=False) as handle:
@@ -429,6 +435,8 @@ def watcher_status(store, *, generation=None):
         result["queueOnlyReason"] = record["queueOnlyReason"]
     if record.get("supervised"):
         result["supervised"] = True
+    if record.get("sessionGuard"):
+        result["sessionGuard"] = record["sessionGuard"]
     return result
 
 
@@ -455,8 +463,12 @@ def main(argv=None, *, binding=None):
     delivery.add_argument("--codex-active", action="store_true", help="Notify the current local Codex turn or use the idle queue")
     delivery.add_argument("--notice-json", action="store_true", help="Stream notices to a local runtime bridge over stdio")
     parser.add_argument("--runtime", choices=["pi", "opencode", "codex"])
+    parser.add_argument("--session-wake", help=argparse.SUPPRESS)
     parser.set_defaults(generation=None, queue_only_reason=None)
     args = parser.parse_args(argv)
+    if args.session_wake is not None and (not args.session_wake or args.runtime != "codex"
+                                          or args.owner_pid != os.getppid() or args.once):
+        parser.error("Expected a managed Codex watcher")
     if args.announce_start and (not args.after_state or args.once or args.notice_json):
         parser.error("--announce-start requires --after-state without --once or --notice-json")
     if args.notice_json or args.runtime:
@@ -536,7 +548,7 @@ def watch(root, args, hook, binding=None):
                 if args.generation:
                     hook.extend(["--if-watcher", args.generation])
             if args.notice_json:
-                require(store.cfg["storage"] not in ("remote", "sync"), "Notice streams require local storage")
+                require(args.session_wake or store.cfg["storage"] not in ("remote", "sync"), "Notice streams require local storage")
                 hook = stream_notice
                 ready = dict(event="ready")
                 if not args.once:
@@ -573,13 +585,13 @@ def watch(root, args, hook, binding=None):
                 cfg = configuration(root)
                 require(cfg["exchangeId"] == store.exchange_id, "Exchange identity changed")
                 if args.notice_json:
-                    require(cfg["storage"] not in ("remote", "sync"), "Notice streams require local storage")
+                    require(args.session_wake or cfg["storage"] not in ("remote", "sync"), "Notice streams require local storage")
                 if set(cfg["participants"]) != set(monitors) | {args.recipient}:
                     store.refresh()
                     refreshed, updated = resume_monitors(root, args.recipient)
                     require(updated.exchange_id == store.exchange_id, "Exchange identity changed")
                     if args.notice_json:
-                        require(updated.cfg["storage"] not in ("remote", "sync"), "Notice streams require local storage")
+                        require(args.session_wake or updated.cfg["storage"] not in ("remote", "sync"), "Notice streams require local storage")
                     store = updated
                     # Already delivered notices may still be awaiting intake.
                     for sender, monitor in monitors.items():

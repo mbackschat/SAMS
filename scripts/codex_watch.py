@@ -1,4 +1,4 @@
-"""Manage an opt-in watcher for one Codex thread during the current macOS login."""
+"""Supervise one local Codex thread's watcher in-session or during a macOS login."""
 
 import argparse
 import hashlib
@@ -20,7 +20,7 @@ if __name__ == "__main__" and sys.flags.isolated:
 
 from mailbox_entries import PREVIEW_SIZES
 from mailbox_store import Store, configuration, require, safe
-from notify_codex import active_target, connect_local, covered, main as notify
+from notify_codex import active_target, connect_local, covered, environment_issue, main as notify, private_python
 from watch_inbox import participant_id, watcher_status
 
 
@@ -34,6 +34,18 @@ def label(store, previous=None):
     thread = str(uuid.UUID(os.environ.get("CODEX_THREAD_ID", "") if previous is None else previous))
     scope = [str(store.root), store.exchange_id, store.who, thread]
     return "dev.sams.watch." + hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+
+
+def notice_arguments(store, counts, generation):
+    for sender in counts:
+        safe(store.inbox(sender))
+    if store.multi:
+        target = ["--streams", str(store.root / "inboxes" / store.who), json.dumps(counts)]
+    else:
+        sender, = counts
+        target = [str(store.inbox(sender)), str(counts[sender])]
+    guard = ["--if-watcher", generation] if generation else []
+    return ["--exchange-id", store.exchange_id, *guard, *target]
 
 
 def dispatch(store, counts, job, generation=None, *, preview_bytes=None):
@@ -50,15 +62,7 @@ def dispatch(store, counts, job, generation=None, *, preview_bytes=None):
         require(job.poll() is None, "Watcher stopped before dispatch")
         if covered(store, counts):
             return
-        for sender in counts:
-            safe(store.inbox(sender))
-        if store.multi:
-            target = ["--streams", str(store.root / "inboxes" / store.who), json.dumps(counts)]
-        else:
-            sender, = counts
-            target = [str(store.inbox(sender)), str(counts[sender])]
-        guard = ["--if-watcher", generation] if generation else []
-        require(not notify(["--active", "--exchange-id", store.exchange_id, *guard, *target],
+        require(not notify(["--active", *notice_arguments(store, counts, generation)],
                            connection=connection, preview_bytes=preview_bytes),
                 "Inspect the target before restarting")
 
@@ -85,15 +89,36 @@ def events(pipe, timeout):
         yield json.loads(line)
 
 
-def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None):
+def submit(command, timeout=50):
+    """Keep the adapter and its queue subprocess inside one cancellable job."""
+    with subprocess.Popen(command, start_new_session=True) as adapter:
+        try:
+            require(adapter.wait(timeout=timeout) == 0, "Delivery uncertain. Inspect the target before restarting.")
+        except (KeyboardInterrupt, subprocess.TimeoutExpired) as error:
+            try:
+                os.killpg(adapter.pid, signal.SIGTERM)
+                adapter.wait(timeout=5)
+            except ProcessLookupError:
+                pass
+            except subprocess.TimeoutExpired:
+                os.killpg(adapter.pid, signal.SIGKILL)
+            raise ValueError("Submission interrupted. Delivery uncertain. Inspect the target before restarting.") from error
+
+
+def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, session_hook=None):
     """Wait for local progress without invoking Codex or polling the model."""
     pending = {}
-    for attempt in range(2):
+    launcher = os.getppid() if session_hook else None
+    restart_after = None
+    while True:
         generation = None
+        announced = False
         store.refresh()
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as job:
             try:
                 for event in events(job.stdout, timeout):
+                    if session_hook and os.getppid() != launcher:
+                        return 0
                     if event["event"] == "ready":
                         generation = event.get("generation")
                         if ready is not None:
@@ -101,10 +126,22 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None):
                             ready = None
                     elif event["event"] == "arrival":
                         pending.update(event["counts"])
-                        dispatch(store, event["counts"], job, generation, preview_bytes=preview_bytes)
+                        if session_hook:
+                            store.refresh()
+                            require(job.poll() is None and generation, "Watcher stopped before dispatch")
+                            submit([*session_hook, *notice_arguments(store, event["counts"], generation)])
+                        else:
+                            dispatch(store, event["counts"], job, generation, preview_bytes=preview_bytes)
                         job.stdin.write(b"ok\n")
                     else:
                         require(event["event"] == "heartbeat", "Unexpected watcher output")
+                        if session_hook and not announced:
+                            status = watcher_status(store, generation=generation)
+                            require(status.get("sessionGuard") == os.getpid() and status["pid"] == job.pid
+                                    and status["owner"] == "match" and status["mode"] == "codex",
+                                    "Unverified session watcher")
+                            print("MONITORING", json.dumps(status, separators=(",", ":")), sep="\t", flush=True)
+                            announced = True
                 code = job.wait(timeout=5)
             except WatcherStalled:
                 stamp = strftime("%Y-%m-%dT%H:%M:%SZ", gmtime())
@@ -114,15 +151,59 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None):
                 code = job.wait(timeout=5)
             finally:
                 if job.poll() is None:
-                    job.kill()
-                    job.wait(timeout=5)
-        if code == 0:
+                    job.terminate()
+                    try:
+                        job.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        job.kill()
+                        job.wait(timeout=5)
+        if code == 0 or (session_hook and os.getppid() != launcher):
             return 0
         # A previous prompt may still be queued. Never replay it on a blind restart.
-        if attempt or code not in (-signal.SIGKILL, -signal.SIGSEGV, -signal.SIGABRT) or not covered(store, pending):
+        now = monotonic()
+        repeated = restart_after is not None and (not session_hook or now < restart_after)
+        if repeated or code not in (-signal.SIGKILL, -signal.SIGSEGV, -signal.SIGABRT) or not covered(store, pending):
             print("Watcher stopped. Inspect the session before restarting.", file=sys.stderr)
             return 1
+        restart_after = now + max(60, timeout * 2)
         print("Restarting failed idle watcher", file=sys.stderr)
+
+
+def session_preflight():
+    """Bind only the invoking local thread and check queue support without sending."""
+    for name in ("MAILBOX_CODEX_REMOTE", "MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV"):
+        os.environ.pop(name, None)
+    os.environ["MAILBOX_CODEX_THREAD_ID"] = os.environ.get("CODEX_THREAD_ID", "")
+    try:
+        active_target()
+        help_text = subprocess.check_output(["codex", "queue", "--help"], stderr=subprocess.DEVNULL, timeout=5)
+        require(b"--resume" in help_text, "Missing codex queue --resume")
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        raise ValueError("Check CODEX_THREAD_ID and codex queue --resume in this local session") from error
+
+
+def session(root, who, scripts, queue_only=False):
+    store = Store(root, who, configuration(root))
+    wake = "queue-only" if queue_only else environment_issue(private_python()) or "active"
+    command = [sys.executable, "-IB", str(scripts / "watch_inbox.py"), "--root", str(root),
+               "--recipient", who, "--after-state", "--notice-json", "--runtime", "codex",
+               "--owner-pid", str(os.getpid()), "--session-wake", wake]
+    hook = [private_python() if wake == "active" else sys.executable, "-IB", str(scripts / "notify_codex.py")]
+    if wake == "active":
+        hook.append("--active")
+    # A replica scan may wait for synchronization and a remote's idle interval.
+    timeout = 120 if store.cfg["storage"] in ("remote", "sync") else 10
+
+    def stop(signum, frame):
+        raise KeyboardInterrupt
+
+    previous = signal.signal(signal.SIGTERM, stop)
+    try:
+        return supervise(store, command, timeout=timeout, session_hook=hook)
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 def job_config(name, command, log):
@@ -186,7 +267,8 @@ def launch(store, name, *, preview_bytes=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("action", choices=("start", "stop", "run"))
+    parser.add_argument("action", choices=("session", "start", "stop", "run"))
+    parser.add_argument("--queue-only", action="store_true", help="Use idle delivery for this session")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--self", dest="who", required=True, type=participant_id)
     parser.add_argument("--job", help=argparse.SUPPRESS)
@@ -195,6 +277,13 @@ def main():
     parser.add_argument("--preview-bytes", type=int, choices=PREVIEW_SIZES,
                         help="preview size for the suggested check command on start")
     args = parser.parse_args()
+    if args.action == "session":
+        if args.previous or args.preview_bytes or args.ready or args.job:
+            parser.error("Use separate login job options only for macOS supervision")
+        session_preflight()
+        return session(args.root.resolve(strict=True), args.who, Path(__file__).resolve().parent, args.queue_only)
+    if args.queue_only:
+        parser.error("--queue-only requires session")
     if args.previous is not None and args.action != "stop":
         parser.error("--previous is only valid for stop")
     if args.preview_bytes is not None and args.action == "stop":
