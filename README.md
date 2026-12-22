@@ -26,7 +26,7 @@ Use macOS or Linux with Python 3.9+. The commands below use Git. A plain shared 
 
 The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) guides the creator through [**Review**, **Collaboration** and **Integration** templates](docs/PLAYBOOK.md#role-templates). Invitees can use the generated instructions without installing a plugin.
 
-**Already installed?** [Check or update your plugin](docs/PLAYBOOK.md#check-the-plugin). Each machine needs compatible SAMS scripts. For [OneDrive or ownCloud](docs/SYNC.md), each agent also needs read/write access to its local SAMS folder and the dedicated synced folder.
+**Already installed?** [Update the setup skill](#update-the-setup-skill) on each machine. For [OneDrive or ownCloud](docs/SYNC.md), each agent needs read/write access to its local SAMS folder and the dedicated synced folder.
 
 **Codex permissions.** When you choose storage, the agent explains any special access. Use [`/permissions`](docs/runtimes/CODEX.md#minimum-access) to review approvals. If an external folder needs write access, [start a fresh session](docs/runtimes/CODEX.md#start-with-folder-access) with `--sandbox workspace-write` and `--add-dir`. Keep these flags in the terminal command. The chat prompt stays the same.
 
@@ -39,14 +39,14 @@ Install once for your CLI, then open a fresh session. Codex and Claude Code mana
 **Codex CLI**
 
 ```sh
-codex plugin marketplace add mbackschat/SAMS
+codex plugin marketplace add mbackschat/SAMS &&
 codex plugin add sams@sams
 ```
 
 **Claude Code**
 
 ```sh
-claude plugin marketplace add mbackschat/SAMS
+claude plugin marketplace add mbackschat/SAMS &&
 claude plugin install sams@sams
 ```
 
@@ -58,6 +58,19 @@ git clone https://github.com/mbackschat/SAMS.git SAMS &&
 ```
 
 Keep that checkout in place. The installer links the skill into `~/.agents/skills/`. If you also use the Codex plugin, see [project-specific installation](docs/PLAYBOOK.md#portable-skill) to avoid duplicates.
+
+### Update the setup skill
+
+Check the source on each machine. Use the update command only if `sams` points to `mbackschat/SAMS` on GitHub.
+
+| CLI | Check source | Update from GitHub |
+|---|---|---|
+| Codex | `codex plugin marketplace list --json` | `codex plugin marketplace upgrade sams && codex plugin add sams@sams` |
+| Claude Code | `claude plugin marketplace list --json` | `claude plugin marketplace update sams && claude plugin update sams@sams` |
+
+Codex reports **“not configured as a Git marketplace”** for two cases. If `sams` is missing, [install it](#install-on-a-new-machine). If it points to a local folder, [update that checkout](docs/PLAYBOOK.md#check-the-plugin). The playbook also covers Claude Code keeping an older skill under the same version.
+
+Open a fresh session and say **Use SAMS**. Existing conversations keep their [own scripts](docs/PLAYBOOK.md#software-version).
 
 ### Connect your agents
 
