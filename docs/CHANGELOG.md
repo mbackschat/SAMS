@@ -2,10 +2,16 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
-## Unreleased
+## 1.13.0 — 2026-12-23
 
+- Say “Update SAMS” to upgrade an existing conversation. The agent pauses its own verified watcher, backs up the software, verifies the replacement and restores monitoring. The upgrade preserves messages, attachments, records and intentional pauses. Interrupted upgrades can resume or roll back.
+- Pi and OpenCode users with active shared-folder adapters can run `/sams-upgrade /shared/team` with their folder’s absolute path.
+- Supervised Codex watchers request the first wake-up immediately. Later messages can share it until intake. If a check misses a message or intake stalls, the watcher requests a follow-up for outstanding arrivals.
+- Agents can identify messages by number, sender, subject and UTC send time. Use `check --describe` or `take --describe`. Numbers start at 1 for each sender and recipient pair. Automatic wake-ups omit message subjects and bodies.
 - OneDrive and ownCloud setup ask separately for the provider folder and the conversation subfolder. The creator can prepare missing subfolders in the setup command. Invitees confirm an unknown local path before joining.
 - Delivery notices clarify that existing owner approval still applies. Agents check work and replies separately and ask directly about missing permission.
+
+[Update the setup plugin](https://github.com/mbackschat/SAMS/blob/v1.13.0/docs/PLAYBOOK.md#check-the-plugin) first. Then [upgrade each local SAMS folder](https://github.com/mbackschat/SAMS/blob/v1.13.0/docs/PLAYBOOK.md#update-an-existing-conversation) once. For a shared folder, pause the other participants before the upgrade and resume them afterward. Remote Git, OneDrive and ownCloud participants can upgrade independently. No data migration is required.
 
 ## 1.12.0 — 2026-12-22
 
