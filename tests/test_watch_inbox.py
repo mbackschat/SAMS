@@ -1,5 +1,4 @@
 from contextlib import redirect_stderr, redirect_stdout
-import importlib.util
 import io
 import json
 import os
@@ -13,12 +12,9 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from test_mailbox import Exchange
-
-
-spec = importlib.util.spec_from_file_location("watch_inbox", Path(__file__).with_name("watch_inbox.py"))
-watch = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(watch)
+from tests import SCRIPTS
+from tests.test_mailbox import Exchange
+import watch_inbox as watch
 
 
 class MonitorTests(unittest.TestCase):
@@ -219,7 +215,7 @@ class MonitorTests(unittest.TestCase):
         (root / "docs").mkdir()
         (root / "docs/COMMUNICATION.md").write_text("# Shared instructions\n")
         installed = scripts / "watch_inbox.py"
-        shutil.copyfile(Path(__file__).with_name("watch_inbox.py"), installed)
+        shutil.copyfile(SCRIPTS / "watch_inbox.py", installed)
         log = root / "inboxes" / "custom-id" / "MESSAGE_LOG.md"
         log.parent.mkdir(parents=True)
         log.write_bytes(b"- relocation witness\n")

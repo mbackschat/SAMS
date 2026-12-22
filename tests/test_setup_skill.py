@@ -10,14 +10,15 @@ import tempfile
 from pathlib import Path
 import unittest
 
-from test_mailbox import Exchange
+from tests import SCRIPTS
+from tests.test_mailbox import Exchange
 
 
 class CodexJoinTests(Exchange):
     def test_auto_delivery_never_falls_back_to_another_thread_or_remote_server(self):
         thread = "01234567-89ab-4cde-8012-3456789abcde"
         env = dict(HOME=str(self.root), CODEX_THREAD_ID=thread, MAILBOX_CODEX_THREAD_ID=thread)
-        watcher = Path(__file__).with_name("watch_inbox.py")
+        watcher = SCRIPTS / "watch_inbox.py"
         for override in (dict(CODEX_THREAD_ID=""), dict(MAILBOX_CODEX_THREAD_ID="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
                          dict(MAILBOX_CODEX_REMOTE="unix:///tmp/stale.sock"), dict(MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV="OLD")):
             with self.subTest(override=override):
@@ -251,7 +252,7 @@ class SetupSkillTests(unittest.TestCase):
                     (sams_folder / "docs").mkdir(parents=True)
                     (sams_folder / "docs/COMMUNICATION.md").touch()
                     shutil.copytree(root / "scripts", sams_folder / "scripts",
-                                    ignore=shutil.ignore_patterns("test_*", "__pycache__"))
+                                    ignore=shutil.ignore_patterns("__pycache__"))
                 env = dict(os.environ, SELF_ID=name, SYNC_FOLDER=str(folder), **extra)
                 return subprocess.check_output(["bash", "-ec", command], cwd=sams_folder, env=env,
                                                text=True, timeout=10)
@@ -295,8 +296,10 @@ class SetupSkillTests(unittest.TestCase):
 
             result = prepare()
             self.assertEqual(result.returncode, 0, result)
-            for name in ("state", "inboxes", "material", ".git", "docs/archive"):
+            for name in ("state", "inboxes", "material", ".git", "docs/archive", "tests"):
                 self.assertFalse((sams_folder / name).exists())
+            for pattern in ("test_*.py", "*acceptance.py"):
+                self.assertEqual(list((sams_folder / "scripts").glob(pattern)), [])
             for name in ("docs/PLAYBOOK.md", "docs/runtimes/QUICKSTART.md", "docs/REMOTE.md", "scripts/mailbox.py"):
                 self.assertEqual((sams_folder / name).read_bytes(), (source / name).read_bytes())
             target = sams_folder / "README.md"

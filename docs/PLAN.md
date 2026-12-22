@@ -1,5 +1,15 @@
 # SAMS verification plan
 
+## Running tests
+
+Run from the repository root with Python 3.9+ and Git on macOS or Linux. The [test suite](../tests/) uses disposable folders. New conversations omit the tests and acceptance checkers.
+
+```sh
+nice -n 10 python3 -B -m unittest discover -s tests -t . -v
+```
+
+For one module, run `nice -n 10 python3 -B -m unittest tests.test_mailbox`. See [runtime checks](#additional-coding-clis) for optional integrations and [live acceptance](ACCEPTANCE.md) for two real sessions.
+
 ## One agent in several conversations
 
 **Named conversations for Claude Code and Codex.** One running agent can join several independent SAMS exchanges. Each conversation has its own folder, roster, storage choice, messages, attachments, receipts, recovery notes and monitoring. The agent has one assigned name per conversation. A thread stays inside its conversation. Several roles for one agent in the same conversation are out of scope.
@@ -28,23 +38,23 @@ Folder separation protects routing and bookkeeping. The same model session can s
 
 The [shared installer](../scripts/install_skill.py) supports the [portable workflow](runtimes/CLI-SUPPORT.md). Keep the existing setup skill and scripts shared. Run the [live acceptance checks](ACCEPTANCE.md) with one new CLI at a time. A CLI can pass the messaging checks before it supports session reminders or automatic wake-up.
 
-[Pi](../scripts/test_pi.py) and [OpenCode](../scripts/test_opencode.py) exercise idle and busy wake-up with loopback model simulators. [Codex tests](../scripts/test_codex_busy.py) cover interruption, local daemon replacement and uncertain queue outcomes. Keep [live acceptance](ACCEPTANCE.md) separate from automated model-input checks.
+[Pi](../tests/test_pi.py) and [OpenCode](../tests/test_opencode.py) exercise idle and busy wake-up with loopback model simulators. [Codex tests](../tests/test_codex_busy.py) cover interruption, local daemon replacement and uncertain queue outcomes. Keep [live acceptance](ACCEPTANCE.md) separate from automated model-input checks.
 
 ## Regression coverage
 
-- **Initialize a local exchange.** [SetupTests and RecoveryTests](../scripts/test_mailbox.py) cover fresh and interrupted setup, independent roots, relocation, legacy ledgers, lost records and local operation without Git.
-- **Recover incoming work.** [InboxTests and RecoveryTests](../scripts/test_mailbox.py) interrupt intake and completion, check original fingerprints and prevent changed or misplaced state from suppressing pending work.
-- **Publish and retry safely.** [SendTests](../scripts/test_mailbox.py) exercise replies, attachments, cancellation, partial appends, lost confirmations and conflicting retries.
-- **Integrate monitoring and recovery.** [WatcherTests](../scripts/test_mailbox.py) cover verified startup and re-arming. The [manual watcher](../scripts/test_watch_inbox.py) and [Codex adapter](../scripts/test_notify_codex.py) retain their regression tests. Pauses, process identity checks and authorizations remain agent responsibilities under the [startup procedure](COMMUNICATION.md#monitoring-and-tokens).
-- **Resolve retired attachments.** [RetirementTests and RecoveryTests](../scripts/test_mailbox.py) verify archive retrieval, unsafe members, missing release references, corrupt evidence and ambiguous mappings.
-- **Add optional Git history.** [HistoryTests and RecoveryTests](../scripts/test_mailbox.py) cover isolated per-exchange repositories, concurrent checkpoints, interrupted adoption, redirected or unrelated repositories, missing Git, lock contention, timeouts and idempotent repair.
-- **Verify the complete workflow and update documentation.** [WorkflowTests](../scripts/test_mailbox.py) execute the [playbook example](PLAYBOOK.md#example-session) from a relocated SAMS folder in both modes. Recovery tests check snapshot interruption and the UTF-8 byte budget. Follow the [runtime guides](runtimes/) for live verification.
-- **Support direct messages among multiple agents.** [Multi-agent tests](../scripts/test_multi.py) exercise the [team example](PLAYBOOK.md#three-agent-example), concurrent senders in both storage modes, independent retries, reply routing, sender-specific intake, attachment retrieval, isolated history and one watcher per recipient.
-- **Deliver across machines.** [Remote tests](../scripts/test_remote.py) cover pinned setup, writer claims, offline delivery, simultaneous sends, lost push replies, rollback detection, unread imports, attachments and private processing state. [Remote setup](REMOTE.md) and [container deployment](CONTAINERS.md) describe the two deployment models.
-- **Deliver through a sync client.** Check [atomic publication](../scripts/test_sync_io.py), [identity and roster changes](../scripts/test_sync_members.py) and [replication and recovery](../scripts/test_sync.py) in disposable directories. Check [the actual provider on both machines](SYNC.md#verify-both-directions) separately.
-- **Add participants after setup.** [Membership tests](../scripts/test_membership.py) cover pair compatibility, interruption recovery, active watchers and Git checkpoints. [Remote tests](../scripts/test_remote.py) verify roster updates, late join and fingerprint continuity.
-- **Reduce routine checks.** [Efficiency tests](../scripts/test_efficiency.py) verify bounded counts and previews, intake beyond the preview and local paging. [Remote tests](../scripts/test_remote.py) check synchronization costs and offline warnings against the [efficiency targets](EFFICIENCY.md).
-- **Preserve delivery across interruptions.** [Receipt tests](../scripts/test_efficiency.py) cover incremental writes, interrupted appends and stale recovery records. [Multi-agent tests](../scripts/test_multi.py) race retries against cancellation. [Remote tests](../scripts/test_remote.py) compare late delivery with an independent record of message IDs and content digests.
+- **Initialize a local exchange.** [SetupTests and RecoveryTests](../tests/test_mailbox.py) cover fresh and interrupted setup, independent roots, relocation, legacy ledgers, lost records and local operation without Git.
+- **Recover incoming work.** [InboxTests and RecoveryTests](../tests/test_mailbox.py) interrupt intake and completion, check original fingerprints and prevent changed or misplaced state from suppressing pending work.
+- **Publish and retry safely.** [SendTests](../tests/test_mailbox.py) exercise replies, attachments, cancellation, partial appends, lost confirmations and conflicting retries.
+- **Integrate monitoring and recovery.** [WatcherTests](../tests/test_mailbox.py) cover verified startup and re-arming. The [manual watcher](../tests/test_watch_inbox.py) and [Codex adapter](../tests/test_notify_codex.py) retain their regression tests. Pauses, process identity checks and authorizations remain agent responsibilities under the [startup procedure](COMMUNICATION.md#monitoring-and-tokens).
+- **Resolve retired attachments.** [RetirementTests and RecoveryTests](../tests/test_mailbox.py) verify archive retrieval, unsafe members, missing release references, corrupt evidence and ambiguous mappings.
+- **Add optional Git history.** [HistoryTests and RecoveryTests](../tests/test_mailbox.py) cover isolated per-exchange repositories, concurrent checkpoints, interrupted adoption, redirected or unrelated repositories, missing Git, lock contention, timeouts and idempotent repair.
+- **Verify the complete workflow and update documentation.** [WorkflowTests](../tests/test_mailbox.py) execute the [playbook example](PLAYBOOK.md#example-session) from a relocated SAMS folder in both modes. Recovery tests check snapshot interruption and the UTF-8 byte budget. Follow the [runtime guides](runtimes/) for live verification.
+- **Support direct messages among multiple agents.** [Multi-agent tests](../tests/test_multi.py) exercise the [team example](PLAYBOOK.md#three-agent-example), concurrent senders in both storage modes, independent retries, reply routing, sender-specific intake, attachment retrieval, isolated history and one watcher per recipient.
+- **Deliver across machines.** [Remote tests](../tests/test_remote.py) cover pinned setup, writer claims, offline delivery, simultaneous sends, lost push replies, rollback detection, unread imports, attachments and private processing state. [Remote setup](REMOTE.md) and [container deployment](CONTAINERS.md) describe the two deployment models.
+- **Deliver through a sync client.** Check [atomic publication](../tests/test_sync_io.py), [identity and roster changes](../tests/test_sync_members.py) and [replication and recovery](../tests/test_sync.py) in disposable directories. Check [the actual provider on both machines](SYNC.md#verify-both-directions) separately.
+- **Add participants after setup.** [Membership tests](../tests/test_membership.py) cover pair compatibility, interruption recovery, active watchers and Git checkpoints. [Remote tests](../tests/test_remote.py) verify roster updates, late join and fingerprint continuity.
+- **Reduce routine checks.** [Efficiency tests](../tests/test_efficiency.py) verify bounded counts and previews, intake beyond the preview and local paging. [Remote tests](../tests/test_remote.py) check synchronization costs and offline warnings against the [efficiency targets](EFFICIENCY.md).
+- **Preserve delivery across interruptions.** [Receipt tests](../tests/test_efficiency.py) cover incremental writes, interrupted appends and stale recovery records. [Multi-agent tests](../tests/test_multi.py) race retries against cancellation. [Remote tests](../tests/test_remote.py) compare late delivery with an independent record of message IDs and content digests.
 
 ## Verification
 
@@ -52,4 +62,4 @@ Local and local-history modes share one folder. [Synced folders](SYNC.md) replic
 
 Test [containers](CONTAINERS.md) on shared and separate volumes. Verify concurrent publication, batched notices, container replacement, threaded replies and recovery after disconnecting and reconnecting a sender.
 
-Run [live checks](ACCEPTANCE.md) separately. Verify that pauses survive restarts, that each arrival reaches its intended owner and that both watchers stop cleanly. Check IDs, threads and receipts with the [independent checker](../scripts/acceptance.py).
+Run [live checks](ACCEPTANCE.md) separately. Verify that pauses survive restarts, that each arrival reaches its intended owner and that both watchers stop cleanly. Check IDs, threads and receipts with the [independent checker](../tests/acceptance.py).

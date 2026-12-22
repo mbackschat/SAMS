@@ -47,7 +47,7 @@ class SetupCommandTests(unittest.TestCase):
     def populate(self, path):
         for entry in ("scripts", "docs"):
             shutil.copytree(SOURCE / entry, path / entry,
-                            ignore=shutil.ignore_patterns("archive", "__pycache__", "test_*"))
+                            ignore=shutil.ignore_patterns("archive", "__pycache__"))
         for entry in ("README.md", "LICENSE"):
             shutil.copyfile(SOURCE / entry, path / entry)
 
@@ -123,6 +123,8 @@ class SetupCommandTests(unittest.TestCase):
         self.assertNotIn("MONITORING\t", result)
 
     def test_one_call_without_git_installs_only_the_verified_runtime_and_prints_invites(self):
+        (self.market / "tests").mkdir()
+        (self.market / "tests/test_example.py").write_text("raise RuntimeError")
         (self.market / "scripts/untracked.py").write_text("raise RuntimeError")
         (self.market / "state").mkdir()
         (self.market / "state/private.md").write_text("private")
@@ -133,7 +135,7 @@ class SetupCommandTests(unittest.TestCase):
         self.assertLessEqual(len(result.encode()), 256)
         self.assertTrue(os.access(folder / "scripts/notify_codex.py", os.X_OK))
         self.assertFalse(list((folder / "scripts").glob("test_*")))
-        for f in ("scripts/untracked.py", "state/private.md", "docs/archive", "scripts/__pycache__"):
+        for f in ("tests", "scripts/untracked.py", "state/private.md", "docs/archive", "scripts/__pycache__"):
             self.assertFalse((folder / f).exists())
         self.assertEqual((folder / "docs/COMMUNICATION.md").read_bytes(),
                          (self.market / "docs/COMMUNICATION.md").read_bytes())

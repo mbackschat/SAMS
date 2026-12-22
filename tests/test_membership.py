@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import mailbox_cli
 import mailbox_store
-from test_mailbox import Exchange, contents
+from tests.test_mailbox import Exchange, contents
 import watch_inbox
 
 

@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from tests.test_mailbox import contents
 import mailbox_cli
-from test_mailbox import contents
 
 
 class AuditTests(unittest.TestCase):

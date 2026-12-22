@@ -1,5 +1,4 @@
 from contextlib import redirect_stderr, redirect_stdout
-import importlib.util
 import io
 import hashlib
 import json
@@ -13,9 +12,8 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
-spec = importlib.util.spec_from_file_location("notify_codex", Path(__file__).with_name("notify_codex.py"))
-adapter = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(adapter)
+from tests import SCRIPTS
+import notify_codex as adapter
 
 
 class AdapterTests(unittest.TestCase):
@@ -203,7 +201,7 @@ class AdapterTests(unittest.TestCase):
     def test_watcher_and_executable_adapter_with_simulated_cli(self):
         root = Path(self.temp.name)
         hook = root / "notify_codex.py"
-        shutil.copyfile(Path(__file__).with_name("notify_codex.py"), hook)
+        shutil.copyfile(SCRIPTS / "notify_codex.py", hook)
         hook.chmod(0o755)
         fake = root / "codex"
         fake.write_text(
@@ -218,7 +216,7 @@ class AdapterTests(unittest.TestCase):
         env = dict(os.environ, **self.env, TEST_ARGUMENTS=str(record), PATH=str(root) + os.pathsep + os.environ.get("PATH", os.defpath))
         env.pop("MAILBOX_CODEX_REMOTE", None)
         env.pop("MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV", None)
-        command = [sys.executable, "-B", str(Path(__file__).with_name("watch_inbox.py")), "--root", str(root), "--recipient", "arbitrary-id", "--once", "--notify", str(hook)]
+        command = [sys.executable, "-B", str(SCRIPTS / "watch_inbox.py"), "--root", str(root), "--recipient", "arbitrary-id", "--once", "--notify", str(hook)]
         for warning in (False, True):
             with self.subTest(warning=warning):
                 env["TEST_WARNING"] = "yes" if warning else ""
@@ -238,8 +236,8 @@ class AdapterTests(unittest.TestCase):
         fake.write_text(f"#!{sys.executable}\nimport pathlib\npathlib.Path({str(record)!r}).write_text('called')\n")
         fake.chmod(0o755)
         env = dict(os.environ, **self.env, PATH=str(root) + os.pathsep + os.environ.get("PATH", os.defpath))
-        command = [sys.executable, "-B", str(Path(__file__).with_name("watch_inbox.py")), "--root", str(root), "--recipient", "arbitrary-id",
-                   "--once", "--after", str(self.log.stat().st_size), "--notify", str(Path(__file__).with_name("notify_codex.py"))]
+        command = [sys.executable, "-B", str(SCRIPTS / "watch_inbox.py"), "--root", str(root), "--recipient", "arbitrary-id",
+                   "--once", "--after", str(self.log.stat().st_size), "--notify", str(SCRIPTS / "notify_codex.py")]
         result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
         self.assertFalse(record.exists())

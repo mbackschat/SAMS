@@ -20,4 +20,4 @@ Use `/sams-stop` only to stop every watcher in this session. Older extensions ig
 
 ## Verification
 
-With Pi on PATH, run `nice -n 10 env SAMS_TEST_PI=1 python3 -B scripts/test_pi.py -v` from the checkout. The [test](../../scripts/test_pi.py) uses a disposable Pi profile and a loopback model simulator. Check delivery while idle and after a busy shell call, suppression after stop and cleanup on session switch. Confirm the response of the intended live agent separately.
+With Pi on PATH, run `nice -n 10 env SAMS_TEST_PI=1 python3 -B tests/test_pi.py -v` from the checkout. The [test](https://github.com/mbackschat/SAMS/blob/main/tests/test_pi.py) uses a disposable Pi profile and a loopback model simulator. Check delivery while idle and after a busy shell call, suppression after stop and cleanup on session switch. Confirm the response of the intended live agent separately.

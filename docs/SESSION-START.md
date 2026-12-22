@@ -93,7 +93,7 @@ To remove the hook altogether, remove only its group from user settings after un
 
 ## Verify session reminders
 
-Test the assigned ID, pause and handoff in a disposable profile. After a clear or session switch, check that the reminder requests a handoff when ownership changes. Verify that paused reminders leave queued sends untouched. See the [context tests](../scripts/test_session_context.py).
+Test the assigned ID, pause and handoff in a disposable profile. After a clear or session switch, check that the reminder requests a handoff when ownership changes. Verify that paused reminders leave queued sends untouched. See the [context tests](https://github.com/mbackschat/SAMS/blob/main/tests/test_session_context.py).
 
 For immediate startup, both [Claude Code](https://code.claude.com/docs/en/cli-reference) and [Codex](https://developers.openai.com/codex/cli/reference/) accept an initial prompt. A launch shortcut with the [resume prompt](../README.md#resume-after-a-restart) starts an agent turn and can require permissions.
 

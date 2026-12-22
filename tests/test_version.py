@@ -27,8 +27,7 @@ class VersionTests(unittest.TestCase):
             scripts = Path(tmp) / "sams-folder/scripts"
             scripts.mkdir(parents=True)
             for path in (SOURCE / "scripts").glob("*.py"):
-                if not path.name.startswith("test_"):
-                    shutil.copyfile(path, scripts / path.name)
+                shutil.copyfile(path, scripts / path.name)
             before = set(Path(tmp).rglob("*"))
             result = subprocess.run([sys.executable, str(scripts / "mailbox.py"), "--version"],
                                     text=True, capture_output=True, cwd=tmp, env={"PATH": ""}, timeout=5)

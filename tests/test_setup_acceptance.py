@@ -6,7 +6,7 @@ import shlex
 import tempfile
 import unittest
 
-from setup_acceptance import check_setup
+from tests.setup_acceptance import check_setup
 
 
 class SetupTraceTests(unittest.TestCase):

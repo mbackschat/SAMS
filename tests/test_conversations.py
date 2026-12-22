@@ -12,8 +12,9 @@ import time
 from unittest.mock import patch
 import uuid
 
-from test_session_context import ContextFixture
-from test_mailbox import contents
+from tests import SCRIPTS
+from tests.test_session_context import ContextFixture
+from tests.test_mailbox import contents
 
 
 class ConversationTests(ContextFixture):
@@ -101,7 +102,7 @@ class ConversationTests(ContextFixture):
         return result.stdout
 
     def command_for(self, action, name, *args):
-        return [sys.executable, "-I", "-S", "-B", str(Path(__file__).resolve().with_name("sams_context.py")),
+        return [sys.executable, "-I", "-S", "-B", str(SCRIPTS / "sams_context.py"),
                 action, "--runtime", "claude", "--name", name, *args]
 
     def test_identical_ids_and_names_route_independently_and_reject_overrides(self):
@@ -217,7 +218,7 @@ class ConversationTests(ContextFixture):
             self.manage("watch", "codex", "--name", "alpha", flag, code=1)
         self.assertFalse(record.exists())
         self.env.update(MAILBOX_CODEX_THREAD_ID=self.session, PATH=f"{self.home}:{Path(sys.executable).parent}:/usr/bin:/bin")
-        command = [sys.executable, "-I", "-B", str(Path(__file__).with_name("sams_context.py").resolve()),
+        command = [sys.executable, "-I", "-B", str(SCRIPTS / "sams_context.py"),
                    "watch", "--runtime", "codex", "--name", "alpha", "--codex-auto"]
         with subprocess.Popen(command, cwd=self.project, env=self.env, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, text=True) as p:

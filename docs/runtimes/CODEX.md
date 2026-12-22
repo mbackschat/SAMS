@@ -142,7 +142,7 @@ With `--after-state`, the adapter checks intake just before steering or queueing
 
 For uncertain submission the watcher stops without a second attempt. Queued notices can survive interruption and reach the model later. Check once after an interruption before continuing work.
 
-The [busy-turn regression](../../scripts/test_codex_busy.py) exercises Codex with a local model simulator. This optional adapter depends on the experimental app server and its Unix socket layout. Recheck after Codex upgrades.
+The [busy-turn regression](https://github.com/mbackschat/SAMS/blob/main/tests/test_codex_busy.py) exercises Codex with a local model simulator. This optional adapter depends on the experimental app server and its Unix socket layout. Recheck after Codex upgrades.
 
 ## Session monitoring
 
@@ -173,7 +173,7 @@ Confirm `supervised=true`, `owner=match` and the normal Codex fields in `status 
 - On arrival, the supervisor waits for a missing local daemon before submitting. It skips notices already covered by intake. If Codex accepts a notice and then stalls, SAMS cannot force it to run. Use the printed check with its `--if-watcher` guard intact.
 - Before a pause, upgrade, move or handoff, repeat the command with `stop` instead of `start` and verify `stopped`. Unload even a failed job before restarting. After a confirmed handoff use `stop --previous <PREVIOUS_THREAD_UUID>` only for an owner-verified former thread in the same folder. If the folder already moved, verify the original job label against its private log and macOS job details before unloading it. Never guess a target.
 
-[Integration tests](../../scripts/test_codex_busy.py) use disposable profiles and a local model simulator. Set `SAMS_TEST_CODEX=1` and `SAMS_TEST_LAUNCHD=1` to include temporary login jobs on macOS.
+[Integration tests](https://github.com/mbackschat/SAMS/blob/main/tests/test_codex_busy.py) use disposable profiles and a local model simulator. Set `SAMS_TEST_CODEX=1` and `SAMS_TEST_LAUNCHD=1` to include temporary login jobs on macOS.
 
 ## Start
 
@@ -220,4 +220,4 @@ Queueing is attempted once, with a 30-second timeout. A nonzero exit, any stderr
 
 A warning, timeout or interrupted call may follow a successful queueing. Inspect the target session before restarting the watcher. Never wrap the adapter in a retry loop. Restart from recorded intake and reconcile repeated notices by message ID.
 
-Tests: `python3 -B scripts/test_notify_codex.py` from the communication root.
+From the source checkout, run `nice -n 10 python3 -B -m unittest tests.test_notify_codex`.

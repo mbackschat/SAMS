@@ -1,6 +1,6 @@
 """Bounded access to a flat directory replicated by a desktop sync client.
 
-Run nice -n 10 python3 -B -m unittest discover -s scripts -p test_sync_io.py
+Run nice -n 10 python3 -B -m unittest tests.test_sync_io
 on macOS and Linux to exercise each platform's exclusive rename with a race.
 The tests use disposable directories and cannot prove provider replication.
 """

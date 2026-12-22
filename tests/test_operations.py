@@ -11,7 +11,8 @@ import sys
 import tempfile
 import unittest
 
-from acceptance import review_trace, verify
+from tests import SCRIPTS
+from tests.acceptance import review_trace, verify
 
 
 class TraceTests(unittest.TestCase):
@@ -57,7 +58,7 @@ class OperationTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve() / "empty exchange"
         self.root.mkdir()
-        shutil.copytree(Path(__file__).parent, self.root / "scripts")
+        shutil.copytree(SCRIPTS, self.root / "scripts")
         (self.root / "docs").mkdir()
         (self.root / "docs/COMMUNICATION.md").touch()
         self.cli("init", "--participants", "blue", "green")

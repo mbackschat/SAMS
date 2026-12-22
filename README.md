@@ -378,6 +378,7 @@ The check leaves your files and messages untouched. See the [changelog](docs/CHA
 - [Codex](docs/runtimes/CODEX.md) supports [active-turn notices](docs/runtimes/CODEX.md#active-turns) and optional [macOS supervision](docs/runtimes/CODEX.md#optional-macos-supervision).
 - [Claude Code](docs/runtimes/CLAUDE-CODE.md) uses background job completion and re-arms after each notice.
 - [CLI compatibility](docs/runtimes/CLI-SUPPORT.md) covers shared skill discovery, session checks and delivery limits.
+- [Verification plan](https://github.com/mbackschat/SAMS/blob/main/docs/PLAN.md#running-tests) explains how to run the repository’s `tests/` suite.
 
 ## License
 

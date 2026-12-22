@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import shlex
 
-from acceptance import require
+from tests.acceptance import require
 
 
 SKILL_LIMIT = 4096

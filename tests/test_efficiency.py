@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import mailbox_entries
 import mailbox_store
-from test_mailbox import Exchange, ManualExchange, contents
+from tests.test_mailbox import Exchange, ManualExchange, contents
 
 
 class SentTests(Exchange):

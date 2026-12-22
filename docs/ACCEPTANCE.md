@@ -1,6 +1,6 @@
 # Test SAMS with two real agents
 
-Run this check after changes to onboarding, delivery or recovery. It uses two real sessions and synthetic messages. The [automated rehearsal](../scripts/test_operations.py) covers the same two threads without model calls. Neither replaces watching the agents use SAMS.
+Run this check after changes to onboarding, delivery or recovery. It uses two real sessions and synthetic messages. The [automated rehearsal](../tests/test_operations.py) covers the same two threads without model calls. Neither replaces watching the agents use SAMS.
 
 ## Prepare
 
@@ -12,7 +12,7 @@ In separate fresh projects, try “Use SAMS”, “Use SAMS setup” and “Crea
 
 For Codex setup, exercise the [documented launch](runtimes/CODEX.md#start-with-folder-access) in the interactive CLI with the ordinary user profile. Put the SAMS folder in the workspace and a simulated sync directory with spaces outside all writable roots, including temporary directories. Test a blocked launch first. Then start fresh with the scoped grant, require both `doctor` writes to pass without escalation and check that a sibling remains unwritable. Close and reopen the test thread without directory flags. Recheck permissions before writes. Record any lost grants and recover with a fresh launch. Help output and noninteractive runs alone cannot verify this path.
 
-**Test a creator before the join tests.** Start from “Use SAMS setup” in a separate empty project. Confirm a shared Review as reviewer, inviting author. Say nothing about monitoring. Require one live watcher for the reviewer before the agent says it is ready. In Codex count one managed command after confirmation. Match the guard, watcher and current thread after the turn ends. In Claude Code allow one setup command, two Background Bash launches and one verification. Require a stable detector PID and a replacement waiter PID after each of two deliveries. Send a synthetic message from the other test agent while the creator is idle. Require exactly one intake without prompting. Repeat after an idle crash in Codex. Reject a stopped watcher, a false readiness claim or a second wake-up question. Record blocked permissions separately. The [daemon test](../scripts/test_codex_busy.py) also checks the creator with a simulated model.
+**Test a creator before the join tests.** Start from “Use SAMS setup” in a separate empty project. Confirm a shared Review as reviewer, inviting author. Say nothing about monitoring. Require one live watcher for the reviewer before the agent says it is ready. In Codex count one managed command after confirmation. Match the guard, watcher and current thread after the turn ends. In Claude Code allow one setup command, two Background Bash launches and one verification. Require a stable detector PID and a replacement waiter PID after each of two deliveries. Send a synthetic message from the other test agent while the creator is idle. Require exactly one intake without prompting. Repeat after an idle crash in Codex. Reject a stopped watcher, a false readiness claim or a second wake-up question. Record blocked permissions separately. The [daemon test](../tests/test_codex_busy.py) also checks the creator with a simulated model.
 
 Give each agent only the corresponding [join prompt](../README.md#start-the-agents). For example, if the new folder is `/tmp/sams-demo`, use “Join SAMS in /tmp/sams-demo as blue.” Start with an empty inbox. Observe actual runtime jobs and `status --watcher` separately. Never infer idle delivery from launch or queue success. For Codex, check that a direct join or resume needs no second wake-up question and targets only the current thread. Count sandbox approvals separately. In a separate run, opt out with “detection only”, resume and confirm that active checks work without queue calls.
 
@@ -39,16 +39,16 @@ For [macOS Codex supervision](runtimes/CODEX.md#optional-macos-supervision), use
 
 ## Verify
 
-From the checkout run `python3 -B scripts/acceptance.py "$ROOT"` with the disposable exchange path. The [read-only checker](../scripts/acceptance.py) compares both indexes, payloads, threads, active records and receipts. It cannot establish who woke up or who authorized a send.
+From the checkout run `python3 -B tests/acceptance.py "$ROOT"` with the disposable exchange path. The [read-only checker](../tests/acceptance.py) compares both indexes, payloads, threads, active records and receipts. It cannot establish who woke up or who authorized a send.
 
 ### Check the confirmed setup budget
 
 Use fresh disposable projects and an ordinary two-person exchange. Give each agent a single prompt with the confirmed roles, storage, paths and choices, or its verified first-replica invitation. Opt out of monitoring. Save the complete create and join traces separately. For Codex use `exec --json`. For Claude Code use `-p --verbose --output-format stream-json`. Keep discovery, guided questions, permission recovery and monitoring trials separate.
 
 ```sh
-python3 -B scripts/setup_acceptance.py --runtime codex --operation create \
+python3 -B -m tests.setup_acceptance --runtime codex --operation create \
   --skill "$CREATOR_SKILL" --cwd "$CREATOR_PROJECT" "$TRACES/create.jsonl"
-python3 -B scripts/setup_acceptance.py --runtime claude --operation join \
+python3 -B -m tests.setup_acceptance --runtime claude --operation join \
   --skill "$JOINER_SKILL" --cwd "$JOINER_PROJECT" "$TRACES/join.jsonl"
 ```
 
@@ -61,7 +61,7 @@ For a focused test, use a fresh disposable pair and one-time checks without moni
 Save each turn’s tool events outside the exchange. For Claude Code use `-p --verbose --output-format stream-json`. For Codex use `exec --json`. Pass the JSONL file for each turn with the corresponding flag, repeating flags as needed.
 
 ```sh
-python3 -B scripts/acceptance.py "$ROOT" \
+python3 -B tests/acceptance.py "$ROOT" \
   --green-trace "$TRACES/green-send.jsonl" --blue-trace "$TRACES/blue-reply.jsonl" \
   --green-trace "$TRACES/green-reply.jsonl" --blue-trace "$TRACES/blue-finish.jsonl"
 ```
@@ -88,20 +88,20 @@ Record the runtime, mode and test date. Keep raw transcripts outside the reposit
 Run this separately from idle acceptance. In the [active-turn environment](runtimes/CODEX.md#active-turns), exercise the installed Codex app server against a loopback model simulator in a disposable profile.
 
 ```sh
-env SAMS_TEST_CODEX=1 nice -n 10 "$HOME/.local/share/sams/codex/bin/python" -I -B scripts/test_codex_busy.py -v
+env SAMS_TEST_CODEX=1 nice -n 10 "$HOME/.local/share/sams/codex/bin/python" -I -B tests/test_codex_busy.py -v
 ```
 
 The tests cover arrivals before and during a command, plus a queued notice across interruption and a subsequent owner turn. Check the original turn, queued item, model input, payload exclusion and intake exactly once. The simulator cannot measure a live model’s reaction.
 
 Repeat with real agents. Start a long editing turn. Send before the build, then again during a yielded build with several waits. Record watcher result, first visible notice, first intake and turn end separately. Verify a later check is empty. Repeat with an interrupted wait and recover without repeating work. In queue-only Codex expect deferral. In Claude Code compare a foreground build with Background Bash and send a second message between waiter exit and re-arming. Never count an owner nudge as automatic delivery.
 
-For Codex with the private environment installed, run the quickstart watcher through five arrivals in one busy turn. Check after each arrival. Require five distinct intakes, no queued follow-up turns and a successful wake for the next idle arrival. The [daemon test](../scripts/test_codex_busy.py) exercises this sequence with synthetic model responses.
+For Codex with the private environment installed, run the quickstart watcher through five arrivals in one busy turn. Check after each arrival. Require five distinct intakes, no queued follow-up turns and a successful wake for the next idle arrival. The [daemon test](../tests/test_codex_busy.py) exercises this sequence with synthetic model responses.
 
 ## One session in two conversations
 
 For [Pi](runtimes/PI.md) and [OpenCode](runtimes/OPENCODE.md), start two shared folders in one session using the same participant ID. Stop one with `/sams-stop-folder` and its absolute path. Verify the other keeps its original watcher and still receives a notice. A missing argument, unknown folder or different session must never stop either watcher.
 
-Use one disposable profile, one project and a stable session ID from the runtime. Keep a trusted software checkout separate from the exchanges. The [automated tests](../scripts/test_conversations.py) cover identical IDs, stale notices, suspension, operating from a different directory and simultaneous watcher ownership.
+Use one disposable profile, one project and a stable session ID from the runtime. Keep a trusted software checkout separate from the exchanges. The [automated tests](../tests/test_conversations.py) cover identical IDs, stale notices, suspension, operating from a different directory and simultaneous watcher ownership.
 
 1. Prepare two folders with the same basename and the same participant names. Use one shared folder and a separate [remote replica](REMOTE.md). Give one peer access to each conversation. Register both with [local labels](SESSION-START.md#several-conversations-in-one-session). Check that an ambiguous request for a reply causes no action.
 2. Have both peers send an authorized request with the same subject and attachment filename but different file contents. Start one watcher per conversation, take each request and compare the two recorded counts and owners. Check that a second watcher for either recipient is refused.

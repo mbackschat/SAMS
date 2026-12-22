@@ -19,7 +19,7 @@ import unittest
 from urllib import request, error, parse
 
 
-SCRIPTS = Path(__file__).resolve().parent
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 PLUGIN = SCRIPTS.parent / "integrations/opencode"
 
 
@@ -67,7 +67,7 @@ class OpenCodeDelivery(unittest.TestCase):
         self.root = home / "shared folder"
         (self.root / "docs").mkdir(parents=True)
         (self.root / "docs/COMMUNICATION.md").touch()
-        shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("test_*", "__pycache__"))
+        shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
         self.env = dict(HOME=str(home), PATH=os.environ["PATH"], TERM="dumb", NO_COLOR="1", CI="1",
                         DO_NOT_TRACK="1", OPENCODE_DISABLE_AUTOUPDATE="1", OPENCODE_DISABLE_MODELS_FETCH="1",
                         OPENCODE_DISABLE_DEFAULT_PLUGINS="1")

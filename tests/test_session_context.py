@@ -9,7 +9,8 @@ import subprocess
 import sys
 import uuid
 
-from test_mailbox import Exchange, contents
+from tests import SCRIPTS
+from tests.test_mailbox import Exchange, contents
 
 
 class ContextFixture(Exchange):
@@ -26,7 +27,7 @@ class ContextFixture(Exchange):
                         CODEX_THREAD_ID=self.session)
 
     def manage(self, action, runtime="claude", *args, code=0):
-        cmd = [sys.executable, "-I", "-B", str(Path(__file__).with_name("sams_context.py").resolve()),
+        cmd = [sys.executable, "-I", "-B", str(SCRIPTS / "sams_context.py"),
                action, "--runtime", runtime, *args]
         result = subprocess.run(cmd, cwd=self.project, env=self.env, text=True, capture_output=True, timeout=5)
         self.assertEqual(result.returncode, code, result)
@@ -131,7 +132,7 @@ class SessionContextTests(ContextFixture):
 
     def test_only_one_of_two_concurrent_registrations_wins(self):
         def claim(session):
-            cmd = [sys.executable, "-I", "-B", str(Path(__file__).with_name("sams_context.py").resolve()),
+            cmd = [sys.executable, "-I", "-B", str(SCRIPTS / "sams_context.py"),
                    "bind", "--runtime", "claude", "--root", str(self.root), "--self", "b"]
             return subprocess.run(cmd, env=dict(self.env, CLAUDE_CODE_SESSION_ID=session),
                                   cwd=self.project, text=True, capture_output=True, timeout=5)

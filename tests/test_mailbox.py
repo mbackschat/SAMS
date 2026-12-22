@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from tests import SCRIPTS
 import mailbox_cli as cli
 
 
@@ -371,7 +372,7 @@ class WatcherTests(Exchange):
     def test_watcher_status_tracks_the_job_across_crash_rearm_and_session_change(self):
         import select
         import uuid
-        watcher = Path(__file__).with_name("watch_inbox.py")
+        watcher = SCRIPTS / "watch_inbox.py"
         command = [sys.executable, "-B", str(watcher), "--root", str(self.root),
                    "--recipient", "b", "--after-state"]
         session = str(uuid.uuid4())
@@ -399,7 +400,7 @@ class WatcherTests(Exchange):
 
     def test_only_one_live_watcher_per_recipient_until_process_exit(self):
         import select
-        watcher = Path(__file__).with_name("watch_inbox.py")
+        watcher = SCRIPTS / "watch_inbox.py"
         command = [sys.executable, "-B", str(watcher), "--root", str(self.root), "--recipient"]
         self.log.write_bytes(b"- first\n")
         with subprocess.Popen([*command, "b", "--after-state"], stdout=subprocess.PIPE,
@@ -426,7 +427,7 @@ class WatcherTests(Exchange):
         self.assertIn("INBOX_CHANGED", self.watch("--until-notice"))
 
     def watch(self, *args, code=0):
-        watcher = Path(__file__).with_name("watch_inbox.py").resolve()
+        watcher = SCRIPTS / "watch_inbox.py"
         result = subprocess.run([sys.executable, "-B", str(watcher), "--root", str(self.root),
                                  "--recipient", "b", "--after-state", *args],
                                 capture_output=True, text=True, timeout=5)

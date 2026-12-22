@@ -8,8 +8,9 @@ import subprocess
 import sys
 from unittest.mock import patch
 
+from tests import SCRIPTS
 from mailbox_store import Store
-from test_mailbox import Exchange, contents
+from tests.test_mailbox import Exchange, contents
 
 
 class Team(Exchange):
@@ -27,7 +28,7 @@ class Team(Exchange):
         return self.root / "inboxes" / to / sender / "MESSAGE_LOG.md"
 
     def run_script(self, name, *args, **kwargs):
-        script = Path(__file__).with_name(name)
+        script = SCRIPTS / name
         return subprocess.run([sys.executable, "-B", str(script), "--root", str(self.root), *args],
                               capture_output=True, text=True, timeout=15, **kwargs)
 
@@ -229,7 +230,7 @@ class MultiWatcherTests(Team):
         self.send("a")
         previous = None
         for _ in range(2):
-            with subprocess.Popen([sys.executable, "-B", str(Path(__file__).with_name("watch_inbox.py")),
+            with subprocess.Popen([sys.executable, "-B", str(SCRIPTS / "watch_inbox.py"),
                                    "--root", str(self.root), "--recipient", "b", "--after-state",
                                    "--notice-json", "--runtime", "opencode"], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, env=dict(os.environ, SAMS_SESSION_ID="session")) as job:
@@ -311,7 +312,7 @@ class MultiWatcherTests(Team):
         env = dict(os.environ, PATH=str(self.root) + os.pathsep + os.defpath,
                    MAILBOX_CODEX_THREAD_ID="01234567-89ab-4cde-8012-3456789abcde")
         env.pop("MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV", None)
-        args = ("--once", "--after-state", "--notify", str(Path(__file__).with_name("notify_codex.py")))
+        args = ("--once", "--after-state", "--notify", str(SCRIPTS / "notify_codex.py"))
         failed = self.watch(*args, env=dict(env, MAILBOX_CODEX_REMOTE="fail"), code=1)
         self.assertNotIn("INBOX_CHANGED", failed)
         env.pop("MAILBOX_CODEX_REMOTE", None)
@@ -379,7 +380,7 @@ class MultiIntegrityTests(Team):
         self.assertIn("inboxes/b/a/MESSAGE_LOG.md", tree())
 
     def test_archive_resolution_uses_the_actual_producer(self):
-        from test_mailbox import RetirementTests
+        from tests.test_mailbox import RetirementTests
         RetirementTests.archive(self, member="c-1-file", producer="c")
         log = self.stream("c")
         log.parent.mkdir(parents=True)

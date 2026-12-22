@@ -24,4 +24,4 @@ A session deletion, archive, move, staged revert, lost heartbeat or uncertain de
 
 ## Verification
 
-Run `nice -n 10 env SAMS_TEST_OPENCODE=opencode python3 -B scripts/test_opencode.py -v` from the checkout. The [test](../../scripts/test_opencode.py) uses a disposable profile and loopback model. Check delivery while idle, during shell execution and after a blocked model request. Verify rejection of child sessions, duplicate watchers and stale notices. Check that stopping one session leaves the others running. Confirm the response of the intended live agent separately.
+Run `nice -n 10 env SAMS_TEST_OPENCODE=opencode python3 -B tests/test_opencode.py -v` from the checkout. The [test](https://github.com/mbackschat/SAMS/blob/main/tests/test_opencode.py) uses a disposable profile and loopback model. Check delivery while idle, during shell execution and after a blocked model request. Verify rejection of child sessions, duplicate watchers and stale notices. Check that stopping one session leaves the others running. Confirm the response of the intended live agent separately.

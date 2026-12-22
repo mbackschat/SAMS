@@ -6,8 +6,8 @@ import subprocess
 import sys
 import uuid
 
-from test_mailbox import contents
-from test_session_context import ContextFixture
+from tests.test_mailbox import contents
+from tests.test_session_context import ContextFixture
 
 
 SKILL = Path(__file__).resolve().parents[1] / "plugins/sams/skills/sams-setup"

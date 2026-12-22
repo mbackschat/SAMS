@@ -18,7 +18,7 @@ from unittest.mock import MagicMock, patch
 import codex_watch
 import notify_codex
 import watch_inbox
-from test_mailbox import Exchange
+from tests.test_mailbox import Exchange
 
 
 class GuardTests(Exchange):

@@ -10,10 +10,11 @@ import time
 import uuid
 from unittest.mock import patch
 
-from test_mailbox import Exchange
+from tests import SCRIPTS
+from tests.test_mailbox import Exchange
 
 
-WATCHER = Path(__file__).with_name("watch_inbox.py").resolve()
+WATCHER = SCRIPTS / "watch_inbox.py"
 
 
 class ClaudeWatcherTests(Exchange):

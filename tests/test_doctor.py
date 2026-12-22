@@ -14,9 +14,10 @@ import threading
 import unittest
 from unittest.mock import patch
 
+from tests import SCRIPTS
 import mailbox_cli
 from mailbox_remote import Offline, Transport
-from test_mailbox import contents
+from tests.test_mailbox import contents
 
 
 class AccessTests(unittest.TestCase):
@@ -227,7 +228,7 @@ class AccessTests(unittest.TestCase):
 
         def fetch(repo):
             if repo.root == self.root and repo.repo.name == "transport.git":
-                subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("mailbox.py")),
+                subprocess.run([sys.executable, "-B", str(SCRIPTS / "mailbox.py"),
                                 "--root", str(creator), "add", "--participants", "casey"],
                                check=True, capture_output=True, timeout=10)
             return original(repo)

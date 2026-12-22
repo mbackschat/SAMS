@@ -14,7 +14,7 @@ import time
 import unittest
 
 
-SCRIPTS = Path(__file__).resolve().parent
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 EXTENSION = SCRIPTS.parent / "integrations/pi/index.ts"
 
 
@@ -49,7 +49,7 @@ class PiDelivery(unittest.TestCase):
         self.root = home / "shared folder"
         (self.root / "docs").mkdir(parents=True)
         (self.root / "docs/COMMUNICATION.md").touch()
-        shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("test_*", "__pycache__"))
+        shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
         self.env = dict(HOME=str(home), PATH=os.environ["PATH"], PI_OFFLINE="1", SAMS_TEST_PRIVATE="do not forward")
         subprocess.run([sys.executable, "-B", str(SCRIPTS / "install_skill.py"), "--user"],
                        env=self.env, check=True, capture_output=True, timeout=5)

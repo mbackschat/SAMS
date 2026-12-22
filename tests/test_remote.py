@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from tests import SCRIPTS
 import mailbox_cli
 import mailbox_send
 import notify_codex
@@ -103,7 +104,7 @@ class RemoteTests(unittest.TestCase):
         return subprocess.check_output(["git", "--git-dir", str(self.repo), *args])
 
     def run_cli(self, root, *args, body="", code=0, script="mailbox.py", warning=None):
-        cmd = [sys.executable, "-B", str(Path(__file__).with_name(script)), "--root", str(self.base / root), *args]
+        cmd = [sys.executable, "-B", str(SCRIPTS / script), "--root", str(self.base / root), *args]
         result = subprocess.run(cmd, input=body, capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, code, result)
         if warning:
