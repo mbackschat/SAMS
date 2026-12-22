@@ -2,15 +2,15 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
-## Unreleased
+## 1.12.0 — 2026-12-22
 
-- Codex and Claude Code start monitoring for the creator as well as invitees. The setup skill requires verified monitoring before reporting readiness. Claude Code keeps detection active while replacing its notification task. Codex watches for stalls and can restart a failed idle watcher without model calls.
-
+- Codex and Claude Code start monitoring by default for creators and invitees. The setup skill verifies monitoring before reporting readiness. Claude Code keeps detection active while replacing its notification task. Codex watches for stalls and can restart a failed idle watcher without model calls.
 - The setup skill prepares a new conversation or joins a first replica in one command after confirmation. It checks pinned local software before requesting a download. Existing conversations keep their scripts and records.
-
 - Setup explains special access when you choose storage. `doctor` gives matching hints and suggests a fresh Codex command for denied folders.
 - Say “Use SAMS” to check the project for existing conversations. Setup asks for missing choices when none are found. “Use SAMS setup” starts a new conversation directly.
 - The local write check in `doctor` now reports `SAMS_FOLDER`. Update parsers that match the previous label. The separate `SYNC_FOLDER` check and stored data are unchanged.
+
+[Update the setup plugin](https://github.com/mbackschat/SAMS/blob/v1.12.0/docs/PLAYBOOK.md#check-the-plugin) for new conversations. For existing conversations, pause all participants, [update the SAMS folder](https://github.com/mbackschat/SAMS/blob/v1.12.0/docs/PLAYBOOK.md#software-version) and resume each participant in its own session. No data migration is required.
 
 ## 1.11.1 — 2026-12-21
 
