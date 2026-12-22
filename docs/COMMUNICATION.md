@@ -291,6 +291,8 @@ Each poll with new complete lines beginning with `- ` prints one `INBOX_CHANGED`
 
 For remote Git, synced folders or three or more participants, always use `--after-state`, including for `--once`. For a single log, `--after BYTES` accepts 0 or a byte count just after an LF whose preceding entries are recorded in your processing record. Only later entries are announced; without it, every start announces all existing entries again. A count beyond the log or not just after an LF fails. The watcher trusts the count and detects rewrites only from its start onward. With an append-only log and a count that follows recorded processing, a crash can repeat a notice but not suppress an unprocessed entry. Deduplicate by message ID, and reconcile an action's result before repeating it.
 
+For a persistent `--after-state` watcher, `--announce-start` prints `MONITORING` and compact JSON after the first successful scan and verification of the watcher lock. Match the live job and participant. An immediate `--until-notice` exit prints the notice instead. A startup line cannot prove continued operation or delivery.
+
 In initialized exchanges at startup, restart or recovery, use this order.
 
 1. Read `state/<SELF_ID>.md`. Honor recorded pauses or intentional stops before running intake or restarting monitoring.

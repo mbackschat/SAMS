@@ -1,6 +1,8 @@
 from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
 import io
+import json
+import os
 from pathlib import Path
 import select
 import shlex
@@ -10,6 +12,8 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
+
+from test_mailbox import Exchange
 
 
 spec = importlib.util.spec_from_file_location("watch_inbox", Path(__file__).with_name("watch_inbox.py"))
@@ -375,6 +379,88 @@ class ProcessedPrefixTests(unittest.TestCase):
     def test_missing_log_without_processed_bytes_stays_quiet(self):
         self.log.unlink()
         self.assertEqual(self.run_main("--until-notice")[:2], (3, ""))
+
+
+class StartupAnnouncementTests(Exchange):
+    def run_watch(self, *options, announce=True, on_wait=None):
+        out, err = io.StringIO(), io.StringIO()
+        args = ["--root", str(self.root), "--recipient", "b", "--after-state", *options]
+        if announce:
+            args.append("--announce-start")
+        waits = iter((True, False))
+
+        def wait(*_):
+            if on_wait:
+                on_wait(out)
+            if not next(waits, False):
+                raise KeyboardInterrupt
+
+        with patch.object(watch, "wait_for_change", side_effect=wait), \
+                patch.object(out, "flush", wraps=out.flush), redirect_stdout(out), redirect_stderr(err):
+            code = watch.main(args)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_announces_locked_status_and_flushes_once_before_waiting(self):
+        for options, mode, exit_code in (((), "detection", 0), (("--until-notice",), "exit", 3)):
+            with self.subTest(mode=mode):
+                def check(out):
+                    status = json.loads(self.action("status", "--watcher"))
+                    self.assertEqual((status["state"], status["pid"], status["mode"]), ("running", os.getpid(), mode))
+                    payload = json.dumps(status, separators=(",", ":"))
+                    self.assertEqual(out.getvalue(), f"MONITORING\t{payload}\n")
+                    out.flush.assert_called_once_with()
+
+                code, out, _ = self.run_watch(*options, on_wait=check)
+                self.assertEqual(code, exit_code)
+                self.assertEqual(len(out.splitlines()), 1)
+
+    def test_default_startup_stays_quiet(self):
+        self.assertEqual(self.run_watch(announce=False), (0, "", ""))
+
+    def test_first_scan_failure_does_not_announce(self):
+        with patch.object(watch.Monitor, "scan", side_effect=watch.LogChanged("scan failed")):
+            code, out, err = self.run_watch()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("scan failed", err)
+
+    def test_missing_registered_watcher_does_not_announce(self):
+        with patch.object(watch, "register_watcher", return_value=watch.nullcontext()):
+            code, out, err = self.run_watch()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("watcher registration", err)
+
+    def test_codex_announcement_reports_matching_owner(self):
+        hook = Path(watch.__file__).with_name("notify_codex.py")
+        with patch.dict(os.environ, {"CODEX_THREAD_ID": "current", "MAILBOX_CODEX_THREAD_ID": "current"}, clear=True):
+            code, out, err = self.run_watch("--notify", str(hook))
+        self.assertEqual((code, err), (0, ""))
+        prefix, payload = out.split("\t", 1)
+        status = json.loads(payload)
+        self.assertEqual((prefix, status["owner"], status["mode"]), ("MONITORING", "match", "codex"))
+
+    def test_codex_owner_mismatch_does_not_dispatch_first_scan_backlog(self):
+        self.action("send", "--to", "b", "--subject", "Immediate", who="a", body=b"message")
+        hook = Path(watch.__file__).with_name("notify_codex.py")
+        with patch.dict(os.environ, {"CODEX_THREAD_ID": "current", "MAILBOX_CODEX_THREAD_ID": "other"}, clear=True), \
+                patch.object(watch, "run_hook") as notify:
+            code, out, err = self.run_watch("--notify", str(hook))
+        notify.assert_not_called()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("Codex watcher owner", err)
+
+    def test_immediate_notice_exits_without_announcement(self):
+        self.action("send", "--to", "b", "--subject", "Immediate", who="a", body=b"message")
+        code, out, err = self.run_watch("--until-notice")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual([line.split("\t", 1)[0] for line in out.splitlines()], ["INBOX_CHANGED", "TAKE", "REARM"])
+
+    def test_announcement_requires_persistent_state_watcher(self):
+        for options in ((), ("--after", "0"), ("--after-state", "--once"),
+                        ("--after-state", "--notice-json", "--runtime", "pi")):
+            with self.subTest(options=options), redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as result:
+                watch.main(["--recipient", "b", "--announce-start", *options])
+            self.assertEqual(result.exception.code, 2)
+            self.assertIn("--announce-start requires --after-state", err.getvalue())
 
 
 if __name__ == "__main__":

@@ -330,7 +330,7 @@ def replica_key(store):
 @contextmanager
 def register_watcher(store, args):
     """Lock a fresh record before publication so a restart never revives a stale PID."""
-    from mailbox_store import encode, safe
+    from mailbox_store import encode, require, safe
     mode = "exit" if args.until_notice else "detection"
     if args.notice_json:
         mode = args.runtime
@@ -339,6 +339,10 @@ def register_watcher(store, args):
         mode = "codex" if args.notify.resolve() == builtin else "hook"
     record = dict(exchange=store.exchange_id, recipient=store.who, pid=os.getpid(),
                   mode=mode, session=session_key(store, mode, launching=True))
+    if args.announce_start and mode == "codex":
+        # An existing backlog can invoke the hook before the startup line.
+        require(record["session"] and record["session"] == session_key(store, mode),
+                "Could not verify Codex watcher owner")
     if args.notice_json:
         record["generation"] = args.generation
     elif mode == "codex" and not args.until_notice and store.cfg["storage"] in ("remote", "sync") and record["session"]:
@@ -444,6 +448,7 @@ def main(argv=None, *, binding=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", help="Check once using the selected resume mode")
     mode.add_argument("--until-notice", action="store_true", help="Exit 0 after the first notice, for runtimes woken by job exit; exit 3 if stopped without one")
+    parser.add_argument("--announce-start", action="store_true", help="Print the verified watcher status after the first scan")
     delivery = parser.add_mutually_exclusive_group()
     delivery.add_argument("--notify", type=Path, help="Executable receiving LOG BYTES or --streams INBOX COUNTS_JSON")
     delivery.add_argument("--codex-auto", action="store_true", help="Prefer active delivery using the private SAMS Codex environment, otherwise queue")
@@ -452,6 +457,8 @@ def main(argv=None, *, binding=None):
     parser.add_argument("--runtime", choices=["pi", "opencode", "codex"])
     parser.set_defaults(generation=None, queue_only_reason=None)
     args = parser.parse_args(argv)
+    if args.announce_start and (not args.after_state or args.once or args.notice_json):
+        parser.error("--announce-start requires --after-state without --once or --notice-json")
     if args.notice_json or args.runtime:
         args.generation = os.urandom(16).hex()
         if not (args.notice_json and args.runtime and args.after_state) or args.until_notice or binding or args.interval:
@@ -553,6 +560,7 @@ def watch(root, args, hook, binding=None):
         remote_polling = None
         if store and store.cfg["storage"] == "remote" and args.interval is None and not args.once:
             remote_polling = RemotePolling(store.receipts)
+        announce_start = args.announce_start
         while args.once or owner_alive(args.owner_pid):
             delivered = None
             if store:
@@ -597,6 +605,14 @@ def watch(root, args, hook, binding=None):
                     delivered = True
                 if args.once or (args.until_notice and delivered is not None):
                     break
+                if announce_start:
+                    status = watcher_status(store)
+                    require(status["state"] == "running" and status["pid"] == os.getpid(),
+                            "Could not verify watcher registration")
+                    require(status["mode"] != "codex" or status["owner"] == "match",
+                            "Could not verify Codex watcher owner")
+                    print("MONITORING", json.dumps(status, separators=(",", ":")), sep="\t", flush=True)
+                    announce_start = False
                 if args.notice_json:
                     print('{"event":"heartbeat"}', flush=True)
                 if remote_polling:
