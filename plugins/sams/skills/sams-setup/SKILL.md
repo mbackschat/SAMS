@@ -1,6 +1,6 @@
 ---
 name: sams-setup
-description: Read SKILL.md alone FIRST. No ls/test/chaining or pwd. Skip folder scans. Use SAMS, use SAMS setup, create new SAMS, Update SAMS. Set up a SAMS conversation. Join/resume several conversations.
+description: Read SKILL.md alone FIRST. No ls/test/chaining. Update SAMS checks folders itself. Use SAMS, use SAMS setup, create new SAMS. Set up a SAMS conversation. Join/resume several conversations.
 ---
 
 “Use SAMS”? Run read-only `python3 -ISB <skill>/scripts/discover.py codex` (substitute claude/other). Ask which if multiple. No intake/initialization/monitoring.
