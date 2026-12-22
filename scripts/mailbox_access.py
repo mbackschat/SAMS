@@ -3,6 +3,7 @@
 import errno
 import os
 import re
+import shlex
 import tempfile
 from pathlib import Path
 
@@ -28,6 +29,41 @@ def write_probe(directory):
         handle.write(b"SAMS")
         handle.flush()
         os.fsync(handle.fileno())
+
+
+def failure(label, *details):
+    # A filename can contain tabs or newlines. Keep it inside one FAIL field
+    # so it cannot produce a second diagnostic or a fake RESTART command.
+    fields = [str(detail) for detail in details]
+    print("FAIL", label, *(field if field.isprintable() else repr(field) for field in fields), sep="\t")
+
+
+def access_hints(blocked, *, synced=False, network=False):
+    """Keep optional Codex recovery separate from the result of each actual probe."""
+    if synced:
+        print("HINT\tSYNC_FOLDER\tAgent and watcher need both folders writable. "
+              "Select Always Keep on This Device in OneDrive. Keep ownCloud files available offline.")
+    if network:
+        print("HINT\tGIT_READ\tRemote Git needs network access and noninteractive credentials.")
+    if not (synced or network or blocked):
+        return
+    print("HINT\tCodex\t/permissions controls approvals. Approve for me reviews eligible requests only.")
+    if blocked:
+        print("HINT\tCodex\tIf the sandbox blocks external folders, verify these paths, "
+              "start fresh from your project and rerun doctor.")
+        # A diagnostic path may come from local configuration. Never turn a control
+        # character, traversal or a request for the entire home into a shell action.
+        home = Path.home()
+        if all(path.is_absolute() and ".." not in path.parts and str(path).isprintable()
+               and path != home and path not in home.parents and path.parent != path for path in blocked):
+            command = ["codex", "--sandbox", "workspace-write"]
+            for path in blocked:
+                command.extend(["--add-dir", str(path)])
+            print("RESTART", shlex.join(command), sep="\t")
+        else:
+            print("HINT\tCodex\tVerify the dedicated folder. See docs/runtimes/CODEX.md#minimum-access")
+    elif synced:
+        print('HINT\tCodex\tFor restricted external folders start fresh with codex --sandbox workspace-write --add-dir "<external folder>"')
 
 
 def check_new_sync(root, folder, who, token):
@@ -80,13 +116,16 @@ def diagnose(root, args):
     elif args.remote is not None:
         repo = Transport(root, args.remote)
 
+    blocked = []
     checks = [("SAMS_FOLDER", directories, "temporary write")]
     if args.sync_folder is not None:
         trial = args.sync_folder.expanduser().absolute()
         try:
             roster = check_new_sync(root, trial, args.who, args.exchange)
         except (OSError, ValueError) as error:
-            print("FAIL", "SYNC_FOLDER", trial, error, "See docs/SYNC.md#create-or-join", sep="\t")
+            failure("SYNC_FOLDER", trial, error, "See docs/SYNC.md#create-or-join")
+            if isinstance(error, PermissionError):
+                access_hints([trial], synced=True)
             return 1
         checks.append(("SYNC_FOLDER", [trial], f"{roster}\ttemporary write, delivery untested"))
     if args.test_dir is not None:
@@ -108,6 +147,8 @@ def diagnose(root, args):
             if isinstance(error, TimeoutError):
                 action = "Check provider status and offline availability before retrying."
             elif denied(error):
+                if isinstance(error, PermissionError):
+                    blocked.append(root if label == "SAMS_FOLDER" else path)
                 target = {
                     "SAMS_FOLDER": f"SAMS folder: {root}",
                     "SYNC_FOLDER": f"synced folder: {path}",
@@ -116,9 +157,10 @@ def diagnose(root, args):
                 action = f"Check this session's write access to the {target}"
             else:
                 action = "Verify the existing directory and available space."
-            print("FAIL", label, f"{path} ({reason}). {action}", sep="\t")
+            failure(label, f"{path} ({reason}). {action}")
         else:
             print("OK", label, success, sep="\t")
+    synced = args.sync_folder is not None
     if folder is not None:
         from mailbox_sync_io import check_folder, inventory, read_record
         from mailbox_store import digest
@@ -127,21 +169,26 @@ def diagnose(root, args):
             inventory(folder)
             require(digest(read_record(folder, "manifest.json", 65536)) == cfg["anchor"],
                     "Wrong manifest fingerprint")
-            require(bounded_probe(folder, lambda path: os.access(path, os.W_OK)), "Folder does not appear writable")
+            if not bounded_probe(folder, lambda path: os.access(path, os.W_OK)):
+                raise PermissionError("Folder does not appear writable")
         except (ValueError, OSError) as error:
-            print("FAIL", "SYNC_FOLDER", error, "Check access and offline availability. See docs/SYNC.md", sep="\t")
+            if isinstance(error, PermissionError):
+                blocked.append(folder)
+                synced = True
+            failure("SYNC_FOLDER", folder, error, "Check access and offline availability. See docs/SYNC.md")
             failed = True
         else:
-            print("OK", "SYNC_FOLDER", "manifest readable, sync and publication untested", sep="\t")
+            synced = True
+            print("OK", "SYNC_FOLDER", "manifest readable, write permission indicated, publication untested", sep="\t")
     if repo is not None:
         try:
             advertised = repo.network("ls-remote", "--refs", repo.url)
         except Offline as error:
             failed = True
-            print("FAIL", "GIT_READ", error, sep="\t")
+            failure("GIT_READ", error)
         else:
             if anchor and f"{anchor}\trefs/heads/main".encode() not in advertised.splitlines():
-                print("FAIL", "GIT_READ", "Wrong exchange fingerprint. Verify the original remote.", sep="\t")
+                failure("GIT_READ", "Wrong exchange fingerprint. Verify the original remote.")
                 failed = True
             else:
                 print("OK", "GIT_READ", "push untested", sep="\t")
@@ -150,9 +197,10 @@ def diagnose(root, args):
         issue = environment_issue(private_python())
         if issue:
             failed = True
-            print("FAIL", "CODEX_ENV", issue, "See docs/runtimes/CODEX.md#active-turns", sep="\t")
+            failure("CODEX_ENV", issue, "See docs/runtimes/CODEX.md#active-turns")
         else:
             print("OK", "CODEX_ENV", "private interpreter and websockets import only", sep="\t")
+    access_hints(blocked, synced=synced, network=repo is not None and not repo.url.startswith("/"))
     if failed:
         print(f"See {GUIDE} for the next step. Keep existing message IDs.")
     return int(failed)

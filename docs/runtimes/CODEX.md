@@ -24,6 +24,8 @@ Git remote. Do not send, change settings or restart monitoring.
 
 ### Minimum access
 
+When storage needs special access, mention [`/permissions`](https://learn.chatgpt.com/docs/developer-commands?surface=cli#update-permissions-with-permissions) as soon as the owner chooses it. This opens the available approval modes. Selecting “Approve for me” alone does not grant lasting folder access. Use the [fresh launch](#start-with-folder-access) for external directories a watcher must write to.
+
 **Before the first setup write**, compare the proposed SAMS folder and any synced folder with the session’s writable roots and approval policy. Do this for creators and joiners as soon as the paths are known. If the policy is unknown, say so. Treat unverified external paths as outside scope.
 
 | What the session allows | What to tell the owner |

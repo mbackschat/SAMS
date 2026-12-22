@@ -5,6 +5,7 @@ import errno
 import io
 import json
 import os
+import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -101,6 +102,75 @@ class AccessTests(unittest.TestCase):
         self.assertNotIn("test folder", text)
         self.assertIn("docs/PLAYBOOK.md#access", text)
         self.assertFalse((self.root / "state").exists())
+
+    def test_sync_hints_do_not_require_codex_probe_or_a_failure(self):
+        folder = self.base / "Team Sync"
+        folder.mkdir()
+        location = ("--sync-folder", str(folder))
+        for fresh in (True, False):
+            if not fresh:
+                self.cli("init", "--self", "alice", "--participants", "alice", "bob", *location)
+            before = contents(self.base)
+            with patch("subprocess.run", side_effect=AssertionError):
+                text = self.cli("doctor", "--self", "alice", *(location if fresh else ()))
+            self.assertEqual(contents(self.base), before)
+            for term in ("HINT\tSYNC_FOLDER", "both folders", "Always Keep on This Device",
+                         "ownCloud", "offline", "/permissions", "--sandbox workspace-write",
+                         "--add-dir", "Approve for me"):
+                self.assertIn(term, text)
+            self.assertNotIn("FAIL", text)
+            self.assertNotIn("CODEX_ENV", text)
+            self.assertNotIn("RESTART", text)
+        self.assertNotIn("HINT", self.cli("doctor", "--self", "alice", "--audit"))
+
+    def test_folder_denial_suggests_only_failed_folders_with_safe_shell_quoting(self):
+        folder = self.base / "Team's $(exit 11) & sync"
+        folder.mkdir()
+        args = ("doctor", "--self", "alice", "--sync-folder", str(folder))
+        for method, effect, expected in (
+                ("mailbox_sync_io.inventory", PermissionError(), [folder]),
+                ("mailbox_access.write_probe", [None, PermissionError()], [folder]),
+                ("mailbox_access.write_probe", PermissionError(), [self.root, folder])):
+            with self.subTest(method=method, expected=expected), patch(method, side_effect=effect):
+                text = self.cli(*args, code=1)
+                command, = [line.split("\t", 1)[1] for line in text.splitlines() if line.startswith("RESTART\t")]
+                self.assertEqual(shlex.split(command), ["codex", "--sandbox", "workspace-write",
+                                                        *[v for f in expected for v in ("--add-dir", str(f))]])
+                self.assertEqual(text.count("/permissions"), 1)
+                self.assertIn("fresh", text.lower())
+                self.assertNotIn("codex resume", text)
+
+    def test_restart_never_recommends_a_broad_grant_or_injects_an_extra_line(self):
+        home = self.base / "account/home"
+        for folder in (self.base / "line\nRESTART\tbad", home, home.parent):
+            with self.subTest(folder=folder), patch.dict(os.environ, HOME=str(home)), \
+                    patch("mailbox_access.write_probe", side_effect=[None, PermissionError()]):
+                text = self.cli("doctor", "--self", "alice", "--test-dir", str(folder), code=1)
+                self.assertNotIn("\nRESTART\t", text)
+
+    def test_existing_sync_denial_and_wrong_manifest_get_different_remedies(self):
+        folder = self.base / "Team Sync"
+        folder.mkdir()
+        self.cli("init", "--self", "alice", "--participants", "alice", "bob", "--sync-folder", str(folder))
+        with patch("mailbox_access.os.access", return_value=False):
+            text = self.cli("doctor", "--self", "alice", code=1)
+            self.assertIn("RESTART\t", text)
+            self.assertIn(str(folder), text)
+        (folder / "manifest.json").write_bytes(b"{}")
+        mismatch = self.cli("doctor", "--self", "alice", code=1)
+        self.assertIn("fingerprint", mismatch)
+        self.assertNotIn("--add-dir", mismatch)
+
+    def test_network_remote_hint_distinguishes_approvals_from_folder_grants(self):
+        with patch.object(Transport, "network", return_value=b""):
+            text = self.cli("doctor", "--self", "alice", "--remote", "https://example.org/private")
+        self.assertIn("HINT\tGIT_READ", text)
+        self.assertIn("network", text)
+        self.assertIn("credentials", text)
+        self.assertIn("/permissions", text)
+        self.assertNotIn("--add-dir", text)
+        self.assertNotIn("private", text)
+        self.assertNotIn("HINT", self.cli("doctor", "--self", "alice"))
 
     def test_slow_provider_write_probe_times_out_with_a_useful_reason(self):
         folder = self.base / "slow"
@@ -256,6 +326,9 @@ class AccessTests(unittest.TestCase):
         self.assertIn(f"FAIL\tSAMS_FOLDER\t{self.root / 'state'} (denied).", text)
         self.assertIn(f"write access to the SAMS folder: {self.root}\n", text)
         self.assertIn(f"write access to the test folder: {trial}\n", text)
+        self.assertIn("/permissions", text)
+        self.assertIn("codex --sandbox workspace-write --add-dir", text)
+        self.assertNotIn("--add-dir " + str(self.root / "state"), text)
 
     def test_probe_rejects_misplaced_test_directory_and_wrong_identity(self):
         self.cli("init", "--participants", "alice", "bob")

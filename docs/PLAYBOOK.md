@@ -52,6 +52,8 @@ Run in the agent session that will do the work, using its usual permissions. Ver
 - To diagnose queue-only fallback in Codex, look for `queueOnlyReason` in `status --watcher`. To test the private environment again, add `--codex` to `doctor` if supported.
 - The check briefly writes a temporary file in selected directories and removes it. A Git check reads advertised references. A synced folder check verifies the configured binding. It never sends, pushes, fetches, takes messages or starts monitoring. Success covers only the operations checked. An approved one-off command does not prove that future commands will run unattended.
 
+Read `OK` and `FAIL` for results. `HINT` gives conditional setup advice. After a denied folder check, `RESTART` suggests a fresh Codex command. Verify each directory and run it from your project only if the sandbox is the cause. Repeat `doctor` in the intended session. The [read-only audit](#check-a-conversation) skips access probes.
+
 | Result | Next step for the owner |
 |---|---|
 | `SAMS_FOLDER` fails | Check that the SAMS folder exists. Give the agent write access to the dedicated SAMS folder, even if the first failure names only `state/`. See [Codex access](runtimes/CODEX.md#folder-and-network-access). |
@@ -149,7 +151,15 @@ For local labels or a combined overview in Claude Code or Codex, follow [named c
 
 Discovery alone never authorizes intake, monitoring or initialization. Unregistered folders elsewhere need a path. [Named conversations](SESSION-START.md#several-conversations-in-one-session) can make them discoverable without a startup hook.
 
-**Codex creators and joiners** — before writing anything, compare the proposed SAMS folder and any synced folder with the session’s writable roots and approval policy. Only if blocked, explain [`--sandbox workspace-write` and `--add-dir` for agent and watcher access or “Approve for me” for eligible requests](runtimes/CODEX.md#minimum-access). For new grants use a [fresh workspace-write session](runtimes/CODEX.md#start-with-folder-access). Never add grants on resume. Verify access before creating either folder. Stop if blocked. Skip permission questions for covered paths.
+**On storage selection or invitation**, give one short hint before setup writes. Skip irrelevant details and avoid extra questions.
+
+| Choice | What to tell the owner |
+|---|---|
+| OneDrive or ownCloud | The agent and watcher need write access to both folders. Keep the synced folder available offline on each machine. For OneDrive choose **Always Keep on This Device**. [Provider instructions](SYNC.md#prepare-the-synced-folder) |
+| Remote Git over the network | The agent and watcher need network access and noninteractive Git credentials. [Git permissions](REMOTE.md) |
+| Shared volume | Verify that every participant can write to the same mounted folder. [Containers](CONTAINERS.md) |
+
+**Codex creators and joiners** — before writing anything, check writable roots and approval policy. For special access mention [`/permissions`](runtimes/CODEX.md#minimum-access). “Approve for me” reviews eligible requests individually. For restricted external folders show a [fresh launch](runtimes/CODEX.md#start-with-folder-access) with `--sandbox workspace-write` and one `--add-dir` per required directory. Fill in confirmed paths. Never add grants on resume. Verify external access before creating either folder. Stop if blocked. Skip permission questions for covered paths.
 
 **Joining a shared folder or resuming?** Use the folder and name the owner supplied. Read the participant list and storage mode from `state/exchange/config.json`. Check the name against the list and any invitation. If they agree, skip the setup interview. Verify ownership and follow [resume monitoring](#resume-monitoring). Stop if expected storage is missing or identities conflict.
 

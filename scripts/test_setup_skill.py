@@ -104,7 +104,18 @@ class SetupSkillTests(unittest.TestCase):
             self.assertIn("local SAMS folder", text)
             self.assertIn("synced folder", text)
         self.assertNotIn("--add-dir", start)
-        self.assertIn("only if blocked", skill.lower())
+        self.assertNotIn("only if blocked", skill.lower())
+
+    def test_storage_choice_triggers_a_hint_without_waiting_for_denial(self):
+        root = Path(__file__).resolve().parents[1]
+        for guide in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/PLAYBOOK.md"):
+            text = (root / guide).read_text()
+            with self.subTest(guide=guide):
+                self.assertIn("on storage selection", text.lower())
+                for term in ("/permissions", "Approve for me", "--sandbox workspace-write",
+                             "--add-dir", "Always Keep on This Device", "both folders", "credentials"):
+                    self.assertIn(term, text)
+        self.assertIn("/permissions", (root / "docs/runtimes/CODEX.md").read_text())
 
     def test_first_folder_choices_explain_which_transports_they_support(self):
         root = Path(__file__).resolve().parents[1]

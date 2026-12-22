@@ -28,7 +28,7 @@ The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) guid
 
 **Already installed?** [Check or update your plugin](docs/PLAYBOOK.md#check-the-plugin). Each machine needs compatible SAMS scripts. For [OneDrive or ownCloud](docs/SYNC.md), each agent also needs read/write access to its local SAMS folder and the dedicated synced folder.
 
-**Codex permissions.** If an external folder needs write access, [start a fresh session with folder access](docs/runtimes/CODEX.md#start-with-folder-access) using `--sandbox workspace-write` and `--add-dir`. Keep these flags in the terminal command. The chat prompt stays the same.
+**Codex permissions.** When you choose storage, the agent explains any special access. Use [`/permissions`](docs/runtimes/CODEX.md#minimum-access) to review approvals. If an external folder needs write access, [start a fresh session](docs/runtimes/CODEX.md#start-with-folder-access) with `--sandbox workspace-write` and `--add-dir`. Keep these flags in the terminal command. The chat prompt stays the same.
 
 For permission problems, [check access](docs/PLAYBOOK.md#access). For unexpected files, damaged records or watcher ownership, ask for a [read-only audit](docs/PLAYBOOK.md#check-a-conversation) (`doctor --audit`).
 
