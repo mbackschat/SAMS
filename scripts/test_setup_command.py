@@ -5,11 +5,14 @@ import io
 import json
 import os
 from pathlib import Path
+import select
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 from unittest.mock import patch
 import zipfile
 
@@ -48,18 +51,71 @@ class SetupCommandTests(unittest.TestCase):
         for entry in ("README.md", "LICENSE"):
             shutil.copyfile(SOURCE / entry, path / entry)
 
-    def setup_command(self, *args, ok=True):
+    def setup_command(self, *args, ok=True, monitor="off"):
+        if monitor:
+            args = (*args, "--monitor", monitor)
         result = subprocess.run([sys.executable, "-ISB", str(self.helper), *map(str, args)],
                                 capture_output=True, text=True, env=self.env, cwd=self.root, timeout=20)
         if ok:
             self.assertEqual(result.returncode, 0, result)
             self.assertFalse(result.stderr, result)
-            self.assertEqual(result.stdout.count("READY\t"), 1)
+            self.assertNotIn("READY\t", result.stdout)
+            self.assertTrue(result.stdout.startswith("FOLDER_ONLY\t" if monitor == "off" else "MONITOR_PENDING\t"))
         else:
             self.assertNotEqual(result.returncode, 0)
             self.assertNotIn("READY\t", result.stdout)
             self.assertNotIn("Traceback", result.stderr)
         return result.stdout + result.stderr
+
+    def test_codex_preflight_failures_cannot_leave_an_unmonitored_conversation(self):
+        for thread in ("", "wrong", str(uuid.uuid4())):
+            with self.subTest(thread=thread):
+                self.env["CODEX_THREAD_ID"] = thread
+                result = self.setup_command("create", "local", "a", "b", monitor="codex", ok=False)
+                self.assertIn("codex queue", result)
+                self.assertFalse((self.root / "local").exists())
+        self.assertIn("FOLDER_ONLY", self.setup_command("create", "local", "a", "b"))
+
+    def test_default_codex_creator_and_replica_join_run_until_stopped(self):
+        self.env.update(CODEX_THREAD_ID=str(uuid.uuid4()), PATH=str(self.home))
+        fake = self.home / "codex"
+        fake.write_text('#!/bin/sh\necho --resume\n')
+        fake.chmod(0o755)
+        sync = self.root / "provider" / "demo"
+        sync.mkdir(parents=True)
+        location = ["--onedrive", sync, "--share", "demo"]
+        invitation = []
+        for action, who, peer in (("create", "reviewer", "author"), ("join", "author", "reviewer")):
+            folder = self.root / who
+            command = [sys.executable, "-ISB", self.helper, action, folder, who, peer, *location, *invitation]
+            with subprocess.Popen(command, cwd=self.root, env=self.env, stdout=subprocess.PIPE, bufsize=0) as job:
+                try:
+                    def line():
+                        self.assertTrue(select.select([job.stdout], [], [], 10)[0])
+                        return job.stdout.readline().decode().strip()
+                    result = line()
+                    self.assertTrue(result.startswith("MONITOR_PENDING\t"), result)
+                    if action == "create":
+                        invite = line()
+                        invitation = ["--exchange", result.split()[-1], "--ref", invite.split("SAMS at ")[1].split()[0].rstrip(".")]
+                    announcement = line()
+                    self.assertTrue(announcement.startswith("MONITORING\t"), announcement)
+                    status = json.loads(announcement.split("\t")[1])
+                    self.assertEqual((status["sessionGuard"], status["owner"], status["wake"]),
+                                     (job.pid, "match", "configured"))
+                    self.assertLessEqual(len((result + invite + announcement).encode()) + 3, 1024)
+                    self.assertIsNone(job.poll())
+                finally:
+                    if job.poll() is None:
+                        job.send_signal(signal.SIGINT)
+                        job.wait(timeout=5)
+
+    def test_claude_start_instructions_require_a_live_background_job(self):
+        result = self.setup_command("create", "my folder", "reviewer", "author", monitor="claude")
+        self.assertIn("WATCH\t", result)
+        self.assertIn("--until-notice", result)
+        self.assertIn("VERIFY\t", result)
+        self.assertNotIn("MONITORING\t", result)
 
     def test_one_call_without_git_installs_only_the_verified_runtime_and_prints_invites(self):
         (self.market / "scripts/untracked.py").write_text("raise RuntimeError")
@@ -67,7 +123,7 @@ class SetupCommandTests(unittest.TestCase):
         (self.market / "state/private.md").write_text("private")
         folder = self.root / "review team"
         result = self.setup_command("create", folder, "author", "reviewer")
-        self.assertIn("READY\tauthor\treviewer\tlocal", result)
+        self.assertIn("FOLDER_ONLY\tauthor\treviewer\tlocal", result)
         self.assertIn(f"Join SAMS in {folder} as reviewer", result)
         self.assertLessEqual(len(result.encode()), 256)
         self.assertTrue(os.access(folder / "scripts/notify_codex.py", os.X_OK))
@@ -129,7 +185,7 @@ class SetupCommandTests(unittest.TestCase):
         self.assertEqual(git("diff", "--name-only"), "scripts/mailbox_cli.py")
 
     def test_installation_race_has_one_winner_and_one_invitation_per_peer(self):
-        command = [sys.executable, "-ISB", str(self.helper), "create", "team", "a", "b", "c"]
+        command = [sys.executable, "-ISB", str(self.helper), "create", "team", "a", "b", "c", "--monitor", "off"]
         def start():
             return subprocess.Popen(command, cwd=self.root, env=self.env, text=True,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -137,7 +193,7 @@ class SetupCommandTests(unittest.TestCase):
             results = [p.communicate(timeout=10) for p in (first, second)]
             self.assertEqual(sorted([first.returncode, second.returncode]), [0, 1])
         output = "".join(stdout for stdout, _ in results)
-        self.assertEqual(output.count("READY"), 1)
+        self.assertEqual(output.count("FOLDER_ONLY"), 1)
         for peer in ("b", "c"):
             self.assertEqual(output.count(f"as {peer}."), 1)
         self.assertFalse(list(self.root.glob(".sams-*")))
@@ -181,11 +237,11 @@ class SetupCommandTests(unittest.TestCase):
             self.setup_command("join", peer, "b", "c", *args, ok=False)
             self.assertEqual(before, {p.name: p.read_bytes() for p in folder.iterdir()})
             self.assertFalse(peer.exists())
-            self.assertIn("READY\ta\tb\tsync", self.setup_command("join", peer, "b", "a", *args))
+            self.assertIn("FOLDER_ONLY\ta\tb\tsync", self.setup_command("join", peer, "b", "a", *args))
 
     def test_remote_and_history_use_only_dedicated_git_storage(self):
         self.env["PATH"] = os.environ["PATH"]
-        self.assertIn("READY\ta\tb\tgit", self.setup_command("create", "history", "b", "a", "--history"))
+        self.assertIn("FOLDER_ONLY\ta\tb\tgit", self.setup_command("create", "history", "b", "a", "--history"))
         remote = self.root / "messages.git"
         subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True)
         missing = self.root / "missing.git"
@@ -195,7 +251,7 @@ class SetupCommandTests(unittest.TestCase):
         ready, invite = result.splitlines()
         self.assertIn(str(remote), invite)
         ref = invite.split("SAMS at ")[1].split()[0].rstrip(".")
-        self.assertIn("READY\ta\tb\tremote", self.setup_command("join", "other", "b", "a",
+        self.assertIn("FOLDER_ONLY\ta\tb\tremote", self.setup_command("join", "other", "b", "a",
                       "--remote", remote, "--exchange", ready.split()[-1], "--ref", ref))
 
     def test_invalid_requests_cannot_create_or_replace_a_folder(self):

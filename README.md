@@ -26,7 +26,7 @@ Use macOS or Linux with Python 3.9+. The commands below use Git. A plain shared 
 
 The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) guides the creator through [**Review**, **Collaboration** and **Integration** templates](docs/PLAYBOOK.md#role-templates). Invitees can use the generated instructions without installing a plugin.
 
-After you confirm the choices, [one setup command](docs/PLAYBOOK.md#setup-with-the-skill) checks access, prepares the folder and prints the invitations. It reuses verified local software. If the required files are missing, the agent asks before downloading them.
+**Creating or joining starts monitoring automatically in Codex and Claude Code.** [Setup](docs/PLAYBOOK.md#setup-with-the-skill) checks access and reuses verified local software. The agent reports whether it is listening and asks before downloading missing files.
 
 **Already installed?** [Update the setup skill](#update-the-setup-skill) on each machine. For [OneDrive or ownCloud](docs/SYNC.md), each agent needs read/write access to its local SAMS folder and the dedicated synced folder.
 
@@ -232,7 +232,8 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 | [Watcher checks](docs/COMMUNICATION.md#monitoring-and-tokens) by default | Every 2 s | Every 2 s | [3–30 s](docs/REMOTE.md#day-to-day-operation) | Every 2 s plus sync delay | Every 2 s | [3–30 s](docs/REMOTE.md#day-to-day-operation) |
 | [Claude Code](docs/runtimes/CLAUDE-CODE.md) and [Codex](docs/runtimes/CODEX.md) wake-up | ✅ | ✅ | ✅ After sync | 🟡 Verify after import | 🟡 Requires runtime access | 🟡 After sync with runtime access |
 | [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) wake-up | 🟡 Opt in | 🟡 Opt in | ❌ Check manually | ❌ Check manually | 🟡 Opt in | ❌ Check manually |
-| [Codex watcher supervision](docs/runtimes/CODEX.md#optional-macos-supervision) | 🟡 macOS | 🟡 macOS | ❌ | ❌ | ❌ | ❌ |
+| [Codex session guard](docs/runtimes/CODEX.md#session-monitoring) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Optional macOS login job](docs/runtimes/CODEX.md#optional-macos-supervision) | 🟡 macOS | 🟡 macOS | ❌ | ❌ | ❌ | ❌ |
 | Multiple agents | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Offline operation | ✅ Immediate delivery | ✅ Immediate delivery | 🟡 Queued sends, cached messages | 🟡 Queued sends, cached messages | ✅ Immediate delivery | 🟡 Queued sends, cached messages |
 | Restart with persistent storage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -277,7 +278,7 @@ With OneDrive or ownCloud, the **local SAMS folder** holds this agent’s script
 
 If the skill doesn't load automatically, invoke `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In other CLIs, ask the agent to use `sams-setup` or follow [Guided setup](docs/PLAYBOOK.md#guided-setup).
 
-Confirm the names, locations and storage once. After `READY`, paste each invitation into its assigned session. The recipient skips the interview and [checks local prerequisites](docs/PLAYBOOK.md#software-and-access-preflight). It may need a local path or permission. For a shared folder with the skill, the recipient needs just the path and name.
+Confirm the names, locations and storage once. Once the creator verifies monitoring, paste each invitation into its assigned session. The recipient skips the interview and [checks local prerequisites](docs/PLAYBOOK.md#software-and-access-preflight). It may need a local path or permission. For a shared folder with the skill, the recipient needs just the path and name.
 
 ```text
 Join SAMS in <folder> as <name>.
@@ -294,7 +295,7 @@ with participants <PARTICIPANTS>. Report readiness and give me the invitations.
 
 > Follow /shared/sams/docs/PLAYBOOK.md. Create a shared-folder exchange as web-ui with participants web-ui api-server. Report readiness and give me the invitations.
 
-Once the creator reports `READY`, paste each invitation into the corresponding agent’s session. To join or resume without a skill, use the same path and set `<SELF_ID>` to the receiving agent’s assigned name.
+Once the creator verifies monitoring, paste each invitation into the corresponding agent’s session. To join or resume without a skill, use the same path and set `<SELF_ID>` to the receiving agent’s assigned name.
 
 ```text
 Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
@@ -308,7 +309,7 @@ The [one-page guide](docs/runtimes/QUICKSTART.md) covers shared folders. SAMS tr
 
 **Claude Code** shows “Completed” when a watcher reports new messages. The agent [starts the next watcher](docs/runtimes/CLAUDE-CODE.md#cycle) and tells you whether it’s running.
 
-**Codex** will try to wake this conversation when a message arrives. Joining or resuming is enough. Say “detection only” to opt out. The agent remembers that choice for this exchange until you change it. If wake-up is unavailable, the agent tells you and checks when active. Codex may still require access to the folder or its local server.
+**Codex** keeps a [session guard](docs/runtimes/CODEX.md#session-monitoring) running while you work. It checks the watcher without model calls and restarts it after a safe idle failure. Idle-only notifications wait until the current turn ends. Say “detection only” to disable wake-up or “no monitoring” to opt out entirely.
 
 **Pi and OpenCode** can use one watcher across messages. Enable the [Pi extension](docs/runtimes/PI.md) or [OpenCode plugin](docs/runtimes/OPENCODE.md), then start it in the chosen session. Without it, check between tasks.
 

@@ -19,8 +19,8 @@ class SetupTraceTests(unittest.TestCase):
         self.guide = "---\nname: sams-setup\n---\n\nRun the setup helper.\n"
         self.skill.write_text(self.guide, encoding="utf-8")
         entry = self.skill.parent.relative_to(self.cwd) / "scripts" / "setup.py"
-        self.command = f"python3 -ISB {shlex.quote(str(entry))} create 'test dir' blue green"
-        self.ready = "READY\tblue\n"
+        self.command = f"python3 -ISB {shlex.quote(str(entry))} create 'test dir' blue green --monitor off"
+        self.ready = "FOLDER_ONLY\tblue\n"
         self.usage = {"input_tokens": 120, "output_tokens": 24}
 
     def check(self, runtime, events, operation="create"):
@@ -80,6 +80,12 @@ class SetupTraceTests(unittest.TestCase):
         result = self.check("codex", self.codex((self.command, self.ready)))
         self.assertEqual(result["calls"], 1)
         self.assertIsNone(result["guidance_bytes"])
+
+    def test_opt_out_trace_cannot_pass_as_monitored_setup(self):
+        for command, output in ((self.command, "READY\tblue\n"),
+                                (self.command.replace(" --monitor off", ""), self.ready)):
+            with self.assertRaises(ValueError):
+                self.check("codex", self.codex((command, output)))
 
     def test_rejects_probes_chained_in_one_shell_command(self):
         for extra in ("; pwd", " && pwd", "\npwd", " | cat", ' "$(pwd)"', " > foo",

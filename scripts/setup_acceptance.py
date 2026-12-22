@@ -139,7 +139,9 @@ def check_setup(lines, runtime, operation, skill, cwd):
     helper = skill.parent / "scripts" / "setup.py"
     require(len(words) >= 4 and words[:2] == ["python3", "-ISB"] and path(words[2]) == helper.resolve()
             and words[3] == operation, "Expected the requested setup helper command")
-    require(output.startswith("READY\t"), "Expected READY on the first output line")
+    require(any(words[i:i+2] == ["--monitor", "off"] for i in range(len(words)))
+            and words.count("--monitor") == 1, "Expected explicit monitoring opt-out")
+    require(output.startswith("FOLDER_ONLY\t"), "Expected FOLDER_ONLY on the first output line")
     setup_bytes = len(output.encode("utf-8"))
     require(setup_bytes <= SETUP_LIMIT, f"Setup output exceeds {SETUP_LIMIT} bytes")
 

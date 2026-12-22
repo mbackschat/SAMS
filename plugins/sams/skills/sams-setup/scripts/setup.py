@@ -5,6 +5,7 @@ from contextlib import redirect_stdout
 import io
 import os
 import shlex
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -27,8 +28,17 @@ def arguments():
     parser.add_argument("--share", help="provider-relative conversation path for invitations")
     parser.add_argument("--exchange", help="invited fingerprint or sync token")
     parser.add_argument("--ref", help="pinned software revision from the invitation")
+    parser.add_argument("--monitor", choices=("codex", "queue", "claude", "detection", "manual", "off"),
+                        help="session delivery, runtime handoff or explicit opt-out")
     parser.add_argument("--download", action="store_true", help="allow fetching missing software from GitHub")
     args = parser.parse_args()
+    if not args.monitor:
+        if os.environ.get("CODEX_THREAD_ID") and not os.environ.get("CLAUDE_CODE_SESSION_ID"):
+            args.monitor = "codex"
+        elif os.environ.get("CLAUDE_CODE_SESSION_ID") and not os.environ.get("CODEX_THREAD_ID"):
+            args.monitor = "claude"
+        else:
+            parser.error("Choose --monitor for this runtime. Use off only for an explicit opt-out.")
     args.sync = args.onedrive or args.owncloud
     if args.action == "join":
         if not (args.sync or args.remote) or not args.exchange or not args.ref:
@@ -80,6 +90,19 @@ def prepare(args, root, stage_dir):
 
     ids = sorted(participant_id(name) for name in [args.self_id, *args.peers])
     require(len(ids) == len(set(ids)), "Supply each ID once, starting with your own")
+    if args.monitor in ("codex", "queue"):
+        import codex_watch
+        if hasattr(codex_watch, "session_preflight"):
+            codex_watch.session_preflight()
+        else:
+            # Older pinned invitations use the original managed watcher.
+            from notify_codex import active_target
+            for name in ("MAILBOX_CODEX_REMOTE", "MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV"):
+                os.environ.pop(name, None)
+            os.environ["MAILBOX_CODEX_THREAD_ID"] = os.environ.get("CODEX_THREAD_ID", "")
+            active_target()
+            require(b"--resume" in subprocess.check_output(["codex", "queue", "--help"], timeout=5),
+                    "Missing codex queue --resume")
     location = []
     if args.sync:
         location = ["--sync-folder", str(args.sync)]
@@ -133,7 +156,7 @@ def prepare(args, root, stage_dir):
 
 def invitation(args, root, peer, commit, token):
     if not (args.sync or args.remote):
-        return f"Join SAMS in {root} as {peer}. Leave other conversations unchanged."
+        return f"Join SAMS in {root} as {peer}. Verify monitoring. Honor pauses. Leave other conversations unchanged."
     if args.sync:
         provider = "OneDrive" if args.onedrive else "ownCloud"
         access = "Select Always Keep on This Device." if args.onedrive else "Keep files offline."
@@ -148,8 +171,38 @@ def invitation(args, root, peer, commit, token):
             f"Use github.com/mbackschat/SAMS at {commit}. {access} Use a new local SAMS folder outside cloud storage. "
             "Run only sams-setup join (includes doctor and roster verification, no extra checks). "
             f"If unavailable follow {guide} with the pinned software. Never initialize. Honor pauses. "
-            "Start monitoring and report readiness. "
+            "Verify monitoring before reporting readiness. "
             "Leave other conversations unchanged. Wait for my task before sending.")
+
+
+def monitor(args, root):
+    scripts = root / "scripts"
+    if args.monitor == "off":
+        return
+    if args.monitor == "manual":
+        print("MONITOR_REQUIRED\tFollow the runtime guide. Report manual checks if wake-up is unavailable.")
+        return
+    if (root / "state" / (args.self_id + ".md")).read_bytes():
+        raise ValueError("Recovery note found. Honor pauses and resume in the existing folder.")
+    if args.monitor in ("codex", "queue"):
+        import codex_watch
+        if hasattr(codex_watch, "session"):
+            return codex_watch.session(root, args.self_id, scripts, args.monitor == "queue")
+    watch = [str(scripts / "watch_inbox.py"), "--root", str(root), "--recipient", args.self_id, "--after-state"]
+    verify = ["python3", str(scripts / "mailbox.py"), "--root", str(root), "status", "--self", args.self_id, "--watcher"]
+    if args.monitor == "claude":
+        print("WATCH", shlex.join(["python3", *watch, "--until-notice"]), sep="\t")
+        print("VERIFY", shlex.join(verify), sep="\t")
+        return
+    if args.monitor == "detection" and b"--announce-start" in Path(watch[0]).read_bytes():
+        watch.append("--announce-start")
+    else:
+        print("VERIFY", shlex.join(verify), sep="\t", flush=True)
+    if args.monitor == "codex":
+        watch.append("--codex-auto")
+    elif args.monitor == "queue":
+        watch.extend(["--notify", str(scripts / "notify_codex.py")])
+    os.execv(sys.executable, [sys.executable, "-IB", *watch])
 
 
 def main():
@@ -162,14 +215,17 @@ def main():
         stage_dir = Path(tmp)
         stage(stage_dir, files)
         ready = prepare(args, root, stage_dir)
-    print(ready)
+    phase = "FOLDER_ONLY" if args.monitor == "off" else "MONITOR_PENDING"
+    print(phase + ready.removeprefix("READY"))
     if args.action == "create":
         for peer in args.peers:
             print(invitation(args, root, peer, commit, ready.split("\t")[-1]))
+    sys.stdout.flush()
+    return monitor(args, root)
 
 
 if __name__ == "__main__":
     try:
-        main()
-    except (OSError, ValueError, RuntimeError, argparse.ArgumentTypeError) as error:
+        sys.exit(main())
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, argparse.ArgumentTypeError) as error:
         sys.exit(f"Setup stopped: {error}")

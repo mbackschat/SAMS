@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import runpy
 import shlex
 import shutil
 import signal
@@ -255,6 +256,100 @@ wire_api = "responses"
         self.assertEqual((self.root / "attempts").read_text().splitlines(), ["submit"])
         self.assertEqual(json.loads(self.mailbox("status", "--self", "green", "--watcher")), {"state": "stopped"})
         self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
+
+    def test_creator_starts_and_delivers_while_idle(self):
+        self.server.build_seconds = 0
+        self.server.ready.set()
+        self.assertEqual(self.completed_turn(), self.turn)
+
+        new_directory = tempfile.TemporaryDirectory(dir=self.root.parent)
+        self.addCleanup(new_directory.cleanup)
+        folder = Path(new_directory.name) / "review team"
+        skill = SCRIPTS.parent / "plugins/sams/skills/sams-setup"
+        helper = self.root / "candidate-skill/scripts/setup.py"
+        shutil.copytree(skill, helper.parents[1], ignore=shutil.ignore_patterns("__pycache__"))
+        software = runpy.run_path(str(helper.with_name("software.py")))
+        files = software["checkout"](SCRIPTS.parent)
+        market = Path(self.env["CODEX_HOME"]) / ".tmp/marketplaces/sams"
+        for name, body in files.items():
+            path = market / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(body)
+        pins_file = helper.with_name("software.json")
+        pins = json.loads(pins_file.read_bytes())
+        pins[0]["sha256"] = software["digest"](files)
+        pins_file.write_text(json.dumps(pins))
+
+        private = self.root / ".local/share/sams/codex"
+        private.parent.mkdir(parents=True)
+        private.symlink_to(sys.prefix, target_is_directory=True)
+        environment = dict(self.env)
+        environment.pop("MAILBOX_CODEX_THREAD_ID")
+
+        def mailbox(*args, body="PRIVATE_PAYLOAD"):
+            return subprocess.check_output([sys.executable, "-B", str(folder / "scripts/mailbox.py"),
+                                            "--root", str(folder), *args], cwd=self.root, env=environment,
+                                           input=body, text=True, timeout=10)
+
+        command = [sys.executable, "-ISB", str(helper), "create", str(folder), "reviewer", "author"]
+        lines = queue.Queue()
+        with subprocess.Popen(command, cwd=self.root, env=environment, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as watcher:
+            def read_output():
+                for line in watcher.stdout:
+                    lines.put(line)
+                lines.put(None)
+
+            reader = threading.Thread(target=read_output, daemon=True)
+            reader.start()
+            try:
+                seen = []
+                deadline = time.monotonic() + 12
+                try:
+                    while time.monotonic() < deadline:
+                        line = lines.get(timeout=max(0, deadline - time.monotonic()))
+                        self.assertIsNotNone(line, "Creator exited before monitoring: " + "".join(seen))
+                        seen.append(line)
+                        if line.startswith("MONITORING\t"):
+                            break
+                except queue.Empty:
+                    pass
+                self.assertTrue(seen and seen[-1].startswith("MONITORING\t"),
+                                "Creator startup timed out: " + "".join(seen))
+                line = seen[-1]
+                status = json.loads(line.split("\t", 1)[1])
+                self.assertEqual(line, "MONITORING\t" + json.dumps(status, separators=(",", ":")) + "\n")
+                self.assertEqual((status["state"], status["sessionGuard"], status["owner"], status["mode"]),
+                                 ("running", watcher.pid, "match", "codex"))
+                self.assertGreater(status["pid"], 0)
+                self.assertNotEqual(status["pid"], watcher.pid)
+
+                sent = mailbox("send", "--self", "author", "--to", "reviewer", "--subject", "after creator startup")
+                mid = sent.split("\t")[1].strip()
+                inputs = self.server.requests.get(timeout=12)
+                self.assertNotIn("PRIVATE_PAYLOAD", str(inputs))
+                notice, = [part["text"] for item in inputs if item.get("role") == "user"
+                           for part in item["content"] if "SAMS delivery" in part.get("text", "")]
+                check = shlex.split(notice.splitlines()[-1])
+                self.assertEqual(check[:4], ["python3", str(folder / "scripts/mailbox.py"), "--root", str(folder)])
+                self.assertEqual(check[4:-1], ["check", "--self", "reviewer", "--read", "--if-watcher"])
+                self.assertRegex(check[-1], r"^[0-9a-f]{32}$")
+                self.assertNotEqual(self.completed_turn(), self.turn)
+                self.assertIn(f"CHANGE\tNEW\tauthor\t{mid}\t", mailbox(*check[4:]))
+                self.assertIn("NEW\t0", mailbox("check", "--self", "reviewer"))
+                self.assertEqual(json.loads(mailbox("status", "--self", "reviewer", "--watcher")), status)
+                with self.assertRaises(queue.Empty):
+                    self.server.requests.get(timeout=2.5)
+            finally:
+                if watcher.poll() is None:
+                    watcher.send_signal(signal.SIGINT)
+                    try:
+                        watcher.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        watcher.kill()
+                        watcher.wait(timeout=5)
+                reader.join(timeout=3)
+        self.assertEqual(json.loads(mailbox("status", "--self", "reviewer", "--watcher")), {"state": "stopped"})
 
     def test_quickstart_five_checks_during_one_turn_leave_no_idle_backlog(self):
         guide = (SCRIPTS.parent / "docs/runtimes/QUICKSTART.md").read_text()

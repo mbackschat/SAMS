@@ -293,7 +293,7 @@ For remote Git, synced folders or three or more participants, always use `--afte
 
 For a persistent `--after-state` watcher, `--announce-start` prints `MONITORING` and compact JSON after the first successful scan and verification of the watcher lock. Match the live job and participant. An immediate `--until-notice` exit prints the notice instead. A startup line cannot prove continued operation or delivery.
 
-In initialized exchanges at startup, restart or recovery, use this order.
+For a [fresh setup](PLAYBOOK.md#setup-with-the-skill), verify the new identity and empty recovery note. Start from the saved boundary with `--after-state` so arrivals during setup still trigger notices. For existing exchanges at startup, restart or recovery, use this order.
 
 1. Read `state/<SELF_ID>.md`. Honor recorded pauses or intentional stops before running intake or restarting monitoring.
 2. Run `python3 scripts/mailbox.py take --self "${SELF_ID:?Set SELF_ID}"`. For a one-time check in a shared folder use [`check --read`](#receiving-and-resuming) instead, skip watcher launch and still run full status. On an integrity error, stop and reconcile. Each saved boundary includes the SHA-256 of all bytes through the last complete LF in that log. A changed prefix stops intake without advancing any boundary.
@@ -302,11 +302,11 @@ In initialized exchanges at startup, restart or recovery, use this order.
 
 For manual exchanges, check once with `python3 scripts/watch_inbox.py --recipient "${SELF_ID:?Set SELF_ID}" --once`, record announced entries, then monitor using `--after BYTES` from the last recorded complete prefix. A missing log with zero manual offset is quiet. The original pair’s logs remain required after the roster expands.
 
-A printed notice alone does not wake an agent. When the owner explicitly asks Codex to join, connect or resume, that request authorizes wake-up in the current local thread for that exchange and ID. Honor pauses and previous opt-outs. A reminder, roster change or one-time check grants no delivery permission. Other targets require separate authorization.
+A printed notice alone does not wake an agent. When the owner explicitly asks Codex to create as a participant, join, connect or resume, that request authorizes wake-up in the current local thread for that exchange and ID. Honor pauses and previous opt-outs. A reminder, roster change or one-time check grants no delivery permission. Other targets require separate authorization.
 
 | Runtime | Delivery | Status |
 |---|---|---|
-| Codex | [Codex](runtimes/CODEX.md) uses a long-running watcher bound to one thread. `--codex-auto` prefers active delivery when installed. | Verify idle and busy delivery separately. Queue-only notices wait for idle. |
+| Codex | [Codex](runtimes/CODEX.md) uses a session guard with one watcher per folder and participant. It prefers active delivery when installed. | Verify idle and busy delivery separately. Queue-only notices wait for idle. |
 | Claude Code | [Background Bash](runtimes/CLAUDE-CODE.md) exits and re-arms. [Monitor](runtimes/CLAUDE-CODE.md#optional-monitor-for-a-short-session) streams for a limited time. | Live delivery verified on both routes. |
 | [Pi](runtimes/PI.md) and [OpenCode](runtimes/OPENCODE.md) | Optional shared-folder adapters keep one watcher running in the selected session. | Idle and busy input verified with local model simulators. |
 | Other | [runtimes/OTHER.md](runtimes/OTHER.md): long-running managed job or session-lived shell | Detection only |

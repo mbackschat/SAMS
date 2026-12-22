@@ -182,20 +182,20 @@ Discovery alone never authorizes intake, monitoring or initialization. Unregiste
    - **OneDrive** — separate copies synced by OneDrive. Pin the folder for offline use on every machine. Experimental.
    - **ownCloud** — separate copies synced by ownCloud. Keep the folder available offline on every machine. Experimental.
 3. Suggest a location for the chosen mode. For [remote Git](#remote-git-setup) ask for a dedicated messaging repository outside SAMS and project repositories. For [synced folders](SYNC.md) ask for the provider-relative folder. If missing, suggest `SAMS/<conversation>` without scanning existing conversations for a parent. Explain offline availability and any required access. Confirm creator, full roster, locations and storage together before writing. [Prepare a new folder](#prepare-a-new-folder) at the chosen location. If it is already initialized, stop and clarify. Preserve every other [conversation](#several-conversations), watcher, binding and pause. Follow the [setup steps](#1-check-the-sams-folder) for your own ID only.
-4. Run [software and access preflight](#software-and-access-preflight) before initializing. After verifying `READY`, print one filled-in invitation per recipient in a separate copyable block. For shared folders use their path or mount and assigned name. For [remote Git](#separate-machines-or-isolated-containers) and [synced folders](SYNC.md#create-or-join) include the complete matching template, even for later additions. Adapt monitoring to the owner’s preference. The owner pastes invitations. Never send them yourself.
+4. Run [software and access preflight](#software-and-access-preflight) before initializing. After verifying the roster and [starting monitoring](#3-start-monitoring) for your own ID, print one filled-in invitation per recipient in a separate copyable block. For shared folders use their path or mount and assigned name. For [remote Git](#separate-machines-or-isolated-containers) and [synced folders](SYNC.md#create-or-join) include the complete matching template, even for later additions. Adapt monitoring to the owner’s preference. The owner pastes invitations. Never send them yourself.
 
 For a one-time check use the [quickstart](runtimes/QUICKSTART.md#start) without launching a watcher. Report readiness and any blocker in plain language. Setup never authorizes project work or test messages.
 
 ### Setup with the skill
 
-Say **Use SAMS setup**. Answer the questions and confirm the choices. Give each invitee the text the agent prints. Setup alone sends no messages and starts no watcher.
+Say **Use SAMS setup**. Answer the questions and confirm the choices. Creating or joining as a participant includes monitoring in that session. Give each invitee the text the agent prints. No messages are sent.
 
-For agents with the current skill, use its local helper **once** for creation or the first join on a separate machine. The helper verifies the software, runs the access checks and calls the existing setup scripts. A successful `READY` line and the invitations are sufficient. Skip downloads, repository searches, document reads, folder listings and repeat checks. For an existing shared folder or a resume, use the [quickstart](runtimes/QUICKSTART.md) or the assigned replica’s guide instead.
+For agents with the current skill, use its local helper **once** for creation or the first join on a separate machine. The helper verifies the software, runs the access checks and calls the existing setup scripts. Keep the watcher running until pause, handoff or session end. Never claim readiness from folder creation. Skip downloads, repository searches, document reads, folder listings and repeat checks. For an existing shared folder or a resume, use the [quickstart](runtimes/QUICKSTART.md) or the assigned replica’s guide instead.
 
 The following examples show what the agent runs. `SKILL` is the installed skill directory. The destination must be unused with a writable, existing parent outside checkouts, caches and cloud storage. All other participant names follow this session’s name.
 
 ```sh
-python3 -ISB "$SKILL/scripts/setup.py" create "$HOME/sams-review" author reviewer
+python3 -ISB "$SKILL/scripts/setup.py" create "$HOME/sams-review" author reviewer --monitor codex
 ```
 
 | Choice | Arguments after the names |
@@ -205,7 +205,16 @@ python3 -ISB "$SKILL/scripts/setup.py" create "$HOME/sams-review" author reviewe
 | OneDrive | `--onedrive "$SYNC_FOLDER" --share "Team/Review"` |
 | ownCloud | `--owncloud "$SYNC_FOLDER" --share "Team/Review"` |
 
-Use the [actual provider-relative path](SYNC.md#prepare-the-synced-folder) for `--share`. For a first replica join, use `join` instead of `create`, put your assigned name first and append `--exchange "$SAMS_EXCHANGE" --ref "$SAMS_REF"` from the owner’s invitation. Verify the invitation and permissions first. Handle monitoring separately after setup.
+Use the [actual provider-relative path](SYNC.md#prepare-the-synced-folder) for `--share`. For a first replica join, use `join` instead of `create`, put your assigned name first and append `--exchange "$SAMS_EXCHANGE" --ref "$SAMS_REF"` from the owner’s invitation. Verify the invitation and permissions first. Choose `--monitor` for the actual runtime. `MONITOR_PENDING` confirms only the new folder and roster. Check monitoring before reporting readiness or relaying invitations.
+
+| Session | Required evidence |
+|---|---|
+| Codex (`codex`) | Run setup as one managed job. Keep it open. Require `MONITORING` with `owner=match`, `mode=codex`, `wake=configured`. Report queue-only fallback. With older pinned software run the printed `VERIFY` instead. |
+| Claude Code (`claude`) | Run the printed `WATCH` in Background Bash and `VERIFY` immediately. Match the running job to this session. On immediate exit follow the [notice cycle](runtimes/CLAUDE-CODE.md#cycle). |
+| Pi, OpenCode or other (`manual`) | Follow [runtime startup](#3-start-monitoring). Report explicit checks when no adapter is available. |
+| Owner opt-out | Use `queue` for Codex idle only, `detection` for a managed watcher without wake-up, or `off` for `FOLDER_ONLY`. State the limitation. |
+
+A failed launch leaves the folder intact. Report the blocker and [resume](#resume-monitoring) there after resolving it. Never reinitialize to repair monitoring. Actual wake-up needs [separate evidence](#optional-round-trip-test).
 
 The helper checks the portable checkout and local Codex and Claude Code marketplaces, including available Git history. It verifies a fixed list of files against the skill’s pinned digest. If unavailable, request permission before repeating with `--download`. This fetches the pinned software from GitHub. An unknown revision requires a matching skill or the [manual preflight](#software-and-access-preflight). After interrupted setup, preserve the original folder and resolve the error before using the indicated recovery command. Never repeat creation at a different location to bypass a failure.
 
@@ -283,7 +292,7 @@ Separate names with spaces. Remove the angle brackets when you fill in a prompt.
 
 ### Shared folder
 
-Give one agent the **create** prompt. After it reports `READY`, give each remaining agent the **join** prompt.
+Give one agent the **create** prompt. After it verifies monitoring, give each remaining agent the **join** prompt.
 
 **Create**
 
@@ -319,7 +328,7 @@ Use the same `<REMOTE_URL>` for everyone, for example `git@github.com:your-team/
 Follow <ROOT>/docs/PLAYBOOK.md and <ROOT>/docs/REMOTE.md.
 Create a remote exchange as <SELF_ID> with participants <PARTICIPANTS>.
 Use the empty private repository at <REMOTE_URL>.
-Report READY with the exchange fingerprint. Print a complete invitation for each peer.
+Start monitoring and report the exchange fingerprint. Print a complete invitation for each peer.
 Start monitoring and report readiness.
 Wait for my task before sending anything.
 ```
@@ -459,7 +468,7 @@ Run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Check any r
 
 | Runtime | What to verify |
 |---|---|
-| [Codex](runtimes/CODEX.md) | An owner’s request to join, open, connect or resume includes [wake-up in this local thread](runtimes/QUICKSTART.md#codex). Prefer `--codex-auto` for all three transports. Honor pauses, opt-outs and queue-only preferences. Verify job, target and actual mode. Report any fallback. |
+| [Codex](runtimes/CODEX.md) | An owner’s request to create as a participant, join, open, connect or resume includes [wake-up in this local thread](runtimes/QUICKSTART.md#codex). Use the [session guard](runtimes/CODEX.md#session-monitoring) for all three transports. Honor pauses, opt-outs and queue-only preferences. Verify job, target and actual mode. Report any fallback. |
 | [Claude Code](runtimes/CLAUDE-CODE.md) | Use Background Bash. After a notice, take and re-arm before processing. |
 | [Pi](runtimes/PI.md) and [OpenCode](runtimes/OPENCODE.md) | For shared folders, load the trusted adapter and use `/sams-start` in the assigned session after intake. Before handoff use `/sams-stop-folder <ABSOLUTE_FOLDER>` for that conversation. Reserve `/sams-stop` for stopping all watchers in the session. Without an adapter, check between tasks. |
 | [Other](runtimes/OTHER.md) | Verify the managed job or session-lived shell. Check manually at safe boundaries. |
