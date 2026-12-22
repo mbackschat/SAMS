@@ -113,11 +113,19 @@ For a local installation from a full SAMS checkout, replace `mbackschat/SAMS` wi
 
 The plugin supplies setup instructions. Each conversation runs its own scripts. A joining agent can use the invitation’s trusted guides directly, even with no plugin. Never edit a plugin cache or replace a working SAMS folder to update a skill.
 
+Check the source on **each machine** with `codex plugin marketplace list --json` or `claude plugin marketplace list --json`. Codex reports “not configured as a Git marketplace” for both missing and local sources.
+
+- **No `sams` entry** — [install the plugin](#install-the-setup-skill) for that CLI.
+- **Local checkout** (`local` or `directory`) — update the trusted checkout first. Run `codex plugin add sams@sams` or use the Claude Code commands below. Adding the GitHub marketplace can replace Codex’s local source. Claude Code can reject the switch.
+- **GitHub** — verify the source is `mbackschat/SAMS` and use the matching update command below.
+
 | CLI | Check locally | Update a GitHub installation only when requested |
 |---|---|---|
 | Codex | `codex plugin list --marketplace sams` | `codex plugin marketplace upgrade sams && codex plugin add sams@sams` |
 | Claude Code | `claude plugin list` | `claude plugin marketplace update sams && claude plugin update sams@sams` |
 | Portable installation | [Verify discovery](runtimes/CLI-SUPPORT.md#verify-skill-discovery) | Update the trusted checkout that supplies the link |
+
+Claude Code can keep an older skill when the plugin version is unchanged. If you explicitly need an unreleased change, verify the refreshed marketplace and user scope before reinstalling with `claude plugin uninstall sams@sams --scope user --keep-data && claude plugin install sams@sams --scope user`.
 
 Verify the installed version and open a fresh session after changing the plugin. If the marketplace lacks a requested feature, use the matching trusted checkout’s playbook. Do not retry installation or switch sources silently.
 
