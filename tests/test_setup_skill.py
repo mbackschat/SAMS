@@ -136,6 +136,21 @@ class SetupSkillTests(unittest.TestCase):
                         self.assertIn("separate copies", line)
                 self.assertIn("corrections", instructions.lower())
 
+    def test_synced_setup_separates_creator_inputs_and_asks_before_guessing_a_join_path(self):
+        root = Path(__file__).resolve().parents[1]
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        playbook = (root / "docs/PLAYBOOK.md").read_text()
+        for guide in (skill, playbook):
+            questions = [line for line in guide.splitlines() if "Where is your" in line or "Which folder inside" in line]
+            self.assertEqual(len(questions), 2)
+            self.assertIn("on this machine?", questions[0])
+            self.assertNotIn("SAMS/", questions[0])
+            self.assertIn("SAMS/<conversation>", questions[1])
+            self.assertIn("separate questions", guide.lower())
+        self.assertIn("full local path", skill.split("## Create or expand")[0])
+        self.assertIn("--owncloud /cloud/Team/Review --share Team/Review", skill)
+        self.assertIn("Never guess", skill)
+
     def test_codex_explains_folder_access_before_creator_and_invitee_writes(self):
         root = Path(__file__).resolve().parents[1]
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()

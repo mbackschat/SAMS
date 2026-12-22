@@ -23,8 +23,8 @@ def arguments():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--history", action="store_true")
     mode.add_argument("--remote")
-    mode.add_argument("--onedrive", type=Path)
-    mode.add_argument("--owncloud", type=Path)
+    mode.add_argument("--onedrive", type=Path, metavar="FULL_FOLDER")
+    mode.add_argument("--owncloud", type=Path, metavar="FULL_FOLDER")
     parser.add_argument("--share", help="provider-relative conversation path for invitations")
     parser.add_argument("--exchange", help="invited fingerprint or sync token")
     parser.add_argument("--ref", help="pinned software revision from the invitation")
@@ -52,9 +52,11 @@ def arguments():
     if args.sync:
         args.sync = args.sync.expanduser().absolute()
         share = Path(args.share or "")
-        if (not share.parts or share.is_absolute() or ".." in share.parts or not args.share.isprintable()
+        if (not share.parts or share.is_absolute() or ".." in args.sync.parts or ".." in share.parts
+                or not args.share.isprintable() or not str(args.sync).isprintable()
                 or args.sync.parts[-len(share.parts):] != share.parts):
-            parser.error("Supply --share with the folder relative to the provider, matching the local path")
+            raise ValueError("Use the full local synced folder ending in --share, "
+                             "e.g. /cloud/Team/Review --share Team/Review")
         args.provider_root = args.sync.parents[len(share.parts) - 1]
     return args
 
@@ -105,6 +107,13 @@ def prepare(args, root, stage_dir):
                     "Missing codex queue --resume")
     location = []
     if args.sync:
+        import mailbox_sync_io
+        if args.action == "create" and hasattr(mailbox_sync_io, "prepare_share"):
+            try:
+                mailbox_sync_io.prepare_share(args.sync, args.provider_root)
+            except PermissionError as error:
+                raise ValueError(f"Access denied creating {args.sync}. Check /permissions or grant only "
+                                 "the dedicated synced folder after creating it.") from error
         location = ["--sync-folder", str(args.sync)]
     elif args.remote:
         from mailbox_remote import endpoint
@@ -160,6 +169,7 @@ def invitation(args, root, peer, commit, token):
     if args.sync:
         provider = "OneDrive" if args.onedrive else "ownCloud"
         access = "Select Always Keep on This Device." if args.onedrive else "Keep files offline."
+        access += " Ask for the full local path if unknown. Never guess or create it."
         target = f"through {provider} in {args.share}"
         guide = "docs/SYNC.md"
     else:
@@ -167,12 +177,11 @@ def invitation(args, root, peer, commit, token):
         target = f"via {args.remote}"
         guide = "docs/PLAYBOOK.md"
     roster = " ".join(sorted([args.self_id, *args.peers]))
-    return (f"Join SAMS {target} as {peer}. Expected roster {roster}. Exchange {token}. "
-            f"Use github.com/mbackschat/SAMS at {commit}. {access} Use a new local SAMS folder outside cloud storage. "
-            "Run only sams-setup join (includes doctor and roster verification, no extra checks). "
-            f"If unavailable follow {guide} with the pinned software. Never initialize. Honor pauses. "
-            "Verify monitoring before reporting readiness. "
-            "Leave other conversations unchanged. Wait for my task before sending.")
+    return (f"Join SAMS {target} as {peer}. {access} Read only the listed sams-setup skill. "
+            "No searches, listings or probes. Run its join once (includes doctor and roster verification, no extra checks). "
+            f"Expected roster {roster}. Exchange {token}. Use github.com/mbackschat/SAMS at {commit}. "
+            f"Without the skill follow pinned {guide}. Use a new local SAMS folder outside cloud storage. "
+            "Never initialize. Honor pauses. Verify monitoring. Leave other conversations unchanged. Wait for my task before sending.")
 
 
 def monitor(args, root):
@@ -215,8 +224,6 @@ def monitor(args, root):
 def main():
     args = arguments()
     root = destination(args)
-    if args.sync and not args.sync.is_dir():
-        raise ValueError("Check the existing synced folder and its permissions")
     commit, files = software.load(args.ref, args.download)
     with tempfile.TemporaryDirectory(dir=root.parent, prefix=".sams-") as tmp:
         stage_dir = Path(tmp)

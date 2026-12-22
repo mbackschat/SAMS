@@ -38,9 +38,9 @@ When storage needs special access, mention [`/permissions`](https://learn.chatgp
 
 An approved `mkdir` says nothing about Python access. An approved `doctor` covers that invocation alone. Later sends and watcher launches may require separate approval. Test from the intended session and distinguish approval failures from provider or OS errors.
 
-**If relying on command approval**, verify external sync access before preparing the SAMS folder. If policy rules out approval or the synced folder is missing, stop before even creating a probe. Otherwise run the role’s [sync check](../SYNC.md#create-or-join) once with scoped approval. Always stop on denial.
+**If relying on command approval**, verify external sync access before preparing the SAMS folder. If policy rules out approval, stop before creating a probe. With the [setup skill](../PLAYBOOK.md#setup-with-the-skill), request the confirmed helper command once. It includes the access check and can prepare the creator’s dedicated subfolder. Always stop on denial. For a fresh launch with `--add-dir`, the creator can first make the dedicated folder in Finder. Grant only that folder. Joiners wait for sync.
 
-Use trusted scripts with a disposable `--root` containing only a copy of `docs/COMMUNICATION.md`. Include `--exchange` for a join. Use a system temporary directory on the same filesystem, with automatic cleanup on exit. Keep the project and proposed SAMS folder untouched. Repeat the ordinary check in the actual SAMS folder before initializing or joining.
+For manual setup, run the role’s [sync check](../SYNC.md#create-or-join) on the existing synced folder with scoped approval. Use trusted scripts with a disposable `--root` containing only a copy of `docs/COMMUNICATION.md`. Include `--exchange` for a join. Use a system temporary directory on the same filesystem, with automatic cleanup on exit. Keep the project and proposed SAMS folder untouched. Repeat the ordinary check in the actual SAMS folder before initializing or joining.
 
 | Operation | Access required in the running process |
 |---|---|

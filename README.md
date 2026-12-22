@@ -272,7 +272,7 @@ The agent checks for conversations it knows about or can find in this project. I
 
 Choose [Review, Collaboration, Integration](docs/PLAYBOOK.md#role-templates) or custom names. Choose **Shared folder** when everyone writes to the same files. For separate copies, choose **Remote Git**, **OneDrive** or **ownCloud** directly. You can correct a choice in chat before confirming setup.
 
-With OneDrive or ownCloud, the **local SAMS folder** holds this agent’s scripts and records. The **synced folder** carries messages and attachments. If Codex needs access, the agent [explains how to grant it](docs/runtimes/CODEX.md#start-with-folder-access).
+With OneDrive or ownCloud, the creator picks the provider folder and then a subfolder for this conversation. The **synced folder** carries messages and attachments. Each agent keeps scripts and records in its own **local SAMS folder**. If Codex needs access, the agent [explains how to grant it](docs/runtimes/CODEX.md#start-with-folder-access).
 
 > Set up a SAMS integration in /shared/sams. You’re web-ui, the consumer. The provider is api-server.
 

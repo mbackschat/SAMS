@@ -24,7 +24,9 @@ To resume, give the agent the path to its **local SAMS folder** and name. For ex
 
 **Codex on either machine** — explain access when the owner selects the provider. Mention `/permissions` for approval settings and a [fresh launch](runtimes/CODEX.md#start-with-folder-access) for restricted folders. [Check folder permissions](runtimes/CODEX.md#minimum-access) before creating the SAMS folder or synced directory. The agent and watcher need to write to both. Keeping files offline and granting sandbox access are separate steps.
 
-Create one empty directory per conversation. Wait for it to appear on every machine. Use one provider per directory. Everyone with access can read the entire history. Use this mode only with trusted writers and one installation per participant. Checksums detect corruption and mix-ups. They cannot authenticate a folder member or prevent a second writer on a disconnected machine.
+Use one dedicated, empty folder per conversation. The creator’s [setup skill](PLAYBOOK.md#setup-with-the-skill) asks separately for the existing provider folder and the conversation folder inside it. It can create missing subfolders after confirmation. For manual setup, the creator prepares the empty folder first. Joiners wait for it to appear and supply its full path on their own machine if asked. Never create a second copy manually.
+
+Use one provider per directory. Everyone with access can read the entire history. Use this mode only with trusted writers and one installation per participant. Checksums detect corruption and mix-ups. They cannot authenticate a folder member or prevent a second writer on a disconnected machine.
 
 | Provider | On every machine |
 |---|---|

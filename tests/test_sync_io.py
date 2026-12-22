@@ -42,6 +42,30 @@ class FolderIO(unittest.TestCase):
             self.publish()
         self.assertFalse(self.cloud.exists())
 
+    def test_share_creation_stays_under_the_open_parent_during_redirection(self):
+        elsewhere = self.cloud.parent / "other"
+        elsewhere.mkdir()
+        moved = self.cloud.parent / "original"
+        original = os.mkdir
+
+        def redirect(name, mode, *, dir_fd):
+            if name == "team":
+                self.cloud.rename(moved)
+                self.cloud.symlink_to(elsewhere)
+            return original(name, mode, dir_fd=dir_fd)
+
+        with patch.object(sync.os, "mkdir", redirect):
+            sync.prepare_share(self.cloud / "team/review", self.cloud)
+        self.assertEqual(list(elsewhere.iterdir()), [])
+        self.assertTrue((moved / "team/review").is_dir())
+        with self.assertRaises(ValueError):
+            sync.check_folder(self.root, self.cloud / "team/review")
+
+    def test_permission_denial_does_not_create_the_share(self):
+        with patch.object(sync.os, "mkdir", side_effect=PermissionError), self.assertRaises(PermissionError):
+            sync.prepare_share(self.cloud / "team/review", self.cloud)
+        self.assertEqual(list(self.cloud.iterdir()), [])
+
     def test_exclusive_move_of_finished_private_file_and_retry(self):
         original = sync._move
 

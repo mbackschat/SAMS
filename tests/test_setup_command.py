@@ -81,11 +81,13 @@ class SetupCommandTests(unittest.TestCase):
         fake = self.home / "codex"
         fake.write_text('#!/bin/sh\necho --resume\n')
         fake.chmod(0o755)
-        sync = self.root / "provider" / "demo"
-        sync.mkdir(parents=True)
-        location = ["--onedrive", sync, "--share", "demo"]
+        provider = self.root / "Account with spaces"
+        provider.mkdir()
+        sync = provider / "Team" / "review"
+        location = ["--owncloud", sync, "--share", "Team/review"]
         invitation = []
         for action, who, peer in (("create", "reviewer", "author"), ("join", "author", "reviewer")):
+            self.env["CODEX_THREAD_ID"] = str(uuid.uuid4())
             folder = self.root / who
             command = [sys.executable, "-ISB", self.helper, action, folder, who, peer, *location, *invitation]
             with subprocess.Popen(command, cwd=self.root, env=self.env, stdout=subprocess.PIPE, bufsize=0) as job:
@@ -97,12 +99,17 @@ class SetupCommandTests(unittest.TestCase):
                     self.assertTrue(result.startswith("MONITOR_PENDING\t"), result)
                     if action == "create":
                         invite = line()
+                        self.assertIn("ask", invite.lower())
+                        self.assertIn("full local path", invite)
+                        self.assertIn("Team/review", invite)
+                        self.assertNotIn(str(provider), invite)
                         invitation = ["--exchange", result.split()[-1], "--ref", invite.split("SAMS at ")[1].split()[0].rstrip(".")]
                     announcement = line()
                     self.assertTrue(announcement.startswith("MONITORING\t"), announcement)
                     status = json.loads(announcement.split("\t")[1])
                     self.assertEqual((status["sessionGuard"], status["owner"], status["wake"]),
                                      (job.pid, "match", "configured"))
+                    self.assertEqual(status["queueOnlyReason"], "missing-python")
                     self.assertLessEqual(len((result + invite + announcement).encode()) + 3, 1024)
                     self.assertIsNone(job.poll())
                 finally:
@@ -217,6 +224,41 @@ class SetupCommandTests(unittest.TestCase):
         shutil.copytree(SKILL, self.helper.parents[1])
         self.helper.with_name("software.json").write_bytes(old_pins)
         self.setup_command("create", "portable", "a", "b")
+
+    def test_sync_setup_creates_only_the_confirmed_share_under_an_existing_account(self):
+        account = self.root / "account"
+        for flag in ("--onedrive", "--owncloud"):
+            share = "Team/" + flag[2:]
+            path = account / share
+            args = [flag, path, "--share", share]
+            local = self.root / flag[2:]
+            if not account.exists():
+                self.assertIn("provider", self.setup_command("create", local, "a", "b", *args, ok=False))
+                self.assertFalse(account.exists())
+                account.mkdir()
+            self.assertIn("full", self.setup_command("create", local, "a", "b", flag, account,
+                                                    "--share", share, ok=False).lower())
+            self.assertIn("wait", self.setup_command("join", local, "a", "b", *args,
+                          "--exchange", "0" * 64, "--ref", json.loads(self.pins.read_bytes())[0]["commit"],
+                          ok=False).lower())
+            self.assertFalse(path.exists())
+            self.assertFalse(local.exists())
+            self.setup_command("create", local, "a", "b", *args)
+            self.assertTrue((path / "manifest.json").is_file())
+            self.assertTrue(all(f.name.endswith(".json") and not f.name.startswith(".") for f in path.iterdir()))
+
+    def test_sync_setup_rejects_unsafe_creation_before_writing(self):
+        account = self.root / "account"
+        account.mkdir()
+        (account / "link").symlink_to(self.home, target_is_directory=True)
+        for share in ("link/nested", "../nested", ".hidden/nested", "sub/.hidden", "sub/../nested"):
+            self.setup_command("create", "local", "a", "b", "--owncloud", account / share, "--share", share, ok=False)
+        for ids in (("a", "a"), ("a", "bad!")):
+            self.setup_command("create", "local", *ids, "--owncloud", account / "sub/new",
+                               "--share", "sub/new", ok=False)
+        self.assertEqual(list(account.iterdir()), [account / "link"])
+        for path in (self.home / "nested", self.root / "nested", self.root / "local"):
+            self.assertFalse(path.exists())
 
     def test_sync_first_join_requires_the_pinned_roster_and_identity(self):
         for flag in ("--onedrive", "--owncloud"):

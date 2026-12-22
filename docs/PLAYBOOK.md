@@ -190,6 +190,13 @@ For a one-time check use the [quickstart](runtimes/QUICKSTART.md#start) without 
 
 Say **Use SAMS setup**. Answer the questions and confirm the choices. Creating or joining as a participant includes monitoring in that session. Give each invitee the text the agent prints. No messages are sent.
 
+For OneDrive and ownCloud, ask the creator **separate questions** with one input each. Skip details already supplied.
+
+1. “Where is your ownCloud folder on this machine?” Use the selected provider’s name. Accept a folder dragged from Finder.
+2. “Which folder inside it should SAMS use?” Offer `SAMS/<conversation>` with a concrete name and allow a custom folder.
+
+Show the combined path at confirmation. For example, `/cloud` and `Team/Review` give `/cloud/Team/Review`. The invitee already knows `Team/Review`. If its location is unknown, ask only for the full local path to that existing folder. Never guess a default path, scan accounts or create a missing copy on join.
+
 For agents with the current skill, use its local helper **once** for creation or the first join on a separate machine. The helper verifies the software, runs the access checks and calls the existing setup scripts. Keep the watcher running until pause, handoff or session end. Never claim readiness from folder creation. Skip downloads, repository searches, document reads, folder listings and repeat checks. For an existing shared folder or a resume, use the [quickstart](runtimes/QUICKSTART.md) or the assigned replica’s guide instead.
 
 The following examples show what the agent runs. `SKILL` is the installed skill directory. The destination must be unused with a writable, existing parent outside checkouts, caches and cloud storage. All other participant names follow this session’s name.
@@ -205,7 +212,9 @@ python3 -ISB "$SKILL/scripts/setup.py" create "$HOME/sams-review" author reviewe
 | OneDrive | `--onedrive "$SYNC_FOLDER" --share "Team/Review"` |
 | ownCloud | `--owncloud "$SYNC_FOLDER" --share "Team/Review"` |
 
-Use the [actual provider-relative path](SYNC.md#prepare-the-synced-folder) for `--share`. For a first replica join, use `join` instead of `create`, put your assigned name first and append `--exchange "$SAMS_EXCHANGE" --ref "$SAMS_REF"` from the owner’s invitation. Verify the invitation and permissions first. Choose `--monitor` for the actual runtime. `MONITOR_PENDING` confirms only the new folder and roster. Check monitoring before reporting readiness or relaying invitations.
+Pass the full local conversation path as `SYNC_FOLDER` and the [provider-relative path](SYNC.md#prepare-the-synced-folder) as `--share`. For example, use `--owncloud /cloud/Team/Review --share Team/Review`. The creator’s helper can create missing subfolders below the confirmed existing provider folder. Skip separate path probes and directory creation.
+
+For a first replica join, use `join` instead of `create`, put your assigned name first and append `--exchange "$SAMS_EXCHANGE" --ref "$SAMS_REF"` from the owner’s invitation. Verify the invitation and permissions first. Choose `--monitor` for the actual runtime. `MONITOR_PENDING` confirms only the new folder and roster. Check monitoring before reporting readiness or relaying invitations.
 
 | Session | Required evidence |
 |---|---|

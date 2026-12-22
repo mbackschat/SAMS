@@ -41,6 +41,10 @@ For [macOS Codex supervision](runtimes/CODEX.md#optional-macos-supervision), use
 
 From the checkout run `python3 -B tests/acceptance.py "$ROOT"` with the disposable exchange path. The [read-only checker](../tests/acceptance.py) compares both indexes, payloads, threads, active records and receipts. It cannot establish who woke up or who authorized a send.
 
+### Check guided sync setup
+
+Start with an existing provider folder and a missing conversation subfolder. Choose Integration and a sync provider. Require separate inputs for the provider folder and the suggested subfolder. Supply a custom subfolder. Give the invitation to a fresh session with a different provider path. It should ask for the missing local path before running any join command. Count discovery and permissions separately. For Codex require one skill read at most and one monitored setup call per participant. Reject cache searches, source reads, path probes, separate directory creation, guessed paths and retries. Verify both jobs independently.
+
 ### Check the confirmed setup budget
 
 Use fresh disposable projects and an ordinary two-person exchange. Give each agent a single prompt with the confirmed roles, storage, paths and choices, or its verified first-replica invitation. Opt out of monitoring. Save the complete create and join traces separately. For Codex use `exec --json`. For Claude Code use `-p --verbose --output-format stream-json`. Keep discovery, guided questions, permission recovery and monitoring trials separate.

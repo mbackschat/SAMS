@@ -146,7 +146,8 @@ class SetupTraceTests(unittest.TestCase):
     def test_requires_full_guidance_from_the_selected_skill(self):
         wrong = "cat /tmp/other-skill/SKILL.md"
         selected = "cat " + shlex.quote(str(self.skill))
-        for read, output in ((wrong, self.guide), (selected, self.guide[:20])):
+        for read, output in ((wrong, self.guide), (selected, self.guide[:20]),
+                             (selected + "; pwd; ls -la", self.guide)):
             with self.subTest(read=read, output=output), self.assertRaises(ValueError):
                 self.check("codex", self.codex((read, output), (self.command, self.ready)))
         numbered = "\n".join(f"{line:6d}\t{text}" for line, text in enumerate(self.guide.splitlines(), 1))

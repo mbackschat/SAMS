@@ -67,8 +67,17 @@ def _validate(name):
         raise ValueError("Unsafe sync record name")
 
 
+def _open_child(fd, name, flags):
+    try:
+        return os.open(name, flags, dir_fd=fd)
+    except OSError as error:
+        if error.errno in (errno.ENOTDIR, errno.ELOOP):
+            raise ValueError("Expected directories without links") from error
+        raise
+
+
 @contextmanager
-def _directory(path):
+def _directory(path, *, create_below=None, deadline=None):
     if not path.is_absolute() or ".." in path.parts:
         raise ValueError("Choose an absolute sync path without traversal")
     # Anchor every lookup to an opened directory, including the final move.
@@ -82,16 +91,35 @@ def _directory(path):
             parents.add((info.st_dev, info.st_ino))
             access = os.O_RDONLY if index == len(path.parts) - 1 else search
             try:
-                child = os.open(component, flags | access, dir_fd=fd)
-            except OSError as error:
-                if error.errno in (errno.ENOTDIR, errno.ELOOP):
-                    raise ValueError("Expected directories without links") from error
-                raise
+                child = _open_child(fd, component, flags | access)
+            except FileNotFoundError:
+                if create_below is None:
+                    raise
+                if index < len(create_below.parts):
+                    raise ValueError("Confirm the existing offline provider root before creating a share")
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Sync provider timed out. Check local availability.")
+                os.mkdir(component, 0o700, dir_fd=fd)
+                child = _open_child(fd, component, flags | access)
             os.close(fd)
             fd = child
         yield fd, parents
     finally:
         os.close(fd)
+
+
+def prepare_share(folder, provider_root):
+    """Create only the creator's confirmed path below an existing sync root."""
+    relative = folder.relative_to(provider_root)
+    if (provider_root == provider_root.parent or not relative.parts
+            or any(part.startswith(".") for part in relative.parts)):
+        raise ValueError("Choose a visible subfolder inside the provider root")
+
+    def prepare(deadline):
+        with _directory(folder, create_below=provider_root, deadline=deadline):
+            pass
+
+    _bounded(folder, prepare)
 
 
 @contextmanager

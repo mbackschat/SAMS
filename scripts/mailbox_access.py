@@ -123,6 +123,8 @@ def diagnose(root, args):
         try:
             roster = check_new_sync(root, trial, args.who, args.exchange)
         except (OSError, ValueError) as error:
+            if isinstance(error, FileNotFoundError) and args.exchange:
+                error = "Confirm the full local path and wait for sync. Joiners must never create the folder."
             failure("SYNC_FOLDER", trial, error, "See docs/SYNC.md#create-or-join")
             if isinstance(error, PermissionError):
                 access_hints([trial], synced=True)

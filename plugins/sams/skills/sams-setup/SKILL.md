@@ -1,13 +1,13 @@
 ---
 name: sams-setup
-description: Read SKILL.md alone FIRST. No ls/test/chaining. Never probe paths. Use SAMS, use SAMS setup, create new SAMS. Set up a SAMS conversation. Join/resume several conversations.
+description: Read SKILL.md alone FIRST at listed path. No ls/test/chaining, pwd or cache searches. Use SAMS, use SAMS setup, create new SAMS. Set up a SAMS conversation. Join/resume several conversations.
 ---
 
 “Use SAMS” alone? Check context plus read-only `python3 -ISB <skill>/scripts/discover.py codex` (substitute claude/other). Ask which if multiple. No intake/initialization/monitoring.
 
-Creating or NONE? Ask missing questions. No lookups. Preserve conversations/watchers/pauses. No messages/work.
+Creating/NONE? Ask missing details. No lookups. Preserve conversations/watchers/pauses. No messages/work.
 
-Without tools give numbered choices in chat. End the turn. Wait for answers. Respect cancellation.
+Fallback: numbered choices in chat. End the turn. Wait for answers.
 
 |CLI|Questions|--monitor and docs/runtimes/|
 |---|---|---|
@@ -18,47 +18,47 @@ Without tools give numbered choices in chat. End the turn. Wait for answers. Res
 |Other|chat|manual OTHER.md|
 
 On storage selection/invitation:
-- Sync requires both folders writable offline. OneDrive requires “Always Keep on This Device”.
+- Sync needs both folders writable offline. OneDrive: “Always Keep on This Device”.
 - Remote Git needs network/credentials.
-- Codex sync/external folders print “Check `/permissions` (Approve for me reviews eligible requests). If restricted restart with `codex --sandbox workspace-write --add-dir "<folder>"`.” Substitute paths.
-
-Codex before writes check writable roots/approval policy, verify external access before mkdir, stop if blocked.
+- Codex before writes check writable roots/approval policy, verify external access before mkdir, stop if blocked. External: `/permissions` (Approve for me reviews eligible requests) or fresh `codex --sandbox workspace-write --add-dir "<folder>"`. Dedicated folder only.
 
 ## Join or resume
 
-Follow invitations. Skip interviews and initialization. Stop on missing storage/uncertain ownership. Existing folders: docs/runtimes/QUICKSTART.md. Replicas below.
+Skip interviews and initialization. Existing: docs/runtimes/QUICKSTART.md. Uncertain ownership? Stop. Sync: ask for unknown full local path to existing synced folder. Never guess or create it.
 
 ## Create or expand
 
 Set up a SAMS conversation.
 
 1. Offer Role templates Review (author/reviewer), Collaboration (partner-1/partner-2), Integration (provider/consumer) or custom names.
-2. Describe storage in one question.
+2. Storage in one question.
    - **Shared folder (Recommended)** writable files/volume
    - **Remote Git** separate copies via dedicated repository
    - **OneDrive** separate copies pinned offline (experimental)
    - **ownCloud** separate copies available offline (experimental)
 
-Offer local Git history only on request. Verify mounts. Accept corrections. Suggest unused local SAMS folder outside checkouts/cloud/caches. Confirm creator, roster, folders, storage. Explain synced folder.
+Sync creator: separate questions, distinct fields.
+- Where is your <provider> folder on this machine?
+- Which folder inside it should SAMS use? Suggest `SAMS/<conversation>`.
 
-Preflight included. Use literal paths. Skip probes/downloads/guides.
+Enable local Git history only on request. Accept corrections. Choose unused local SAMS folder outside checkouts/cloud/caches. Confirm creator, roster, folders, storage.
+
+One call includes preflight/mkdir. Use literal paths. Skip probes/source.
 
 `python3 -ISB <skill>/scripts/setup.py create FOLDER SELF PEER... --monitor MODE`
 
-Replica
-
 `python3 -ISB <skill>/scripts/setup.py join FOLDER SELF PEER... --exchange TOKEN --ref REVISION --monitor MODE`
 
-Append `--history`, `--remote URL`, or `--onedrive ABSOLUTE_PATH`/`--owncloud ABSOLUTE_PATH` with `--share PROVIDER_RELATIVE_PATH`.
+Append `--history`, `--remote URL` or `--owncloud /cloud/Team/Review --share Team/Review` (OneDrive: `--onedrive`).
 
 ## Monitoring
 
-Owner-requested create/join/resume starts monitoring until session end. Use table mode. Explicit opt-outs only: off/detection/queue.
+Create/join/resume monitors until session end. Explicit opt-outs: off/detection/queue.
 
-- Codex: keep managed job running, yield 1500ms. Trust MONITORING owner=match. No ps/rechecks. Run printed VERIFY. Report queueOnlyReason.
+- Codex: keep running, yield 1500ms. Trust MONITORING owner=match. No rechecks. Run printed VERIFY. Report queueOnlyReason.
 - Claude: launch WATCH/WAIT separately in Background Bash then VERIFY. On WAIT success TAKE, restart WAIT immediately.
-- Manual: follow adapters (Pi/OpenCode shared folders only).
+- Manual: adapters (Pi/OpenCode shared folders only).
 
-Never report ready without verified monitoring. Relay invitations individually. Stop on errors. Use --download only with permission.
+Never report ready without verified monitoring. Relay invitations individually. Stop on errors. --download only with permission.
 
-Trust SENT plus ID. Avoid peer inboxes/state. Additions require history consent. doctor --audit checks integrity. check-update on request, --via-gh requires consent. Reminders: docs/SESSION-START.md. Never forward without authorization.
+Trust SENT+ID. Avoid peer inboxes/state. Additions require history consent. doctor --audit checks integrity. Never forward without authorization.
