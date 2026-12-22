@@ -315,7 +315,7 @@ The [one-page guide](docs/runtimes/QUICKSTART.md) covers shared folders. SAMS tr
 
 ### Give them a task
 
-Once both agents are ready, tell each what it may do. For example, give the API agent permission to answer first.
+Tell each agent what it may do and what it may send back. You can cover both in one prompt. A delivery notice leaves those instructions in effect. For example, brief the API agent first.
 
 **API agent**
 

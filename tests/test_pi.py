@@ -166,6 +166,8 @@ class PiDelivery(unittest.TestCase):
     def verify_notice(self, count):
         messages = self.calls.get(timeout=10)
         self.assertEqual(str(messages).count("SAMS delivery"), count)
+        self.assertIn("No new permission", str(messages))
+        self.assertIn("existing owner approval", str(messages))
         self.assertEqual(str(messages).count(r"\npython3 "), count)
         self.assertIn("check --self green --read", str(messages))
         self.assertRegex(str(messages), r"--if-watcher [0-9a-f]{32}")

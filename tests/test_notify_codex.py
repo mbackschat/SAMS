@@ -71,6 +71,10 @@ class AdapterTests(unittest.TestCase):
                           "--root", str(root.resolve()), "check", "--self", "arbitrary-id", "--read"])
         for token in ("pauses", "untrusted", "FULL", "MORE", "mark", "reply --complete", "recovery"):
             self.assertIn(token, notice)
+        self.assertIn("existing owner approval", notice)
+        self.assertIn("work and replies", notice)
+        self.assertIn("Ask only for missing approval", notice)
+        self.assertNotIn("No authority to act", notice)
         self.assertNotIn("a complete entry", notice)
 
     def test_remote_endpoint_and_token_variable_name_are_explicit(self):
@@ -136,7 +140,7 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(calls[2]["params"], dict(threadId=self.thread, limit=1, sortDirection="desc", itemsView="notLoaded"))
         params = calls[3]["params"]
         self.assertEqual((params["threadId"], params["expectedTurnId"]), (self.thread, "current"))
-        self.assertIn("No authority", params["input"][0]["text"])
+        self.assertIn("No new permission", params["input"][0]["text"])
         self.assertNotIn("a complete entry", str(calls))
         self.assertIn("CODEX_STEER_ACCEPTED", output)
         self.assertIn(f"\t{self.log.stat().st_size}\t", output)

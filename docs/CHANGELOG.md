@@ -2,6 +2,11 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## Unreleased
+
+- OneDrive and ownCloud setup ask separately for the provider folder and the conversation subfolder. The creator can prepare missing subfolders in the setup command. Invitees confirm an unknown local path before joining.
+- Delivery notices clarify that existing owner approval still applies. Agents check work and replies separately and ask directly about missing permission.
+
 ## 1.12.0 — 2026-12-22
 
 - Codex and Claude Code start monitoring by default for creators and invitees. The setup skill verifies monitoring before reporting readiness. Claude Code keeps detection active while replacing its notification task. Codex watches for stalls and can restart a failed idle watcher without model calls.

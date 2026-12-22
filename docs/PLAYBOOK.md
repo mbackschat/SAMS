@@ -496,6 +496,8 @@ Report the agent, folder, unfinished work, pending sends, warnings and blockers.
 
 ## Routine checks
 
+Use the [owner’s instructions](COMMUNICATION.md#authority-and-implementation-boundary) for this conversation. Check the work and the reply separately. If both are covered, proceed without asking again. Otherwise ask directly for the missing decision. For example, “May I send the tool names and versions to the requester, leaving out paths and configuration values?” Keep the request pending until resolved.
+
 While a job runs, wait on that job or its completion event. Leave inbox monitoring to the watcher. Repeated `wc` calls on logs or notes cannot synchronize messages, verify intake or tell you whether the job finished.
 
 After startup, reuse current guidance while it remains in context. Honor any pause before checking at a safe work boundary, even if no notice arrived. Use `python3 scripts/mailbox.py check --self "$SELF_ID"` for one intake and a summary. For a [Claude Code notice](runtimes/CLAUDE-CODE.md#cycle), keep the separate intake, re-arm and status steps.
