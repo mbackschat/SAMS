@@ -3,9 +3,9 @@ name: sams-setup
 description: Read SKILL.md alone FIRST. No ls/test/chaining. Update SAMS checks folders itself. Use SAMS, use SAMS setup, create new SAMS. Set up a SAMS conversation. Join/resume several conversations.
 ---
 
-“Use SAMS”? Run read-only `python3 -ISB <skill>/scripts/discover.py codex` (substitute claude/other). Ask which if multiple. No intake/initialization/monitoring.
+“Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (substitute claude/other). Multiple? Ask which. No intake/initialization/monitoring.
 
-“Update SAMS”? `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` once. Busy/interrupted? [Auto-pause and restore your verified watcher](UPGRADE.md). Preserve pauses. Trust VERIFIED. No scans/rechecks.
+“Update SAMS”? Monitored Pi/OpenCode: owner enters `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` once. Busy/interrupted? [Pause/restore verified watcher](UPGRADE.md). Preserve pauses. Trust VERIFIED. No scans/rechecks.
 
 Creating/NONE? No lookups. Ask missing details. Preserve conversations/watchers/pauses. No messages/work.
 
@@ -26,7 +26,7 @@ On storage selection/invitation:
 
 ## Join or resume
 
-Skip interviews and initialization. Read FOLDER/docs/runtimes/QUICKSTART.md. Uncertain ownership? Stop. Ask missing synced folder’s full local path. Never guess or create it.
+Skip interviews and initialization. Read FOLDER/docs/runtimes/QUICKSTART.md. Uncertain ownership? Stop. Ask missing synced folder’s full local path. Never guess/create it.
 
 ## Create or expand
 

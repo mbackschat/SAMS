@@ -14,8 +14,13 @@ import time
 import unittest
 
 
+if __package__:
+    from . import adapter_upgrade
+else:
+    import adapter_upgrade
+
+
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
-EXTENSION = SCRIPTS.parent / "integrations/pi/index.ts"
 
 
 class Model(BaseHTTPRequestHandler):
@@ -47,9 +52,7 @@ class PiDelivery(unittest.TestCase):
         project = home / "project"
         project.mkdir()
         self.root = home / "shared folder"
-        (self.root / "docs").mkdir(parents=True)
-        (self.root / "docs/COMMUNICATION.md").touch()
-        shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+        self.adapters = adapter_upgrade.install(self.root)
         self.env = dict(HOME=str(home), PATH=os.environ["PATH"], PI_OFFLINE="1", SAMS_TEST_PRIVATE="do not forward")
         subprocess.run([sys.executable, "-B", str(SCRIPTS / "install_skill.py"), "--user"],
                        env=self.env, check=True, capture_output=True, timeout=5)
@@ -67,7 +70,7 @@ class PiDelivery(unittest.TestCase):
         (profile / "models.json").write_text(json.dumps(dict(providers=dict(local=provider))))
         self.pi = subprocess.Popen(["pi", "--mode", "rpc", "--offline", "--no-session", "--no-extensions",
                                     "--no-approve", "--no-mcp", "--no-context-files", "--tools", "bash",
-                                    "--model", "local/mock", "-e", str(EXTENSION)],
+                                    "--model", "local/mock", "-e", str(self.adapters / "pi/index.ts")],
                                    cwd=project, env=self.env, stdout=subprocess.PIPE, stdin=subprocess.PIPE, text=True)
         self.addCleanup(self.stop)
         self.events = queue.Queue()
@@ -121,6 +124,43 @@ class PiDelivery(unittest.TestCase):
 
     def watcher(self, root=None):
         return json.loads(self.cli("status", "--self", "green", "--watcher", root=root))
+
+    def test_upgrade_active_folder(self):
+        upgrade = f"/sams-upgrade {self.root}"
+        self.command(upgrade, "No SAMS watcher")
+        self.command(self.start, "SAMS ready")
+        first = self.watcher()
+        self.command(upgrade, "UPGRADED")
+        self.command("/sams-status", "SAMS ready")
+        second = self.watcher()
+        self.assertNotEqual(first["pid"], second["pid"])
+        self.assertEqual(second["mode"], "pi")
+        self.assertEqual(len(list(self.root.glob(".sams-backup-*/old"))), 1)
+        self.command(upgrade, "CURRENT")
+        self.assertEqual(self.watcher(), second)
+        self.assertTrue(self.calls.empty())
+        mid = self.publish()
+        self.verify_notice(1)
+        self.assertIn(mid, self.cli("check", "--self", "green"))
+        self.assertIn("NEW\t0", self.cli("check", "--self", "green"))
+
+    def test_rollback_restores_monitoring_and_arrival_during_upgrade_is_delivered_once(self):
+        sent = adapter_upgrade.interrupt_or_send(self.adapters)
+        second = self.root.parent / "other folder"
+        shutil.copytree(self.root, second, ignore=shutil.ignore_patterns("inboxes", "state"))
+        self.cli("init", "--participants", "author", "green", root=second)
+        original = (self.root / "docs/PLAYBOOK.md").read_bytes()
+        self.command(f"/sams-start green {second}", "SAMS ready")
+        other = self.watcher(second)
+        self.command(self.start, "SAMS ready")
+        self.command(f"/sams-upgrade {self.root}", "ROLLED_BACK")
+        self.assertEqual(self.watcher()["mode"], "pi")
+        self.assertEqual((self.root / "docs/PLAYBOOK.md").read_bytes(), original)
+        self.command(f"/sams-upgrade {self.root}", "UPGRADED")
+        self.verify_notice(1)
+        self.assertIn(sent.read_text(), self.cli("check", "--self", "green"))
+        self.assertIn("NEW\t0", self.cli("check", "--self", "green"))
+        self.assertEqual(self.watcher(second), other)
 
     def test_discovers_setup_skill(self):
         self.rpc("get_commands")

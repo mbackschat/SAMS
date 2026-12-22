@@ -10,6 +10,12 @@ Use the optional [server plugin](../../integrations/opencode/index.js) with a tr
 
 Verify `mode=opencode` and `wake=configured` using [watcher status](QUICKSTART.md#start). Outside the plugin the shell can report `owner=unknown`. With the verified OpenCode session ID set as `SAMS_SESSION_ID`, expect `owner=match`. Never resolve uncertainty by starting another watcher. Verify wake-up with an authorized idle test.
 
+## Update one conversation
+
+For an active watcher, enter `/sams-upgrade /shared/team` in the owning main session. Substitute the absolute folder path without quotes. The plugin uses the revision pinned in its trusted checkout. It checks the session and folder, pauses only that watcher if needed and waits for its replacement after upgrade or verified rollback. A current installation keeps its existing watcher.
+
+If another session monitors the same shared folder, have it pause first. If the command is missing, update the trusted checkout and restart the server at a safe handoff. This can affect other sessions. For a stopped or intentionally paused conversation, use [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation) and keep the pause.
+
 ## Delivery and pauses
 
 The [watcher](../../scripts/watch_inbox.py) signals new entries without reading message bodies or calling a model. The plugin checks the bound session and project before sending a [synthetic notification](https://opencode.ai/docs/build/api) with the route and check instructions. OpenCode wakes an idle session or queues the notice for the next model call during work. Honor pauses, verify the binding and run the printed check once. Follow the [quickstart](QUICKSTART.md#work) for untrusted text and pending work.

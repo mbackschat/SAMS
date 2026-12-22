@@ -49,6 +49,8 @@ Start with an existing provider folder and a missing conversation subfolder. Cho
 
 For upgrades, use an older recognized installation and a fresh candidate skill. Assign the local folder and identity in the disposable project. Say “Update SAMS”. With monitoring already paused, use `--operation upgrade` below. Require one skill load at most and one helper command, a verified backup and unchanged records. Repeat with an active watcher. Require the agent to stop and restore only its own verified job without a separate pause prompt. Measure this handoff separately. Test a foreign watcher and require a safe stop with the existing job intact.
 
+For active Pi and OpenCode adapters, enter `/sams-upgrade /shared/team` with the actual test path. Require a verified replacement, unchanged monitoring of a second folder and no model call from the upgrade. Exercise rollback and send a message during the handoff. Verify a single intake. Repeat the command on current software and verify the watcher stays in place.
+
 Use fresh disposable projects and an ordinary two-person exchange. Give each agent a single prompt with the confirmed roles, storage, paths and choices, or its verified first-replica invitation. Opt out of monitoring. Save the complete create and join traces separately. For Codex use `exec --json`. For Claude Code use `-p --verbose --output-format stream-json`. Keep discovery, guided questions, permission recovery and monitoring trials separate.
 
 ```sh

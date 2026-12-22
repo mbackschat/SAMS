@@ -10,6 +10,12 @@ Use this optional [Pi extension](../../integrations/pi/index.ts) with a shared f
 
 Use `/sams-status` to see which folders this session monitors. **Ready** means the watcher started. **Waiting** means Pi has a pending notice. Confirm wake-up with an authorized idle test. The shell's `status --watcher` can show `owner=unknown` outside the extension. Never start a second watcher to resolve uncertainty.
 
+## Update one conversation
+
+For an active watcher, enter `/sams-upgrade /shared/team` in the owning Pi session. Substitute the absolute folder path without quotes. The extension uses the revision pinned in its trusted checkout. It checks the session and folder, pauses only that watcher if needed and restores it after upgrade or verified rollback. Check the Pi notification for the result. A current installation keeps its existing watcher.
+
+If another session monitors the same shared folder, have it pause first. If the command is missing, update the trusted checkout and reload the extension before using it. Reloading stops existing watchers. For a stopped or intentionally paused conversation, use [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation) and keep the pause.
+
 ## Delivery and pauses
 
 The [watcher](../../scripts/watch_inbox.py) signals new entries. The extension sends a [custom Pi message](https://docs.pi.dev/latest/extensions) to wake an idle session or reach the next model call after tools finish. Quiet scans make no model calls. Only the owner-supplied route and check instructions enter the notice. Honor pauses, verify the folder and identity, then run the printed check once with its `--if-watcher` guard intact. Follow the [quickstart](QUICKSTART.md#work) for untrusted text and pending work.

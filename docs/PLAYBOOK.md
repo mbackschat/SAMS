@@ -597,6 +597,8 @@ Only on an explicit update request, run `python3 scripts/mailbox.py check-update
 
 This request includes a temporary pause and restart of your own verified monitoring. No separate pause prompt is needed. Preserve existing pauses and opt-outs. If several conversations are active, select one. For example, “Update SAMS in /shared/sams as reviewer.” Keep the assigned ID. Never run `init` or `join` to upgrade.
 
+**Active [Pi](runtimes/PI.md#update-one-conversation) or [OpenCode](runtimes/OPENCODE.md#update-one-conversation) watcher** — the owner enters `/sams-upgrade /shared/sams` in the monitoring session, using the actual absolute folder path. The adapter runs the helper locally and restores its own watcher. Without active adapter monitoring, use the ordinary skill. Never start a paused watcher to upgrade it.
+
 The upgrade targets the **installed skill’s verified revision**, even when two revisions share a version number. [Update the skill](#check-the-plugin) first for newer software. Only a request for the latest stable release calls for comparing the release and the skill before installation. Stop on a mismatch.
 
 1. Run `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` with the local SAMS folder and assigned ID. `CURRENT` needs no restart. If the pinned software is unavailable locally, ask before adding `--download`.

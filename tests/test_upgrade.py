@@ -143,6 +143,35 @@ class UpgradeTests(unittest.TestCase):
             text = (SOURCE / doc).read_text()
             self.assertIn("Update SAMS", text)
             self.assertIn("No separate pause prompt", text)
+        for guide in (SKILL / "SKILL.md", SKILL / "UPGRADE.md", SOURCE / "README.md",
+                      SOURCE / "docs/PLAYBOOK.md", SOURCE / "docs/runtimes/PI.md", SOURCE / "docs/runtimes/OPENCODE.md"):
+            self.assertIn("/sams-upgrade", guide.read_text())
+
+    def test_adapter_handoff_rejects_stale_wrong_session_and_unconfirmed_stop(self):
+        self.env["SAMS_SESSION_ID"] = "owned"
+        with subprocess.Popen([sys.executable, "-IB", self.folder / "scripts/watch_inbox.py",
+                               "--recipient", "a", "--after-state", "--notice-json", "--runtime", "pi",
+                               "--owner-pid", str(os.getpid())], env=self.env, stdout=subprocess.PIPE,
+                              stdin=subprocess.PIPE, text=True) as job:
+            try:
+                self.assertTrue(select.select([job.stdout], [], [], 5)[0])
+                generation = json.loads(job.stdout.readline())["generation"]
+                for session, token, reply, expected in (("foreign", generation, "", "owning session"),
+                                                         ("owned", "stale", "", "Stale"),
+                                                         ("owned", generation, "no\n", "did not confirm"),
+                                                         ("owned", generation, generation + "\n", "Busy")):
+                    result = subprocess.run([*self.command, "upgrade", self.folder, "a", "--if-watcher", token],
+                                            env=dict(self.env, SAMS_SESSION_ID=session), input=reply,
+                                            text=True, capture_output=True, timeout=7)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(expected, result.stderr)
+                    self.assertEqual("PAUSE\t" in result.stdout, bool(reply))
+                    self.assertIsNone(job.poll())
+                    self.assertEqual(software.checkout(self.folder), self.old)
+            finally:
+                if job.poll() is None:
+                    job.send_signal(signal.SIGINT)
+                job.wait(timeout=5)
 
     def fail_after_move(self, number, failure):
         harness = self.base / "interrupt.py"

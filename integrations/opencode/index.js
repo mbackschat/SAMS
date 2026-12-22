@@ -3,6 +3,7 @@ import { spawn } from "node:child_process"
 import { realpathSync } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
+import { upgrade } from "../upgrade.mjs"
 
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
 
@@ -27,20 +28,25 @@ export default Plugin.define({
       const root = realpathSync(args[2])
       if (watches.has(root)) throw new Error("SAMS already monitoring this folder")
       const abort = new AbortController()
-      const watch = { sessionID, stop }
+      const watch = { id, sessionID, stop, pause }
       let child, closed, timer
       async function stop() {
         if (watches.get(root) !== watch) return
-        clearTimeout(timer)
         abort.abort()
-        child?.kill()
+        await pause()
+        if (watches.get(root) === watch) watches.delete(root)
+      }
+      async function pause() {
+        if (watch.paused) return closed
+        watch.paused = true
+        clearTimeout(timer)
+        child?.kill("SIGINT")
         const force = setTimeout(() => child?.kill("SIGKILL"), 1500)
         await closed
         clearTimeout(force)
-        if (watches.get(root) === watch) watches.delete(root)
       }
       function fail() {
-        if (abort.signal.aborted) return
+        if (watch.paused || abort.signal.aborted) return
         console.error("SAMS stopped. Check watcher ownership and intake before restarting.", id, root)
         void stop()
       }
@@ -57,12 +63,14 @@ export default Plugin.define({
       }
       async function consume(lines, generation) {
         for await (const line of lines) {
+          if (watch.paused) return
           abort.signal.throwIfAborted()
           deadline()
           const { event, counts } = JSON.parse(line)
           if (event === "heartbeat") continue
           if (event !== "arrival" || !counts || typeof counts !== "object" || Array.isArray(counts) || !Object.keys(counts).length ||
               !Object.values(counts).every(n => Number.isSafeInteger(n) && n > 0)) throw new Error("Invalid watcher event")
+          watch.pending = true
           await verify(sessionID, abort.signal)
           abort.signal.throwIfAborted()
           const check = "python3 " + quote(join(root, "scripts/mailbox.py")) + " --root " + quote(root) +
@@ -75,6 +83,7 @@ export default Plugin.define({
           abort.signal.throwIfAborted()
           if (item.sessionID !== sessionID || item.type !== "synthetic" || !item.id) throw new Error("Unconfirmed notice")
           child.stdin.write("ok\n")
+          watch.pending = false
         }
       }
       watches.set(root, watch)
@@ -96,6 +105,7 @@ export default Plugin.define({
         const ready = first.done ? {} : JSON.parse(first.value)
         if (ready.event !== "ready" || !/^[a-f0-9]{32}$/.test(ready.generation)) throw new Error("SAMS watcher failed to start")
         abort.signal.throwIfAborted()
+        watch.generation = ready.generation
         consume(lines, ready.generation).catch(fail)
       } catch (error) {
         await stop()
@@ -113,8 +123,30 @@ export default Plugin.define({
       await watch.stop()
     }
 
+    async function upgradeFolder({ sessionID, prompt }) {
+      const path = prompt.text.trim()
+      if (!path.startsWith("/")) throw new Error("Use /sams-upgrade /absolute/shared/folder")
+      const root = realpathSync(path)
+      const watch = watches.get(root)
+      if (!watch || watch.sessionID !== sessionID) throw new Error("No SAMS watcher for this folder in this session")
+      await verify(sessionID)
+      const owns = () => watches.get(root) === watch
+      let result
+      try {
+        result = await upgrade(root, watch, sessionID, owns)
+      } catch (error) {
+        if (watch.paused && !watch.upgrading) await watch.stop()
+        throw error
+      }
+      if (result === "CURRENT" || !owns()) return
+      await watch.stop()
+      await start({ sessionID, prompt: { text: watch.id + " " + root } })
+      if (result === "ROLLED_BACK") throw new Error("Upgrade rolled back. Original watcher restored.")
+    }
+
     await ctx.command.transform(editor => {
       editor.add({ name: "sams-start", description: "Start SAMS for participant /absolute/shared/folder", execute: start })
+      editor.add({ name: "sams-upgrade", description: "Upgrade one monitored SAMS folder", execute: upgradeFolder })
       editor.add({ name: "sams-stop-folder", description: "Stop one SAMS watcher for /absolute/shared/folder", execute: stopFolder })
       editor.add({ name: "sams-stop", description: "Stop this session's SAMS watchers", execute: ({ sessionID, prompt }) => {
         if (prompt.text.trim()) throw new Error("Use /sams-stop-folder /absolute/shared/folder")

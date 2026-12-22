@@ -80,6 +80,8 @@ In the session that owns the conversation, say
 
 > Update SAMS
 
+**Using the [Pi extension](docs/runtimes/PI.md#update-one-conversation) or [OpenCode plugin](docs/runtimes/OPENCODE.md#update-one-conversation) for monitoring?** Once the updated adapter lists `/sams-upgrade`, enter it with the full shared folder path instead. For example, `/sams-upgrade /shared/team`.
+
 **No separate pause prompt is needed.** If the software differs from the installed skill’s verified revision, the agent pauses its own watcher, backs up the old software, verifies the replacement and restores monitoring. An intentional pause stays in effect. Messages, attachments and processing records stay in place.
 
 Run this **once per local SAMS folder**. For remote Git, OneDrive or ownCloud, ask each agent independently. For a shared folder, each other session must pause its own watcher before one agent updates the folder. If ownership or access is unclear, the agent stops and tells you what’s needed. See [upgrade and recovery](docs/PLAYBOOK.md#update-an-existing-conversation).

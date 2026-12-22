@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import sys
 import tempfile
 import uuid
@@ -99,7 +100,15 @@ def replace(root, prepared, transaction, pins, identity, previous):
     return backup
 
 
-def install(root, who, prepared, pins):
+def adapter_owner(store, generation):
+    from mailbox_store import require
+    from watch_inbox import watcher_status
+    status = watcher_status(store, generation=generation)
+    require(store.cfg["storage"] in ("local", "git") and status.get("owner") == "match"
+            and status.get("mode") in ("opencode", "pi"), "Expected the active adapter in its owning session")
+
+
+def install(root, who, prepared, pins, generation):
     from mailbox_audit import audit
     from mailbox_store import (Store, check_established_files, configuration, local_writers,
                                lock, require, safe)
@@ -117,6 +126,9 @@ def install(root, who, prepared, pins):
         require(not safe(root / "state/exchange/adding.json").exists(), "Finish the roster change first")
         transaction = root / ".sams-upgrade"
         recovering = os.path.lexists(transaction)
+        if generation:
+            require(not recovering, "Complete interrupted recovery with the original skill before restarting")
+            adapter_owner(store, generation)
         identity = (cfg["exchangeId"] + "\n" + who + "\n").encode()
         if not recovering:
             previous, installed = recognized(root, pins)
@@ -130,6 +142,8 @@ def install(root, who, prepared, pins):
         # Report other sessions first so the caller can keep listening until
         # the entire shared folder is available for replacement.
         for participant in sorted(writers, key=lambda member: member == who):
+            if generation and participant == who:
+                continue
             writer = Store(root, participant, cfg)
             directory = writer.directory / "claude-waiter.lock"
             require(not os.path.lexists(directory) or directory.is_dir(), "Invalid waiter lock directory")
@@ -163,7 +177,24 @@ def install(root, who, prepared, pins):
             failed = audit(root, who, writers_locked=True)
         if failed:
             raise ValueError(report.getvalue().strip().splitlines()[-1])
-        backup = replace(root, prepared, transaction, pins, identity, previous)
+        # Verify the original installation and audit before asking the native
+        # adapter to release its own watcher. Retain all writer locks throughout.
+        if generation:
+            adapter_owner(store, generation)
+            print("PAUSE", generation, sep="\t", flush=True)
+            require(select.select([sys.stdin], [], [], 5)[0] and sys.stdin.readline(34) == generation + "\n",
+                    "The owning adapter did not confirm the pause")
+        try:
+            if generation:
+                directory = store.directory / "watcher.lock"
+                require(directory.resolve() == directory and directory.is_dir(), "Invalid watcher lock")
+                locks.enter_context(lock(directory))
+            backup = replace(root, prepared, transaction, pins, identity, previous)
+        except Exception:
+            if (generation and not os.path.lexists(transaction)
+                    and recognized(root, pins)[0] == previous):
+                print("RESTORED", generation, sep="\t", flush=True)
+            raise
         print("UPGRADED", VERSION, pins[0]["commit"], sep="\t")
         print("BACKUP", backup / "old", sep="\t")
         print("VERIFIED\tNew software and backup match their respective revisions. Records and pauses unchanged. Watchers stopped.")
@@ -194,6 +225,6 @@ def upgrade(args, stage):
         # Never import the conversation's scripts, stale bytecode or user extensions.
         sys.path.insert(0, str(prepared / "new/scripts"))
         try:
-            install(root, args.self_id, prepared, pins)
+            install(root, args.self_id, prepared, pins, args.if_watcher)
         except (KeyError, TypeError, AttributeError) as error:
             raise ValueError("Check the original SAMS configuration and records") from error

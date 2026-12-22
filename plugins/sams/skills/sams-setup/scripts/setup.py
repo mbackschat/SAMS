@@ -31,12 +31,17 @@ def arguments():
     parser.add_argument("--monitor", choices=("codex", "queue", "claude", "detection", "manual", "off"),
                         help="session delivery, runtime handoff or explicit opt-out")
     parser.add_argument("--download", action="store_true", help="allow fetching missing software from GitHub")
+    parser.add_argument("--if-watcher", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.action == "upgrade":
+        if args.if_watcher is not None and (not args.if_watcher or args.download):
+            parser.error("Adapter upgrades require a watcher and local software")
         if args.peers or args.history or any(value is not None for value in (
                 args.monitor, args.remote, args.onedrive, args.owncloud, args.share, args.exchange, args.ref)):
             parser.error("Use upgrade FOLDER SELF [--download]. Keep the existing identity and monitor preferences.")
         return args
+    if args.if_watcher is not None:
+        parser.error("--if-watcher requires upgrade")
     if not args.peers:
         parser.error("Supply all other participant IDs")
     if not args.monitor:

@@ -2,6 +2,8 @@
 
 “Update SAMS” includes pausing and restoring your own verified monitoring for this update. No extra pause prompt. Preserve prior pauses and opt-outs. Select one existing local SAMS folder and assigned ID. If unclear, ask. If the owner requested a specific release, verify the matching skill first. No setup, intake, delivery or work during maintenance.
 
+For active Pi or OpenCode adapters, give the owner the exact `/sams-upgrade` command with the absolute shared folder path to enter in that session. Never infer the adapter session ID or stop other folders. For a stopped watcher use the regular helper.
+
 - `CURRENT` means the folder matches the skill. Leave watchers alone.
 - `Busy` without `WATCHER` means resolve ownership, wait for writers or arrange a pause with the other owners of this **same local folder** first. Leave separate replicas alone.
 - For `WATCHER` with `owner=match`, match the printed live status to your managed job and retain its mode. No second status call. In Codex send Ctrl-C to that job’s terminal and wait for exit. If input is closed, use the runtime’s stop control. If neither works, report the blocker and keep monitoring. Never signal a PID from a record. For login supervision follow the Codex guide. In Claude Code stop your matching waiter and collector with TaskStop.

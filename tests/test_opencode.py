@@ -19,8 +19,13 @@ import unittest
 from urllib import request, error, parse
 
 
+if __package__:
+    from . import adapter_upgrade
+else:
+    import adapter_upgrade
+
+
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
-PLUGIN = SCRIPTS.parent / "integrations/opencode"
 
 
 class Model(BaseHTTPRequestHandler):
@@ -65,9 +70,7 @@ class OpenCodeDelivery(unittest.TestCase):
         project = home / "project"
         project.mkdir()
         self.root = home / "shared folder"
-        (self.root / "docs").mkdir(parents=True)
-        (self.root / "docs/COMMUNICATION.md").touch()
-        shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+        self.adapters = adapter_upgrade.install(self.root)
         self.env = dict(HOME=str(home), PATH=os.environ["PATH"], TERM="dumb", NO_COLOR="1", CI="1",
                         DO_NOT_TRACK="1", OPENCODE_DISABLE_AUTOUPDATE="1", OPENCODE_DISABLE_MODELS_FETCH="1",
                         OPENCODE_DISABLE_DEFAULT_PLUGINS="1")
@@ -89,7 +92,7 @@ class OpenCodeDelivery(unittest.TestCase):
         provider = dict(name="Sim", package="@opencode/ai/providers/openai-compatible",
                         settings=dict(baseURL=f"http://127.0.0.1:{server.server_port}/v1", apiKey="fake"),
                         models=dict(demo=dict(limit=dict(context=128000, output=1024))))
-        cfg = dict(plugins=[str(PLUGIN)], model="local/demo", providers=dict(local=provider))
+        cfg = dict(plugins=[str(self.adapters / "opencode")], model="local/demo", providers=dict(local=provider))
         (profile / "opencode.json").write_text(json.dumps(cfg))
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -147,6 +150,41 @@ class OpenCodeDelivery(unittest.TestCase):
 
     def watcher(self, root=None):
         return json.loads(self.cli("status", "--self", "green", "--watcher", root=root))
+
+    def test_upgrade_active_folder(self):
+        self.command(self.session, "sams-start")
+        first = self.watcher()
+        with self.assertRaises(error.HTTPError) as failure:
+            self.command(self.other, "sams-upgrade", str(self.root))
+        failure.exception.close()
+        self.assertEqual(self.watcher(), first)
+        self.command(self.session, "sams-upgrade", str(self.root))
+        second = self.watcher()
+        self.assertNotEqual(first["pid"], second["pid"])
+        self.assertEqual(second["owner"], "match")
+        self.assertEqual(len(list(self.root.glob(".sams-backup-*/old"))), 1)
+        self.command(self.session, "sams-upgrade", str(self.root))
+        self.assertEqual(self.watcher(), second)
+        self.assertTrue(self.calls.empty())
+        self.verify_notice(1, self.publish())
+
+    def test_rollback_restores_monitoring_and_arrival_during_upgrade_is_delivered_once(self):
+        sent = adapter_upgrade.interrupt_or_send(self.adapters)
+        second = self.root.parent / "other folder"
+        shutil.copytree(self.root, second, ignore=shutil.ignore_patterns("inboxes", "state"))
+        self.cli("init", "--participants", "author", "green", root=second)
+        original = (self.root / "docs/PLAYBOOK.md").read_bytes()
+        self.command(self.session, "sams-start", f"green {second}")
+        other = self.watcher(second)
+        self.command(self.session, "sams-start")
+        with self.assertRaises(error.HTTPError) as failure:
+            self.command(self.session, "sams-upgrade", str(self.root))
+        failure.exception.close()
+        self.assertEqual(self.watcher()["owner"], "match")
+        self.assertEqual((self.root / "docs/PLAYBOOK.md").read_bytes(), original)
+        self.command(self.session, "sams-upgrade", str(self.root))
+        self.verify_notice(1, sent.read_text())
+        self.assertEqual(self.watcher(second), other)
 
     def test_discovers_setup_skill(self):
         self.api(f"session/{self.session}/synthetic", dict(text="Set up a SAMS conversation.", resume=True))
