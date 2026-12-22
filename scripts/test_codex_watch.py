@@ -215,6 +215,14 @@ subprocess.run([sys.executable, "-c", {child!r}])"""
         time.sleep(.8)
         self.assertFalse(marker.exists())
 
+    def test_adapter_cannot_announce_success_before_a_clean_exit(self):
+        source = "print('accepted', flush=True); raise SystemExit(1)"
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            subprocess.check_output([sys.executable, "-B", "-c",
+                                     f"import codex_watch, sys; codex_watch.submit([sys.executable, '-c', {source!r}])"],
+                                    cwd=Path(codex_watch.__file__).parent, stderr=subprocess.DEVNULL)
+        self.assertEqual(failure.exception.output, b"")
+
     def test_unavailable_daemon_does_not_consume_or_queue_arrivals(self):
         self.action("send", "--subject", "test", "--to", "b", who="a", body=b"payload")
         with patch.object(codex_watch, "connect_local", side_effect=[FileNotFoundError(), MagicMock()]), \

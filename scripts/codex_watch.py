@@ -91,9 +91,9 @@ def events(pipe, timeout):
 
 def submit(command, timeout=50):
     """Keep the adapter and its queue subprocess inside one cancellable job."""
-    with subprocess.Popen(command, start_new_session=True) as adapter:
+    with subprocess.Popen(command, start_new_session=True, stdout=subprocess.PIPE, text=True) as adapter:
         try:
-            require(adapter.wait(timeout=timeout) == 0, "Delivery uncertain. Inspect the target before restarting.")
+            report, _ = adapter.communicate(timeout=timeout)
         except (KeyboardInterrupt, subprocess.TimeoutExpired) as error:
             try:
                 os.killpg(adapter.pid, signal.SIGTERM)
@@ -103,6 +103,9 @@ def submit(command, timeout=50):
             except subprocess.TimeoutExpired:
                 os.killpg(adapter.pid, signal.SIGKILL)
             raise ValueError("Submission interrupted. Delivery uncertain. Inspect the target before restarting.") from error
+        # A caller may stop the session as soon as it sees the acceptance line.
+        require(adapter.returncode == 0, "Delivery uncertain. Inspect the target before restarting.")
+        print(report, end="", flush=True)
 
 
 def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, session_hook=None):
