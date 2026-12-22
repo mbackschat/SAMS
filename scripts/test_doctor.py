@@ -23,7 +23,7 @@ class AccessTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
-        self.fresh_bundle("agent bundle")
+        self.fresh_folder("agent folder")
 
     def cli(self, *args, code=0):
         out = io.StringIO()
@@ -36,12 +36,12 @@ class AccessTests(unittest.TestCase):
         before = contents(self.base)
         with patch.object(Transport, "network", side_effect=AssertionError):
             text = self.cli("doctor", "--self", "alice")
-        self.assertIn("OK\tBUNDLE", text)
+        self.assertIn("OK\tSAMS_FOLDER", text)
         self.assertNotIn("GIT_READ", text)
         self.assertEqual(contents(self.base), before)
         self.assertFalse((self.root / "state").exists())
 
-    def fresh_bundle(self, name):
+    def fresh_folder(self, name):
         self.root = self.base / name
         (self.root / "docs").mkdir(parents=True)
         (self.root / "docs/COMMUNICATION.md").touch()
@@ -55,7 +55,7 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(contents(self.base), before)
         token = self.cli("init", "--self", "alice", "--participants", "alice", "bob", *location).split()[-1]
         self.cli("doctor", "--self", "alice", *location, code=1)
-        self.fresh_bundle("peer")
+        self.fresh_folder("peer")
         probe = ("doctor", "--self", "bob", *location)
         before = contents(self.base)
         with patch("mailbox_access.write_probe", side_effect=AssertionError):
@@ -78,12 +78,12 @@ class AccessTests(unittest.TestCase):
         old = self.cli("init", "--self", "alice", "--participants", "alice", "bob", *location).split()[-1]
         token = self.cli("add", "--participants", "casey").split()[-1]
         self.assertTrue(token.startswith(old + "."))
-        self.fresh_bundle("first")
+        self.fresh_folder("first")
         probe = ("doctor", "--self", "casey", *location, "--exchange")
         self.assertIn("current invitation", self.cli(*probe, old, code=1))
         self.assertIn("alice bob casey", self.cli(*probe, token))
         self.cli("join", "--self", "casey", *location, "--exchange", token)
-        self.fresh_bundle("duplicate")
+        self.fresh_folder("duplicate")
         self.assertIn("already claimed", self.cli(*probe, token, code=1))
         self.assertFalse((self.root / "state").exists())
 
@@ -95,7 +95,7 @@ class AccessTests(unittest.TestCase):
             self.assertIn("listing denied", self.cli(*probe, code=1))
         with patch("mailbox_access.write_probe", side_effect=[None, PermissionError(errno.EPERM, "denied")]):
             text = self.cli(*probe, code=1)
-        self.assertIn("OK\tBUNDLE", text)
+        self.assertIn("OK\tSAMS_FOLDER", text)
         self.assertIn("FAIL\tSYNC_FOLDER", text)
         self.assertIn(f"write access to the synced folder: {folder}", text)
         self.assertNotIn("test folder", text)
@@ -132,10 +132,10 @@ class AccessTests(unittest.TestCase):
                     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(target)], check=True)
                 else:
                     target.mkdir()
-                self.fresh_bundle("creator-" + mode[2:])
+                self.fresh_folder("creator-" + mode[2:])
                 token = self.cli("init", "--self", "alice", "--participants", "alice", "bob",
                                  mode, str(target)).split()[-1]
-                self.fresh_bundle("peer-" + mode[2:])
+                self.fresh_folder("peer-" + mode[2:])
                 join = ("join", "--self", "bob", mode, str(target), "--exchange", token, "--participants")
                 before = contents(target)
                 failure = self.cli(*join, "bob", "alice", "casey", code=1)
@@ -150,7 +150,7 @@ class AccessTests(unittest.TestCase):
         creator = self.root
         token = self.cli("init", "--self", "alice", "--participants", "alice", "bob",
                          "--remote", str(target)).split()[-1]
-        self.fresh_bundle("peer")
+        self.fresh_folder("peer")
         join = ("join", "--remote", str(target), "--self", "bob", "--exchange", token,
                 "--participants", "alice", "bob")
         original = Transport.fetch
@@ -173,7 +173,7 @@ class AccessTests(unittest.TestCase):
             run.assert_not_called()
             run.side_effect = FileNotFoundError("sensitive path")
             failure = self.cli("doctor", "--self", "alice", "--codex", code=1)
-            self.assertIn("OK\tBUNDLE", failure)
+            self.assertIn("OK\tSAMS_FOLDER", failure)
             self.assertIn("FAIL\tCODEX_ENV\tmissing-python", failure)
             self.assertIn("docs/runtimes/CODEX.md#active-turns", failure)
             self.assertNotIn("sensitive path", failure)
@@ -232,7 +232,7 @@ class AccessTests(unittest.TestCase):
                 patch.object(Transport, "git", side_effect=ValueError("Could not resolve host: private.example")):
             text = self.cli("doctor", "--self", "alice", "--remote", "https://example.org/trial",
                             "--test-dir", str(trial), code=1)
-        for label in ("BUNDLE", "TEST_DIR", "GIT_READ"):
+        for label in ("SAMS_FOLDER", "TEST_DIR", "GIT_READ"):
             self.assertIn("FAIL\t" + label, text)
         self.assertIn("network", text)
         self.assertIn("docs/PLAYBOOK.md#access", text)
@@ -253,8 +253,8 @@ class AccessTests(unittest.TestCase):
         trial.mkdir()
         with patch("tempfile.TemporaryFile", side_effect=PermissionError(errno.EPERM, "denied")):
             text = self.cli("doctor", "--self", "alice", "--test-dir", str(trial), code=1)
-        self.assertIn(f"FAIL\tBUNDLE\t{self.root / 'state'} (denied).", text)
-        self.assertIn(f"write access to the whole bundle: {self.root}\n", text)
+        self.assertIn(f"FAIL\tSAMS_FOLDER\t{self.root / 'state'} (denied).", text)
+        self.assertIn(f"write access to the SAMS folder: {self.root}\n", text)
         self.assertIn(f"write access to the test folder: {trial}\n", text)
 
     def test_probe_rejects_misplaced_test_directory_and_wrong_identity(self):

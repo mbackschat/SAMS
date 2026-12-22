@@ -44,7 +44,7 @@ class MaterialReferences(unittest.TestCase):
             self.assertEqual(len(self.draft("sync", body)), 1)
 
     def test_cli_stops_before_intention_or_publication(self):
-        root = self.root / "bundle"
+        root = self.root / "folder"
         (root / "docs").mkdir(parents=True)
         (root / "docs/COMMUNICATION.md").touch()
         folder = self.root / "cloud"

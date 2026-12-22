@@ -47,7 +47,7 @@ class Exchange(unittest.TestCase):
 
 
 class SetupTests(Exchange):
-    def test_docs_layout_resumes_legacy_bundle_without_moving_exchange_data(self):
+    def test_docs_layout_resumes_legacy_folder_without_moving_exchange_data(self):
         self.action("send", "--subject", "Request", "--to", "b", who="a", body=b"request")
         self.action("take")
         before = self.action("status")

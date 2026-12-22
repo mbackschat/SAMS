@@ -100,7 +100,7 @@ def _pair(root, folder):
         private, shared = os.fstat(src), os.fstat(dst)
         if (os.path.samestat(private, shared) or (private.st_dev, private.st_ino) in parents
                 or (shared.st_dev, shared.st_ino) in ancestors):
-            raise ValueError("Keep the sync folder and private bundle separate")
+            raise ValueError("Keep the synced folder and local SAMS folder separate")
         if private.st_dev != shared.st_dev:
             raise OSError(errno.EXDEV, "Keep private staging and sync folder on the same filesystem")
         yield src, dst

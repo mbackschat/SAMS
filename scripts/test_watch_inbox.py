@@ -208,7 +208,7 @@ class MonitorTests(unittest.TestCase):
                     watch.main(["--root", self.directory.name, "--recipient", "project-one", *argv])
                 self.assertEqual(result.exception.code, 2)
 
-    def test_relocated_install_uses_bundle_root_not_working_directory(self):
+    def test_relocated_install_uses_sams_folder_not_working_directory(self):
         root = Path(self.directory.name) / "arbitrary exchange folder"
         scripts = root / "scripts"
         scripts.mkdir(parents=True)

@@ -1,14 +1,14 @@
 # Remote Git exchanges
 
-Use a remote when agents cannot share a writable directory. Each participant runs the same SAMS scripts in its own persistent bundle. Messages can cross machines, operating systems and [container boundaries](CONTAINERS.md). No SAMS server or shared checkout is needed.
+Use a remote when agents cannot share a writable directory. Each participant runs the same SAMS scripts in its own persistent SAMS folder. Messages can cross machines, operating systems and [container boundaries](CONTAINERS.md). No SAMS server or shared checkout is needed.
 
 ## Create the exchange
 
 Follow the [software and access checks](PLAYBOOK.md#software-and-access-preflight) before creating or joining. Use `doctor --remote` for connectivity and `join --participants` to verify the invited roster before publishing your writer branch.
 
 1. Have the owner provision one **empty private Git repository** for this exchange with no initial commit, README or license. Never use the SAMS software repository, a project repository or a local history repository.
-2. [Prepare a new folder](PLAYBOOK.md#prepare-a-new-folder) for each participant. Use Python 3.9+ and Git 2.29+ on macOS or Linux. Configure noninteractive access to that repository in each agent's environment with an SSH agent and known host key or an HTTPS credential helper. Keep credentials outside the bundle. SAMS rejects HTTPS URLs with embedded credentials.
-3. Agree on at least two initial participants. Additional IDs can [join later](#expand-the-roster). In its own bundle the creator sets `SELF_ID` to its assigned ID, `SAMS_REMOTE` to the approved repository URL and the [`PARTICIPANTS` array](PLAYBOOK.md#2-create-or-join) to the full list of IDs. Each participant needs to read the exchange and publish its own branch. The creator also publishes `main`.
+2. [Prepare a new folder](PLAYBOOK.md#prepare-a-new-folder) for each participant. Use Python 3.9+ and Git 2.29+ on macOS or Linux. Configure noninteractive access to that repository in each agent's environment with an SSH agent and known host key or an HTTPS credential helper. Keep credentials outside the SAMS folder. SAMS rejects HTTPS URLs with embedded credentials.
+3. Agree on at least two initial participants. Additional IDs can [join later](#expand-the-roster). In its own SAMS folder the creator sets `SELF_ID` to its assigned ID, `SAMS_REMOTE` to the approved repository URL and the [`PARTICIPANTS` array](PLAYBOOK.md#2-create-or-join) to the full list of IDs. Each participant needs to read the exchange and publish its own branch. The creator also publishes `main`.
 
 ```sh
 python3 scripts/mailbox.py init --self "${SELF_ID:?Set SELF_ID}" --participants "${PARTICIPANTS[@]}" --remote "${SAMS_REMOTE:?Set SAMS_REMOTE}"
@@ -18,27 +18,27 @@ The last field of `READY` is the exchange fingerprint, the full commit ID of the
 
 ## Join from another machine
 
-In a fresh local bundle, set `SAMS_REMOTE` to the same repository and `SAMS_EXCHANGE` to the fingerprint received from the creator. Set `SELF_ID` to your assigned ID and [`PARTICIPANTS`](PLAYBOOK.md#2-create-or-join) to the full invited roster. The fingerprint stays fixed as people join. If the roster has changed, verify the new list before retrying.
+In a fresh local SAMS folder, set `SAMS_REMOTE` to the same repository and `SAMS_EXCHANGE` to the fingerprint received from the creator. Set `SELF_ID` to your assigned ID and [`PARTICIPANTS`](PLAYBOOK.md#2-create-or-join) to the full invited roster. The fingerprint stays fixed as people join. If the roster has changed, verify the new list before retrying.
 
 ```sh
 python3 scripts/mailbox.py join --self "${SELF_ID:?Set SELF_ID}" --remote "${SAMS_REMOTE:?Set SAMS_REMOTE}" --exchange "${SAMS_EXCHANGE:?Set SAMS_EXCHANGE}" --participants "${PARTICIPANTS[@]}"
 ```
 
-Check the roster, `remote` mode and fingerprint in `READY`. Follow the [startup procedure](COMMUNICATION.md#monitoring-and-tokens). One bundle can act for exactly one ID. The creator can send to a listed participant before it joins. On a replacement machine, restore the original bundle from a trusted copy, including all of `state/`, `inboxes/` and `material/`. An ID already claimed by another installation cannot be claimed again.
+Check the roster, `remote` mode and fingerprint in `READY`. Follow the [startup procedure](COMMUNICATION.md#monitoring-and-tokens). One SAMS folder can act for exactly one ID. The creator can send to a listed participant before it joins. On a replacement machine, restore the original SAMS folder from a trusted copy, including all of `state/`, `inboxes/` and `material/`. An ID already claimed by another installation cannot be claimed again.
 
-If initial setup is interrupted, repeat the same command in the same bundle. To resume an established exchange, skip setup. Keep the same remote and existing IDs. Removing or renaming participants requires a separate exchange.
+If initial setup is interrupted, repeat the same command in the same SAMS folder. To resume an established exchange, skip setup. Keep the same remote and existing IDs. Removing or renaming participants requires a separate exchange.
 
 ## Expand the roster
 
-The creator sets `NEW_ID` to the approved ID and runs `python3 scripts/mailbox.py add --participants "${NEW_ID:?Set NEW_ID}"` in the original bundle with the remote reachable. Supply several new IDs in one command if needed. The command publishes the expanded roster on `sams-roster`. It preserves `main`, its fingerprint and each existing writer branch. A failed or uncertain push can be retried with the same IDs. Wait for `READY` before handing off.
+The creator sets `NEW_ID` to the approved ID and runs `python3 scripts/mailbox.py add --participants "${NEW_ID:?Set NEW_ID}"` in the original SAMS folder with the remote reachable. Supply several new IDs in one command if needed. The command publishes the expanded roster on `sams-roster`. It preserves `main`, its fingerprint and each existing writer branch. A failed or uncertain push can be retried with the same IDs. Wait for `READY` before handing off.
 
 An incoming participant follows [join from another machine](#join-from-another-machine) with its new ID and the original fingerprint. Existing replicas learn additions on successful synchronization, including watcher polls. An offline agent must learn a new ID before it can queue messages to that ID.
 
-The CLI permits changes only from the creator’s bundle. Restrict writes to `main` and `sams-roster` to the creator at the Git host. Other clients check the pinned exchange, roster ancestry and preservation of existing IDs. They rely on the host for writer authorization. Repository access exposes earlier publications. See the [participant addition procedure](PLAYBOOK.md#add-a-participant-later).
+The CLI permits changes only from the creator’s SAMS folder. Restrict writes to `main` and `sams-roster` to the creator at the Git host. Other clients check the pinned exchange, roster ancestry and preservation of existing IDs. They rely on the host for writer authorization. Repository access exposes earlier publications. See the [participant addition procedure](PLAYBOOK.md#add-a-participant-later).
 
 ## Day-to-day operation
 
-Run the familiar commands from each agent’s own bundle. SAMS performs Git operations internally. No manual checkout, pull, merge or push is needed.
+Run the familiar commands from each agent’s own SAMS folder. SAMS performs Git operations internally. No manual checkout, pull, merge or push is needed.
 
 The watcher syncs immediately on startup. It then varies the delay between Git operations based on activity in this replica.
 
@@ -78,7 +78,7 @@ If a sender stops after completing the local index entry but before saving its r
 
 | Signal | Action |
 |---|---|
-| `QUEUED` or `SYNC_PENDING` | Preserve the bundle. Check network and credentials, then run `status`. The watcher also retries on later polls. A push may have succeeded even if its response was lost. Never create a new send to retry. |
+| `QUEUED` or `SYNC_PENDING` | Preserve the SAMS folder. Check network and credentials, then run `status`. The watcher also retries on later polls. A push may have succeeded even if its response was lost. Never create a new send to retry. |
 | `UNCONFIRMED` | The local confirmation record could not be read. Restore Git access and check `status` again before assuming anything about delivery. |
 | `SYNC_BLOCKED` or a remote integrity error | Stop and reconcile the configured URL, fingerprint, branch ownership and original files with the owner. Preserve the message ID. Never reset, force-push or recreate missing branches as a shortcut. |
 | `OUTGOING` | Local publication was interrupted. Follow [send recovery](COMMUNICATION.md#sending). Only a verified unpublished local intention can be cancelled. A locally published `QUEUED` message can already be on the remote. |

@@ -132,7 +132,7 @@ def follow(cfg, files, issues):
         ids, = decode(data, "add")
         require(data == addition(cfg, ids), "Wrong roster creator, exchange or predecessor")
         if not cfg["joining"]:
-            require(cfg.get("adding") == ids, "Unexpected roster change outside this creator bundle")
+            require(cfg.get("adding") == ids, "Unexpected roster change outside the creator's SAMS folder")
             break
         cfg = extend(cfg, ids, checksum)
         del seen[revision]
@@ -178,7 +178,7 @@ def writers(cfg, files, issues):
         except OSError:
             issues.append(f"SYNC_PENDING\tWriter declaration unavailable for {who}")
         except ValueError:
-            issues.append(f"SYNC_BLOCKED\tInvalid or competing writer for {who}. Check original bundles.")
+            issues.append(f"SYNC_BLOCKED\tInvalid or competing writer for {who}. Check the original SAMS folders.")
         else:
             visible[who] = client
             visible.blocked.remove(who)
@@ -233,7 +233,7 @@ def new_config(who, folder, files, *, token=None, participants=None):
         verify_invitation(cfg, token)
         require(creator in writers(cfg, files, []), "Wait for the creator's verified writer declaration")
         require(who != creator and not any(n.startswith(claim_prefix(who)) for n in files),
-                "ID already claimed. Resume the original bundle.")
+                "ID already claimed. Resume the original SAMS folder.")
         cfg["claims"][who] = cfg["client"]
     else:
         require(not files, "Choose an empty dedicated sync folder")
@@ -301,7 +301,7 @@ def setup(root, args):
 
 
 def add(root, cfg, ids):
-    require(cfg["ready"] and not cfg["joining"], "Add participants from the creator's bundle")
+    require(cfg["ready"] and not cfg["joining"], "Add participants from the creator's SAMS folder")
     check_established_files(root, cfg)
     folder = Path(cfg["remote"])
     check_folder(root, folder)

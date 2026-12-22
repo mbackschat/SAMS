@@ -48,14 +48,14 @@ def archived(store, sender, key, name):
         member = str(relative(record["member"]))
         with archive.open("rb") as source:
             require(stream_digest(source) == record["archiveSha256"], "Archive digest mismatch")
-            with zipfile.ZipFile(source) as bundle:
-                matches = [z for z in bundle.infolist() if z.filename == member]
+            with zipfile.ZipFile(source) as zip_file:
+                matches = [z for z in zip_file.infolist() if z.filename == member]
                 require(len(matches) == 1, "Missing or ambiguous member")
                 info = matches[0]
                 require(info.orig_filename == member and not info.is_dir()
                         and stat.S_IFMT(info.external_attr >> 16) in (0, stat.S_IFREG),
                         "Unsafe archive member")
-                with bundle.open(info) as payload:
+                with zip_file.open(info) as payload:
                     actual = stream_digest(payload)
                 require(actual == record["sha256"], "Member digest mismatch")
         return actual, f"{record['archive']}#{member}"

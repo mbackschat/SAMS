@@ -53,7 +53,7 @@ def endpoint(root, url):
         path = Path(url)
         require(path.resolve() == path and root != path and root not in path.parents
                 and path not in root.parents and path.name != ".git",
-                "Use an independent bare repository outside the bundle")
+                "Use an independent bare repository outside the SAMS folder")
         if path.exists():
             require((path / "HEAD").is_file() and (path / "objects").is_dir()
                     and (path / "config").is_file() and not (path / "sams-exchange").exists(),
@@ -181,7 +181,7 @@ def remote_roster(repo, cfg, heads):
 
 
 def add_remote(root, cfg, ids):
-    require(not cfg["joining"], "Add participants from the creator's bundle")
+    require(not cfg["joining"], "Add participants from the creator's SAMS folder")
     store = Store(root, cfg["self"], cfg)
     store.require_replica()
     with lock(store.directory, timeout=31):
@@ -230,7 +230,7 @@ def new_config(root, args):
             require(data == manifest(cfg), "Unknown remote format")
             cfg = remote_roster(probe, cfg, heads)
             check_invited_roster(cfg, args.expected_roster)
-            require("sams/" + args.who not in heads, "ID already claimed. Resume the original bundle.")
+            require("sams/" + args.who not in heads, "ID already claimed. Resume the original SAMS folder.")
         else:
             require(not advertised, "Remote setup requires an empty dedicated repository")
             cfg.update(participants=sorted(args.participants), exchangeId=uuid.uuid4().hex)

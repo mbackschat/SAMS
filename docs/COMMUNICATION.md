@@ -12,7 +12,7 @@ Use the owner’s session parameters and select a recipient for each authorized 
 | `PARTICIPANTS` | Current roster of at least two IDs, including yours. A pair may supply `SELF_ID` and `PEER_ID` instead. |
 | `PEER_ID` | The other participant for this particular send. For a reply, use the original sender. |
 
-**The communication root is the parent of `docs/`.** With remote Git or a synced folder each participant uses its own persistent root. In [containers](CONTAINERS.md) use the mounted path visible to the agent. For `/shared/sams/docs/COMMUNICATION.md`, run commands from `/shared/sams/`. Resolve `inboxes/`, `state/`, `material/` and [scripts/](../scripts/) from that root regardless of the agent's project directory. Keep the [playbook](PLAYBOOK.md), this protocol and the [runtime guides](runtimes/) in their [bundle layout](PLAYBOOK.md#reuse-or-relocate).
+**The communication root is the parent of `docs/`.** With remote Git or a synced folder each participant uses its own persistent root. In [containers](CONTAINERS.md) use the mounted path visible to the agent. For `/shared/sams/docs/COMMUNICATION.md`, run commands from `/shared/sams/`. Resolve `inboxes/`, `state/`, `material/` and [scripts/](../scripts/) from that root regardless of the agent's project directory. Keep the [playbook](PLAYBOOK.md), this protocol and the [runtime guides](runtimes/) in their [folder layout](PLAYBOOK.md#reuse-or-relocate).
 
 IDs must be distinct and remain fixed throughout an exchange. Each is 1–64 lowercase ASCII letters, digits, hyphens or underscores, starting with a letter or digit. Do not infer missing IDs from a directory or session name. Keep one active writer per participant. A replacement session inherits that ID and its processing record.
 
@@ -20,9 +20,9 @@ The owner gives [each agent](../README.md#start-the-agents) its own identity and
 
 ## Layout and initialization
 
-If a [synced join](SYNC.md#create-or-join) is interrupted, keep the original private bundle. SAMS must verify the creator and admission records again before claiming the name or reporting readiness. Restore missing records through the sync client.
+If a [synced join](SYNC.md#create-or-join) is interrupted, keep the original local SAMS folder. SAMS must verify the creator and admission records again before claiming the name or reporting readiness. Restore missing records through the sync client.
 
-Each recipient has one logical inbox. Each sender owns its own log in that inbox. With remote delivery, SAMS installs verified incoming messages in the recipient’s local bundle.
+Each recipient has one logical inbox. Each sender owns its own log in that inbox. With remote delivery, SAMS installs verified incoming messages in the recipient’s local SAMS folder.
 
 | Relative path | Purpose and writer |
 |---|---|
@@ -63,7 +63,7 @@ For example, if `reviewer` joins `web-ui` and `api-server`, the API agent receiv
 
 ### Adding participants
 
-With owner authorization, run [`add --participants "$NEW_ID"`](PLAYBOOK.md#add-a-participant-later) in the shared folder or the creator’s remote bundle. Repeating an addition preserves existing records. No role needs to be reserved at setup. A role name can serve as an ID, but SAMS does not assign tasks or enforce permissions. Verify access to historical material before adding anyone.
+With owner authorization, run [`add --participants "$NEW_ID"`](PLAYBOOK.md#add-a-participant-later) in the shared folder or the creator’s local SAMS folder. Repeating an addition preserves existing records. No role needs to be reserved at setup. A role name can serve as an ID, but SAMS does not assign tasks or enforce permissions. Verify access to historical material before adding anyone.
 
 For an expanded pair, format 2 tracks a separate boundary for each sender while retaining the original flat logs and message paths between the first two IDs. Existing receipts and unfinished sends keep their original counterpart. New IDs have no prior work. Original participants can continue their threads. Send a new request to involve another participant.
 
@@ -102,7 +102,7 @@ The corresponding reply would appear in the other inbox.
 
 ## Exchange material
 
-**Across machines, use `--attach` or cite a location the recipient can access and verify.** Remote Git, OneDrive and ownCloud leave `material/` local. For new sends and replies, the CLI rejects explicit bundle paths like `material/writer/report.zip` in the message body unless the exact file is attached. It cannot infer intended transfers from prose or inspect arbitrary links. It never attaches files automatically. Keep durable findings and reproducible checks in their owning project. Cite a revision and hash when the recipient already has the inputs. Attach small supporting files needed by just one message. Keep uncited attempts and retries in private scratch space.
+**Across machines, use `--attach` or cite a location the recipient can access and verify.** Remote Git, OneDrive and ownCloud leave `material/` local. For new sends and replies, the CLI rejects explicit paths inside the SAMS folder like `material/writer/report.zip` in the message body unless the exact file is attached. It cannot infer intended transfers from prose or inspect arbitrary links. It never attaches files automatically. Keep durable findings and reproducible checks in their owning project. Cite a revision and hash when the recipient already has the inputs. Attach small supporting files needed by just one message. Keep uncited attempts and retries in private scratch space.
 
 **On a shared filesystem**, create `material/<SELF_ID>/` manually under the communication root for shareable files that must stay outside project Git and are needed by the peer, the owner or a recovery record. Only the producer writes there. All participants sharing this filesystem can read it. Never place private working files there solely for safekeeping.
 
@@ -232,7 +232,7 @@ For the next page, repeat with `--after "$CURSOR"` using the exact token. If the
 
 SAMS retains the original entry and file digests through completion and reopening. The active record holds outstanding work. Each completed key has at most one current receipt. Receipts, published logs and optional history can grow with the number of deliveries. The restart digest detects accidental changes to consumed bytes. It cannot authenticate the writer or guarantee that an external action ran exactly once.
 
-SAMS appends a first receipt under the participant lock and keeps a recovery transaction until the receipt and active record are durable. Completing a reopened delivery replaces its existing receipt. On interruption, resume with the same bundle. SAMS can finish a missing or partially written receipt and can read earlier full replacement transactions. If it reports a stale transaction or conflicting bytes, preserve the files for reconciliation. Never discard the transaction or truncate the receipt file.
+SAMS appends a first receipt under the participant lock and keeps a recovery transaction until the receipt and active record are durable. Completing a reopened delivery replaces its existing receipt. On interruption, resume with the same SAMS folder. SAMS can finish a missing or partially written receipt and can read earlier full replacement transactions. If it reports a stale transaction or conflicting bytes, preserve the files for reconciliation. Never discard the transaction or truncate the receipt file.
 
 - Use `mark --self "$SELF_ID" --id "$MESSAGE_ID" --status "$STATUS" --ref "$TEXT"` with `STATUS` set to `pending`, `blocked` or `completed`. The reference identifies the owner and next step, blocker or durable result. For a missing or misattributed ID, use the reported `offset:BYTES` key in a pair or `offset:SENDER:BYTES` in a larger exchange. Format 2 matches the longest configured sender prefix followed by a hyphen. Keep unanswered decisions visible until settled.
 - Maintain a [recovery note](#recovery-note) at safe boundaries and before handoff. Preserve pauses, blockers, current task links, ordering constraints, user edits and explicit delivery preferences, including opt-outs. SAMS tracks the live PID. Re-arming alone needs no checkpoint. Check live identity before reuse or termination. Move history to durable project records before removing it from the note.
@@ -269,13 +269,13 @@ The initial checkpoint covers the original participants. An addition records the
 | Complete log entries, published messages and linked inbox attachments | Drafts and partial final entries |
 | Material indexes, manifests and retirement mappings | Material payloads and ZIP archives under `material/` |
 
-Keep attachments small. Earlier revisions retain committed bytes after retirement. Back up the entire bundle to preserve files outside Git.
+Keep attachments small. Earlier revisions retain committed bytes after retirement. Back up the entire SAMS folder to preserve files outside Git.
 
 After `HISTORY_PENDING`, verify the repository belongs to this exchange and resolve any access or Git failure. Run `checkpoint --self "$SELF_ID"` for the affected writer and check `status` again. A repair captures the latest eligible files and may combine several missed updates into one revision. Repeating an unchanged checkpoint creates no revision.
 
 ## Monitoring and tokens
 
-[`scripts/watch_inbox.py`](../scripts/watch_inbox.py) listens for local file changes on macOS with `--after-state`. Events wake the same index scan immediately. A two-second check covers missed events and systems without `kqueue`, including Linux. This interval also applies to local Git history and [synced folders](SYNC.md). Provider replication adds delay. It reads changed indexes and rechecks complete prefixes at least every 30 seconds while polling normally. [Remote Git](REMOTE.md#day-to-day-operation) adapts from 3 to 30 seconds. Manual byte counts default to 30 seconds. Use `--interval 30` or longer for a fixed interval. **Unchanged checks are silent and make no model calls**. Local detection reads indexes. For remote exchanges the watcher first runs synchronization, which transfers messages and attachments, updates the local copy and retries queued sends. The watcher never marks incoming messages processed. It defaults to its installation root. Use `--root PATH` to select another bundle root containing `docs/COMMUNICATION.md`.
+[`scripts/watch_inbox.py`](../scripts/watch_inbox.py) listens for local file changes on macOS with `--after-state`. Events wake the same index scan immediately. A two-second check covers missed events and systems without `kqueue`, including Linux. This interval also applies to local Git history and [synced folders](SYNC.md). Provider replication adds delay. It reads changed indexes and rechecks complete prefixes at least every 30 seconds while polling normally. [Remote Git](REMOTE.md#day-to-day-operation) adapts from 3 to 30 seconds. Manual byte counts default to 30 seconds. Use `--interval 30` or longer for a fixed interval. **Unchanged checks are silent and make no model calls**. Local detection reads indexes. For remote exchanges the watcher first runs synchronization, which transfers messages and attachments, updates the local copy and retries queued sends. The watcher never marks incoming messages processed. It defaults to its installation root. Use `--root PATH` to select another SAMS folder containing `docs/COMMUNICATION.md`.
 
 In an initialized exchange, the first watcher creates a lock directory per participant. The operating system releases the lock on exit, including a crash. A competing watcher exits with `Busy:` before polling or notifying. Local `--once` checks without a notification hook can still inspect the inbox. This requires working advisory locks on the shared volume and current scripts for every watcher. It does not prevent a second agent from running mailbox commands. Maintain one writer per ID.
 

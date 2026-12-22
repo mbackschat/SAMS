@@ -54,7 +54,7 @@ def diagnose(root, args):
     anchor = None
     directories = [root]
     if safe(root / "state/exchange/config.json").exists():
-        require(args.sync_folder is None, "Use doctor without --sync-folder for an established bundle")
+        require(args.sync_folder is None, "Use doctor without --sync-folder for an existing SAMS folder")
         cfg = configuration(root)
         store = Store(root, args.who, cfg)
         directories = [root / "state", store.directory]
@@ -69,18 +69,18 @@ def diagnose(root, args):
             require(args.remote is None or args.remote == cfg["remote"], "Use the configured remote")
             anchor = cfg.get("anchor")
             require(isinstance(anchor, str) and re.fullmatch("[0-9a-f]{40}", anchor),
-                    "Invalid exchange fingerprint. Verify the original bundle.")
+                    "Invalid exchange fingerprint. Verify the original SAMS folder.")
             repo = Transport(root, cfg["remote"])
             repo.verify(store.exchange_id.encode())
             directories.extend([repo.repo / "objects", repo.repo / "refs"])
         else:
-            require(args.remote is None, "This bundle uses local storage")
+            require(args.remote is None, "This conversation uses local storage")
     elif (root / "state").exists() or (root / "inboxes").exists():
-        raise ValueError("Missing established configuration. Check the original bundle before retrying setup.")
+        raise ValueError("Missing established configuration. Check the original SAMS folder before retrying setup.")
     elif args.remote is not None:
         repo = Transport(root, args.remote)
 
-    checks = [("BUNDLE", directories, "temporary write")]
+    checks = [("SAMS_FOLDER", directories, "temporary write")]
     if args.sync_folder is not None:
         trial = args.sync_folder.expanduser().absolute()
         try:
@@ -92,13 +92,13 @@ def diagnose(root, args):
     if args.test_dir is not None:
         trial = args.test_dir.expanduser().absolute()
         require(trial != root and root not in trial.parents and trial not in root.parents,
-                "Choose a separate test directory outside the SAMS bundle")
+                "Choose a separate test directory outside the SAMS folder")
         checks.append(("TEST_DIR", [trial], "temporary write"))
     failed = False
     for label, paths, success in checks:
         try:
             for path in paths:
-                if label == "BUNDLE":
+                if label == "SAMS_FOLDER":
                     write_probe(path)
                 else:
                     bounded_probe(path, write_probe)
@@ -109,7 +109,7 @@ def diagnose(root, args):
                 action = "Check provider status and offline availability before retrying."
             elif denied(error):
                 target = {
-                    "BUNDLE": f"whole bundle: {root}",
+                    "SAMS_FOLDER": f"SAMS folder: {root}",
                     "SYNC_FOLDER": f"synced folder: {path}",
                     "TEST_DIR": f"test folder: {path}",
                 }[label]

@@ -92,7 +92,7 @@ def inspect_payload(store, sender, mid, folder, files):
 
 
 def audit(root, who):
-    stage, remedy = "IDENTITY", "Verify the existing bundle, assigned name and completed setup."
+    stage, remedy = "IDENTITY", "Verify the existing SAMS folder, assigned name and completed setup."
     try:
         cfg = configuration(root)
         store = Store(root, who, cfg)

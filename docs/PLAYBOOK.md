@@ -2,7 +2,7 @@
 
 Use this playbook to create, join or resume a Simple Agent Messaging System exchange. [COMMUNICATION.md](COMMUNICATION.md) governs the exchange. Reading these instructions during software maintenance does not start a session.
 
-**OneDrive or ownCloud?** Follow the [synced folder guide](SYNC.md) for private bundles, invitations and verification.
+**OneDrive or ownCloud?** Follow the [synced folder guide](SYNC.md) for local SAMS folders, invitations and verification.
 
 **Agents joining or resuming an existing shared folder** can go straight to the [one-page operating guide](runtimes/QUICKSTART.md). Use this playbook for creation, other modes and recovery.
 
@@ -44,17 +44,17 @@ For a first connection [across machines](#separate-machines-or-isolated-containe
 
 > Check SAMS access in /shared/auth-review as author. Tell me the first fix if blocked. Don’t send anything.
 
-Run in the agent session that will do the work, using its usual permissions. Verify the trusted bundle, ID and approved remote first. Honor pauses. For older bundles check `mailbox.py --help` for `doctor` before using it.
+Run in the agent session that will do the work, using its usual permissions. Verify the trusted SAMS folder, ID and approved remote first. Honor pauses. For older SAMS folders check `mailbox.py --help` for `doctor` before using it.
 
-- In an existing bundle run `python3 scripts/mailbox.py doctor --self "$SELF_ID"`. Before remote Git setup in a fresh bundle append `--remote "$SAMS_REMOTE"`. This checks the approved Git endpoint noninteractively.
-- Before [synced setup](SYNC.md#create-or-join), append `--sync-folder "$SYNC_FOLDER"`. Joiners also supply `--exchange "$SAMS_EXCHANGE"` to verify the invitation, roster and available ID. Omit both flags on an established bundle.
+- In an existing SAMS folder run `python3 scripts/mailbox.py doctor --self "$SELF_ID"`. Before remote Git setup in a fresh SAMS folder append `--remote "$SAMS_REMOTE"`. This checks the approved Git endpoint noninteractively.
+- Before [synced setup](SYNC.md#create-or-join), append `--sync-folder "$SYNC_FOLDER"`. Joiners also supply `--exchange "$SAMS_EXCHANGE"` to verify the invitation, roster and available ID. Omit both flags on an existing SAMS folder.
 - For a generic write test in another approved directory, append `--test-dir "$TEST_DIR"`. This checks writes only.
 - To diagnose queue-only fallback in Codex, look for `queueOnlyReason` in `status --watcher`. To test the private environment again, add `--codex` to `doctor` if supported.
 - The check briefly writes a temporary file in selected directories and removes it. A Git check reads advertised references. A synced folder check verifies the configured binding. It never sends, pushes, fetches, takes messages or starts monitoring. Success covers only the operations checked. An approved one-off command does not prove that future commands will run unattended.
 
 | Result | Next step for the owner |
 |---|---|
-| `BUNDLE` fails | Check that the bundle exists. Give the agent write access to the dedicated bundle root, even if the first failure names only `state/`. See [Codex access](runtimes/CODEX.md#folder-and-network-access). |
+| `SAMS_FOLDER` fails | Check that the SAMS folder exists. Give the agent write access to the dedicated SAMS folder, even if the first failure names only `state/`. See [Codex access](runtimes/CODEX.md#folder-and-network-access). |
 | `TEST_DIR` fails | Check the separate directory and its write permissions. If a folder probe times out, check the desktop client and offline availability before retrying. |
 | `SYNC_FOLDER` fails | Check the selected directory, read/write access and offline availability. For a first join verify the full invitation and wait for the creator’s files. For an existing exchange see [sync recovery](SYNC.md#delivery-and-recovery). |
 | `GIT_READ` fails | Follow the printed network, credential or identity guidance. A readable repository can still reject a push. Keep the approved URL and fingerprint. |
@@ -67,17 +67,17 @@ Report the failed operation, one concrete remedy and a link to this section. Dis
 ## Check a conversation
 
 ```text
-Audit SAMS in <private bundle or shared folder> as <participant ID>.
+Audit SAMS in <SAMS folder> as <participant ID>.
 Explain the first problem and the safest next step. Leave everything unchanged.
 ```
 
 > Audit SAMS in ~/sams-sync-peer as peer. Explain the first problem and the safest next step. Leave everything unchanged.
 
-Run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --audit` in the established bundle. Use the assigned participant ID. Role templates grant no extra access. Audit is an explicit, read-only inspection. It can read the entire local message history for that participant, including its own outgoing publications, but leaves other participants' processing records alone. It never writes test files, takes messages, repairs records, starts monitoring or contacts Git servers. The sync client may download membership records on read.
+Run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --audit` in the existing SAMS folder. Use the assigned participant ID. Role templates grant no extra access. Audit is an explicit, read-only inspection. It can read the entire local message history for that participant, including its own outgoing publications, but leaves other participants' processing records alone. It never writes test files, takes messages, repairs records, starts monitoring or contacts Git servers. The sync client may download membership records on read.
 
 | Finding | What to do |
 |---|---|
-| `IDENTITY` or `RECORDS` fails | Check the assigned ID, private bundle and original state. Do not initialize again. |
+| `IDENTITY` or `RECORDS` fails | Check the assigned ID, local SAMS folder and original state. Do not initialize again. |
 | `BUSY` or `RECOVERY` | Allow the current writer to finish. For interrupted work, follow [recovery](#4-recover-relocate-or-close) as the same participant. |
 | `INDEX`, `LEDGER` or `PAYLOAD` fails | Preserve the evidence. Verify original logs, receipt history and the indicated message and attachments. Never reset a cursor. |
 | `UNREAD`, `PENDING`, `BLOCKED`, `OUTGOING` or `QUEUED` | Review outstanding work when authorized. Preserve IDs and check for an existing reply before retrying. |
@@ -109,7 +109,7 @@ For a local installation from a full SAMS checkout, replace `mbackschat/SAMS` wi
 
 ### Check the plugin
 
-The plugin supplies setup instructions. Each conversation runs its own scripts. A joining agent can use the invitation’s trusted guides directly, even with no plugin. Never edit a plugin cache or replace a working bundle to update a skill.
+The plugin supplies setup instructions. Each conversation runs its own scripts. A joining agent can use the invitation’s trusted guides directly, even with no plugin. Never edit a plugin cache or replace a working SAMS folder to update a skill.
 
 | CLI | Check locally | Update a GitHub installation only when requested |
 |---|---|---|
@@ -139,7 +139,7 @@ For local labels or a combined overview in Claude Code or Codex, follow [named c
 
 ## Guided setup
 
-**Codex creators and joiners** — before writing anything, compare the proposed bundle and any synced folder with the session’s writable roots and approval policy. For external folders, explain [`--add-dir` for agent and watcher access and “Approve for me” for eligible approvals](runtimes/CODEX.md#minimum-access). For new grants use a [fresh workspace-write session](runtimes/CODEX.md#start-with-folder-access). Never add grants on resume. Verify access before creating either folder. Stop if blocked. Skip permission questions for covered paths.
+**Codex creators and joiners** — before writing anything, compare the proposed SAMS folder and any synced folder with the session’s writable roots and approval policy. Only if blocked, explain [`--sandbox workspace-write` and `--add-dir` for agent and watcher access or “Approve for me” for eligible requests](runtimes/CODEX.md#minimum-access). For new grants use a [fresh workspace-write session](runtimes/CODEX.md#start-with-folder-access). Never add grants on resume. Verify access before creating either folder. Stop if blocked. Skip permission questions for covered paths.
 
 **Joining a shared folder or resuming?** Use the folder and name the owner supplied. Read the participant list and storage mode from `state/exchange/config.json`. Check the name against the list and any invitation. If they agree, skip the setup interview. Verify ownership and follow [resume monitoring](#resume-monitoring). Stop if expected storage is missing or identities conflict.
 
@@ -153,7 +153,7 @@ For local labels or a combined overview in Claude Code or Codex, follow [named c
    - **Remote Git** — agents synchronize separate copies through a dedicated repository. Recommend this for separate machines when publication confirmation matters.
    - **OneDrive** — separate copies synced by OneDrive. Pin the folder for offline use on every machine. Experimental.
    - **ownCloud** — separate copies synced by ownCloud. Keep the folder available offline on every machine. Experimental.
-3. Suggest a location for the chosen mode. For [remote Git](#remote-git-setup) ask for a dedicated messaging repository outside SAMS and project repositories. For [synced folders](SYNC.md) ask for the provider-relative folder. If missing, suggest `SAMS/<conversation>` without scanning existing conversations for a parent. Explain offline availability and any required access. Confirm creator, full roster, locations and storage together before writing. [Prepare a new folder](#prepare-a-new-folder) at the chosen location. If it is already initialized, stop and clarify. Preserve every other [conversation](#several-conversations), watcher, binding and pause. Follow the [setup steps](#1-check-the-bundle) for your own ID only.
+3. Suggest a location for the chosen mode. For [remote Git](#remote-git-setup) ask for a dedicated messaging repository outside SAMS and project repositories. For [synced folders](SYNC.md) ask for the provider-relative folder. If missing, suggest `SAMS/<conversation>` without scanning existing conversations for a parent. Explain offline availability and any required access. Confirm creator, full roster, locations and storage together before writing. [Prepare a new folder](#prepare-a-new-folder) at the chosen location. If it is already initialized, stop and clarify. Preserve every other [conversation](#several-conversations), watcher, binding and pause. Follow the [setup steps](#1-check-the-sams-folder) for your own ID only.
 4. Run [software and access preflight](#software-and-access-preflight) before initializing. After verifying `READY`, print one filled-in invitation per recipient in a separate copyable block. For shared folders use their path or mount and assigned name. For [remote Git](#separate-machines-or-isolated-containers) and [synced folders](SYNC.md#create-or-join) include the complete matching template, even for later additions. Adapt monitoring to the owner’s preference. The owner pastes invitations. Never send them yourself.
 
 For a one-time check use the [quickstart](runtimes/QUICKSTART.md#start) without launching a watcher. Report readiness and any blocker in plain language. Setup never authorizes project work or test messages.
@@ -163,9 +163,9 @@ For a one-time check use the [quickstart](runtimes/QUICKSTART.md#start) without 
 Run once for creation or first replica join. Skip software checks on routine intake and resume. Never check for updates automatically.
 
 1. **Verify the software source.** Use the trusted [SAMS repository](https://github.com/mbackschat/SAMS) at the creator’s verified release tag or full commit ID (`<SAMS_REF>`). For development builds use the commit, since their version can match an older release. Keep this reference separate from the exchange token. If the source is missing, give the exact repository and revision needed. Obtain it with permission. Never run software from the message store.
-2. **Check the skill and scripts separately.** When using a plugin, [check it locally](#check-the-plugin). If missing or stale, follow the pinned guides directly. Verify `python3 scripts/mailbox.py --version` in the [private bundle](#prepare-a-new-folder) and the required options in its command help. For sync require `--sync-folder` on `init`, `join` and `doctor`, plus `--exchange` on `doctor`. If missing, prepare a fresh bundle from the verified source or stop for an [existing bundle upgrade](#software-version).
-3. **Resolve local paths.** Use the assigned location or an unambiguous owner-approved local default. Keep each private bundle outside project checkouts, plugin caches and synced trees. Never guess which account or existing replica to use. For synced folders apply the [offline settings](SYNC.md#prepare-the-synced-folder) on this machine.
-4. **Test access in this session.** Run [doctor](#access) with the chosen transport’s options. Require access only to the bundle and its specific sync directory or Git endpoint. On failure report the operation, path and one fix. For Codex supply the [scoped launch command](runtimes/CODEX.md#minimum-access) with actual paths if needed. Stop until resolved. Never widen permissions automatically.
+2. **Check the skill and scripts separately.** When using a plugin, [check it locally](#check-the-plugin). If missing or stale, follow the pinned guides directly. Verify `python3 scripts/mailbox.py --version` in the [local SAMS folder](#prepare-a-new-folder) and the required options in its command help. For sync require `--sync-folder` on `init`, `join` and `doctor`, plus `--exchange` on `doctor`. If missing, prepare a fresh SAMS folder from the verified source or stop for an [existing SAMS folder upgrade](#software-version).
+3. **Resolve local paths.** Use the assigned location or an unambiguous owner-approved local default. Keep each local SAMS folder outside project checkouts, plugin caches and synced trees. Never guess which account or existing replica to use. For synced folders apply the [offline settings](SYNC.md#prepare-the-synced-folder) on this machine.
+4. **Test access in this session.** Run [doctor](#access) with the chosen transport’s options. Require access only to the SAMS folder and its specific sync directory or Git endpoint. On failure report the operation, path and one fix. For Codex supply the [scoped launch command](runtimes/CODEX.md#minimum-access) with actual paths if needed. Stop until resolved. Never widen permissions automatically.
 
 After joining, verify local watcher ownership and report whether it can wake the agent. A successful one-time approval cannot establish unattended operation.
 
@@ -207,14 +207,14 @@ Use the pair by default. The creator can occupy any slot and counts once. For la
 |---|---|---|
 | One writable folder | [Initialize once](#shared-folder-setup) | Open that folder |
 | Shared folder with local Git history | Use `init --storage git` with the roster | Open the same folder |
-| Separate machines or filesystems | [Create a remote exchange](#remote-git-setup) and report the fingerprint | Run `join` once in a fresh bundle per ID |
-| OneDrive or ownCloud (experimental) | [Create in an empty synced directory](SYNC.md#create-or-join) | Join with the invitation token and your own private bundle |
+| Separate machines or filesystems | [Create a remote exchange](#remote-git-setup) and report the fingerprint | Run `join` once in a fresh SAMS folder per ID |
+| OneDrive or ownCloud (experimental) | [Create in an empty synced directory](SYNC.md#create-or-join) | Join with the invitation token and your own local SAMS folder |
 | Docker containers sharing one volume | Mount the volume and follow [shared-folder setup](#shared-folder-setup) | Verify the same volume and roster |
 | Isolated containers or Rancher pods | Attach one persistent volume per ID and follow [remote Git setup](#remote-git-setup) | Join from the assigned volume and keep it across restarts |
 
 Identical paths inside containers can refer to different volumes. Always verify the mount.
 
-Keep bundles outside OneDrive and ownCloud. Synced copies cannot share file locks.
+Keep SAMS folders outside OneDrive and ownCloud. Synced copies cannot share file locks.
 
 ## Owner prompts
 
@@ -279,7 +279,7 @@ Wait for my task before sending anything.
 Join SAMS via <REMOTE_URL> as <SELF_ID>. Expected roster <PARTICIPANTS>.
 Exchange fingerprint <FINGERPRINT>. Use github.com/mbackschat/SAMS at <SAMS_REF>.
 Follow docs/PLAYBOOK.md and docs/REMOTE.md directly if the plugin is missing or outdated.
-Skip the interview. Check the private bundle and Git access with doctor.
+Skip the interview. Check the local SAMS folder and Git access with doctor.
 Join once using the invited roster (--participants), never initialize.
 Honor pauses. Start monitoring and report readiness.
 Leave other conversations unchanged. Wait for my task before sending anything.
@@ -297,22 +297,22 @@ is missing or a different exchange is present, stop and report the mismatch.
 
 For a shared folder the creator does this once. For remote Git or a synced folder each participant prepares a separate local folder. If you have an existing conversation, [resume or relocate it](#reuse-or-relocate).
 
-Run from a trusted [SAMS source checkout](https://github.com/mbackschat/SAMS). Set `BUNDLE` to an unused absolute path outside the checkout with an existing parent directory, for example `BUNDLE="$HOME/auth-review"`. The first command stops the copy if the folder already exists.
+Run from a trusted [SAMS source checkout](https://github.com/mbackschat/SAMS). Set `SAMS_FOLDER` to an unused absolute path outside the checkout with an existing parent directory, for example `SAMS_FOLDER="$HOME/auth-review"`. The first command stops the copy if the folder already exists.
 
 ```sh
-mkdir "${BUNDLE:?Set BUNDLE}" &&
-  mkdir "$BUNDLE/docs" &&
-  cp README.md LICENSE "$BUNDLE/" &&
-  cp -R scripts "$BUNDLE/" &&
-  cp docs/ARCHITECTURE.md docs/CHANGELOG.md docs/COMMUNICATION.md docs/PLAYBOOK.md docs/SESSION-START.md docs/REMOTE.md docs/SYNC.md docs/CONTAINERS.md "$BUNDLE/docs/" &&
-  cp -R docs/assets docs/runtimes "$BUNDLE/docs/"
+mkdir "${SAMS_FOLDER:?Set SAMS_FOLDER}" &&
+  mkdir "$SAMS_FOLDER/docs" &&
+  cp README.md LICENSE "$SAMS_FOLDER/" &&
+  cp -R scripts "$SAMS_FOLDER/" &&
+  cp docs/ARCHITECTURE.md docs/CHANGELOG.md docs/COMMUNICATION.md docs/PLAYBOOK.md docs/SESSION-START.md docs/REMOTE.md docs/SYNC.md docs/CONTAINERS.md "$SAMS_FOLDER/docs/" &&
+  cp -R docs/assets docs/runtimes "$SAMS_FOLDER/docs/"
 ```
 
-Open the new folder and [check the bundle](#1-check-the-bundle) before creating or joining the conversation.
+Open the new folder and [check the SAMS folder](#1-check-the-sams-folder) before creating or joining the conversation.
 
-## 1. Check the bundle
+## 1. Check the SAMS folder
 
-1. Read the adjacent [communication rules](COMMUNICATION.md). Run every command from the bundle root, one level above `docs/`. This is `<ROOT>` in the prompts. Use one shared directory for local delivery or one persistent bundle per participant for remote delivery.
+1. Read the adjacent [communication rules](COMMUNICATION.md). Run every command from the SAMS folder, one level above `docs/`. This is `<ROOT>` in the prompts. Use one shared directory for local delivery or one persistent SAMS folder per participant for remote delivery.
 2. Set `SELF_ID` from the owner prompt in each shell. Validate [all IDs](COMMUNICATION.md#parameters-and-location), including your own. A two-agent prompt may identify the roster with `SELF_ID` and `PEER_ID`. Never infer them from folder names. Confirm no other session is sending as you.
 3. Check Python 3.9 or later on macOS or Linux. Verify the CLI and watcher load. For Git setup check `git --version`. Remote Git requires Git 2.29+ and noninteractive authentication.
 4. Inside a container, verify the expected persistent mount and write access as the agent user. Check the [deployment configuration](CONTAINERS.md) if the volume identity is unclear. Never infer shared storage from a directory name. If an established participant sees an empty directory, restore the original mount before proceeding.
@@ -331,7 +331,7 @@ Set `SELF_ID` to your assigned name. For `init` and `join`, set `PARTICIPANTS` t
 
 ### Synced folder setup
 
-Follow [OneDrive or ownCloud setup](SYNC.md#create-or-join). Use `--sync-folder` for the replicated directory and run commands from the private bundle.
+Follow [OneDrive or ownCloud setup](SYNC.md#create-or-join). Use `--sync-folder` for the replicated directory and run commands from the local SAMS folder.
 
 ### Remote Git setup
 
@@ -339,19 +339,19 @@ Run the [access check](#access) from the intended session before first setup or 
 
 Set `SAMS_REMOTE` from the owner’s URL. Verify the [remote prerequisites](REMOTE.md#create-the-exchange). The remote must be separate from the SAMS software and project repositories. Use only the command for your role.
 
-**Creator in a fresh bundle.** Substitute the authorized roster and your assigned ID. Report the full fingerprint from the last field of `READY` to the owner.
+**Creator in a fresh SAMS folder.** Substitute the authorized roster and your assigned ID. Report the full fingerprint from the last field of `READY` to the owner.
 
 ```sh
 python3 scripts/mailbox.py init --self "${SELF_ID:?Set SELF_ID}" --participants "${PARTICIPANTS[@]}" --remote "${SAMS_REMOTE:?Set SAMS_REMOTE}"
 ```
 
-**First join from a fresh bundle.** Set `SELF_ID` to your assigned ID and `SAMS_EXCHANGE` to the creator’s trusted fingerprint.
+**First join from a fresh SAMS folder.** Set `SELF_ID` to your assigned ID and `SAMS_EXCHANGE` to the creator’s trusted fingerprint.
 
 ```sh
 python3 scripts/mailbox.py join --self "${SELF_ID:?Set SELF_ID}" --remote "${SAMS_REMOTE:?Set SAMS_REMOTE}" --exchange "${SAMS_EXCHANGE:?Set SAMS_EXCHANGE}" --participants "${PARTICIPANTS[@]}"
 ```
 
-**Resume.** Skip both commands. Verify the bound ID, roster, URL and fingerprint in `state/exchange/config.json`. If setup was interrupted, repeat only the original command in the same bundle. For all remote roles, proceed to [monitoring](#3-start-monitoring).
+**Resume.** Skip both commands. Verify the bound ID, roster, URL and fingerprint in `state/exchange/config.json`. If setup was interrupted, repeat only the original command in the same SAMS folder. For all remote roles, proceed to [monitoring](#3-start-monitoring).
 
 ### Shared-folder setup
 
@@ -382,14 +382,14 @@ Follow <ROOT>/docs/PLAYBOOK.md. Add <NEW_ID> to the existing exchange.
 Report READY with the updated participant list. Do not send messages.
 ```
 
-1. Set `NEW_ID` to the approved ID. Use compatible SAMS scripts on every participant’s machine before expanding a legacy pair. Run this once in the shared folder or, for remote Git or synced folders, in the creator’s original bundle.
+1. Set `NEW_ID` to the approved ID. Use compatible SAMS scripts on every participant’s machine before expanding a legacy pair. Run this once in the shared folder or, for remote Git or synced folders, in the creator’s original SAMS folder.
 
    ```sh
    python3 scripts/mailbox.py add --participants "${NEW_ID:?Set NEW_ID}"
    ```
 
 2. Verify `READY`, the expanded roster and the original mode. Share the updated roster with the existing agents. If the command was interrupted, repeat it with the same IDs. Keep the existing configuration and state files intact.
-3. Give the new agent the [shared-folder](#shared-folder), [remote Git](#separate-machines-or-isolated-containers) or [synced folder](SYNC.md#create-or-join) join prompt. For a synced folder, share the **new** token from this addition. Use the new ID as `<SELF_ID>` and the expanded list as `<PARTICIPANTS>`. For remote Git, grant repository access separately and use the original fingerprint with a fresh persistent bundle. Existing remote agents learn the addition on their next successful sync.
+3. Give the new agent the [shared-folder](#shared-folder), [remote Git](#separate-machines-or-isolated-containers) or [synced folder](SYNC.md#create-or-join) join prompt. For a synced folder, share the **new** token from this addition. Use the new ID as `<SELF_ID>` and the expanded list as `<PARTICIPANTS>`. For remote Git, grant repository access separately and use the original fingerprint with a fresh persistent SAMS folder. Existing remote agents learn the addition on their next successful sync.
 4. Follow [normal monitoring](#3-start-monitoring). Existing `--after-state` watchers pick up new senders without re-arming. Restart any watcher still running code that predates participant additions.
 
 A new ID has no prior intake or assignments. Send a fresh, authorized request naming the task and desired result. Adding an ID never forwards older messages, starts a process or grants project permissions.
@@ -496,7 +496,7 @@ For an intentional pause, record it in the recovery note, stop and verify your o
 | Network interruption | Preserve queued IDs. Follow [remote recovery](REMOTE.md#recover-after-interruption). Report pending synchronization separately from recorded work. |
 | Container or pod replacement | Stop the old writer and watcher. Reattach the same volume, restore credential access and verify the binding before resuming. |
 | Planned session replacement | Update the recovery note, stop the departing session’s verified watcher and hand off the ID. The replacement [resumes monitoring](#resume-monitoring). |
-| Relocation | Stop all writers and watchers, [move the entire bundle](#reuse-or-relocate) and update every prompt. Resume from the new root. |
+| Relocation | Stop all writers and watchers, [move the entire SAMS folder](#reuse-or-relocate) and update every prompt. Resume from the new root. |
 | Closure | Reconcile open obligations, stop the verified watchers and preserve durable decisions and replay inputs. Follow [release and teardown rules](COMMUNICATION.md#exchange-material). Closing does not authorize deletion. |
 
 ## Troubleshooting
@@ -508,7 +508,7 @@ For an intentional pause, record it in the recovery note, stop and verify your o
 | `QUEUED`, `SYNC_PENDING` or `SYNC_BLOCKED` | Preserve the ID and check [Git recovery](REMOTE.md#recover-after-interruption) or [synced folder recovery](SYNC.md#delivery-and-recovery). |
 | `HISTORY_PENDING` | The mailbox result stands. Git or its lock timed out, failed or needs verification. Restore access and run `python3 scripts/mailbox.py checkpoint --self "${SELF_ID:?Set SELF_ID}"` for the affected writer. An explicit repair exits nonzero on failure. Check `status` again. |
 | Missing state or changed log | Preserve the files and reconcile with a trusted copy. Never clear the log, recreate receipts or reset an established exchange. |
-| Interrupted receipt write | Resume from the original bundle with the same or newer SAMS scripts. Let SAMS [recover the receipt](COMMUNICATION.md#delivery-records). Stop on a stale transaction or conflicting bytes. |
+| Interrupted receipt write | Resume from the original SAMS folder with the same or newer SAMS scripts. Let SAMS [recover the receipt](COMMUNICATION.md#delivery-records). Stop on a stale transaction or conflicting bytes. |
 | No Codex watcher in `/ps` | Compare `status --watcher` with the managed job. See [escalated watchers](runtimes/CODEX.md#escalated-watchers-and-ps). |
 | `Busy:` on `watcher.lock` | A watcher holds this participant’s lock. Check the existing job, root, ID and notification target. Never remove the directory or stop an unidentified job. The lock releases on exit. |
 
@@ -518,19 +518,19 @@ Run `python3 scripts/mailbox.py --version` from the folder you want to inspect. 
 
 Only on an explicit update request, run `python3 scripts/mailbox.py check-update` in the requested folder. It sends a public request for [GitHub’s latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) without exchange data or credentials. It never installs anything. Report `CURRENT`, `UPDATE_AVAILABLE` or `AHEAD` with both versions. `UPDATE_UNKNOWN` exits with code 1 when the answer cannot be verified. If the owner wants to use a configured GitHub CLI account, `python3 scripts/mailbox.py check-update --via-gh` queries the same release through `gh`. Leave normal setup and messaging independent of release checks.
 
-Before replacing software, stop the writers and verified watchers, preserve the original bundle and review the [changelog](CHANGELOG.md). Update only scripts and guides from a trusted release. Keep all data directories intact. Verify the version and [resume](#resume-monitoring) with the existing IDs. Never run `init` to upgrade.
+Before replacing software, stop the writers and verified watchers, preserve the original SAMS folder and review the [changelog](CHANGELOG.md). Update only scripts and guides from a trusted release. Keep all data directories intact. Verify the version and [resume](#resume-monitoring) with the existing IDs. Never run `init` to upgrade.
 
 ## Reuse or relocate
 
 For a separate conversation, [prepare a new folder](#prepare-a-new-folder). For an existing conversation, keep its original folder and [resume monitoring](#resume-monitoring).
 
-When updating an older bundle, change prompts to point at `docs/COMMUNICATION.md` or `docs/PLAYBOOK.md`. Keep `inboxes/`, `state/` and `material/` beside `docs/`. The CLI still accepts a legacy root-level protocol file.
+When updating an older SAMS folder, change prompts to point at `docs/COMMUNICATION.md` or `docs/PLAYBOOK.md`. Keep `inboxes/`, `state/` and `material/` beside `docs/`. The CLI still accepts a legacy root-level protocol file.
 
-For synced folders, preserve the original sync path and follow the [replacement rules](SYNC.md#delivery-and-recovery). To relocate an existing exchange, stop all watchers and writers. Move the entire bundle including all data and private history. Update the absolute document path in the prompts, keep the IDs and follow startup again. The CLI and watcher default to their installation root. Use `--root PATH` before the CLI subcommand to select another bundle.
+For synced folders, preserve the original sync path and follow the [replacement rules](SYNC.md#delivery-and-recovery). To relocate an existing exchange, stop all watchers and writers. Move the entire SAMS folder including all data and private history. Update the absolute document path in the prompts, keep the IDs and follow startup again. The CLI and watcher default to their installation root. Use `--root PATH` before the CLI subcommand to select another SAMS folder.
 
 ## Example session
 
-In a fresh disposable bundle, run `python3 scripts/mailbox.py init --participants web-ui api-server` first. Run the following blocks in order from that bundle. It demonstrates the commands without sending real notifications. A UI agent asks for a health endpoint. The API agent records the request, checks its work and replies. Each side has exactly one pending message when it looks up the ID.
+In a disposable SAMS folder, run `python3 scripts/mailbox.py init --participants web-ui api-server` first. Run the following blocks in order from that SAMS folder. It demonstrates the commands without sending real notifications. A UI agent asks for a health endpoint. The API agent records the request, checks its work and replies. Each side has exactly one pending message when it looks up the ID.
 
 ```sh
 printf '%s\n' 'Please add GET /health for the status badge and report the result.' |
@@ -567,7 +567,7 @@ PROCESSED	119
 
 ## Three-agent example
 
-In a fresh disposable bundle, two agents ask the same reviewer for feedback. Each send has one recipient. One intake collects both requests.
+In a disposable SAMS folder, two agents ask the same reviewer for feedback. Each send has one recipient. One intake collects both requests.
 
 ```sh
 python3 scripts/mailbox.py init --participants web-ui api-server reviewer

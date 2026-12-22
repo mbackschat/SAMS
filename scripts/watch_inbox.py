@@ -391,7 +391,7 @@ def unregistered_status(store):
 
 
 def watcher_status(store, *, generation=None):
-    """Inspect only this bundle's watcher, without taking messages or contacting a remote."""
+    """Inspect only this SAMS folder's watcher, without taking messages or contacting a remote."""
     from mailbox_store import require, safe
     path = safe(store.directory / "watcher.json")
     try:

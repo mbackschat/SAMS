@@ -1,4 +1,4 @@
-"""Read-only, role-scoped diagnostics in disposable bundles."""
+"""Read-only, role-scoped diagnostics in disposable folders."""
 
 from contextlib import redirect_stderr, redirect_stdout
 import io
@@ -16,7 +16,7 @@ class AuditTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         base = Path(temp.name).resolve()
-        self.root, self.folder = base / "bundle", base / "sync"
+        self.root, self.folder = base / "folder", base / "sync"
         self.folder.mkdir()
         (self.root / "docs").mkdir(parents=True)
         (self.root / "docs/COMMUNICATION.md").touch()

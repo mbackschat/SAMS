@@ -18,7 +18,7 @@ class FolderIO(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         base = Path(tmp.name).resolve()
-        self.root, self.cloud = base / "bundle", base / "shared folder"
+        self.root, self.cloud = base / "folder", base / "shared folder"
         self.root.mkdir()
         self.cloud.mkdir()
         self.target = self.cloud / "message-01_a.json"

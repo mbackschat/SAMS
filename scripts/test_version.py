@@ -1,4 +1,4 @@
-"""Check release consistency and the behavior of a copied SAMS bundle."""
+"""Check release consistency and the behavior of a copied SAMS folder."""
 
 from contextlib import redirect_stderr, redirect_stdout
 from http.client import IncompleteRead
@@ -24,7 +24,7 @@ SOURCE = Path(__file__).resolve().parents[1]
 class VersionTests(unittest.TestCase):
     def test_version_works_outside_a_checkout_or_exchange_without_git(self):
         with tempfile.TemporaryDirectory() as tmp:
-            scripts = Path(tmp) / "bundle/scripts"
+            scripts = Path(tmp) / "sams-folder/scripts"
             scripts.mkdir(parents=True)
             for path in (SOURCE / "scripts").glob("*.py"):
                 if not path.name.startswith("test_"):

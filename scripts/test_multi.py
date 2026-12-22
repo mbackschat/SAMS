@@ -389,7 +389,7 @@ class MultiIntegrityTests(Team):
 
 
 class MultiWorkflowTests(Team):
-    def test_team_example_in_a_relocated_bundle(self):
+    def test_team_example_in_a_relocated_folder(self):
         import re
         import shutil
         source = Path(__file__).resolve().parents[1]

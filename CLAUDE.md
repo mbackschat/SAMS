@@ -36,14 +36,14 @@ Keep “Set up a SAMS conversation.” sufficient for [guided setup](docs/PLAYBO
 | Setup skill | [One skill](plugins/sams/skills/sams-setup/SKILL.md) delegates to the exchange’s scripts and playbook. Keep [Claude Code](.claude-plugin/marketplace.json) and [Codex](.agents/plugins/marketplace.json) pointed at the same plugin folder. The [portable installer](scripts/install_skill.py) links the same source into a user or project skills directory. Verify [installation](docs/PLAYBOOK.md#install-the-setup-skill) in temporary profiles. |
 | Access checks | Check [Codex folder scope and approval policy](docs/runtimes/CODEX.md#minimum-access) before setup writes. [Doctor](scripts/mailbox_access.py) tests actual permissions. Keep [first-join preflight](docs/PLAYBOOK.md#software-and-access-preflight) independent of plugin installation. Verify invitations before claiming an ID. [Test](scripts/test_doctor.py) that diagnostics never send, push or advance intake. |
 | Participant audit | [Audit](scripts/mailbox_audit.py) must stay read-only and scoped to the assigned ID. See [audit tests](scripts/test_audit.py). |
-| Commands | [mailbox.py](scripts/mailbox.py) loads the [CLI](scripts/mailbox_cli.py). Keep all modules together when copying the bundle. |
+| Commands | [mailbox.py](scripts/mailbox.py) loads the [CLI](scripts/mailbox_cli.py). Keep all modules together when copying the SAMS folder. |
 | Initialization and recovery | [mailbox_store.py](scripts/mailbox_store.py) owns exchange identity, atomic replacement, receipts and recovery transactions. |
 | Publication | [mailbox_send.py](scripts/mailbox_send.py) preserves publication identity across interruption and cancellation. |
 | Intake | [mailbox_entries.py](scripts/mailbox_entries.py) parses the log and tracks outstanding work. |
 | Routine checks | [Efficiency tests](scripts/test_efficiency.py) verify bounded output and durable intake. `check --read` previews only verified message bytes and excludes attachment contents. Preserve the [startup order](docs/COMMUNICATION.md#monitoring-and-tokens) and separate Claude Code re-arming cycle. |
 | Archived attachments | [mailbox_retirement.py](scripts/mailbox_retirement.py) verifies retrieval without extracting files. |
-| Remote exchanges | [Remote setup](docs/REMOTE.md) and [containers](docs/CONTAINERS.md) cover one persistent bundle per writer. [Transport](scripts/mailbox_remote.py) owns remote identity, synchronization and branch progress. [Wire format](scripts/mailbox_wire.py) verifies immutable messages. |
-| Synced folders | [OneDrive and ownCloud](docs/SYNC.md) use separate private bundles. Verify platform and provider behavior with the [two-machine check](docs/SYNC.md#verify-both-directions) before relying on delivery. |
+| Remote exchanges | [Remote setup](docs/REMOTE.md) and [containers](docs/CONTAINERS.md) cover one persistent SAMS folder per writer. [Transport](scripts/mailbox_remote.py) owns remote identity, synchronization and branch progress. [Wire format](scripts/mailbox_wire.py) verifies immutable messages. |
+| Synced folders | [OneDrive and ownCloud](docs/SYNC.md) use separate local SAMS folders. Verify platform and provider behavior with the [two-machine check](docs/SYNC.md#verify-both-directions) before relying on delivery. |
 | Git repositories | [Git plumbing](scripts/mailbox_git.py) keeps history and transport separate from each other and the surrounding checkout. |
 | Optional history | [mailbox_history.py](scripts/mailbox_history.py) targets only a dedicated bare repository under each exchange's ignored state directory. Never use the SAMS software repository for messaging. |
 | Setup, examples and relocation | [README.md](README.md) shows the user workflow. Keep the [playbook examples](docs/PLAYBOOK.md#example-session), output and byte counts consistent with the protocol and scripts. |
@@ -55,7 +55,7 @@ Keep “Set up a SAMS conversation.” sufficient for [guided setup](docs/PLAYBO
 
 ## Invariants to test
 
-- Keep exchange paths relative to the bundle root, one level above [the protocol](docs/COMMUNICATION.md). The CLI and watcher default to their installation root and accept `--root`. Exercise relocation from a different working directory.
+- Keep exchange paths relative to the SAMS folder, one level above [the protocol](docs/COMMUNICATION.md). The CLI and watcher default to their installation root and accept `--root`. Exercise relocation from a different working directory.
 - Keep the original pair’s flat logs and receipts intact across roster additions. Other routes use one lazy log per sender and recipient, one intake record per recipient and one watcher for that recipient. Bind replies and retries to their original counterpart. A Git checkpoint owns only the caller's outgoing streams and eligible state and material.
 - Finish all payloads before appending the publication line. For detection the watcher reads only indexes, batches new LF-terminated lines starting with `- ` into one notice and stays silent on unchanged logs.
 - Keep first receipt writes incremental. Preserve [recovery](docs/COMMUNICATION.md#delivery-records) after a partial append, a full append without a state update and an interrupted replacement. Test both old and new recovery records.

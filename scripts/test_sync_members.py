@@ -236,7 +236,7 @@ class Membership(unittest.TestCase):
                 with self.subTest(kind=kind, damage=damage):
                     folder = self.base / (kind + "-" + damage)
                     shutil.copytree(self.folder, folder)
-                    root = self.directory(folder.name + "-bundle")
+                    root = self.directory(folder.name + "-folder")
                     with patch.object(members, "publish", side_effect=InterruptedError), self.assertRaises(InterruptedError):
                         self.setup(root, "c", token, folder)
                     original = configuration(root)
@@ -269,7 +269,7 @@ class Membership(unittest.TestCase):
             shutil.copytree(self.folder, folder)
             path = next(folder.glob(kind + "-*"))
             saved = path.read_bytes()
-            root = self.directory(folder.name + "-bundle")
+            root = self.directory(folder.name + "-folder")
 
             def race(*args):
                 publish(*args)

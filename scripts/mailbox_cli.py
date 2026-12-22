@@ -18,7 +18,7 @@ def arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--version", action="version", version=f"SAMS {VERSION}")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent,
-                        help="bundle directory containing docs/COMMUNICATION.md")
+                        help="SAMS folder containing docs/COMMUNICATION.md")
     commands = parser.add_subparsers(dest="command", required=True)
     update = commands.add_parser("check-update", allow_abbrev=False, help="compare SAMS with the latest GitHub release")
     update.add_argument("--via-gh", action="store_true", help="use your configured GitHub CLI account")
@@ -27,12 +27,12 @@ def arguments(argv):
                       help="initial roster of at least two distinct IDs")
     init.add_argument("--storage", choices=("local", "git"))
     location = init.add_mutually_exclusive_group()
-    location.add_argument("--sync-folder", type=Path, help="empty dedicated replicated folder outside the bundle")
+    location.add_argument("--sync-folder", type=Path, help="empty dedicated replicated folder outside the SAMS folder")
     location.add_argument("--remote", help="empty dedicated Git remote for an exchange across machines")
     init.add_argument("--self", dest="who", type=participant_id, help="local writer for --remote or --sync-folder")
     add = commands.add_parser("add", help="add participant IDs to the current exchange")
     add.add_argument("--participants", nargs="+", required=True, type=participant_id, metavar="ID")
-    join = commands.add_parser("join", help="claim an ID in a remote exchange from a fresh bundle")
+    join = commands.add_parser("join", help="claim an ID in a remote exchange from a fresh SAMS folder")
     location = join.add_mutually_exclusive_group(required=True)
     location.add_argument("--remote")
     location.add_argument("--sync-folder", type=Path, help="local replica of the creator's synced folder")
@@ -103,12 +103,12 @@ def arguments(argv):
 
 def execute(args, source, *, binding=None):
     root = args.root.resolve(strict=True)
-    # Older bundles kept the protocol beside scripts/. Do not mistake a new
-    # bundle's docs/ directory for such a bundle and initialize a second exchange.
+    # Older layouts kept the protocol beside scripts/. Reject a modern
+    # docs/ path so it cannot become a second exchange.
     if not safe(root / "docs/COMMUNICATION.md").is_file():
         require((root.name != "docs" or (root / "scripts/mailbox.py").is_file())
                 and safe(root / "COMMUNICATION.md").is_file(),
-                "Expected the bundle root containing docs/COMMUNICATION.md")
+                "Expected the SAMS folder containing docs/COMMUNICATION.md")
     if args.command == "doctor":
         require(args.exchange is None or args.sync_folder is not None, "Use --exchange with --sync-folder")
         require(args.sync_folder is None or not (args.audit or args.remote is not None or args.test_dir),

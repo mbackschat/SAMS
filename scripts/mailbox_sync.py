@@ -164,7 +164,7 @@ def warning(error):
 
 
 class Exchange:
-    """One reconciliation holds the bundle lock, with short participant locks only for local changes."""
+    """One reconciliation holds the SAMS folder lock, with short participant locks only for local changes."""
 
     def __init__(self, store):
         self.store = store

@@ -90,6 +90,18 @@ class SetupSkillTests(unittest.TestCase):
                 self.assertRegex(instructions, r"(?i)offer .*templates.*custom names")
                 self.assertIn("Confirm creator", instructions)
 
+    def test_setup_uses_plain_folder_names_and_starts_in_chat(self):
+        root = Path(__file__).resolve().parents[1]
+        readme = (root / "README.md").read_text()
+        start = readme.split("### Start the agents")[1].split("**Without the skill**")[0]
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        sync = (root / "docs/SYNC.md").read_text()
+        for text in (start, skill, sync.split("## Prepare the synced folder")[0]):
+            self.assertIn("local SAMS folder", text)
+            self.assertIn("synced folder", text)
+        self.assertNotIn("--add-dir", start)
+        self.assertIn("only if blocked", skill.lower())
+
     def test_first_folder_choices_explain_which_transports_they_support(self):
         root = Path(__file__).resolve().parents[1]
         for guide, section in (("plugins/sams/skills/sams-setup/SKILL.md", "## Create or expand"),
@@ -133,7 +145,7 @@ class SetupSkillTests(unittest.TestCase):
                 for term in ("writable", "policy", "stop", "Approve for me", "--add-dir"):
                     self.assertIn(term, text)
         for term in ("sandbox_approval: false", "mkdir", "doctor", "watcher", "optional",
-                     "before preparing the bundle", "stop on denial"):
+                     "before preparing the SAMS folder", "stop on denial"):
             self.assertIn(term, section)
         self.assertIn("verify external access before mkdir", skill)
 
@@ -152,7 +164,7 @@ class SetupSkillTests(unittest.TestCase):
         self.assertIn("Cannot confirm --add-dir", guide)
         self.assertIn("Ignoring --add-dir", guide)
 
-    def test_scoped_sync_check_runs_before_either_private_bundle_exists(self):
+    def test_scoped_sync_check_runs_before_either_local_folder_exists(self):
         source = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp).resolve()
@@ -168,10 +180,10 @@ class SetupSkillTests(unittest.TestCase):
             self.assertIn("OK\tSYNC_FOLDER\tempty", creator)
             self.assertEqual(list(folder.iterdir()), [])
             self.assertEqual(list(probe.iterdir()), [probe / "docs"])
-            bundle = base / "creator"
-            shutil.copytree(probe, bundle)
+            sams_folder = base / "creator"
+            shutil.copytree(probe, sams_folder)
             ready = subprocess.check_output(
-                [*cli, str(bundle), "init", *location, "--self", "author",
+                [*cli, str(sams_folder), "init", *location, "--self", "author",
                  "--participants", "author", "reviewer"], text=True, timeout=5)
             before = {p.name: p.read_bytes() for p in folder.iterdir()}
             joiner = subprocess.check_output([*check, "reviewer", "--exchange", ready.split()[-1]],
@@ -203,7 +215,7 @@ class SetupSkillTests(unittest.TestCase):
                 prompt, = [text for text in re.findall(r"^```text\n(.*?)^```", contents, re.M | re.S)
                            if text.startswith(start)]
                 for field in (*fields, "<SELF_ID>", "<PARTICIPANTS>", "mbackschat/SAMS", "<SAMS_REF>",
-                              "plugin", "doctor", "monitoring", "--participants", "never init"):
+                              "plugin", "doctor", "local SAMS folder", "monitoring", "--participants", "never init"):
                     self.assertIn(field, prompt)
                 self.assertNotIn("<ROOT>", prompt)
 
@@ -217,14 +229,14 @@ class SetupSkillTests(unittest.TestCase):
             folder.mkdir()
 
             def run(name, command, **extra):
-                bundle = base / name
-                if not bundle.exists():
-                    (bundle / "docs").mkdir(parents=True)
-                    (bundle / "docs/COMMUNICATION.md").touch()
-                    shutil.copytree(root / "scripts", bundle / "scripts",
+                sams_folder = base / name
+                if not sams_folder.exists():
+                    (sams_folder / "docs").mkdir(parents=True)
+                    (sams_folder / "docs/COMMUNICATION.md").touch()
+                    shutil.copytree(root / "scripts", sams_folder / "scripts",
                                     ignore=shutil.ignore_patterns("test_*", "__pycache__"))
                 env = dict(os.environ, SELF_ID=name, SYNC_FOLDER=str(folder), **extra)
-                return subprocess.check_output(["bash", "-ec", command], cwd=bundle, env=env,
+                return subprocess.check_output(["bash", "-ec", command], cwd=sams_folder, env=env,
                                                text=True, timeout=10)
 
             self.assertIn("OK\tSYNC_FOLDER\tempty", run("first", prepare))
@@ -259,18 +271,18 @@ class SetupSkillTests(unittest.TestCase):
         section = playbook.partition("## Prepare a new folder\n")[2].partition("\n## ")[0]
         command, = re.findall(r"```sh\n(.*?)\n```", section, re.S)
         with tempfile.TemporaryDirectory() as tmp:
-            bundle = Path(tmp) / "shared review"
+            sams_folder = Path(tmp) / "shared review"
             def prepare():
-                return subprocess.run(["sh", "-ec", command], cwd=source, env=dict(os.environ, BUNDLE=str(bundle)),
+                return subprocess.run(["sh", "-ec", command], cwd=source, env=dict(os.environ, SAMS_FOLDER=str(sams_folder)),
                                       capture_output=True, timeout=10)
 
             result = prepare()
             self.assertEqual(result.returncode, 0, result)
             for name in ("state", "inboxes", "material", ".git", "docs/archive"):
-                self.assertFalse((bundle / name).exists())
+                self.assertFalse((sams_folder / name).exists())
             for name in ("docs/PLAYBOOK.md", "docs/runtimes/QUICKSTART.md", "docs/REMOTE.md", "scripts/mailbox.py"):
-                self.assertEqual((bundle / name).read_bytes(), (source / name).read_bytes())
-            target = bundle / "README.md"
+                self.assertEqual((sams_folder / name).read_bytes(), (source / name).read_bytes())
+            target = sams_folder / "README.md"
             target.write_text("existing folder")
             self.assertNotEqual(prepare().returncode, 0)
             self.assertEqual(target.read_text(), "existing folder")
@@ -302,11 +314,11 @@ class SetupSkillTests(unittest.TestCase):
                     with self.subTest(template=name, count=count):
                         ids = cell.strip("`").split()
                         self.assertEqual(len(ids), count)
-                        bundle = Path(tmp) / str(index) / f"{count} agents"
-                        (bundle / "docs").mkdir(parents=True)
-                        (bundle / "docs/COMMUNICATION.md").touch()
+                        sams_folder = Path(tmp) / str(index) / f"{count} agents"
+                        (sams_folder / "docs").mkdir(parents=True)
+                        (sams_folder / "docs/COMMUNICATION.md").touch()
                         ready = subprocess.check_output(
-                            [sys.executable, "-B", str(root / "scripts/mailbox.py"), "--root", str(bundle),
+                            [sys.executable, "-B", str(root / "scripts/mailbox.py"), "--root", str(sams_folder),
                              "init", "--participants", *ids], text=True, timeout=5)
                         self.assertEqual(ready.split(), ["READY", *sorted(ids), "local"])
         self.assertTrue({"Review", "Collaboration", "Integration"} <= names)

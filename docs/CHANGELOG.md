@@ -2,22 +2,26 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## Unreleased
+
+- The local write check in `doctor` now reports `SAMS_FOLDER`. Update parsers that match the previous label. The separate `SYNC_FOLDER` check and stored data are unchanged.
+
 ## 1.11.1 — 2026-12-21
 
 - Setup offers Shared folder, Remote Git, OneDrive and ownCloud in a single question. Each choice explains how participants share messages.
 - Codex checks folder permissions before setup. For an external directory, use a fresh session with explicit workspace-write permissions. [Start with folder access](https://github.com/mbackschat/SAMS/blob/v1.11.1/docs/runtimes/CODEX.md#start-with-folder-access) covers rejected grants, session changes and the optional **Approve for me** mode.
 - `doctor` identifies the synced folder when a temporary write fails.
 
-[Update the setup plugin](https://github.com/mbackschat/SAMS/blob/v1.11.1/docs/PLAYBOOK.md#check-the-plugin) and start a fresh session. Existing conversations need no data migration. Stop writers and watchers before replacing any bundle scripts or guides.
+[Update the setup plugin](https://github.com/mbackschat/SAMS/blob/v1.11.1/docs/PLAYBOOK.md#check-the-plugin) and start a fresh session. Existing conversations need no data migration. Stop writers and watchers before replacing scripts or guides in a SAMS folder.
 
 ## 1.11.0 — 2026-12-21
 
-- OneDrive and ownCloud can carry messages and attachments between machines. This mode is experimental on macOS and Linux. Keep one private bundle per participant outside the synced folder. Keep the dedicated conversation folder available offline on each machine. [Setup and provider guidance](https://github.com/mbackschat/SAMS/blob/v1.11.0/docs/SYNC.md)
+- OneDrive and ownCloud can carry messages and attachments between machines. This mode is experimental on macOS and Linux. Keep one local SAMS folder per participant outside the synced folder. Keep the dedicated conversation folder available offline on each machine. [Setup and provider guidance](https://github.com/mbackschat/SAMS/blob/v1.11.0/docs/SYNC.md)
 - Synced messages stay `QUEUED` until the recipient’s SAMS installation confirms import. Provider delays still apply. Use `--attach` for files, including dotfiles. SAMS rejects unattached local material references in messages sent across machines.
 - Tell the setup skill “Set up a SAMS conversation.” The creator gathers missing details and prints invitations. Each recipient can follow the invitation without a plugin. For Git and synced folders, `join --participants` checks the invited roster before claiming a name.
 - Before synced setup, `doctor --sync-folder` checks access. Add `--exchange` to validate a first join. For existing conversations, `doctor --self "$SELF_ID" --audit` checks local records without sending, taking or repairing messages.
 
-Existing conversations need no data migration. Stop writers and watchers before updating bundle scripts and guides. Update the setup plugin separately and open a fresh session. Resume established conversations with their existing identities.
+Existing conversations need no data migration. Stop writers and watchers before updating scripts and guides in a SAMS folder. Update the setup plugin separately and open a fresh session. Resume established conversations with their existing identities.
 
 ## 1.10.0 — 2026-12-20
 
@@ -91,7 +95,7 @@ Stop writers and watchers before upgrading. Keep existing data, update the scrip
 
 The first tagged SAMS release aligns the scripts with the Claude Code and Codex setup plugins. Earlier plugin versions did not identify a complete SAMS software release.
 
-- Identify a copied bundle offline with `python3 scripts/mailbox.py --version`.
+- Identify a copied SAMS folder offline with `python3 scripts/mailbox.py --version`.
 - Ask the setup skill to check for updates, or run `python3 scripts/mailbox.py check-update`. Only an explicit check contacts GitHub for release information.
 - Use independent conversations in separate folders. Claude Code and Codex can bind names, inspect recorded work together and suspend each conversation separately.
 - Share one setup skill across OpenCode, Pi and GitHub Copilot CLI. The playbook works without a plugin.

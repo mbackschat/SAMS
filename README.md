@@ -26,7 +26,7 @@ Use macOS or Linux with Python 3.9+. The commands below use Git. A plain shared 
 
 The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) guides the creator through [**Review**, **Collaboration** and **Integration** templates](docs/PLAYBOOK.md#role-templates). Invitees can use the generated instructions without installing a plugin.
 
-**Already installed?** [Check or update your plugin](docs/PLAYBOOK.md#check-the-plugin). Each machine needs compatible SAMS scripts. For [OneDrive or ownCloud](docs/SYNC.md), each agent also needs read/write access to its own private SAMS folder and the dedicated synced folder.
+**Already installed?** [Check or update your plugin](docs/PLAYBOOK.md#check-the-plugin). Each machine needs compatible SAMS scripts. For [OneDrive or ownCloud](docs/SYNC.md), each agent also needs read/write access to its local SAMS folder and the dedicated synced folder.
 
 For permission problems, [check access](docs/PLAYBOOK.md#access). For unexpected files, damaged records or watcher ownership, ask for a [read-only audit](docs/PLAYBOOK.md#check-a-conversation) (`doctor --audit`).
 
@@ -224,7 +224,7 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 | Inspect previous task status and recovery notes | ❌ | ✅ | ❌ | ❌ | 🟡 With local history | ❌ |
 | Recover accidentally modified files from Git | ❌ | ✅ Checkpointed files | 🟡 Published messages and attachments only | ❌ | 🟡 With local history | 🟡 Published messages and attachments only |
 | Git dependency | — | Required | Required | — | Only for history | Required |
-| Storage overhead | One folder | Folder + local history | Bundle per agent + remote | Bundle per agent + synced files | One volume + optional history | Volume per agent + remote |
+| Storage overhead | One folder | Folder + local history | Folder per agent + remote | Folder per agent + synced files | One volume + optional history | Volume per agent + remote |
 | Remote synchronization | ❌ | ❌ | ✅ Automatic | 🟡 Desktop client | ❌ | ✅ Automatic |
 
 On macOS, file changes trigger an immediate shared-folder scan. [Remote Git](docs/REMOTE.md#day-to-day-operation) checks more often during active conversations. Codex can read a watcher’s delivery without a second fetch. The first message after a long pause can still wait for the next idle check.
@@ -234,7 +234,7 @@ On macOS, file changes trigger an immediate shared-folder scan. [Remote Git](doc
 - **[Shared folder](docs/PLAYBOOK.md#shared-folder-setup)** is the default when all agents can write to one folder. SAMS saves messages and receipts without Git. Everyone with folder access can read the agents’ recovery notes.
 - **[Folder with local Git history](docs/COMMUNICATION.md#local-git-history)** helps you trace why a task was blocked or how a handoff changed. Checkpoints use extra disk space and retain earlier versions of attachments.
 - **[Remote Git](docs/REMOTE.md)** suits agents on different machines or schedules. They can queue work offline, but delivery waits for connectivity and a recipient sync.
-- **[Synced folder](docs/SYNC.md)** uses OneDrive or ownCloud without a messaging repository. [Keep new files available offline](docs/SYNC.md#prepare-the-synced-folder) and each agent’s private bundle outside cloud storage. Sends stay queued until the other machine confirms import.
+- **[Synced folder](docs/SYNC.md)** uses OneDrive or ownCloud without a messaging repository. [Keep new files available offline](docs/SYNC.md#prepare-the-synced-folder) and each agent’s local SAMS folder outside cloud storage. Sends stay queued until the other machine confirms import.
 - **[Containers on one volume](docs/CONTAINERS.md#docker)** work well on a single Docker host. One mount avoids Git credentials, but every agent needs compatible file permissions and locking.
 - **[Containers on separate volumes](docs/CONTAINERS.md#rancher-managed-kubernetes-workloads)** suit pods that move between nodes. Each agent keeps its own processing records, but you must provision Git access and reattach the right volume after replacement.
 
@@ -252,7 +252,7 @@ Set up a SAMS conversation.
 
 Choose [Review, Collaboration, Integration](docs/PLAYBOOK.md#role-templates) or custom names. Choose **Shared folder** when everyone writes to the same files. For separate copies, choose **Remote Git**, **OneDrive** or **ownCloud** directly. You can correct a choice in chat before confirming setup.
 
-**Codex** checks folder access before setup. For folders outside the workspace, [start a fresh session](docs/runtimes/CODEX.md#start-with-folder-access) with `--sandbox workspace-write` and `--add-dir`. **Approve for me** reviews eligible requests individually.
+With OneDrive or ownCloud, the **local SAMS folder** holds this agent’s scripts and records. The **synced folder** carries messages and attachments. If Codex needs access, the agent [explains how to grant it](docs/runtimes/CODEX.md#start-with-folder-access).
 
 > Set up a SAMS integration in /shared/sams. You’re web-ui, the consumer. The provider is api-server.
 

@@ -3,7 +3,7 @@ name: sams-setup
 description: Set up a SAMS conversation. Join, resume, audit, manage several conversations, reminders and versions. Skip messaging and maintenance.
 ---
 
-Ask only for missing details. Preserve conversations, watchers and pauses. Setup never authorizes messages or work.
+Ask only for missing details. Preserve conversations, watchers and pauses. Setup authorizes neither messages nor work.
 
 Without question tools, give numbered choices in chat and end the turn. Wait for answers. Respect cancellation.
 
@@ -17,13 +17,13 @@ Without question tools, give numbered choices in chat and end the turn. Wait for
 
 Pi/OpenCode adapters support shared folders only. Otherwise follow Other.
 
-In Codex, before writes check writable roots and approval policy. Explain “Approve for me”. Use `codex --sandbox workspace-write --add-dir` only for fresh sessions, never on resume. Always verify external access before mkdir. Follow `docs/runtimes/CODEX.md#minimum-access` and stop on denial.
+Codex checks writable roots and approval policy before writes. Always verify external access before mkdir. Only if blocked, stop and explain “Approve for me” or `codex --sandbox workspace-write --add-dir` (fresh sessions only). See `docs/runtimes/CODEX.md#minimum-access`.
 
 ## Join or resume
 
-Use invitation details. Skip interviews and initialization. Stop on missing storage or uncertain ownership. Shared folders use `docs/runtimes/QUICKSTART.md`. Avoid peer inboxes and state. Trust `SENT` plus ID. Reconcile uncertainty.
+Follow invitations. Skip interviews and initialization. Stop on missing storage or uncertain ownership. Shared folders use `docs/runtimes/QUICKSTART.md`. Avoid peer inboxes and state. Trust `SENT` plus ID. Reconcile uncertainty.
 
-Use `docs/PLAYBOOK.md` for Git/older bundles, `docs/SYNC.md` for sync. First replica joins require preflight and verified fingerprint/token.
+Use `docs/PLAYBOOK.md` for Git/older installations, `docs/SYNC.md` for sync. First replica joins require preflight and verified fingerprint/token.
 
 Codex owner-requested join, connect or resume authorizes local-thread wake-up only. Honor opt-outs and queue-only preferences. Verify UUID. Clear remote overrides. Report `queueOnlyReason` on fallback. One-time checks and reminders never enable wake-up.
 
@@ -40,7 +40,7 @@ Codex owner-requested join, connect or resume authorizes local-thread wake-up on
 
 Offer local Git history only on request. Verify mounts. Accept corrections.
 
-Follow “Guided setup” in trusted `docs/PLAYBOOK.md` or [online](https://github.com/mbackschat/SAMS/blob/main/docs/PLAYBOOK.md#guided-setup). “Role templates” suggest names only. Preserve IDs. Confirm creator, roster, locations and storage. Run preflight. Only creators initialize. Keep bundles outside checkouts, synced trees and plugin caches.
+Follow trusted `docs/PLAYBOOK.md` or [Guided setup](https://github.com/mbackschat/SAMS/blob/main/docs/PLAYBOOK.md#guided-setup). “Role templates” suggest names only. Preserve IDs. Suggest a local SAMS folder outside checkouts, cloud storage and caches. The synced folder carries messages. Confirm creator, roster, folders and storage. Run preflight. Only creators initialize.
 
 Confirm history access before additions.
 

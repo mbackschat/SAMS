@@ -54,7 +54,7 @@ def save(records):
 
 
 def exchange(root, who):
-    """Read identity only. Importing the shared bundle would run peer-writable code."""
+    """Read identity only. Importing scripts from the shared folder would run peer-writable code."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", who):
         raise ValueError("Invalid participant ID")
     config = root / "state/exchange/config.json"

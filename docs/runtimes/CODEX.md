@@ -12,19 +12,19 @@ After startup, reuse current instructions unless context is missing or has chang
 
 Run the [access check](../PLAYBOOK.md#access) from the actual Codex session. A Terminal process or an already approved watcher may have different permissions.
 
-For a remote exchange, start with a scoped request. Replace the bundle and name. The diagnostic can write temporary files and read Git references. Leave the existing watcher alone during this check.
+For a remote exchange, start with a scoped request. Replace the SAMS folder and name. The diagnostic can write temporary files and read Git references. Leave the existing watcher alone during this check.
 
 ```text
-Check SAMS access as <name> in <bundle>. If needed, request approval only
-for this bundle's temporary write check and read-only access to its configured
+Check SAMS access as <name> in <folder>. If needed, request approval only
+for this SAMS folder's temporary write check and read-only access to its configured
 Git remote. Do not send, change settings or restart monitoring.
 ```
 
-> Check SAMS access as author in /shared/auth-review. If needed, request approval only for this bundle's temporary write check and read-only access to its configured Git remote. Do not send, change settings or restart monitoring.
+> Check SAMS access as author in /shared/auth-review. If needed, request approval only for this SAMS folder's temporary write check and read-only access to its configured Git remote. Do not send, change settings or restart monitoring.
 
 ### Minimum access
 
-**Before the first setup write**, compare the proposed bundle and any synced folder with the session’s writable roots and approval policy. Do this for creators and joiners as soon as the paths are known. If the policy is unknown, say so. Treat unverified external paths as outside scope.
+**Before the first setup write**, compare the proposed SAMS folder and any synced folder with the session’s writable roots and approval policy. Do this for creators and joiners as soon as the paths are known. If the policy is unknown, say so. Treat unverified external paths as outside scope.
 
 | What the session allows | What to tell the owner |
 |---|---|
@@ -36,16 +36,16 @@ Git remote. Do not send, change settings or restart monitoring.
 
 An approved `mkdir` says nothing about Python access. An approved `doctor` covers that invocation alone. Later sends and watcher launches may require separate approval. Test from the intended session and distinguish approval failures from provider or OS errors.
 
-**If relying on command approval**, verify external sync access before preparing the bundle. If policy rules out approval or the synced folder is missing, stop before even creating a probe. Otherwise run the role’s [sync check](../SYNC.md#create-or-join) once with scoped approval. Always stop on denial.
+**If relying on command approval**, verify external sync access before preparing the SAMS folder. If policy rules out approval or the synced folder is missing, stop before even creating a probe. Otherwise run the role’s [sync check](../SYNC.md#create-or-join) once with scoped approval. Always stop on denial.
 
-Use trusted scripts with a disposable `--root` containing only a copy of `docs/COMMUNICATION.md`. Include `--exchange` for a join. Use a system temporary directory on the same filesystem, with automatic cleanup on exit. Keep the project and proposed bundle untouched. Repeat the ordinary check in the actual bundle before initializing or joining.
+Use trusted scripts with a disposable `--root` containing only a copy of `docs/COMMUNICATION.md`. Include `--exchange` for a join. Use a system temporary directory on the same filesystem, with automatic cleanup on exit. Keep the project and proposed SAMS folder untouched. Repeat the ordinary check in the actual SAMS folder before initializing or joining.
 
 | Operation | Access required in the running process |
 |---|---|
-| Local messaging | Read and write the bundle. No extra directory grant if it is already writable. |
-| Remote Git notice with `--if-watcher` | Read and write the bundle. This check uses local Git and needs no network. Stop on a stale notice and [verify ownership](#session-changes). |
+| Local messaging | Read and write the SAMS folder. No extra directory grant if it is already writable. |
+| Remote Git notice with `--if-watcher` | Read and write the SAMS folder. This check uses local Git and needs no network. Stop on a stale notice and [verify ownership](#session-changes). |
 | Git sync and publication | Also reach the host with noninteractive Git credentials. Reading refs requires read access. Joining or publishing requires write access to the relevant branch. |
-| [Synced folder](../SYNC.md) | Give the agent and watcher read and write access to the private bundle and dedicated synced directory. Use a separate `--add-dir` for each one outside the workspace. The desktop client handles replication. |
+| [Synced folder](../SYNC.md) | Give the agent and watcher read and write access to the local SAMS folder and dedicated synced directory. Use a separate `--add-dir` for each one outside the workspace. The desktop client handles replication. |
 | Extra test folder | Write the dedicated test folder only for the process running the test. Ordinary Git messaging never needs this folder. |
 | Wake this Codex thread | The watcher also needs access to the local Codex daemon. Confirm delivery with an authorized idle test. |
 
@@ -57,7 +57,7 @@ Give the owner one filled-in command. Use a **fresh** [Codex CLI](https://develo
 codex --sandbox workspace-write -C "<WORKSPACE>" --add-dir "<EXTERNAL_FOLDER>"
 ```
 
-For example, with the private bundle inside a dedicated workspace and only the synced folder outside it, use `codex --sandbox workspace-write -C "$HOME/sams-work" --add-dir "$HOME/ownCloud/Team/Review"`. For an existing external bundle, append a second `--add-dir` for that bundle only. Keep new bundle paths unused until [bundle preparation](../PLAYBOOK.md#prepare-a-new-folder). Only the creator prepares the synced directory. Joiners wait for it to arrive.
+For example, with the local SAMS folder inside a dedicated workspace and only the synced folder outside it, use `codex --sandbox workspace-write -C "$HOME/sams-work" --add-dir "$HOME/ownCloud/Team/Review"`. For an existing external SAMS folder, append a second `--add-dir` for that SAMS folder only. Keep new SAMS folder paths unused until [folder preparation](../PLAYBOOK.md#prepare-a-new-folder). Only the creator prepares the synced directory. Joiners wait for it to arrive.
 
 **Carry the setup choices forward.** A fresh session has no previous answers. Include a short prompt with the confirmed role, roster, storage and paths or reuse the [original invitation](../SYNC.md#create-or-join). Recheck permissions with `doctor`. For an existing exchange, verify [watcher ownership and handoff](#session-changes) and resume the same identity. Never initialize again.
 
@@ -69,20 +69,20 @@ For Git, give the watcher access to the configured remote. For an authorized rep
 
 - **Network denied.** Request approval for the specific authorized Git operation when allowed. If the session forbids requests, use an approved workspace that permits Git access or ask the administrator. Folder grants leave the network policy unchanged.
 - **Credentials unavailable.** Verify the approved Git account, noninteractive credential helper or SSH agent in this environment. Keep secrets out of prompts and repository URLs.
-- **The bundle is outside the workspace.** If the session offers a folder permission request, ask for the bundle alone. `request_permissions: true` allows that kind of prompt but does not guarantee the tool is available. Otherwise use the approved workspace or CLI folder option above.
+- **The SAMS folder is outside the workspace.** If the session offers a folder permission request, ask for the SAMS folder alone. `request_permissions: true` allows that kind of prompt but does not guarantee the tool is available. Otherwise use the approved workspace or CLI folder option above.
 - **Automatic review rejected a command.** Report the operation and stated reason. Managed restrictions still apply with `--approve-for-me`. Avoid full access or an external launcher as a workaround.
 
-If the agent cannot start the diagnostic, share the runtime's actual error and this guide. Check the effective policy and approval record after changing [permission modes](https://learn.chatgpt.com/docs/permission-modes). Check whether the requested operation can reach review. For routine writes, verify the bundle works without escalation.
+If the agent cannot start the diagnostic, share the runtime's actual error and this guide. Check the effective policy and approval record after changing [permission modes](https://learn.chatgpt.com/docs/permission-modes). Check whether the requested operation can reach review. For routine writes, verify the SAMS folder works without escalation.
 
 For an authorized [watcher handoff](#session-changes), verify the old job, stop it through its owner and confirm `stopped` before starting one replacement. Remote monitoring also retries queued publications. Check the queue before authorizing a handoff. Keep the old Terminal available until the agent verifies the new job.
 
 ```text
-Move monitoring for <name> in <bundle> to this Codex thread. Honor pauses.
+Move monitoring for <name> in <folder> to this Codex thread. Honor pauses.
 Verify the old job stopped before starting one replacement. Use only this
-bundle and its configured remote. Report watcher ownership and wake status.
+SAMS folder and its configured remote. Report watcher ownership and wake status.
 ```
 
-> Move monitoring for author in /shared/auth-review to this Codex thread. Honor pauses. Verify the old job stopped before starting one replacement. Use only this bundle and its configured remote. Report watcher ownership and wake status.
+> Move monitoring for author in /shared/auth-review to this Codex thread. Honor pauses. Verify the old job stopped before starting one replacement. Use only this SAMS folder and its configured remote. Report watcher ownership and wake status.
 
 ### Verify unattended delivery
 
@@ -98,7 +98,7 @@ The [quickstart](QUICKSTART.md#codex) uses `--codex-auto` for local threads, inc
 
 > Check why SAMS in /shared/auth-review as author waits for idle. Leave monitoring and settings unchanged.
 
-Read `queueOnlyReason` in `status --watcher` for the startup result. To retest, run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --codex` from the trusted bundle. This adds a private interpreter and dependency check to the [usual access checks](../PLAYBOOK.md#access). `OK CODEX_ENV` leaves the daemon, thread and actual delivery untested.
+Read `queueOnlyReason` in `status --watcher` for the startup result. To retest, run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --codex` from the trusted SAMS folder. This adds a private interpreter and dependency check to the [usual access checks](../PLAYBOOK.md#access). `OK CODEX_ENV` leaves the daemon, thread and actual delivery untested.
 
 | Reason | Next step |
 |---|---|
@@ -118,7 +118,7 @@ uv venv --python 3.12 "$HOME/.local/share/sams/codex"
 uv pip install --python "$HOME/.local/share/sams/codex/bin/python" 'websockets>=14,<17'
 ```
 
-To require the dependency at startup, use the following command. Also use it for older bundles with `--codex-active` but no `--codex-auto`. Keep the same ownership and sandbox checks. Verify `activeTurn=true` in `status --watcher` in addition to the usual fields. This records the selected mode. Check actual delivery from the job output.
+To require the dependency at startup, use the following command. Also use it for older SAMS folders with `--codex-active` but no `--codex-auto`. Keep the same ownership and sandbox checks. Verify `activeTurn=true` in `status --watcher` in addition to the usual fields. This records the selected mode. Check actual delivery from the job output.
 
 ```sh
 env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
