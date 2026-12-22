@@ -81,7 +81,11 @@ class SetupSkillTests(unittest.TestCase):
         self.assertIn(prompt, skill.split("---", 2)[1])
         self.assertIn(prompt, skill.split("## Create or expand")[1])
         for guide in ((root / "README.md").read_text(), playbook):
-            self.assertIn(f"```text\n{prompt}\n```", guide)
+            self.assertIn("```text\nUse SAMS\n```", guide)
+            self.assertIn("Use SAMS setup", guide)
+            self.assertIn("Create new SAMS communication", guide)
+            self.assertIn("--sandbox workspace-write", guide)
+            self.assertIn("--add-dir", guide)
         join, create = skill.split("## Create or expand")
         self.assertIn("Skip interviews and initialization", join)
         guided = playbook.split("## Guided setup")[1].split("### Role templates")[0]

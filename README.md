@@ -28,6 +28,8 @@ The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) guid
 
 **Already installed?** [Check or update your plugin](docs/PLAYBOOK.md#check-the-plugin). Each machine needs compatible SAMS scripts. For [OneDrive or ownCloud](docs/SYNC.md), each agent also needs read/write access to its local SAMS folder and the dedicated synced folder.
 
+**Codex permissions.** If an external folder needs write access, [start a fresh session with folder access](docs/runtimes/CODEX.md#start-with-folder-access) using `--sandbox workspace-write` and `--add-dir`. Keep these flags in the terminal command. The chat prompt stays the same.
+
 For permission problems, [check access](docs/PLAYBOOK.md#access). For unexpected files, damaged records or watcher ownership, ask for a [read-only audit](docs/PLAYBOOK.md#check-a-conversation) (`doctor --audit`).
 
 > Audit SAMS in ~/sams-sync-peer as peer. Report the first problem and how to fix it. Leave everything unchanged.
@@ -242,13 +244,15 @@ On macOS, file changes trigger an immediate shared-folder scan. [Remote Git](doc
 
 ### Start the agents
 
-Open each agent in its own project. Start with the agent creating the conversation.
-
-**With the [setup skill](#install-on-a-new-machine)**, start with this prompt.
+In your project, give the agent with the [setup skill](#install-on-a-new-machine) this prompt.
 
 ```text
-Set up a SAMS conversation.
+Use SAMS
 ```
+
+The agent checks for conversations it knows about or can find in this project. If it finds several, it asks which one. If it finds none, setup starts. For an existing folder elsewhere, give its path and your assigned name.
+
+**Want a new conversation?** Say “Use SAMS setup” or “Create new SAMS communication” even if another conversation is running.
 
 Choose [Review, Collaboration, Integration](docs/PLAYBOOK.md#role-templates) or custom names. Choose **Shared folder** when everyone writes to the same files. For separate copies, choose **Remote Git**, **OneDrive** or **ownCloud** directly. You can correct a choice in chat before confirming setup.
 

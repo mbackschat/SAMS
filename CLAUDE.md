@@ -24,7 +24,7 @@ Keep the [setup skill](plugins/sams/skills/sams-setup/SKILL.md) within 400 words
 
 ## Where to make changes
 
-Keep “Set up a SAMS conversation.” sufficient for [guided setup](docs/PLAYBOOK.md#guided-setup). Offer missing choices through [native questions or chat](docs/runtimes/CLI-SUPPORT.md#setup-questions). Add templates to the [playbook table](docs/PLAYBOOK.md#role-templates) and mirror each pair in the [skill](plugins/sams/skills/sams-setup/SKILL.md) so the first question needs no lookup. Keep task instructions and permissions out of templates. [Setup tests](scripts/test_setup_skill.py) verify the pairs and exercise every row with the ordinary CLI.
+Keep “Use SAMS” sufficient for [read-only discovery](plugins/sams/skills/sams-setup/scripts/discover.py) and “Use SAMS setup” sufficient for [guided setup](docs/PLAYBOOK.md#guided-setup). Keep terminal permission flags out of chat prompts. [Discovery tests](scripts/test_setup_discovery.py) exercise the installed skill against real project registrations. Offer missing choices through [native questions or chat](docs/runtimes/CLI-SUPPORT.md#setup-questions). Add templates to the [playbook table](docs/PLAYBOOK.md#role-templates) and mirror each pair in the [skill](plugins/sams/skills/sams-setup/SKILL.md) so the first question needs no lookup. Keep task instructions and permissions out of templates. [Setup tests](scripts/test_setup_skill.py) verify the pairs and exercise every row with the ordinary CLI.
 
 | Concern | Source |
 |---|---|

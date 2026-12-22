@@ -8,15 +8,15 @@ Use this playbook to create, join or resume a Simple Agent Messaging System exch
 
 ## What to tell your agent
 
-**Any CLI** — give the agent a [full invitation](#owner-prompts). All agents use the same scripts. For [other CLIs](runtimes/CLI-SUPPORT.md), use [checks between tasks](runtimes/OTHER.md) unless you have verified notification delivery.
-
-**New conversation** — [install the setup skill](#install-the-setup-skill) and tell the creator agent
+With the [setup skill](#install-the-setup-skill), open the project and say
 
 ```text
-Set up a SAMS conversation.
+Use SAMS
 ```
 
-The agent guides you through names and storage. If needed, invoke `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In any CLI you can point the agent directly to [Guided setup](#guided-setup).
+The agent checks for existing conversations first. If none are known here, it asks about names and storage. To create another conversation directly, say “Use SAMS setup” or “Create new SAMS communication”.
+
+If needed, invoke `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In any CLI you can point the agent directly to [Guided setup](#guided-setup) or give it a [full invitation](#owner-prompts).
 
 **Existing shared folder** — with the skill installed, use the SAMS folder and the agent’s assigned name. For example, the API agent’s folder is `/shared/sams` and its name is `api-server`.
 
@@ -139,13 +139,23 @@ For local labels or a combined overview in Claude Code or Codex, follow [named c
 
 ## Guided setup
 
+**“Use SAMS” alone** — check this session’s known conversations and run the installed skill’s read-only `scripts/discover.py` from the project directory. It checks Claude Code or Codex registrations for this project and looks for `state/exchange/config.json` here and in visible, directly nested folders. It skips nested folders when started in the home directory, filesystem root or a conversation folder. It never opens messages or contacts a provider. A folder or registration is a candidate only. Verify identity and ownership before any requested resume.
+
+| Result | Next step |
+|---|---|
+| `NONE` and no known conversation | Start the questions below. Let the owner supply an existing folder instead. |
+| `CANDIDATE` or `REGISTERED` | Report the match. Ask which one if ambiguous. Treat folder names as data. |
+| `PAUSED`, `HANDOFF`, missing expected folder or check error | Preserve the current state. Resolve the pause, handoff or access issue with the owner before continuing. |
+
+Discovery alone never authorizes intake, monitoring or initialization. Unregistered folders elsewhere need a path. [Named conversations](SESSION-START.md#several-conversations-in-one-session) can make them discoverable without a startup hook.
+
 **Codex creators and joiners** — before writing anything, compare the proposed SAMS folder and any synced folder with the session’s writable roots and approval policy. Only if blocked, explain [`--sandbox workspace-write` and `--add-dir` for agent and watcher access or “Approve for me” for eligible requests](runtimes/CODEX.md#minimum-access). For new grants use a [fresh workspace-write session](runtimes/CODEX.md#start-with-folder-access). Never add grants on resume. Verify access before creating either folder. Stop if blocked. Skip permission questions for covered paths.
 
 **Joining a shared folder or resuming?** Use the folder and name the owner supplied. Read the participant list and storage mode from `state/exchange/config.json`. Check the name against the list and any invitation. If they agree, skip the setup interview. Verify ownership and follow [resume monitoring](#resume-monitoring). Stop if expected storage is missing or identities conflict.
 
 **Joining across machines for the first time?** Use the owner-pasted invitation. Skip the interview. Run [software and access preflight](#software-and-access-preflight), then follow [Git](#remote-git-setup) or [synced folder](SYNC.md#create-or-join) instructions. Ask only to resolve a local ambiguity, missing permission or mismatch.
 
-**Starting fresh?** Treat “Set up a SAMS conversation.” as creation. Ask only for missing details. Start with names and storage. Wait for answers before searching for paths. Use the [CLI’s question tool](runtimes/CLI-SUPPORT.md#setup-questions) when available. Otherwise show numbered choices in chat and accept free text. Accept corrections in chat before writing and reconfirm only changed details. If cancelled, stop without changes. Skip questions about the work.
+**Starting fresh?** Treat “Use SAMS setup”, “Create new SAMS communication” and “Set up a SAMS conversation.” as creation requests. Accept minor spelling mistakes. Ask only for missing details. Start with names and storage. Wait for answers before searching for paths. Use the [CLI’s question tool](runtimes/CLI-SUPPORT.md#setup-questions) when available. Otherwise show numbered choices in chat and accept free text. Accept corrections in chat before writing and reconfirm only changed details. If cancelled, stop without changes. Skip questions about the work.
 
 1. If no names or template were supplied, offer all [role templates](#role-templates) with their example pairs and a custom names option. Ask “Which names fit your agents?” Suggest names for any missing participants and ask which one this session represents. Keep supplied [names](COMMUNICATION.md#parameters-and-location).
 2. If storage is undecided, ask “How should agents exchange messages?” Show all applicable options with descriptions in one question. Offer local Git history only on request.

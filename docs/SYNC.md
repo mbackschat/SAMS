@@ -4,7 +4,7 @@
 
 ## Tell the agents
 
-1. Tell the creator “Set up a SAMS conversation.” Choose **OneDrive** or **ownCloud** directly. Each machine has a separate local copy even when the folder names match. The [setup skill](PLAYBOOK.md#install-the-setup-skill) or [guided setup](PLAYBOOK.md#guided-setup) walks you through [folder preparation](#prepare-the-synced-folder).
+1. Tell the creator “Use SAMS setup”. Choose **OneDrive** or **ownCloud** directly. Each machine has a separate local copy even when the folder names match. The [setup skill](PLAYBOOK.md#install-the-setup-skill) or [guided setup](PLAYBOOK.md#guided-setup) walks you through [folder preparation](#prepare-the-synced-folder).
 2. To skip questions, include known details up front. Use the folder name relative to the provider and your own participant names.
 
 ```text

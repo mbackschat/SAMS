@@ -4,6 +4,7 @@ SAMS follows [Semantic Versioning](https://semver.org/). A major release can bre
 
 ## Unreleased
 
+- Say “Use SAMS” to check the project for existing conversations. Setup asks for missing choices when none are found. “Use SAMS setup” starts a new conversation directly.
 - The local write check in `doctor` now reports `SAMS_FOLDER`. Update parsers that match the previous label. The separate `SYNC_FOLDER` check and stored data are unchanged.
 
 ## 1.11.1 — 2026-12-21
