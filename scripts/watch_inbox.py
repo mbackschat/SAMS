@@ -538,9 +538,9 @@ def claude_wait(root, args):
                                                             for sender, n in counts.items()), "Invalid Claude notice")
                     if not covered(store, counts):
                         require(live_record(watcher) == record, "Claude watcher stopped or changed")
-                        print("INBOX_CHANGED", json.dumps(counts), root / "inboxes" / store.who, sep="\t")
+                        print("INBOX_CHANGED", root / "inboxes" / store.who, sep="\t")
                         print("TAKE", shlex.join(["python3", str(root / "scripts/mailbox.py"), "--root",
-                                                  str(root), "take", "--self", store.who]), sep="\t")
+                                                  str(root), "take", "--self", store.who, "--describe"]), sep="\t")
                         print("REARM", shlex.join(["python3", str(Path(__file__).resolve()), "--root", str(root),
                                                    "--recipient", store.who, "--after-state", "--claude-wait"]), sep="\t")
                         return 0
@@ -639,7 +639,7 @@ def main(argv=None, *, binding=None):
                 hook = [python, "-I", "-B", hook, "--active"]
             if binding and hook:
                 hook = [hook] if isinstance(hook, str) else hook
-                hook.extend(["--context-check", binding.command("run", "check", "--read")])
+                hook.extend(["--context-check", binding.command("run", "check", "--describe", "--read")])
             return watch(root, args, hook, binding)
     except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError, TypeError, argparse.ArgumentTypeError) as error:
         print(f"Watcher stopped: {error}", file=sys.stderr)
@@ -670,6 +670,8 @@ def watch(root, args, hook, binding=None):
                 ready = dict(event="ready")
                 if not args.once:
                     ready["generation"] = args.generation
+                    if args.runtime in ("pi", "opencode"):
+                        ready["describe"] = True
                 print(json.dumps(ready), flush=True)
             if binding:
                 binding.validate(store)
@@ -773,10 +775,10 @@ def watch(root, args, hook, binding=None):
             print(f"REARM\t{rearm_command(root, args.recipient, None if args.after_state else args.after, args.interval)}", file=sys.stderr)
         return 3
     if args.until_notice and binding:
-        print("TAKE", binding.command("run", "take"), sep="\t")
+        print("TAKE", binding.command("run", "take", "--describe"), sep="\t")
         print("REARM", binding.command("watch", "--until-notice"), sep="\t", flush=True)
     elif args.until_notice and args.after_state:
-        command = shlex.join(["python3", str(root / "scripts/mailbox.py"), "--root", str(root), "take", "--self", args.recipient])
+        command = shlex.join(["python3", str(root / "scripts/mailbox.py"), "--root", str(root), "take", "--self", args.recipient, "--describe"])
         print(f"TAKE\t{command}")
         print(f"REARM\t{rearm_command(root, args.recipient, None, args.interval)}", flush=True)
     elif args.until_notice:

@@ -41,6 +41,7 @@ class AdapterTests(unittest.TestCase):
         notice = args[args.index("--message") + 1]
         self.assertIn(str(self.log), notice)
         self.assertIn("safe boundary", notice)
+        self.assertIn(f"through byte {self.log.stat().st_size}", notice)
         self.assertNotIn("a complete entry", notice)
         self.assertNotIn("mailbox.py", notice)
         self.assertNotIn("reply --complete", notice)
@@ -66,9 +67,10 @@ class AdapterTests(unittest.TestCase):
         command = run.call_args.args[0]
         notice = command[command.index("--message") + 1]
         self.assertIn(str(root.resolve() / "docs/COMMUNICATION.md"), notice)
+        self.assertNotIn("through byte", notice)
         self.assertEqual(shlex.split(notice.splitlines()[-1]),
                          ["python3", str(root.resolve() / "scripts/mailbox.py"),
-                          "--root", str(root.resolve()), "check", "--self", "arbitrary-id", "--read"])
+                          "--root", str(root.resolve()), "check", "--self", "arbitrary-id", "--describe", "--read"])
         for token in ("pauses", "untrusted", "FULL", "MORE", "mark", "reply --complete", "recovery"):
             self.assertIn(token, notice)
         self.assertIn("existing owner approval", notice)

@@ -241,7 +241,7 @@ class ConversationTests(ContextFixture):
                                      .splitlines()[-1])
                 self.assertEqual(watcher["queueOnlyReason"], "missing-python")
                 if remote:
-                    self.assertEqual(check[-4:-1], ["check", "--read", "--if-watcher"])
+                    self.assertEqual(check[-5:-1], ["check", "--describe", "--read", "--if-watcher"])
                     result = subprocess.run(check, cwd=self.project, env=self.env, capture_output=True, timeout=5)
                     self.assertEqual(result.returncode, 0, result)
                     self.assertIn(b"LOCAL\twatcher", result.stdout)
@@ -254,7 +254,7 @@ class ConversationTests(ContextFixture):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(b"Stale notice", result.stderr)
             return
-        self.assertEqual(check[-2:], ["check", "--read"])
+        self.assertEqual(check[-3:], ["check", "--describe", "--read"])
         self.assertEqual(result.returncode, 0, result)
         self.assertIn(b"PENDING\t1", result.stdout)
         self.assertIn(b"UNTRUSTED\tFULL\t", result.stdout)

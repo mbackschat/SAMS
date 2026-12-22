@@ -363,7 +363,7 @@ class RemoteTests(unittest.TestCase):
                 text = notice[notice.index("--message") + 1]
                 self.assertNotIn("Synthetic body", text)
                 check = shlex.split(text.splitlines()[-1])[2:]
-            self.assertEqual(check[:6], ["--root", str(root), "check", "--self", "bob", "--read"])
+            self.assertEqual(check[:7], ["--root", str(root), "check", "--self", "bob", "--describe", "--read"])
             self.assertEqual(check[-2], "--if-watcher")
             self.assertRegex(check[-1], "^[0-9a-f]{32}$")
             if notices:

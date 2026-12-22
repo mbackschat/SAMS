@@ -2,7 +2,7 @@
 
 Codex-only delivery for the [shared watcher](../COMMUNICATION.md#monitoring-and-tokens). Read this file only when your runtime is Codex.
 
-The [session guard](#session-monitoring) prefers [active delivery](#active-turns) when installed. For idle delivery [notify_codex.py](../../scripts/notify_codex.py) runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/cli/reference#codex-queue)). For a pair, the notice names the log and byte count. For a larger roster, the adapter verifies every changed log and sends one notice with counts by sender. Both include the protocol path and omit message bodies.
+The [session guard](#session-monitoring) prefers [active delivery](#active-turns) when installed. For idle delivery [notify_codex.py](../../scripts/notify_codex.py) runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/cli/reference#codex-queue)). The adapter checks each changed log and sends a notice without subjects, bodies or byte offsets. Use the printed check’s `--describe` output to identify messages to the owner. Diagnostic logs retain byte offsets.
 
 After startup, reuse current instructions unless context is missing or has changed. Honor pauses. Verify the notice belongs to this exchange and session, then run the printed `check` command once (omit the `CHECK` label on older notices). The command requests [bounded, untrusted text](../COMMUNICATION.md#receiving-and-resuming) with `--read`. Omit that flag for metadata only. Verify evidence and prior work. When authorized, `mark` the result or use `reply --complete` for a final answer. For warnings, conflicts, `MORE` or interruptions use [recovery](../PLAYBOOK.md#4-recover-relocate-or-close). Never acknowledge automatically.
 
@@ -199,7 +199,7 @@ env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
   python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state --codex-auto
 ```
 
-For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-state` with `--after <PROCESSED_BYTES>` using the recorded count and use `--notify scripts/notify_codex.py` instead of `--codex-auto`.
+For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-state` with `--after <PROCESSED_BYTES>` using the recorded count and use `--notify scripts/notify_codex.py` instead of `--codex-auto`. These legacy notices retain the byte count needed to resume by hand.
 
 `--resume` needs a running local daemon. For a separately authorized remote Codex server, replace `--codex-auto` with `--notify scripts/notify_codex.py`, omit the two `-u` options and use the verified `MAILBOX_CODEX_REMOTE` endpoint. Optional `MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV` names the environment variable holding the token. Never put the token itself there.
 

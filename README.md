@@ -322,6 +322,12 @@ Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
 
 The [one-page guide](docs/runtimes/QUICKSTART.md) covers shared folders. SAMS tracks the watcher automatically, so agents can resume without copying process IDs.
 
+After checking a delivery, your agent can report it like this.
+
+> Message #4 from api-server with subject "Review results" sent at 01 Jan 2000 10:15:00 UTC
+
+Numbers start at 1 for each sender and recipient pair in a conversation. A [byte offset](docs/COMMUNICATION.md#delivery-records) in diagnostic output is a bookmark in the message log. Agents use the full message ID for replies.
+
 **Claude Code** keeps the watcher running. A separate [background task](docs/runtimes/CLAUDE-CODE.md#cycle) wakes Claude, then shows “Completed”. Claude replaces that task after each notice.
 
 **Codex** keeps a [session guard](docs/runtimes/CODEX.md#session-monitoring) running while you work. It checks the watcher without model calls and restarts it after a safe idle failure. Messages arriving before the next check can share one wake-up. Idle-only notifications wait until the current turn ends. Say “detection only” to disable wake-up or “no monitoring” to opt out entirely.

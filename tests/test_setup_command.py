@@ -125,7 +125,7 @@ class SetupCommandTests(unittest.TestCase):
         self.assertIn("WAIT\t", result)
         self.assertIn("--claude-wait", result)
         self.assertIn("WAIT exit 0", result)
-        self.assertIn("take --self reviewer", result)
+        self.assertIn("take --self reviewer --describe", result)
         self.assertIn("VERIFY\t", result)
         self.assertNotIn("MONITORING\t", result)
 

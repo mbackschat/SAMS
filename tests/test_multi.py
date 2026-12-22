@@ -34,6 +34,15 @@ class Team(Exchange):
 
 
 class MultiTests(Team):
+    def test_descriptions_count_each_sender_independently(self):
+        self.send("a")
+        self.send("a")
+        self.send("c")
+        out = self.action("check", "--describe")
+        for number, sender in [(1, "a"), (2, "a"), (1, "c")]:
+            self.assertIn(f'Message #{number} from {sender} with subject "Request" sent at ', out)
+        self.assertNotIn("Message #3", out)
+
     def test_init_preserves_roster_and_routes_are_created_on_first_send(self):
         before = contents(self.root)
         self.assertFalse(any(path.parts[0] == "inboxes" for path in before))

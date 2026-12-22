@@ -73,7 +73,8 @@ class ClaudeWatcherTests(Exchange):
         self.assertEqual([row[0] for row in rows], ["INBOX_CHANGED", "TAKE", "REARM"], out)
         take = shlex.split(rows[1][1])
         rearm = shlex.split(rows[2][1])
-        self.assertEqual(take[-3:], ["take", "--self", "b"])
+        self.assertEqual(take[-4:], ["take", "--self", "b", "--describe"])
+        self.assertEqual(rows[0][1], str(self.root / "inboxes/b"))
         self.assertEqual(rearm[-2:], ["--after-state", "--claude-wait"])
         self.assertIn(str(self.root), rearm)
 

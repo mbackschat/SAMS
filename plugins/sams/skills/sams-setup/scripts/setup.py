@@ -213,11 +213,13 @@ def monitor(args, root):
     mailbox = ["python3", str(scripts / "mailbox.py"), "--root", str(root)]
     verify = [*mailbox, "status", "--self", args.self_id, "--watcher"]
     if args.monitor == "claude":
-        if os.environ.get("CLAUDE_CODE_SESSION_ID") and b"--claude-wait" in Path(watch[0]).read_bytes():
+        watcher = Path(watch[0]).read_bytes()
+        if os.environ.get("CLAUDE_CODE_SESSION_ID") and b"--claude-wait" in watcher:
             print("WATCH", shlex.join(["python3", *watch, "--claude"]), sep="\t")
             print("WAIT", shlex.join(["python3", *watch, "--claude-wait"]), sep="\t")
             print("WAIT exit 0 only: honor pauses, run TAKE below, immediately relaunch WAIT and VERIFY. Skip task logs.")
-            print("TAKE", shlex.join([*mailbox, "take", "--self", args.self_id]), sep="\t")
+            describe = ["--describe"] if b"--describe" in watcher else []
+            print("TAKE", shlex.join([*mailbox, "take", "--self", args.self_id, *describe]), sep="\t")
         else:
             print("WATCH", shlex.join(["python3", *watch, "--until-notice"]), sep="\t")
         print("VERIFY", shlex.join(verify), sep="\t")

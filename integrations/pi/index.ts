@@ -79,6 +79,7 @@ export default function sams(pi: ExtensionAPI) {
     };
     watches.set(root, watch);
     let lastSeen = Date.now();
+    let describe = false;
     function fail(reason: string) {
       if (watch.paused || watches.get(root) !== watch) return;
       void watch.stop();
@@ -98,10 +99,11 @@ export default function sams(pi: ExtensionAPI) {
       if (session !== ctx.sessionManager.getSessionId()) return fail("session changed");
       lastSeen = Date.now();
       try {
-        const { event, counts, generation } = JSON.parse(line);
+        const { event, counts, generation, describe: supported } = JSON.parse(line);
         if (event === "ready" && !watch.ready) {
           if (typeof generation !== "string" || !/^[0-9a-f]{32}$/.test(generation)) return fail("invalid generation");
           watch.generation = generation;
+          describe = supported === true;
           watch.ready = true;
           return ctx.ui.notify(outcome + "SAMS ready for " + watch.label, outcome.startsWith("ROLLED_BACK") ? "error" : "info");
         }
@@ -113,7 +115,7 @@ export default function sams(pi: ExtensionAPI) {
         }
         watch.pending = randomUUID();
         const check = "python3 " + quote(join(root, "scripts/mailbox.py")) + " --root " + quote(root) +
-          " check --self " + id + " --read --if-watcher " + watch.generation;
+          " check --self " + id + " --read --if-watcher " + watch.generation + (describe ? " --describe" : "");
         pi.sendMessage({
           customType: "sams-arrival", display: true,
           details: { root, generation: watch.generation, token: watch.pending },

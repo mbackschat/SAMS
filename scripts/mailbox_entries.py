@@ -41,10 +41,15 @@ def entry_id(line):
 
 
 def parse(line, sender):
+    subject, names, _ = parse_entry(line, sender)
+    return subject, names
+
+
+def parse_entry(line, sender):
     key = entry_id(line)
     require(key and key.startswith(sender + "-"), "Invalid sender or ID")
     stamp, _, text = line.decode().rstrip("\n").removesuffix("\r").split(" | ", 2)
-    datetime.strptime(stamp, "- %Y-%m-%dT%H:%M:%SZ")
+    sent = datetime.strptime(stamp, "- %Y-%m-%dT%H:%M:%SZ")
     links = []
     pos = 0
     while pos < len(text):
@@ -62,7 +67,7 @@ def parse(line, sender):
     if any(not name.startswith(key + "-") for name in names[1:]):
         raise UnsafeLink("Unsafe attachment")
     require(len(set(name.casefold() for name in names)) == len(names), "Duplicate link")
-    return links[0][0], names
+    return links[0][0], names, sent
 
 
 def message_fingerprint(path):
@@ -71,7 +76,13 @@ def message_fingerprint(path):
     return digest(data), data[:max(PREVIEW_SIZES) + 1]
 
 
-def inspect_entry(store, sender, offset, line, record, expected=None):
+def description(number, sender, subject, sent):
+    title = subject if len(subject) <= 120 else subject[:119] + "…"
+    quoted = json.dumps(title, ensure_ascii=not title.isprintable())
+    return f"Message #{number} from {sender} with subject {quoted} sent at {sent:%d %b %Y %H:%M:%S} UTC"
+
+
+def inspect_entry(store, sender, offset, line, record, expected=None, *, number=None):
     key = entry_id(line) or f"offset:{offset}"
     previous = store.incoming.get(key) or store.done.get(("incoming", key))
     item = {"entrySha256": digest(line), "files": {}, "subject": "", "ref": "", "status": "pending"}
@@ -85,7 +96,7 @@ def inspect_entry(store, sender, offset, line, record, expected=None):
     folder = store.inbox(sender).parent
     result = "NEW"
     try:
-        subject, names = parse(line, sender)
+        subject, names, sent = parse_entry(line, sender)
         require(not key.startswith("offset:"), "ID belongs to a different sender")
         item["subject"] = subject
     except ValueError as exc:
@@ -121,7 +132,8 @@ def inspect_entry(store, sender, offset, line, record, expected=None):
         result = "BLOCKED"
     store.incoming[key] = item
     if result == "NEW":
-        row = (result, key, item["subject"], folder / (key + ".md"))
+        title = subject if number is None else description(number, sender, subject, sent)
+        row = (result, key, title, folder / (key + ".md"))
         if "archives" in item:
             row += (json.dumps(item["archives"]),)
         record(sender, row, message)
@@ -135,7 +147,7 @@ def report_boundaries(store, label):
         print(label, boundary["through"], *suffix, sep="\t")
 
 
-def intake(store, record):
+def intake(store, record, *, describe=False):
     """Collect results without emitting them until all streams have been verified and saved."""
     changed = False
     replica = None
@@ -169,8 +181,12 @@ def intake(store, record):
                     replica = Replica(store.root)
                     replica.verify(store.exchange_id.encode())
                 expected = expected_files(replica, store, sender, lines(prefix, start))
-            for offset, line in lines(prefix, start):
-                inspect_entry(store, sender, offset, line, record, expected[offset] if expected is not None else None)
+            # Count the same LF-delimited entries as lines(), including blocked ones.
+            # The verified prefix is already in memory, so no counter needs recovery.
+            prior = (prefix.startswith(b"- ", 0, start) + prefix.count(b"\n- ", 0, start)) if describe else 0
+            for number, (offset, line) in enumerate(lines(prefix, start), prior + 1):
+                inspect_entry(store, sender, offset, line, record, expected[offset] if expected is not None else None,
+                              number=number if describe else None)
             current = {"through": len(prefix), "sha256": digest(prefix)}
             if store.multi:
                 store.state["intake"][sender] = current
@@ -182,12 +198,15 @@ def intake(store, record):
     return changed
 
 
-def take(store):
+def take(store, *, describe=False):
     rows = []
-    changed = intake(store, lambda sender, row, message: rows.append(row))
+    changed = intake(store, lambda sender, row, message: rows.append(row), describe=describe)
     for row in rows:
+        if describe and row[0] == "NEW" and store.incoming[row[1]]["status"] == "blocked":
+            continue
         print(*row, sep="\t")
-    report_boundaries(store, "THROUGH")
+    if not describe:
+        report_boundaries(store, "THROUGH")
     return changed
 
 
@@ -201,7 +220,7 @@ def message_preview(data, limit=PREVIEW_SIZES[0]):
     return "TRUNCATED" if truncated else "FULL", json.dumps(text)
 
 
-def check(store, pending, *, preview_bytes=None, from_watcher=False, extra_bytes=0):
+def check(store, pending, *, preview_bytes=None, from_watcher=False, extra_bytes=0, describe=False):
     preview = []
     arrivals = changes = 0
 
@@ -215,23 +234,24 @@ def check(store, pending, *, preview_bytes=None, from_watcher=False, extra_bytes
             fields = row[3:4] if outcome == "NEW" else ()
             if preview_bytes and message is not None:
                 fields = (json.dumps(str(row[3])), "UNTRUSTED", *message_preview(message, preview_bytes))
+            if describe and outcome == "NEW":
+                fields = (row[2], *fields)
             preview.append((outcome, sender, key, *fields))
 
-    changed = intake(store, record)
+    changed = intake(store, record, describe=describe)
     print("NEW", arrivals, sep="\t")
     summary(store, pending)
     if from_watcher:
         print("LOCAL\twatcher")
-    # Reserve room for the counts, source and MORE. JSON escapes control characters
-    # and non-ASCII text, so the read-mode row length is also its byte count.
+    # Reserve room for the counts, source and MORE. Subjects can contain UTF-8.
     remaining = 8192 - 256 - extra_bytes
     shown = 0
     for outcome, sender, key, *fields in preview:
-        if preview_bytes and outcome == "NEW" and store.incoming[key]["status"] == "blocked":
+        if (preview_bytes or describe) and outcome == "NEW" and store.incoming[key]["status"] == "blocked":
             outcome, fields = "BLOCKED", []
         line = "\t".join(("CHANGE", outcome, sender, key, *map(str, fields)))
-        if preview_bytes:
-            remaining -= len(line) + 1
+        if preview_bytes or describe:
+            remaining -= len(line.encode()) + 1
             if remaining < 0:
                 break
         print(line)

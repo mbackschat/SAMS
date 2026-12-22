@@ -440,7 +440,7 @@ class WatcherTests(Exchange):
         self.log.write_bytes(b"- first\n")
         notice, take, restart = self.watch("--until-notice").splitlines()
         self.assertIn("INBOX_CHANGED\t8", notice)
-        self.assertEqual(shlex.split(take.split("\t")[1])[2:], ["--root", str(self.root), "take", "--self", "b"])
+        self.assertEqual(shlex.split(take.split("\t")[1])[2:], ["--root", str(self.root), "take", "--self", "b", "--describe"])
         self.assertIn("REARM\t", restart)
         self.assertIn("--after-state", restart)
         self.assertIn(notice, self.watch("--once"))

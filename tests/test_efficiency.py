@@ -133,6 +133,38 @@ class SummaryTests(ManualExchange):
 
 
 class CheckTests(ManualExchange):
+    def test_description_counts_complete_entries_across_checks_without_an_extra_log_read(self):
+        self.publish(name="Héllo")
+        self.action("take")
+        with self.log.open("ab") as log:
+            log.write(b"comment\n- invalid\n")
+        self.publish("a-2", name='Review "A"')
+        with patch.object(mailbox_entries, "read", wraps=mailbox_store.read) as read:
+            out = self.action("check", "--read", "--describe")
+        self.assertEqual(sum(call.args == (self.log,) for call in read.call_args_list), 1)
+        self.assertIn('Message #3 from a with subject "Review \\"A\\"" sent at 01 Jan 2026 10:00:00 UTC', out)
+        self.assertIn("MALFORMED", out)
+        self.assertIn("UNTRUSTED\tFULL", out)
+        self.assertNotIn("Message #", self.action("check", "--describe"))
+        self.publish("a-3", name="Grüße")
+        taken = self.action("take", "--describe")
+        self.assertIn('Message #4 from a with subject "Grüße" sent at 01 Jan 2026 10:00:00 UTC', taken)
+        self.assertNotIn("THROUGH", taken)
+        self.assertIn("THROUGH", self.action("take"))
+
+    def test_description_bounds_quoted_text_and_hides_conflicting_subjects(self):
+        self.publish(name="secret")
+        self.publish(name="conflict")
+        for i in range(2, 12):
+            self.publish(f"a-{i}", name="🚀" * 1000, payload=b"x" * 1024)
+        out = self.action("check", "--read", "--describe")
+        self.assertNotIn("secret", out)
+        self.assertNotIn("conflict", out)
+        self.assertIn("CHANGE\tBLOCKED", out)
+        self.assertIn("MORE\t", out)
+        self.assertLessEqual(len(out.encode()), 8192)
+        self.assertIn("NEW\t0", self.action("check"))
+
     def test_extended_read_counts_headers_and_preserves_utf8_boundaries(self):
         prefix = b"# Reply\n\n" + b"h" * 280 + b"\n\n"
         for i, size in enumerate((1144, 1306, 1056, 2048, 2049), 1):

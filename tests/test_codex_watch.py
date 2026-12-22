@@ -218,7 +218,7 @@ class GuardTests(Exchange):
                     self.assertNotIn("privateprivate", notice)
                     self.assertEqual(shlex.split(notice.splitlines()[-1]),
                                      ["python3", str(self.root / "scripts/mailbox.py"), "--root", str(self.root),
-                                      "check", "--self", "b", "--read", *expected, "--if-watcher", generation])
+                                      "check", "--self", "b", "--describe", "--read", *expected, "--if-watcher", generation])
         self.assertIn("NEW\t1", self.action("check"))
 
     def test_preview_size_rejected_before_launch_or_stop(self):

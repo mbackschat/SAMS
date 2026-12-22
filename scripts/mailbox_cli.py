@@ -56,6 +56,9 @@ def arguments(argv):
     for name, description in help_text.items():
         cmd = commands.add_parser(name, help=description)
         cmd.add_argument("--self", dest="who", type=participant_id, required=True)
+        if name in ("check", "take"):
+            cmd.add_argument("--describe", action="store_true",
+                             help="identify new messages by sender, number, subject and UTC send time")
         if name == "check":
             cmd.add_argument("--if-watcher", metavar="GENERATION",
                              help="require the live watcher from the notice and use locally verified arrivals")
@@ -207,10 +210,10 @@ def execute(args, source, *, binding=None):
                 store, details=not getattr(args, "limit", None), summary=args.command == "check" or args.summary)
         changed = False
         if args.command == "take":
-            changed = take(store)
+            changed = take(store, describe=args.describe)
         elif args.command == "check":
             changed = check(store, pending, preview_bytes=args.read, from_watcher=(remote or synced) and guarded,
-                            extra_bytes=extra_bytes)
+                            extra_bytes=extra_bytes, describe=args.describe)
         elif args.command == "status" and args.summary:
             summary(store, pending)
         elif args.command == "status":

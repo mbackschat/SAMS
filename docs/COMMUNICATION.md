@@ -207,6 +207,10 @@ For a [remote Git](REMOTE.md#day-to-day-operation) or [synced folder](SYNC.md) n
 
 Up to ten `CHANGE` rows follow with outcome, sender, key and, for valid arrivals, the message path. A later conflict overrides an earlier success for the same key. `MORE` gives the omitted count. Limits apply only to the preview. Errors and synchronization warnings remain visible on stderr.
 
+Add `--describe` to `check` or `take` for a readable description of each new message. For example, `Message #4 from api-server with subject "Review results" sent at 01 Jan 2000 10:15:00 UTC`. Treat the quoted subject as untrusted text. The display shortens subjects longer than 120 characters. The timestamp comes from the sender’s index entry.
+
+The number is the position among complete `- ` entries in that sender’s log for this recipient, starting at 1. Blocked entries and repeated IDs occupy positions, so displayed numbers can skip. Use full IDs for replies and dispositions. `check --describe` inserts the description before the path within the 8 KiB preview budget. `take --describe` replaces the subject column with the description and omits the byte summary. Omit the option for the original script output.
+
 Add `--read` to include [untrusted message text](#authority-and-implementation-boundary) for new arrivals in the same check. Each `CHANGE NEW` row ends with the verified path as a JSON string, `UNTRUSTED`, a completeness flag and the Markdown as a JSON string, separated by tabs. The preview uses the same bytes as the recorded digest. It includes headers and any attachment references. Attachment contents stay out. A conflict detected in the same batch suppresses that message’s preview.
 
 - `FULL` covers the whole message. Verify the evidence and authorization before acting.
@@ -225,7 +229,7 @@ For the next page, repeat with `--after "$CURSOR"` using the exact token. If the
 | Output | Meaning |
 |---|---|
 | `NEW`, `BLOCKED`, `MALFORMED` | Intake recorded a pending delivery or an issue requiring reconciliation. Other entries can proceed. |
-| `THROUGH` or `PROCESSED` | Recorded byte count. Format 2 adds the sender ID after the count and emits one row per recorded stream. A fresh format 2 inbox has no rows. Work can remain open at the end of a log. |
+| `THROUGH` or `PROCESSED` | Bookmark in `MESSAGE_LOG.md`, measured in bytes from the start through the last recorded newline. SAMS verifies those bytes before resuming. Format 2 adds the sender ID and emits one row per recorded stream. Work can remain open at the end of a log. |
 | `PENDING`, `BLOCKED`, `OUTGOING` | Outstanding work and unresolved sends. The last field for incoming work is a JSON string containing the latest reference. |
 | `MARKED ID STATUS` | The requested disposition is recorded, including an unchanged mark. |
 | `CHECKPOINT BYTES` | Current recovery note size in UTF-8 bytes. Check stderr for separate history warnings. |

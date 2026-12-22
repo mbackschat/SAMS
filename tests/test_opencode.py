@@ -236,7 +236,9 @@ class OpenCodeDelivery(unittest.TestCase):
         self.assertTrue(check.startswith("python3 "), check)
         self.assertIn("check --self green --read --if-watcher", check)
         command = shlex.split(check)
-        self.assertIn(key, subprocess.check_output(command, cwd=self.root, env=self.env, text=True, timeout=5))
+        result = subprocess.check_output(command, cwd=self.root, env=self.env, text=True, timeout=5)
+        self.assertIn(key, result)
+        self.assertIn("Message #", result)
         self.assertIn("NEW\t0", self.cli("check", "--self", "green"))
         return command
 

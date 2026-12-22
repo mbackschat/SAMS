@@ -210,6 +210,7 @@ class PiDelivery(unittest.TestCase):
         self.assertIn("existing owner approval", str(messages))
         self.assertEqual(str(messages).count(r"\npython3 "), count)
         self.assertIn("check --self green --read", str(messages))
+        self.assertIn("--describe", str(messages))
         self.assertRegex(str(messages), r"--if-watcher [0-9a-f]{32}")
         self.assertNotIn("PRIVATE_", str(messages))
         self.event("agent_end")
