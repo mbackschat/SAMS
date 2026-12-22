@@ -2,6 +2,13 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.13.1 — 2026-12-23
+
+- Fix a shared-folder upgrade standoff. When several active sessions receive “Update SAMS”, the updated helpers agree on one updater. Each session controls only its own watcher.
+- Clarify when to pause other sessions and how to resume monitoring after verification.
+
+[Update the setup skill](https://github.com/mbackschat/SAMS/blob/v1.13.1/docs/PLAYBOOK.md#check-the-plugin) in each participating runtime first. For [one shared folder](https://github.com/mbackschat/SAMS/blob/v1.13.1/README.md#update-an-existing-conversation), choose one updater. Tell the others “Pause SAMS for an upgrade”, tell the updater “Update SAMS” once they have paused, then tell those sessions “Resume SAMS” after verification. For separate remote Git, OneDrive or ownCloud copies, say “Update SAMS” in each session independently. No data migration is required.
+
 ## 1.13.0 — 2026-12-23
 
 - Say “Update SAMS” to upgrade an existing conversation. The agent pauses its own verified watcher, backs up the software, verifies the replacement and restores monitoring. The upgrade preserves messages, attachments, records and intentional pauses. Interrupted upgrades can resume or roll back.
