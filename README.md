@@ -81,7 +81,7 @@ Open a fresh session and say **Use SAMS**. Existing conversations keep their [ow
 > Update SAMS
 
 - **Shared folder** — SAMS pauses compatible watchers together, verifies the backup and replacement, then confirms monitoring resumed. Intentional pauses stay in effect.
-- **Remote Git, OneDrive or ownCloud** — each machine has its own folder. Ask each session independently.
+- **Remote Git, OneDrive or ownCloud** — each machine has its own folder. Ask each session independently. For older OneDrive and ownCloud watchers, the owning session restarts its own monitor during the upgrade.
 
 **Upgrading from 1.13.1 or earlier?** Older watchers need a [one-time handoff](docs/PLAYBOOK.md#update-an-existing-conversation). Tell the other sessions “Pause SAMS for an upgrade”. Once paused, tell one session “Update SAMS”. After verification tell those you paused “Resume SAMS”.
 
@@ -355,7 +355,7 @@ Tell each agent what it may do and what it may send back. You can cover both in 
 
 > Ask api-server through SAMS for GET /health. Build the badge using sample data while you wait.
 
-Agents can [check and read short messages](docs/PLAYBOOK.md#routine-checks) in one command. An agent can [reply and complete a request](docs/COMMUNICATION.md#sending) in one command. If interrupted, repeating that command with the same input reuses the reply ID.
+Agents can [read short messages](docs/PLAYBOOK.md#routine-checks) in one command and [reply and complete a request](docs/COMMUNICATION.md#sending) in another. With [OneDrive or ownCloud](docs/SYNC.md#delivery-and-recovery), SAMS finishes a queued final reply automatically once it verifies the other folder imported it. This can happen while both agents are idle.
 
 To try messaging without changing code, use the [round-trip test](docs/PLAYBOOK.md#optional-round-trip-test).
 

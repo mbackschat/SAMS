@@ -112,12 +112,110 @@ class SyncTests(unittest.TestCase):
         self.mirror("bob", "alice")
         self.assertIn(rid, self.action("alice", "take"))
         self.mirror("alice", "bob")
-        self.assertIn(f"FINAL_REPLY\t{mid}\t{rid}\tIMPORTED", self.action("bob", "check"))
+        self.assertEqual(self.watch("bob"), "")
+        self.assertIn("PENDING\t0", self.action("bob", "status", "--summary"))
         result = self.action(*reply, body=b"accepted")
         self.assertIn("SENT\t" + rid, result)
         self.assertIn("MARKED\t" + mid, result)
         self.assertEqual(self.watch("bob"), "")
         self.assertEqual(len(list(self.cloud["bob"].glob("msg-*"))), 2)
+
+    def queued_final(self):
+        mid = self.send()
+        self.mirror("alice", "bob")
+        self.action("bob", "take")
+        queued = self.action("bob", "reply", mid, "--complete", body=b"done")
+        self.assertIn("QUEUED\t", queued)
+        self.assertIn(f"PENDING\t{mid}", self.action("bob", "status", "--limit", 10))
+        self.mirror("bob", "alice")
+        self.watch("alice")
+        return mid, queued.split("\t")[1]
+
+    def test_interrupted_settlement_resumes_from_verified_ack_without_new_arrival(self):
+        mid, rid = self.queued_final()
+        self.mirror("alice", "bob")
+        with patch("mailbox_sync.mark", side_effect=OSError("interrupted after acknowledgement")):
+            self.watch("bob")
+        self.assertIn("SYNC_PENDING", self.err)
+        self.assertIn("IMPORTED", self.action("bob", "status", "--sent", rid))
+        self.assertIn(mid, self.action("bob", "status", "--limit", 10))
+        self.assertEqual(self.watch("bob"), "")
+        self.assertNotIn(mid, self.action("bob", "status", "--limit", 10))
+        self.assertNotIn("MARKED", self.watch("bob"))
+        self.assertIn("MARKED", self.action("bob", "reply", mid, "--complete", body=b"done"))
+
+    def test_legacy_reservation_or_manual_disposition_needs_explicit_resolution(self):
+        from mailbox_store import Store, configuration
+        legacy, rid = self.queued_final()
+        root = self.base / "bob"
+        store = Store(root, "bob", configuration(root))
+        store.load()
+        store.incoming[legacy].pop("completeOnImport", None)
+        store.save()
+        blocked, _ = self.queued_final()
+        self.action("bob", "mark", "--id", blocked, "--status", "blocked", "--ref", "investigate")
+        pending, _ = self.queued_final()
+        self.action("bob", "mark", "--id", pending, "--status", "pending", "--ref", "manual")
+        self.mirror("alice", "bob")
+        self.watch("bob")
+        status = self.action("bob", "status")
+        self.assertIn(f"PENDING\t{legacy}", status)
+        self.assertIn(f"BLOCKED\t{blocked}", status)
+        self.assertIn(f"PENDING\t{pending}", status)
+        result = self.action("bob", "reply", legacy, "--complete", body=b"done")
+        self.assertIn("SENT\t" + rid, result)
+        self.assertIn("MARKED\t" + legacy, result)
+
+    def test_bad_ack_or_changed_reply_never_settles(self):
+        mid, rid = self.queued_final()
+        self.mirror("alice", "bob")
+        ack, = [p for p in self.cloud["bob"].glob("ack-*") if rid.encode() in p.read_bytes()]
+        good = ack.read_bytes()
+        ack.write_bytes(b"{}")
+        self.watch("bob")
+        self.assertIn(mid, self.action("bob", "status", "--limit", 10))
+        ack.write_bytes(good)
+        (self.base / "bob/inboxes/alice" / (rid + ".md")).write_bytes(b"changed")
+        self.watch("bob")
+        self.assertIn("SYNC_BLOCKED", self.err)
+        self.assertIn(mid, self.action("bob", "status", "--limit", 10))
+
+    def test_explicit_retry_cannot_bypass_changed_bytes_during_confirmation(self):
+        import mailbox_sync
+        mid, rid = self.queued_final()
+        self.mirror("alice", "bob")
+        sync = mailbox_sync.synchronize
+        for who, key in (("bob", mid), ("alice", rid)):
+            path = self.base / "bob/inboxes" / who / (key + ".md")
+            original = path.read_bytes()
+
+            def change(store):
+                path.write_bytes(b"changed")
+                sync(store)
+
+            with self.subTest(who=who), patch.object(mailbox_sync, "synchronize", side_effect=change):
+                result = self.action("bob", "reply", mid, "--complete", body=b"done", code=1)
+                self.assertNotIn("MARKED", result)
+                self.assertIn(mid, self.action("bob", "status", "--limit", 10))
+            path.write_bytes(original)
+
+    def test_bad_reply_and_unrelated_placeholder_do_not_strand_valid_confirmations(self):
+        requests = [self.send(), self.send()]
+        self.mirror("alice", "bob")
+        self.action("bob", "take")
+        first, second = sorted(requests)
+        bad = self.action("bob", "reply", first, "--complete", body=b"done").split("\t")[1]
+        self.action("bob", "reply", second, "--complete", body=b"ok")
+        self.mirror("bob", "alice")
+        self.watch("alice")
+        self.mirror("alice", "bob")
+        (self.cloud["bob"] / "waiting.owncloud").touch()
+        (self.base / "bob/inboxes/alice" / (bad + ".md")).write_bytes(b"changed")
+        self.watch("bob")
+        self.assertIn("SYNC_BLOCKED", self.err)
+        status = self.action("bob", "status", "--limit", 10)
+        self.assertIn(first, status)
+        self.assertNotIn(second, status)
 
     def test_offline_send_repair_missing_export_and_lost_ack(self):
         folder = self.cloud["alice"]

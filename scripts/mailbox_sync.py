@@ -88,6 +88,19 @@ def expected_files(records, entries):
     return expected
 
 
+def verify_final(store, key, item, sent, logs):
+    mid = item["finalReply"]
+    reply = store.done.get(("outgoing", mid))
+    peer = store.sender(item)
+    require(reply and reply["status"] == "published" and store.destination(reply) == peer,
+            "Final reply publication changed")
+    name = key + ".md"
+    require(digest(read(store.inbox(peer).parent / name)) == item["files"][name], "Reply target changed")
+    envelope = export_message(store, reply, logs)
+    require(digest(message(store.cfg, store.who, peer, store.cfg["client"], envelope)) == sent[mid]["sha"],
+            "Final reply differs from confirmed message")
+
+
 def publish_message(store, args, source, binding):
     """Commit first, then release the participant lock before contacting the provider."""
     if binding:
@@ -100,18 +113,28 @@ def publish_message(store, args, source, binding):
         store.load()
         reconcile(store)
         _, mid, path = send(store, args, source)
+        if args.complete:
+            original = store.incoming.get(args.reply_to)
     synchronize(store)
     with lock(store.directory, timeout=31):
         store.load()
-        delivered = transport(confirmations(store), mid) == "IMPORTED"
+        sent = confirmations(store)
+        delivered = transport(sent, mid) == "IMPORTED"
         print("SENT" if delivered else "QUEUED", mid, path, sep="\t")
+        if args.complete and not delivered and original and original.get("completeOnImport"):
+            print("Pending. SAMS completes on verified import. Keep the ID and watcher. No polling or resend.",
+                  file=sys.stderr)
         if delivered and args.complete:
             if binding:
                 binding.validate(store)
             request = store.incoming.get(args.reply_to) or store.done.get(("incoming", args.reply_to))
-            require(request and request.get("finalReply") == mid and can_complete(store, args.reply_to, request),
+            require(request and request.get("finalReply") == mid and can_complete(store, args.reply_to, request)
+                    and (request["status"] == "completed" or request == original),
                     "Request changed while confirming. Check status.")
-            mark(store, args.reply_to, "completed", mid)
+            if request["status"] != "completed":
+                require(not request.get("completeOnImport"), "Completion pending. Resolve sync warnings before retry.")
+                verify_final(store, args.reply_to, request, sent, {})
+                mark(store, args.reply_to, "completed", mid)
             print("MARKED", args.reply_to, "completed", sep="\t")
 
 
@@ -180,6 +203,9 @@ class Exchange:
             reconcile(store)
             self.records = ledger(store)
         self.original = encode(self.records)
+        self.reserved = {item["finalReply"]: key for key, item in store.incoming.items()
+                         if item.get("completeOnImport") is True and item["status"] == "pending"}
+        self.ready = {}
         self.conflicts = set()
         self.routes = defaultdict(lambda: defaultdict(list))
         for name in self.files:
@@ -245,6 +271,29 @@ class Exchange:
                 require(acks[offset] == [checksum], "Conflicting import acknowledgement")
                 self.verify(filename("ack", key, offset, checksum), checksum, record, "ack")
                 record["confirmed"] = True
+                if mid in self.reserved:
+                    self.ready[self.reserved[mid]] = mid
+
+    def finish_replies(self):
+        """Recover even if the previous sync stopped just after persisting the acknowledgement."""
+        store = self.store
+        sent = self.records["sent"]
+        if not self.ready:
+            return
+        with lock(store.directory, timeout=5):
+            store.load()
+            logs = {}
+            for key, mid in self.ready.items():
+                item = store.incoming.get(key)
+                if (not item or item.get("completeOnImport") is not True or item.get("finalReply") != mid
+                        or not can_complete(store, key, item)):
+                    continue
+                try:
+                    verify_final(store, key, item, sent, logs)
+                except ERRORS as error:
+                    self.issues.append(warning(error))
+                    continue
+                mark(store, key, "completed", mid)
 
     def acknowledge(self, sender, key, offset, record, *, fresh=False):
         data = acknowledgement(self.cfg, sender, self.who, self.cfg["client"], record, offset)
@@ -354,6 +403,7 @@ class Exchange:
                 except ERRORS as error:
                     self.issues.append(warning(error))
         self.save()
+        self.finish_replies()
         return self.issues
 
 

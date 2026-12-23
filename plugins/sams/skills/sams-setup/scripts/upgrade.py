@@ -195,7 +195,7 @@ def install(root, who, prepared, pins, generation):
     from mailbox_store import (Store, check_established_files, configuration, local_writers,
                                lock, require, safe)
     from mailbox_version import VERSION
-    from watch_inbox import MAINTENANCE_PROTOCOL, live_record, watcher_status
+    from watch_inbox import live_record, maintenance_protocol, watcher_status
 
     with ExitStack() as locks:
         # Two simultaneous upgrade requests should both see the same handoff.
@@ -251,7 +251,7 @@ def install(root, who, prepared, pins, generation):
             raise ValueError(f"Busy: {who} watcher ({active[who]['owner']}). Return to its owning session.")
         jobs = records
         native_pause = False
-        if not all(record.get("maintenance") == MAINTENANCE_PROTOCOL and record.get("instance")
+        if not all(record.get("maintenance") == maintenance_protocol(cfg["storage"]) and record.get("instance")
                    and record.get("session") for record in jobs.values()):
             require(not recovering, "Stop legacy monitoring before recovering the interrupted upgrade.")
             coordinate(root, who, active, generation)

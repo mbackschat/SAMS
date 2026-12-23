@@ -238,6 +238,9 @@ def send(store, args, source):
             # Bind the reply in the same durable intention, before any publication.
             # A restart after sending but before completion must find the same ID.
             store.incoming[args.reply_to]["finalReply"] = mid
+            if store.cfg["storage"] == "sync":
+                # Reservations created before this flag required an explicit retry.
+                store.incoming[args.reply_to]["completeOnImport"] = True
         store.save()
     for name, payload in files.items():
         dest = path.parent / name

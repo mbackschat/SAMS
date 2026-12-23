@@ -198,6 +198,26 @@ class MaintenanceTests(UpgradeFolder):
         self.assertEqual(original, self.status("b"))
         self.assertEqual(self.status("a"), {"state": "stopped"})
 
+    def test_older_sync_collector_requires_restart_for_automatic_completion(self):
+        self.folder = self.base / "replica"
+        self.old["scripts/watch_inbox.py"] = self.old["scripts/watch_inbox.py"].replace(
+            b"SYNC_MAINTENANCE_PROTOCOL = 2", b"SYNC_MAINTENANCE_PROTOCOL = 1")
+        self.publish(self.old)
+        cloud = self.base / "cloud"
+        cloud.mkdir()
+        subprocess.run([*self.command, "create", self.folder, "a", "b", "--owncloud", cloud / "review",
+                        "--share", "review", "--monitor", "off"], env=self.env, stdout=subprocess.PIPE,
+                       check=True, timeout=12)
+        self.previous["sha256"] = software.digest(self.old)
+        self.publish(self.new)
+        job = self.start("a", detection=True)
+        self.assertIn("WATCHER\t", self.upgrade(error=True))
+        self.assertEqual(self.old, software.checkout(self.folder))
+        self.stop(job)
+        self.assertIn("VERIFIED", self.upgrade())
+        self.start("a", detection=True)
+        self.assertEqual(self.status("a")["owner"], "match")
+
     def test_active_history_and_replica_watchers_keep_their_bindings(self):
         self.env.update(PATH=os.environ["PATH"], GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_NOSYSTEM="1")
         self.owners["a"].update(self.env)

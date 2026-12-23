@@ -36,6 +36,8 @@ The request and acknowledgements are valid only while locked. If the updater dis
 
 With remote Git, a [sync](REMOTE.md#day-to-day-operation) can run during a command or a watcher poll. `QUEUED` means publication still needs confirmation. `SENT` confirms publication. A synced folder requires confirmation from the recipient’s SAMS installation before reporting `SENT`. Only the recipient can report what it did with the message.
 
+For [synced folders](SYNC.md#delivery-and-recovery), an explicit final reply records permission to complete that request upon verified import. The sender saves the acknowledgement before committing the completion receipt. Reconciliation checks the current disposition, request and reply bytes under the participant lock and can resume after interruption. A manual disposition cancels the automatic step. Confirmations alone never start a model turn.
+
 ## Why separate sender logs?
 
 Suppose two agents send to the same recipient. One stops halfway through appending a line. With a single shared log, the second writer would have to wait for repair or risk appending its entry to the unfinished line. A lock prevents simultaneous writes but leaves that partial line behind after a crash.

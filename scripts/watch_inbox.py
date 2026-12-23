@@ -20,6 +20,12 @@ from time import monotonic, sleep
 # Change this whenever a resident scanner, waiter or bridge cannot safely
 # continue across a software replacement. Older jobs use the manual handoff.
 MAINTENANCE_PROTOCOL = 1
+SYNC_MAINTENANCE_PROTOCOL = 2
+
+
+def maintenance_protocol(storage):
+    # A parked sync watcher retains its imported acknowledgement handler.
+    return SYNC_MAINTENANCE_PROTOCOL if storage == "sync" else MAINTENANCE_PROTOCOL
 
 
 def poll_interval(storage, requested):
@@ -386,7 +392,7 @@ def register_watcher(store, args):
                   mode=mode, session=session_key(store, mode, launching=True))
     if (MAINTENANCE_PROTOCOL and args.after_state and not args.until_notice and not args.interval
             and record["session"] and mode != "hook"):
-        record["maintenance"] = MAINTENANCE_PROTOCOL
+        record["maintenance"] = maintenance_protocol(store.cfg["storage"])
         args.instance = record["instance"] = os.urandom(16).hex()
     if args.announce_start and mode == "codex":
         # An existing backlog can invoke the hook before the startup line.

@@ -265,6 +265,7 @@ def mark(store, key, status, ref):
     item = store.incoming.get(key) or store.done.get(("incoming", key))
     require(item, "Unknown delivery")
     updated = dict(item, status=status, ref=ref)
+    updated.pop("completeOnImport", None)
     if item == updated:
         return False
     if status == "completed":

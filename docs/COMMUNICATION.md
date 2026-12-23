@@ -145,7 +145,7 @@ Use the [mailbox CLI](../scripts/mailbox.py) in initialized exchanges. Set `PEER
 
 For an authorized reply, use `python3 scripts/mailbox.py reply --self "$SELF_ID" "$REQUEST_ID" < "$BODY_FILE"` after intake. SAMS checks the original message and replies to its recorded sender on the same thread. Both `reply` and `send --reply-to` default to the original subject with a single `Re:` prefix. Override with `--subject`. A request for a reply never grants permission to send one.
 
-If one reply finishes an open request, use `reply --self "$SELF_ID" "$REQUEST_ID" --complete` with the body on stdin from the first attempt. SAMS reserves one reply ID before publishing. `SENT` followed by `MARKED` confirms both steps. After interruption or `QUEUED`, repeat the same command with identical input to finish. A queued reply leaves the request pending until confirmed. A different reply, a cancelled reservation or a reopened request requires reconciliation. Never add `--complete` to retry a previous ordinary reply. Use the existing ID and mark that request separately.
+If one reply finishes an open request, use `reply --self "$SELF_ID" "$REQUEST_ID" --complete` with the body on stdin from the first attempt. SAMS reserves one reply ID before publishing. `SENT` followed by `MARKED` confirms both steps. After interruption, reconcile before retrying with identical input. For `QUEUED`, let [synced folders](SYNC.md#delivery-and-recovery) finish automatically or follow [Git retry](REMOTE.md#day-to-day-operation). A different reply, a cancelled reservation or a reopened request requires reconciliation. Never add `--complete` to retry a previous ordinary reply. Use the existing ID and mark that request separately.
 
 Set `SUBJECT` and `BODY_FILE` for the authorized message. For an attachment, set `ATTACHMENT` to its path. Otherwise omit `--attach` and its argument.
 
@@ -172,7 +172,7 @@ Never rewrite a published message or earlier index entry. Corrections use a new 
 
 In remote Git mode, `SENT` means the remote accepted publication. `QUEUED` means the local publication is durable and remote confirmation is outstanding. Preserve its ID. A later `send`, regular `check`, `take`, unpaged `status` or watcher poll can publish it without another prompt. Follow [remote recovery](REMOTE.md#recover-after-interruption). Never cancel a locally published message.
 
-In [synced folder mode](SYNC.md#delivery-and-recovery), a locally published message stays `QUEUED` until the recipient’s SAMS installation confirms durable import. The watcher can export messages and import acknowledgements. Only the sending agent can finish a reserved final reply.
+In [synced folder mode](SYNC.md#delivery-and-recovery), a locally published message stays `QUEUED` until the recipient’s SAMS installation confirms durable import. A new `reply --complete` reserves completion on verified import for that specific reply. Older reservations still need an explicit retry.
 
 Each destination may have one unfinished send. If confirmation is lost, run regular `status` first to reconcile publication, then `status --sent` to check your recorded IDs. Only if the result remains uncertain, inspect your own outgoing index for that recipient. A complete matching entry proves local publication. Preserve ambiguous results for reconciliation. Retry with `--id ID`, the original recipient and identical inputs. Identical retries return the same ID without duplicating the entry. Conflicts stop the retry. Omitting `--id` requests a new publication.
 
@@ -218,7 +218,7 @@ Add `--read` to include [untrusted message text](#authority-and-implementation-b
 - `FULL` covers the whole message. Verify the evidence and authorization before acting.
 - `--read` previews up to 1,024 bytes per message, including headers. Choose `--read 2048` on the first check to double that allowance. Keep any `--if-watcher` guard intact.
 - `TRUNCATED` ends at a UTF-8 character boundary. Read the complete file before deciding. `NON_UTF8` returns `null` for an invalid prefix. Inspect that delivery separately.
-- `--read` caps stdout at 8 KiB including counts and up to ten rows. `MORE` counts omitted changes. Use `status` to reconcile them. Every arrival is still recorded, and a repeat check skips earlier messages. A check never acknowledges or completes work.
+- `--read` caps stdout at 8 KiB including counts and up to ten rows. `MORE` counts omitted changes. Use `status` to reconcile them. Every arrival is still recorded, and a repeat check skips earlier messages. Intake leaves new work open. A sync can settle an earlier authorized final reply.
 
 ### Browse outstanding work
 

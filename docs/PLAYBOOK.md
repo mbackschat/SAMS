@@ -598,7 +598,7 @@ Only on an explicit update request, run `python3 scripts/mailbox.py check-update
 
 **Shared folder** — ask one session. SAMS coordinates compatible watchers in that folder, verifies the new software and backup, then confirms each active watcher is ready again. No manual pause or restart is needed. Idle sessions do not need a model turn.
 
-**Separate local folders** with remote Git, OneDrive or ownCloud update independently. Say “Update SAMS” in each session. Leave the transport alone.
+**Separate local folders** with remote Git, OneDrive or ownCloud update independently. Say “Update SAMS” in each session. Leave the transport alone. For OneDrive or ownCloud watchers without automatic final reply support the updater prints `WATCHER`. The owning agent follows the installed skill’s restart procedure, preserving its mode. No peer pause is needed.
 
 **One-time handoff for watchers on 1.13.1 or earlier** — tell the other sessions “Pause SAMS for an upgrade”. Once paused, tell one session “Update SAMS”. After verification tell those you paused “Resume SAMS”. Use this procedure if the helper reports incompatible monitoring. Never signal another session’s process.
 
