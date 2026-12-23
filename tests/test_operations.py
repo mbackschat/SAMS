@@ -71,6 +71,9 @@ class OperationTests(unittest.TestCase):
         source = Path(__file__).resolve().parents[1]
         guide = (source / "docs/runtimes/QUICKSTART.md").read_text()
         self.assertIn("Startup already verified this session", guide.split("## Start")[0])
+        work = guide.split("## Work")[1].split("## Monitor")[0]
+        self.assertIn("No startup probes", work)
+        self.assertIn('check --self "$SELF_ID" --describe --read', work)
         commands = re.findall(r"`(python3 scripts/mailbox.py [^`]+)`", guide)
 
         def run(who, action, body="", extra="", **values):
