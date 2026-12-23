@@ -89,7 +89,7 @@ To remove the hook altogether, remove only its group from user settings after un
 
 - The [standalone hook](../scripts/sams_context.py) matches the exact project directory, runtime and session UUID. Unrelated projects, forks and subagent events get no assignment. The hook checks the exchange ID, participant, storage and remote replica binding. It reads no message bodies or recovery-note text. Missing or changed storage suppresses the reminder.
 - Concurrent registrations are serialized per user profile. Each project and runtime can bind multiple exchanges with distinct labels. Keep one identity per exchange in the session and one binding per exchange and participant in the profile. A UUID checks continuity within a trusted runtime. It cannot authenticate another person, prevent direct CLI use or detect another profile on a different machine.
-- [Watcher locks](COMMUNICATION.md#monitoring-and-tokens) prevent concurrent watchers on the same initialized participant storage when all jobs use updated scripts. Upgrading a running watcher requires a verified stop and restart. A reminder can never tell whether a watcher is still alive or interpret a free-form pause. Always verify both before acting.
+- [Watcher locks](COMMUNICATION.md#monitoring-and-tokens) prevent concurrent watchers on the same initialized participant storage when all jobs use updated scripts. Follow the [upgrade procedure](PLAYBOOK.md#update-an-existing-conversation) for running watchers. A reminder can never tell whether a watcher is still alive or interpret a free-form pause. Always verify both before acting.
 
 ## Verify session reminders
 

@@ -313,19 +313,19 @@ Join SAMS in <folder> as <name>.
 **Without the skill** — for separate storage use the [remote Git invitation](docs/PLAYBOOK.md#separate-machines-or-isolated-containers) or [OneDrive and ownCloud prompts](docs/SYNC.md#tell-the-agents). For a shared folder give the creator a [fresh SAMS folder](docs/PLAYBOOK.md#prepare-a-new-folder). Replace `<ROOT>` with its path, `<SELF_ID>` with the creator’s name and `<PARTICIPANTS>` with all names separated by spaces.
 
 ```text
-Follow <ROOT>/docs/PLAYBOOK.md. Create a shared-folder exchange as <SELF_ID>
+Follow <ROOT>/docs/PLAYBOOK.md sections 1–3. Create a shared-folder exchange as <SELF_ID>
 with participants <PARTICIPANTS>. Report readiness and give me the invitations.
 ```
 
-> Follow /shared/sams/docs/PLAYBOOK.md. Create a shared-folder exchange as web-ui with participants web-ui api-server. Report readiness and give me the invitations.
+> Follow /shared/sams/docs/PLAYBOOK.md sections 1–3. Create a shared-folder exchange as web-ui with participants web-ui api-server. Report readiness and give me the invitations.
 
 Once the creator verifies monitoring, paste each invitation into the corresponding agent’s session. To join or resume without a skill, use the same path and set `<SELF_ID>` to the receiving agent’s assigned name.
 
 ```text
-Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
+Follow <ROOT>/docs/runtimes/QUICKSTART.md. Open the existing shared folder as <SELF_ID>.
 ```
 
-> Follow /shared/sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server.
+> Follow /shared/sams/docs/runtimes/QUICKSTART.md. Open the existing shared folder as api-server.
 
 ### Monitor incoming messages
 

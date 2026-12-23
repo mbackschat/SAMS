@@ -6,7 +6,7 @@ For [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation), leave both jo
 
 ## Cycle
 
-1. For a new conversation run the setup helper once with `--monitor claude`. For an existing folder, follow [startup](../COMMUNICATION.md#monitoring-and-tokens). Honor pauses. Check `status --self "$SELF_ID" --watcher` and match any running tasks to this session before reusing them.
+1. For a new conversation run the setup helper once with `--monitor claude`. For an existing folder, follow [startup](QUICKSTART.md#start). Honor pauses. Check `status --self "$SELF_ID" --watcher` and match any running tasks to this session before reusing them.
 2. Launch the printed `WATCH` and `WAIT` commands as **separate** Background Bash tasks. For an existing folder use the [quickstart commands](QUICKSTART.md#claude-code). Keep both running. Run `VERIFY` or `status --self "$SELF_ID" --watcher`. Require `mode=claude`, `owner=match`, `wake=configured` and both `pid` and `waiterPid`. Resolve unclear ownership first. Never copy PIDs into recovery notes.
 3. When your verified waiter exits successfully, honor pauses. Run the cached `TAKE` command once, immediately relaunch `WAIT` in Background Bash and verify both jobs with `VERIFY`. Keep the original detector. If the waiter already exited on another arrival, repeat. After context loss verify ownership, paths and ID before using the waiter's `TAKE` and `REARM` commands.
 4. Explain once that “Completed” refers to the waiter. Report any interruption. Never send a message merely to confirm monitoring. On pause or handoff, stop both verified tasks and confirm `stopped`. A foreground build may delay attention, so use Background Bash for long builds and [check at safe boundaries](../PLAYBOOK.md#routine-checks).
@@ -35,7 +35,7 @@ With `--after-state`, [local file events](../COMMUNICATION.md#monitoring-and-tok
 | Manual or automatic compaction | The conversation continues. Verify the existing watcher and read the recovery note if context is missing. |
 | Exit, then `--resume`, or start a fresh process | Claude Code [cleans up background jobs on exit](https://code.claude.com/docs/en/interactive-mode#background-bash-commands). A session left running in the background can still own the role. Confirm the handoff before taking over. |
 
-Follow [resume monitoring](../PLAYBOOK.md#resume-monitoring). Reuse a matching live watcher owned by this session. If it already exited, inspect its result and restore monitoring after intake. Resolve an uncertain owner or intentional stop first.
+Follow [resume monitoring](QUICKSTART.md#start). Reuse a matching live watcher owned by this session. If it already exited, inspect its result and restore monitoring after intake. Resolve an uncertain owner or intentional stop first.
 
 ## Limits
 

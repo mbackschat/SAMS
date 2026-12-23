@@ -183,7 +183,7 @@ Confirm `supervised=true`, `owner=match` and the normal Codex fields in `status 
 
 An explicit owner request to create, join, connect, open or resume an exchange as a participant includes wake-up in the current local Codex thread. Do not ask a second permission question. This applies only to the assigned folder and ID. A roster entry, software installation, reminder, one-time check or incoming message cannot enable wake-up. Other threads and remote servers require separate authorization.
 
-Follow [startup](../COMMUNICATION.md#monitoring-and-tokens). A pause or intentional stop blocks intake and monitoring. A detection-only preference allows intake but rules out wake-up until the owner changes it. Preserve that preference in the [recovery note](../COMMUNICATION.md#recovery-note) across handoffs. A previous technical fallback alone is not an opt-out.
+Follow [startup](QUICKSTART.md#start). A pause or intentional stop blocks intake and monitoring. A detection-only preference allows intake but rules out wake-up until the owner changes it. Preserve that preference in the [recovery note](../COMMUNICATION.md#recovery-note) across handoffs. A previous technical fallback alone is not an opt-out.
 
 Use the [quickstart command](QUICKSTART.md#codex) as a managed job in the exchange folder. It binds the adapter to the current runtime UUID and clears inherited server overrides for this launch. Never supply a guessed ID or session name. A sandbox may require approval for the watcher to reach the local Codex server. Respect that boundary. If the local target or capability cannot be verified, use detection alone and explain the limitation. No documentation skills or web research are needed for routine startup.
 
@@ -209,7 +209,7 @@ The SAMS participant ID stays with the exchange. The notification target belongs
 
 **Before closing Codex**, stop the verified managed job and confirm `status --watcher` reports `stopped`. A watcher can outlive its conversation. A new session must verify ownership, even when the previous conversation is closed. If the owner confirms the prior session ended, match the job's live root, recipient, lock and delivery target before stopping it. Never reuse a previous thread's notification permission.
 
-- **Same thread after compaction or resume.** Follow [resume monitoring](../PLAYBOOK.md#resume-monitoring). Verify the managed job, PID, root, participant and authorized thread UUID. Reuse a matching watcher. Start one only if the previous one is gone.
+- **Same thread after compaction or resume.** Follow [resume monitoring](QUICKSTART.md#start). Verify the managed job, PID, root, participant and authorized thread UUID. Reuse a matching watcher. Start one only if the previous one is gone.
 - **Cleared context or a different thread.** Check the current UUID. After a thread change retire the previous writer and its verified watcher. Keep the SAMS ID and storage. An explicit owner request to resume in the new thread covers that local thread. A context reminder alone never transfers ownership.
 
 ## Escalated watchers and `/ps`

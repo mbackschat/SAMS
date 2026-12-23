@@ -55,6 +55,19 @@ class ContextFixture(Exchange):
 
 
 class SessionContextTests(ContextFixture):
+    def test_reminder_points_to_bounded_guidance_without_loading_or_following_links(self):
+        quick = self.root / "docs/runtimes/QUICKSTART.md"
+        quick.parent.mkdir()
+        quick.write_text("DO NOT INJECT")
+        self.bind()
+        text = self.hook(source="compact")
+        self.assertIn(str(quick), text)
+        self.assertNotIn("PLAYBOOK.md", text)
+        self.assertNotIn("DO NOT INJECT", text)
+        quick.unlink()
+        quick.symlink_to(self.root / "state/b.md")
+        self.assertNotIn(str(quick), self.hook())
+
     def test_both_runtimes_restore_only_the_bound_context_without_side_effects(self):
         (self.root / "state/b.md").write_text("Private note. Do not copy.")
         self.action("send", "--subject", "Private subject", "--to", "b", who="a", body=b"Private body")

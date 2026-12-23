@@ -308,19 +308,19 @@ Give one agent the **create** prompt. After it verifies monitoring, give each re
 **Create**
 
 ```text
-Follow <ROOT>/docs/PLAYBOOK.md. Create a shared-folder exchange as <SELF_ID>
+Follow <ROOT>/docs/PLAYBOOK.md sections 1–3. Create a shared-folder exchange as <SELF_ID>
 with participants <PARTICIPANTS>. Report readiness and give me the invitations.
 ```
 
 **Join or resume**
 
 ```text
-Follow <ROOT>/docs/PLAYBOOK.md. Open the existing shared folder as <SELF_ID>.
+Follow <ROOT>/docs/runtimes/QUICKSTART.md. Open the existing shared folder as <SELF_ID>.
 ```
 
 **Example after filling in the API agent’s prompt**
 
-> Follow /shared/sams/docs/PLAYBOOK.md. Open the existing shared folder as api-server.
+> Follow /shared/sams/docs/runtimes/QUICKSTART.md. Open the existing shared folder as api-server.
 
 For local Git history, add “Use local Git history (`--storage git`)” to the create prompt. For containers on a shared volume, replace `<VOLUME>` with the shared volume name, for example `sams-team`, and append this instruction to both prompts.
 
@@ -383,7 +383,7 @@ Open the new folder and [check the SAMS folder](#1-check-the-sams-folder) before
 
 ## 1. Check the SAMS folder
 
-1. Read the adjacent [communication rules](COMMUNICATION.md). Run every command from the SAMS folder, one level above `docs/`. This is `<ROOT>` in the prompts. Use one shared directory for local delivery or one persistent SAMS folder per participant for remote delivery.
+1. Consult [communication rules](COMMUNICATION.md) only for the specific exception. Run every command from the SAMS folder, one level above `docs/`. This is `<ROOT>` in the prompts. Use one shared directory for local delivery or one persistent SAMS folder per participant for remote delivery.
 2. Set `SELF_ID` from the owner prompt in each shell. Validate [all IDs](COMMUNICATION.md#parameters-and-location), including your own. A two-agent prompt may identify the roster with `SELF_ID` and `PEER_ID`. Never infer them from folder names. Confirm no other session is sending as you.
 3. Check Python 3.9 or later on macOS or Linux. Verify the CLI and watcher load. For Git setup check `git --version`. Remote Git requires Git 2.29+ and noninteractive authentication.
 4. Inside a container, verify the expected persistent mount and write access as the agent user. Check the [deployment configuration](CONTAINERS.md) if the volume identity is unclear. Never infer shared storage from a directory name. If an established participant sees an empty directory, restore the original mount before proceeding.
@@ -469,13 +469,13 @@ A new ID has no prior intake or assignments. Send a fresh, authorized request na
 
 For a one-time check in a shared folder, follow the [quickstart](runtimes/QUICKSTART.md#start) and skip launching a watcher. Open the config and your own note directly. Use your assigned ID. Avoid scanning the exchange or reading anyone else’s inbox or state.
 
-**Read your own `state/<SELF_ID>.md` first.** Honor any pause or intentional stop before intake or launch. Run intake and check for errors.
+**Read your own `state/<SELF_ID>.md` first.** Honor any pause or intentional stop before intake or launch. Run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Match running jobs to the runtime, root, recipient and authorized delivery binding. Stop if uncertain. Then run intake and check for errors.
 
 ```sh
 python3 scripts/mailbox.py take --self "${SELF_ID:?Set SELF_ID}"
 ```
 
-Run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Check any running job against your runtime, root, recipient and authorized delivery binding. Reuse a match or launch one watcher with `--after-state` using your runtime’s guide. It covers every sender for this recipient. Resolve an ambiguous identity before replacing or stopping a process.
+Reuse a match or launch one watcher with `--after-state` using your runtime’s guide. It covers every sender for this recipient. Resolve an ambiguous identity before replacing or stopping a process.
 
 | Runtime | What to verify |
 |---|---|

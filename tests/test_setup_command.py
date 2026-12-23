@@ -145,6 +145,7 @@ class SetupCommandTests(unittest.TestCase):
         result = self.setup_command("create", folder, "author", "reviewer")
         self.assertIn("FOLDER_ONLY\tauthor\treviewer\tlocal", result)
         self.assertIn(f"Join SAMS in {folder} as reviewer", result)
+        self.assertIn("docs/runtimes/QUICKSTART.md", result)
         self.assertLessEqual(len(result.encode()), 256)
         self.assertTrue(os.access(folder / "scripts/notify_codex.py", os.X_OK))
         self.assertFalse(list((folder / "scripts").glob("test_*")))

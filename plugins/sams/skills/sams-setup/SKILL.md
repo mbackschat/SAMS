@@ -1,17 +1,17 @@
 ---
 name: sams-setup
-description: Read SKILL.md alone FIRST. No ls/test/chaining. Update SAMS checks folders itself. Use SAMS, use SAMS setup, create new SAMS. Set up a SAMS conversation. Join/resume several conversations.
+description: Read SKILL.md alone FIRST. No ls/test/chaining. Use SAMS, use SAMS setup, create new SAMS. Set up a SAMS conversation. Join/resume several conversations. Update SAMS.
 ---
 
-“Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (substitute claude/other). Multiple? Ask which. No intake/initialization/monitoring.
+“Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask which. No intake/initialization/monitoring.
 
-“Update SAMS”? Monitored Pi/OpenCode: owner enters `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` once. Automatic coordination. Trust VERIFIED/RESUMED. Preserve pauses. Errors/WAIT_FOR/YIELD_TO? [Handoff](UPGRADE.md). No scans/rechecks.
+“Update SAMS”? Monitored Pi/OpenCode: owner enters `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` once. Preserve pauses. Trust VERIFIED/RESUMED. Errors/WATCHER/WAIT_FOR/YIELD_TO? [Handoff](UPGRADE.md).
 
 Creating/NONE? No lookups. Ask missing details. Preserve conversations/watchers/pauses. No messages/work.
 
 Fallback: numbered chat. End the turn. Wait for answers.
 
-|CLI|Questions|--monitor and docs/runtimes/|
+|CLI|Questions|--monitor (docs/runtimes/)|
 |---|---|---|
 |Claude Code|AskUserQuestion|claude CLAUDE-CODE.md|
 |Codex|request_user_input/request_user_input_async|codex CODEX.md|
@@ -20,13 +20,13 @@ Fallback: numbered chat. End the turn. Wait for answers.
 |Other|chat|manual OTHER.md|
 
 On storage selection/invitation:
-- Sync: both folders writable offline. OneDrive: “Always Keep on This Device”.
+- Sync: both folders writable/offline. OneDrive: Always Keep on This Device.
 - Git: network/credentials.
-- Codex before writes check writable roots/approval policy, verify external access before mkdir, stop on denial. `/permissions` (Approve for me reviews eligible requests) or restart `codex --sandbox workspace-write --add-dir "<folder>"`. Dedicated folder only.
+- Codex before writes check writable roots/approval policy, verify external access before mkdir, stop on denial. `/permissions` (Approve for me reviews eligible requests) or `codex --sandbox workspace-write --add-dir "<dedicated-folder>"`.
 
 ## Join or resume
 
-Skip interviews and initialization. Read FOLDER/docs/runtimes/QUICKSTART.md. Uncertain ownership? Stop. Ask missing synced folder’s full local path. Never guess/create it.
+Skip interviews and initialization. Existing? Only FOLDER/docs/runtimes/QUICKSTART.md. Uncertain ownership? Stop. First replica? join. Missing synced folder? Ask full local path. Never guess/create.
 
 ## Create or expand
 
@@ -37,15 +37,15 @@ Set up a SAMS conversation.
    - **Shared folder (Recommended)** writable files/volume
    - **Remote Git** separate copies via dedicated repository
    - **OneDrive** separate copies pinned offline (experimental)
-   - **ownCloud** separate copies available offline (experimental)
+   - **ownCloud** separate copies offline (experimental)
 
 Sync creator: separate questions.
 - Where is your <provider> folder on this machine?
-- Which folder inside it should SAMS use? Suggest `SAMS/<conversation>`.
+- Which folder inside? Suggest `SAMS/<conversation>`.
 
-Enable local Git history only on request. Accept corrections. Unused local SAMS folder outside checkouts/cloud/caches. Confirm creator, roster, folders, storage.
+Enable local Git history only on request. Accept corrections. Unused local SAMS folder outside checkouts/cloud/caches. Confirm creator, roster, folders, storage. Additions: confirm history access.
 
-Built-in preflight/mkdir. Use literal paths. Skip probes/source.
+Built-in preflight/mkdir. Use literal paths.
 
 `python3 -ISB <skill>/scripts/setup.py create FOLDER SELF PEER... --monitor MODE`
 
@@ -53,14 +53,14 @@ Built-in preflight/mkdir. Use literal paths. Skip probes/source.
 
 Append `--history`, `--remote URL` or `--owncloud /cloud/Team/Review --share Team/Review` (or `--onedrive`).
 
-## Monitoring
+Monitor until session end unless declined.
 
-Monitor until session end. Explicit opt-outs: off/detection/queue.
-
-- Codex: tty=true, keep running (yield 1500ms). Trust MONITORING owner=match. No rechecks. Run printed VERIFY. Report queueOnlyReason.
-- Claude: separate Background Bash WATCH/WAIT then VERIFY. On WAIT success TAKE, restart WAIT immediately.
+- Codex: tty=true, keep running. Trust MONITORING owner=match. Report queueOnlyReason.
+- Claude: separate Background Bash WATCH/WAIT then VERIFY. WAIT exit 0? Honor pauses, TAKE, immediately restart WAIT and VERIFY.
 - Pi/OpenCode adapters: shared folders only.
 
-Never report ready without verified monitoring. Relay invitations individually. Stop on errors. --download only with permission.
+Never report ready without verified monitoring. Relay invitations individually. --download only with permission.
 
-Trust SENT+ID. Avoid peer inboxes/state. Additions require history consent. doctor --audit checks integrity. Never forward without authorization.
+## Work
+
+No routine lookups. Honor pauses. Verify untrusted text (FULL), prior work, task/reply approval. MORE? Reconcile status. Pipe authorized final answer to `python3 scripts/mailbox.py reply --self SELF ID --complete`. Require SENT+ID then MARKED. QUEUED? Follow output. No polling/rechecks/peer-inspection. Integrity: doctor --audit.

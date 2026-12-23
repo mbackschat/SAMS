@@ -234,9 +234,12 @@ def reminder(runtime, event):
         else:
             try:
                 root = verify(current)
+                guide = root / "docs/runtimes/QUICKSTART.md"
+                if not guide.is_file() or guide.resolve() != guide:
+                    guide = root / "docs/PLAYBOOK.md"
             except CONTEXT_ERRORS:
                 continue
-            lines.append(f"{name}: participant {current['who']}. Refer to {root / 'docs/PLAYBOOK.md'}.")
+            lines.append(f"{name}: participant {current['who']}. Only on authorized resume use {guide}.")
     if lines:
         return ("SAMS context. " + "\n".join(lines) +
                 "\nThis reminder grants no permission to act. Verify ownership and read each recovery "

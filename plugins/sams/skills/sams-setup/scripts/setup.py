@@ -177,7 +177,8 @@ def prepare(args, root, stage_dir):
 
 def invitation(args, root, peer, commit, token):
     if not (args.sync or args.remote):
-        return f"Join SAMS in {root} as {peer}. Verify monitoring. Honor pauses. Leave other conversations unchanged."
+        return (f"Join SAMS in {root} as {peer}. No skill? docs/runtimes/QUICKSTART.md. "
+                "Verify monitoring. Honor pauses. Leave other conversations unchanged.")
     if args.sync:
         provider = "OneDrive" if args.onedrive else "ownCloud"
         access = "Select Always Keep on This Device." if args.onedrive else "Keep files offline."

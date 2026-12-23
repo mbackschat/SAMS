@@ -66,7 +66,10 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(code, 0)
         command = run.call_args.args[0]
         notice = command[command.index("--message") + 1]
-        self.assertIn(str(root.resolve() / "docs/COMMUNICATION.md"), notice)
+        self.assertNotIn("COMMUNICATION.md", notice)
+        self.assertNotIn("PLAYBOOK.md", notice)
+        self.assertIn("MARKED", notice)
+        self.assertIn("No routine lookups", notice)
         self.assertNotIn("through byte", notice)
         self.assertEqual(shlex.split(notice.splitlines()[-1]),
                          ["python3", str(root.resolve() / "scripts/mailbox.py"),

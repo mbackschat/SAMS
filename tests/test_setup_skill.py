@@ -77,6 +77,24 @@ class CodexJoinTests(Exchange):
 
 
 class SetupSkillTests(unittest.TestCase):
+    def test_routine_work_needs_no_reference_lookup(self):
+        root = Path(__file__).resolve().parents[1]
+        for path in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/runtimes/QUICKSTART.md"):
+            guide = (root / path).read_text()
+            with self.subTest(path=path):
+                for term in ("--complete", "MARKED", "SENT", "QUEUED", "FULL", "MORE", "untrusted"):
+                    self.assertIn(term, guide)
+        quick = (root / "docs/runtimes/QUICKSTART.md").read_text()
+        self.assertIn("Use only this page", quick)
+        self.assertNotIn("Use absolute `$ROOT` as `$SELF_ID`", quick)
+        for path in ("README.md", "docs/PLAYBOOK.md"):
+            text = (root / path).read_text()
+            self.assertIn("Follow <ROOT>/docs/runtimes/QUICKSTART.md. Open the existing shared folder", text)
+        for path in ("docs/PLAYBOOK.md", "docs/COMMUNICATION.md"):
+            guide = (root / path).read_text()
+            startup = guide.split("## 3. Start monitoring" if "PLAYBOOK" in path else "use this order.")[1]
+            self.assertLess(startup.index("--watcher"), startup.index("take --self"))
+
     def test_minimal_prompt_leads_to_interactive_choices_only_for_creation(self):
         root = Path(__file__).resolve().parents[1]
         prompt = "Set up a SAMS conversation."
