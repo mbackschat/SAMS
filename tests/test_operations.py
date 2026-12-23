@@ -70,6 +70,7 @@ class OperationTests(unittest.TestCase):
     def test_quickstart_handles_one_time_intake_and_recovers_prior_work(self):
         source = Path(__file__).resolve().parents[1]
         guide = (source / "docs/runtimes/QUICKSTART.md").read_text()
+        self.assertIn("Startup already verified this session", guide.split("## Start")[0])
         commands = re.findall(r"`(python3 scripts/mailbox.py [^`]+)`", guide)
 
         def run(who, action, body="", extra="", **values):
