@@ -85,14 +85,80 @@ def download(commit):
         return {name: archive.read(item) for name, item in members.items()}
 
 
+def profiles():
+    for host, variable, location in (("codex", "CODEX_HOME", ".tmp/marketplaces/sams"),
+                                     ("claude", "CLAUDE_CONFIG_DIR", "plugins/marketplaces/sams")):
+        base = Path(os.environ.get(variable) or Path.home() / ("." + host))
+        if base.is_absolute():
+            yield host, base, base / location
+
+
 def sources():
     if len(HERE.parents) > 4 and HERE.parents[3].name == "plugins":
         yield HERE.parents[4]
-    for variable, default, location in (("CODEX_HOME", ".codex", ".tmp/marketplaces/sams"),
-                                        ("CLAUDE_CONFIG_DIR", ".claude", "plugins/marketplaces/sams")):
-        base = Path(os.environ.get(variable) or Path.home() / default)
-        if base.is_absolute():
-            yield base / location
+    for _, _, market in profiles():
+        yield market
+
+
+def plugin_metadata(path):
+    if path.resolve() != path or not path.is_file():
+        raise ValueError("Missing local plugin metadata")
+    with path.open("rb") as stream:
+        data = stream.read(1024 * 1024 + 1)
+    if len(data) > 1024 * 1024:
+        raise ValueError("Oversized local plugin metadata")
+    return json.loads(data)
+
+
+def check_skill():
+    """Refuse a known older cache entry without selecting or executing another plugin."""
+    import re
+
+    def version(value):
+        if len(value) > 255 or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", value):
+            raise ValueError("Invalid local plugin version")
+        return tuple(map(int, value.split(".")))
+
+    def manifest(plugin, host):
+        item = plugin_metadata(plugin / f".{host}-plugin/plugin.json")
+        if item["name"] != "sams":
+            raise ValueError("Unexpected plugin")
+        return item["version"]
+
+    skill = Path("skills/sams-setup/scripts")
+    if not HERE.match("plugins/cache/sams/sams/*/skills/sams-setup/scripts"):
+        return
+    loaded = HERE.parents[2]
+    for host, base, market in profiles():
+        try:
+            cache = base / "plugins/cache/sams/sams"
+            if loaded.parent != cache.resolve() or manifest(loaded, host) != loaded.name:
+                continue
+            if host == "claude":
+                # Claude retains older versions. Only the active installation is evidence.
+                registry = plugin_metadata(base.resolve() / "plugins/installed_plugins.json")
+                entry, = registry["plugins"]["sams@sams"]
+                latest = entry["version"]
+                if entry["scope"] != "user" or entry["installPath"] != str(cache / latest):
+                    return
+            else:
+                source = market.resolve() / "plugins/sams"
+                latest = manifest(source, host)
+            if version(latest) <= version(loaded.name):
+                return
+            installed = loaded.parent / latest
+            helper = installed / skill / "setup.py"
+            if manifest(installed, host) != latest or not helper.is_file() or helper.is_symlink():
+                return
+            pin = plugin_metadata(installed / skill / "software.json")[0]
+            if host == "codex" and pin != plugin_metadata(source / skill / "software.json")[0]:
+                return
+            if not re.fullmatch("[0-9a-f]{40}", pin["commit"]) or not re.fullmatch("[0-9a-f]{64}", pin["sha256"]):
+                return
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError, IndexError):
+            continue
+        raise ValueError(f"STALE_SKILL loaded={loaded.name} installed={latest}. "
+                         "Leave monitoring unchanged. Open a fresh session with the updated SAMS plugin.")
 
 
 def load(ref, allow_download):

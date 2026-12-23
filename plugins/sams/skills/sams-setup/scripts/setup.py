@@ -238,6 +238,9 @@ def monitor(args, root):
 def main():
     args = arguments()
     if args.action == "upgrade":
+        # An interrupted upgrade needs its original skill for rollback.
+        if not os.path.lexists(args.folder.expanduser() / ".sams-upgrade"):
+            software.check_skill()
         from upgrade import upgrade
         return upgrade(args, stage)
     root = destination(args)
