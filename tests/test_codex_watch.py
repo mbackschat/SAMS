@@ -166,7 +166,7 @@ class GuardTests(Exchange):
         example = guide.split("### Codex\n")[1].split("```sh\n")[1].split("\n```")[0]
         self.assertEqual(shlex.split(example), ["python3", "-IB", "scripts/codex_watch.py", "session", "--self", "$SELF_ID"])
         command = [sys.executable, "-IB", codex_watch.__file__, "session", "--root", self.root, "--self", "b"]
-        with subprocess.Popen(command, stdout=subprocess.PIPE, env=env) as job:
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env) as job:
             def line():
                 self.assertTrue(select.select([job.stdout], [], [], 10)[0], "session timed out")
                 return job.stdout.readline().decode().strip()
@@ -197,10 +197,22 @@ class GuardTests(Exchange):
                 self.assertNotIn("--remote", queue)
                 job.send_signal(signal.SIGINT)
                 self.assertEqual(job.wait(timeout=5), 0)
+                self.assertEqual(job.stderr.read().count(b"Notices wait until idle."), 1)
                 self.assertEqual(json.loads(self.action("status", "--watcher")), {"state": "stopped"})
             finally:
                 if job.poll() is None:
                     job.terminate()
+
+    def test_explicit_queue_and_active_delivery_do_not_print_fallback_guidance(self):
+        scripts = Path(codex_watch.__file__).parent
+        for preference, expected in ((True, "queue-only"), (False, "active")):
+            with self.subTest(preference=preference), redirect_stderr(io.StringIO()) as stderr, \
+                    patch.object(codex_watch, "environment_issue", return_value=None) as probe, \
+                    patch.object(codex_watch, "supervise", return_value=0) as supervise:
+                self.assertEqual(codex_watch.session(self.root, "b", scripts, preference), 0)
+                self.assertEqual(supervise.call_args.args[1][-2:], ["--session-wake", expected])
+                self.assertEqual(probe.call_count, int(not preference))
+                self.assertEqual(stderr.getvalue(), "")
 
     def test_preview_choice_changes_only_the_guarded_command(self):
         self.action("send", "--subject", "test", "--to", "b", who="a", body=b"private" * 180)

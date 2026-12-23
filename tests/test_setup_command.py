@@ -90,13 +90,15 @@ class SetupCommandTests(unittest.TestCase):
             self.env["CODEX_THREAD_ID"] = str(uuid.uuid4())
             folder = self.root / who
             command = [sys.executable, "-ISB", self.helper, action, folder, who, peer, *location, *invitation]
-            with subprocess.Popen(command, cwd=self.root, env=self.env, stdout=subprocess.PIPE, bufsize=0) as job:
+            with subprocess.Popen(command, cwd=self.root, env=self.env, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, bufsize=0) as job:
                 try:
                     def line():
                         self.assertTrue(select.select([job.stdout], [], [], 10)[0])
                         return job.stdout.readline().decode().strip()
                     result = line()
                     self.assertTrue(result.startswith("MONITOR_PENDING\t"), result)
+                    invite = ""
                     if action == "create":
                         invite = line()
                         self.assertIn("ask", invite.lower())
@@ -104,13 +106,17 @@ class SetupCommandTests(unittest.TestCase):
                         self.assertIn("Team/review", invite)
                         self.assertNotIn(str(provider), invite)
                         invitation = ["--exchange", result.split()[-1], "--ref", invite.split("SAMS at ")[1].split()[0].rstrip(".")]
+                    hint = line()
+                    for detail in ("wait until idle", "Active setup", "docs/runtimes/CODEX.md#active-turns"):
+                        self.assertIn(detail, hint)
                     announcement = line()
                     self.assertTrue(announcement.startswith("MONITORING\t"), announcement)
                     status = json.loads(announcement.split("\t")[1])
                     self.assertEqual((status["sessionGuard"], status["owner"], status["wake"]),
                                      (job.pid, "match", "configured"))
                     self.assertEqual(status["queueOnlyReason"], "missing-python")
-                    self.assertLessEqual(len((result + invite + announcement).encode()) + 3, 1024)
+                    output = "\n".join(filter(None, (result, invite, hint, announcement))) + "\n"
+                    self.assertLessEqual(len(output.encode()), 1024)
                     self.assertIsNone(job.poll())
                 finally:
                     if job.poll() is None:

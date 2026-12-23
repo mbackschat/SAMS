@@ -96,13 +96,13 @@ Check the agent and watcher independently. A persistent local Codex watcher on r
 
 ## Active turns
 
-The [quickstart](QUICKSTART.md#codex) uses the session guard for local threads, including Git and synced folder replicas. It checks the existing private interpreter below once at startup. When available, notices go to the active turn or wake the idle thread. Otherwise `queueOnlyReason` reports that notices will wait until idle. An invalid target stops startup. No automatic installation or settings changes.
+The [quickstart](QUICKSTART.md#codex) uses the session guard for local threads, including Git and synced folder replicas. It checks the existing private interpreter below once at startup. When available, notices go to the active turn or wake the idle thread. If the check fails, the guard prints one line explaining that notices wait for idle and pointing to active setup. Wait for `MONITORING` to confirm startup and read its `queueOnlyReason` for the selected mode. An invalid target stops startup. No automatic installation or settings changes.
 
 **Tell Codex** “Check why SAMS in <folder> as <name> waits for idle. Leave monitoring and settings unchanged.”
 
 > Check why SAMS in /shared/auth-review as author waits for idle. Leave monitoring and settings unchanged.
 
-Read `queueOnlyReason` in `status --watcher` for the startup result. To retest, run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --codex` from the trusted SAMS folder. This adds a private interpreter and dependency check to the [usual access checks](../PLAYBOOK.md#access). `OK CODEX_ENV` leaves the daemon, thread and actual delivery untested.
+For an existing job, read `queueOnlyReason` in `status --watcher` if the startup output is unavailable. To retest, run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --codex` from the trusted SAMS folder. This adds a private interpreter and dependency check to the [usual access checks](../PLAYBOOK.md#access). `OK CODEX_ENV` leaves the daemon, thread and actual delivery untested.
 
 | Reason | Next step |
 |---|---|
@@ -113,7 +113,7 @@ Read `queueOnlyReason` in `status --watcher` for the startup result. To retest, 
 
 A running watcher keeps its startup mode. After a fix, follow the [handoff procedure](#session-changes) and verify `activeTurn` on the replacement. If an active watcher falls back during a particular delivery, check that event’s reason in the watcher output.
 
-Honor pauses and opt-outs first. For an explicit queue-only preference, append `--queue-only` to the session guard. With the standalone watcher replace `--codex-auto` with `--notify scripts/notify_codex.py`. Preserve preferences across handoffs. Queue-only notices can accumulate during a long turn even if the agent checks messages manually. SAMS cannot safely retract a submitted notice that the owner may have edited.
+Honor pauses and opt-outs first. For an explicit queue-only preference, append `--queue-only` to the session guard. It reports `queueOnlyReason=queue-only` in the monitoring status. With the standalone watcher replace `--codex-auto` with `--notify scripts/notify_codex.py`. Preserve preferences across handoffs. Queue-only notices can accumulate during a long turn even if the agent checks messages manually. If a notice arrives after intake, compare message IDs and recorded intake to determine whether it covers work already handled. SAMS cannot safely retract a submitted notice that the owner may have edited.
 
 Use a trusted private environment with Python 3.10+ and `websockets`. Create it once with owner approval if absent. Never overwrite an existing environment.
 

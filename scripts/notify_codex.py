@@ -17,6 +17,9 @@ import time
 import uuid
 
 
+QUEUE_ONLY_HINT = "Notices wait until idle. Active setup in docs/runtimes/CODEX.md#active-turns"
+
+
 def private_python():
     return str(Path.home() / ".local/share/sams/codex/bin/python")
 

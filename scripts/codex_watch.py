@@ -20,7 +20,7 @@ if __name__ == "__main__" and sys.flags.isolated:
 
 from mailbox_entries import PREVIEW_SIZES
 from mailbox_store import Store, configuration, covered, require, safe
-from notify_codex import active_target, connect_local, environment_issue, main as notify, private_python
+from notify_codex import QUEUE_ONLY_HINT, active_target, connect_local, environment_issue, main as notify, private_python
 from watch_inbox import participant_id, watcher_status
 
 
@@ -188,6 +188,8 @@ def session_preflight():
 def session(root, who, scripts, queue_only=False):
     store = Store(root, who, configuration(root))
     wake = "queue-only" if queue_only else environment_issue(private_python()) or "active"
+    if wake not in ("queue-only", "active"):
+        print(QUEUE_ONLY_HINT, file=sys.stderr, flush=True)
     command = [sys.executable, "-IB", str(scripts / "watch_inbox.py"), "--root", str(root),
                "--recipient", who, "--after-state", "--notice-json", "--runtime", "codex",
                "--owner-pid", str(os.getpid()), "--session-wake", wake]
