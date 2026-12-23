@@ -144,6 +144,30 @@ class SyncTests(unittest.TestCase):
         self.action("alice", "status")
         self.assertIn("IMPORTED", self.action("alice", "status", "--sent"))
 
+    def test_returning_final_reply_cannot_overwrite_a_reopened_request(self):
+        import mailbox_sync
+        request = self.send()
+        self.mirror("alice", "bob")
+        self.action("bob", "take")
+        sync = mailbox_sync.synchronize
+
+        def reopen(store):
+            sync(store)
+            self.mirror("bob", "alice")
+            self.watch("alice")
+            self.mirror("alice", "bob")
+            for status in ("completed", "pending"):
+                self.action("bob", "mark", "--id", request, "--status", status, "--ref", "manual")
+            sync(store)
+
+        with patch.object(mailbox_sync, "synchronize", side_effect=lambda store, **kw:
+                          sync(store, **kw) if kw else reopen(store)):
+            output = self.action("bob", "reply", request, "--complete", body=b"done", code=1)
+        self.assertIn("SENT", output)
+        self.assertNotIn("MARKED", output)
+        self.assertIn("Request changed", self.err)
+        self.assertIn(f"PENDING\t{request}", self.action("bob", "status"))
+
     def test_gap_torn_file_placeholder_and_delayed_delivery(self):
         first, second = self.send(), self.send()
         early, late = sorted(self.cloud["alice"].glob("msg-*"))

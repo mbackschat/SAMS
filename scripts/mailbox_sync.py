@@ -9,7 +9,7 @@ import sys
 import time
 
 from mailbox_entries import entry_id, mark
-from mailbox_send import reconcile, send
+from mailbox_send import can_complete, reconcile, send
 from mailbox_store import (Busy, atomic, digest, encode, imported_boundary, lock, read, require,
                            sealed, stream_log, unseal, verified_prefix)
 from mailbox_sync_io import check_folder, folder_signature, inventory, publish, read_record
@@ -109,9 +109,7 @@ def publish_message(store, args, source, binding):
             if binding:
                 binding.validate(store)
             request = store.incoming.get(args.reply_to) or store.done.get(("incoming", args.reply_to))
-            require(request and request.get("finalReply") == mid and
-                    (request["status"] == "pending" or
-                     (request["status"] == "completed" and request["ref"] == mid)),
+            require(request and request.get("finalReply") == mid and can_complete(store, args.reply_to, request),
                     "Request changed while confirming. Check status.")
             mark(store, args.reply_to, "completed", mid)
             print("MARKED", args.reply_to, "completed", sep="\t")

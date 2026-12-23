@@ -130,7 +130,7 @@ Use the [ordinary commands](COMMUNICATION.md#sending). Limit each message to 16 
 |---|---|
 | `QUEUED` | Keep the ID. A local file can still be waiting for upload, download, recipient import or its acknowledgement. Let the watcher work. Regular `status`, `take` and `check` also synchronize. |
 | `SENT` or `IMPORTED` | The peer’s SAMS folder confirmed durable import. The agent may still be asleep. [`status --sent`](COMMUNICATION.md#check-a-sent-message) is local only. Disposition stays `UNKNOWN`. The last column reports transport separately. |
-| `FINAL_REPLY` | A [final reply](COMMUNICATION.md#sending) has a reserved ID. Once imported, repeat the original `reply --complete` with identical input to finish the request. A watcher cannot complete work. |
+| `FINAL_REPLY` | A [final reply](COMMUNICATION.md#sending) has a reserved ID. Once imported, repeat the original `reply --complete` with identical input to finish the request. A watcher cannot complete work. If the request was reopened during sync, reconcile the new work before changing its status. |
 | `SYNC_PENDING` or rising `OLDEST_QUEUED` in seconds | Check the desktop client and provider web view for stalled uploads, placeholders or unavailable folders. Check the recipient’s watcher and permissions. Run [doctor](PLAYBOOK.md#access) on both machines. Keep the same IDs. |
 | `SYNC_BLOCKED` or `UNCONFIRMED` | Preserve both replicas and conflict copies. Stop affected work and reconcile the binding, identities and original bytes with the owner. Never choose by timestamp, delete records or resend as a new message. |
 

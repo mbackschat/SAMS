@@ -18,6 +18,13 @@ def append(path, data):
         os.fsync(f.fileno())
 
 
+def can_complete(store, key, item):
+    """A pending entry with a prior receipt was explicitly reopened."""
+    bound = item.get("finalReply")
+    return ((item["status"] == "pending" and ("incoming", key) not in store.done)
+            or (item["status"] == "completed" and bound and item["ref"] == bound))
+
+
 def resolve_reply(store, args):
     if args.reply_to is None:
         require(not args.thread, "--thread requires --reply-to")
@@ -27,9 +34,7 @@ def resolve_reply(store, args):
     require(item and ID.fullmatch(key), "Take the original message before replying")
     if args.complete:
         bound = item.get("finalReply")
-        pending = item["status"] == "pending" and ("incoming", key) not in store.done
-        finished = item["status"] == "completed" and bound and item["ref"] == bound
-        require(pending or finished, "Only a pending request or its identical final reply can be completed")
+        require(can_complete(store, key, item), "Only a pending request or its identical final reply can be completed")
         require(args.id is None or args.id == bound, "Final reply ID mismatch")
         args.id = bound
     if args.to is None:
