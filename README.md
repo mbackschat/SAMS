@@ -2,7 +2,7 @@
 
 # SAMS — Simple Agent Messaging System
 
-[![SAMS v1.14.0](https://img.shields.io/badge/SAMS-v1.14.0-167C66)](https://github.com/mbackschat/SAMS/releases/tag/v1.14.0)
+[![SAMS v1.15.0](https://img.shields.io/badge/SAMS-v1.15.0-167C66)](https://github.com/mbackschat/SAMS/releases/tag/v1.15.0)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](#install-on-a-new-machine)
 [![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-64748b)](#install-on-a-new-machine)
 [![Last commit](https://img.shields.io/github/last-commit/mbackschat/SAMS)](https://github.com/mbackschat/SAMS/commits/main/)

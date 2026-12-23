@@ -2,6 +2,13 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.15.0 — 2026-12-23
+
+- Claude Code now previews verified messages in a bounded check when its waiter wakes. Codex notices, session reminders and the setup skill point agents to shorter instructions for everyday work.
+- In OneDrive and ownCloud conversations, new `reply --complete` requests stay pending until SAMS verifies the recipient’s import. The watcher can finish them automatically. Existing reservations and queued Git replies still require an identical retry. Follow any sync warnings first.
+- Updating from 1.14 with a running synced-folder watcher requires its owner to stop and restore it during the upgrade. Compatible shared-folder and Git watchers can stay running. Restart existing Claude watchers to load the new intake command.
+- Maintainers can check Claude and Codex traces for extra calls, document reads and missing completion evidence.
+
 ## 1.14.0 — 2026-12-23
 
 - Say “Update SAMS” in one session per local folder. Compatible watchers pause between scans and confirm they resumed under the same owners. Intentional pauses stay in effect. Running watchers load new watcher code on their next start.
