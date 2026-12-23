@@ -84,6 +84,12 @@ Disposable SAMS 1.15.0 tests renamed complete local folders under a different pa
 
 These were local filesystem tests. No live conversation moved. They did not exercise an actual provider relocation, cross-volume transfer, live supervisor migration, sandbox reauthorization or container remount. Current synced publication stages privately and requires separate directories on the same filesystem for atomic publication. A second writable copy of one identity remains a risk.
 
+**P10 · Proposed recreation after a rename.** An agent told the owner that renaming a synced folder would break its records and proposed stopping two monitoring jobs and recreating the conversation. The excerpt establishes neither which folder was meant nor whether the agent acted. The reported version was 0.15.0. The reproduction used the available 1.15.0 release. Distinguish renaming a participant’s local folder (P8), the dedicated exchange subfolder (P9) and the provider root (C1). Changing a provider root alone cannot account for a renamed exchange subfolder.
+
+**P11 · Recovery evidence.** With a final reply queued, renaming the simulated shared directory left both replicas reporting `OK RECORDS` and `FAIL SYNC_FOLDER`. Repeating setup with the new path failed. A fresh local folder also refused initialization over the nonempty share. Comparison showed identical file contents in both replicas and the share. Restoring the unchanged share to the original path restored both audits. The original reply imported once and the pending request completed. Initializing a separate empty share created a different exchange identity. No live provider rename was tested.
+
+**Open question.** How should a rename request identify the intended folder and affected watchers before any action? For an external path change, preserve the original identity, writer claims, history and queued work across all replicas. Treat starting a different conversation as a separate owner decision. The excerpt gives no evidence that stopping either job was necessary.
+
 ## Configuring storage
 
 **C1 · Owner requirement.** Define the ownCloud and OneDrive root folders once per machine. Reuse them everywhere and change a root in one place. Make “Configure SAMS” work before a conversation exists. Check paths, help repair missing or inaccessible settings and ask only for missing information. This trigger is requested and remains unimplemented in the inspected 1.15.0 skill.
