@@ -86,10 +86,11 @@ class SetupSkillTests(unittest.TestCase):
                     self.assertIn(term, guide)
         quick = (root / "docs/runtimes/QUICKSTART.md").read_text()
         self.assertIn("Use only this page", quick)
+        self.assertIn("durable result", quick)
         self.assertNotIn("Use absolute `$ROOT` as `$SELF_ID`", quick)
         for path in ("README.md", "docs/PLAYBOOK.md"):
             text = (root / path).read_text()
-            self.assertIn("Follow <ROOT>/docs/runtimes/QUICKSTART.md. Open the existing shared folder", text)
+            self.assertIn("Follow <ROOT>/docs/runtimes/QUICKSTART.md. Open the existing shared folder as <SELF_ID>. Use only that page unless blocked.", text)
         for path in ("docs/PLAYBOOK.md", "docs/COMMUNICATION.md"):
             guide = (root / path).read_text()
             startup = guide.split("## 3. Start monitoring" if "PLAYBOOK" in path else "use this order.")[1]

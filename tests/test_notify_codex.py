@@ -59,6 +59,9 @@ class AdapterTests(unittest.TestCase):
         root = self.log.parents[2]
         (root / "docs").mkdir()
         (root / "docs/COMMUNICATION.md").touch()
+        quick = root / "docs/runtimes/QUICKSTART.md"
+        quick.parent.mkdir()
+        quick.touch()
         config = root / "state/exchange/config.json"
         config.parent.mkdir(parents=True)
         config.write_text("{}")
@@ -68,6 +71,7 @@ class AdapterTests(unittest.TestCase):
         notice = command[command.index("--message") + 1]
         self.assertNotIn("COMMUNICATION.md", notice)
         self.assertNotIn("PLAYBOOK.md", notice)
+        self.assertIn(str(quick.resolve()), notice)
         self.assertIn("MARKED", notice)
         self.assertIn("No routine lookups", notice)
         self.assertNotIn("through byte", notice)

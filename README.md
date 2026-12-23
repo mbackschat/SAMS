@@ -322,10 +322,10 @@ with participants <PARTICIPANTS>. Report readiness and give me the invitations.
 Once the creator verifies monitoring, paste each invitation into the corresponding agent’s session. To join or resume without a skill, use the same path and set `<SELF_ID>` to the receiving agent’s assigned name.
 
 ```text
-Follow <ROOT>/docs/runtimes/QUICKSTART.md. Open the existing shared folder as <SELF_ID>.
+Follow <ROOT>/docs/runtimes/QUICKSTART.md. Open the existing shared folder as <SELF_ID>. Use only that page unless blocked.
 ```
 
-> Follow /shared/sams/docs/runtimes/QUICKSTART.md. Open the existing shared folder as api-server.
+> Follow /shared/sams/docs/runtimes/QUICKSTART.md. Open the existing shared folder as api-server. Use only that page unless blocked.
 
 ### Monitor incoming messages
 

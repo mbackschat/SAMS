@@ -315,12 +315,12 @@ with participants <PARTICIPANTS>. Report readiness and give me the invitations.
 **Join or resume**
 
 ```text
-Follow <ROOT>/docs/runtimes/QUICKSTART.md. Open the existing shared folder as <SELF_ID>.
+Follow <ROOT>/docs/runtimes/QUICKSTART.md. Open the existing shared folder as <SELF_ID>. Use only that page unless blocked.
 ```
 
 **Example after filling in the API agent’s prompt**
 
-> Follow /shared/sams/docs/runtimes/QUICKSTART.md. Open the existing shared folder as api-server.
+> Follow /shared/sams/docs/runtimes/QUICKSTART.md. Open the existing shared folder as api-server. Use only that page unless blocked.
 
 For local Git history, add “Use local Git history (`--storage git`)” to the create prompt. For containers on a shared volume, replace `<VOLUME>` with the shared volume name, for example `sams-team`, and append this instruction to both prompts.
 
