@@ -554,6 +554,12 @@ def watcher_status(store, *, generation=None):
     return result
 
 
+def claude_intake(root, recipient):
+    """Keep the cached setup command and the waiter's recovery command identical."""
+    return shlex.join(["python3", str(root / "scripts/mailbox.py"), "--root", str(root),
+                       "check", "--self", recipient, "--describe", "--read"])
+
+
 def claude_wait(root, args):
     """Exit on a verified outstanding batch while the session watcher continues scanning."""
     from mailbox_store import Store, configuration, covered, lock, read, require
@@ -595,8 +601,7 @@ def claude_wait(root, args):
                     if not covered(store, counts):
                         require(live_record(watcher) == record, "Claude watcher stopped or changed")
                         print("INBOX_CHANGED", root / "inboxes" / store.who, sep="\t")
-                        print("TAKE", shlex.join(["python3", str(root / "scripts/mailbox.py"), "--root",
-                                                  str(root), "take", "--self", store.who, "--describe"]), sep="\t")
+                        print("TAKE", claude_intake(root, store.who), sep="\t")
                         print("REARM", shlex.join(["python3", str(Path(__file__).resolve()), "--root", str(root),
                                                    "--recipient", store.who, "--after-state", "--claude-wait"]), sep="\t")
                         return 0

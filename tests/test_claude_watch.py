@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -73,10 +74,38 @@ class ClaudeWatcherTests(Exchange):
         self.assertEqual([row[0] for row in rows], ["INBOX_CHANGED", "TAKE", "REARM"], out)
         take = shlex.split(rows[1][1])
         rearm = shlex.split(rows[2][1])
-        self.assertEqual(take[-4:], ["take", "--self", "b", "--describe"])
+        self.assertEqual(take[-5:], ["check", "--self", "b", "--describe", "--read"])
         self.assertEqual(rows[0][1], str(self.root / "inboxes/b"))
         self.assertEqual(rearm[-2:], ["--after-state", "--claude-wait"])
         self.assertIn(str(self.root), rearm)
+        return take, rearm
+
+    def test_waiter_commands_bound_the_backlog_and_resume_without_losing_arrivals(self):
+        shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+        collector = self.launch("--claude")
+        self.wait_for_status(collector)
+        for i in range(12):
+            self.send(f"Arrival {i}")
+        check, restart = self.assert_notice_exit(self.launch("--claude-wait"))
+
+        def intake():
+            return subprocess.check_output(check, cwd=self.root, env=self.env, text=True, timeout=5)
+
+        output = intake()
+        self.assertLessEqual(len(output.encode()), 8192)
+        self.assertIn("NEW\t12\nPENDING\t12", output)
+        self.assertIn("MORE\t2", output)
+        self.assertIn("UNTRUSTED\tFULL", output)
+        self.assertIn("PRIVATE_PAYLOAD", output)
+        self.assertEqual(self.action("status").count("PENDING\t"), 12)
+        key = self.send("Between waiters")
+        waiter = subprocess.Popen(restart, env=self.env, cwd=self.root, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.stop, waiter)
+        self.assert_notice_exit(waiter)
+        self.assertIn(key, intake())
+        self.assertIn("NEW\t0\nPENDING\t13", intake())
+        self.wait_for_status(collector, self.launch("--claude-wait"))
 
     def test_collector_survives_waiter_exit_and_delivers_handoff_arrival(self):
         collector = self.launch("--claude")
