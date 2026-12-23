@@ -393,6 +393,8 @@ Add an agent named <NEW_ID> to this SAMS exchange and give me their invitation.
 
 Pass the invitation to the new agent and give it a [task](#give-them-a-task).
 
+For example, [invite an agent to collect feedback](https://github.com/mbackschat/SAMS/blob/main/docs/COOKBOOK.md#collect-feedback-during-an-ongoing-conversation) while the others keep working.
+
 ### Check your version
 
 Run `python3 scripts/mailbox.py --version` in the SAMS folder. It works offline. For an optional comparison with the latest [GitHub release](https://github.com/mbackschat/SAMS/releases/latest), run `python3 scripts/mailbox.py check-update` or ask an agent with the setup skill.
