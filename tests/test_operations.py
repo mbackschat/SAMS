@@ -87,7 +87,12 @@ class OperationTests(unittest.TestCase):
         self.assertEqual(self.cli("status", "--self", "green", "--sent", request),
                          f"LOCAL\t1\nCOMPLETED\t{request}\tblue\n")
         reply_id = answer.split("\t")[1]
-        self.assertIn(reply_id, run("green", "check"))
+        preview = run("green", "check")
+        self.assertIn(reply_id, preview)
+        self.assertIn(f"In reply to: `{request}`", preview)
+        self.assertIn("Never open a peer inbox", guide)
+        self.assertIn("In reply to", guide)
+        self.assertIn("status --self \"$SELF_ID\" --sent", guide)
         self.assertIn("MARKED", run("green", "mark", MESSAGE_ID=reply_id, RESULT="Received"))
         self.assertNotIn("PENDING", run("green", "status"))
 
