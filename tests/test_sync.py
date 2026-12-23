@@ -195,6 +195,15 @@ class SyncTests(unittest.TestCase):
         self.assertNotIn("MARKED", not_finished)
         self.assertIn(mid, self.action("bob", "status", "--limit", 10))
 
+    def test_provider_warning_takes_priority_over_routine_stop_hint(self):
+        mid = self.send()
+        self.mirror("alice", "bob")
+        self.action("bob", "take")
+        (self.cloud["bob"] / "conflict.json").touch()
+        self.assertIn("QUEUED", self.action("bob", "reply", mid, "--complete", body=b"done"))
+        self.assertIn("SYNC_BLOCKED", self.err)
+        self.assertNotIn("No lookups", self.err)
+
     def test_concurrent_block_cancels_the_queued_completion_hint(self):
         import mailbox_sync
         mid = self.send()

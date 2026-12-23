@@ -124,7 +124,9 @@ def publish_message(store, args, source, binding):
         if args.complete:
             request = store.incoming.get(args.reply_to) or store.done.get(("incoming", args.reply_to))
             if not delivered:
-                if (request and request.get("completeOnImport") and request["status"] == "pending"
+                if store.sync_issues:
+                    print("Resolve sync warnings first. Keep the reply ID. Do not resend.", file=sys.stderr)
+                elif (request and request.get("completeOnImport") and request["status"] == "pending"
                         and request.get("finalReply") == mid):
                     print("Report queued, request pending. Keep the reply ID and watcher running. "
                           "SAMS automatically completes on verified import and records the reply ID on the request. "
