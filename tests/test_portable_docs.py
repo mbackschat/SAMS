@@ -9,6 +9,25 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PortableGuideTests(unittest.TestCase):
+    def test_readme_separates_notification_modes_and_setup_requirements(self):
+        readme = (ROOT / "README.md").read_text()
+
+        def section(heading):
+            return readme.split("## " + heading + "\n", 1)[1].split("\n## ", 1)[0]
+
+        for heading in ("Supported coding agents", "Compare setups"):
+            legend = section(heading).split("\n|", 1)[0]
+            with self.subTest(heading=heading):
+                self.assertIn("⚙️ Requires setup", legend)
+                self.assertIn("🟡 Limited", legend)
+                self.assertNotIn("🟡 Optional", section(heading))
+        rows = [line.split("|")[1:-1] for line in section("Compare setups").splitlines() if line.startswith("|")]
+        for mode in ("idle wake-up", "active-turn"):
+            with self.subTest(mode=mode):
+                matches = [row for row in rows if "Codex" in row[0] and mode in row[0].lower()]
+                self.assertEqual(len(matches), 1)
+                self.assertEqual(len(matches[0]), len(rows[0]))
+
     def test_examples_do_not_point_to_an_operators_machine_or_trial(self):
         docs = ROOT / "docs"
         guides = [ROOT / "README.md", ROOT / "CLAUDE.md", *docs.glob("*.md"),

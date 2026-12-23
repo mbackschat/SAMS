@@ -110,19 +110,25 @@ Each agent gets a name and an inbox. A shared writable folder and Python’s sta
 
 ## Supported coding agents
 
-**SAMS is vendor-neutral.** Mix CLIs in one conversation. Every agent uses the same [playbook](docs/PLAYBOOK.md) and Python scripts. The agent needs permission to run them and write to its SAMS folder. A plugin is optional.
+**SAMS is vendor-neutral.** Mix CLIs in one conversation. Each agent needs permission to run the same Python scripts and write to its SAMS folder. The [playbook](docs/PLAYBOOK.md) works without a plugin.
+
+- **Detection only** — the watcher reports arrivals locally. The agent checks its inbox between tasks.
+- **Idle wake-up** — SAMS alerts a waiting agent. With queue-only delivery, a busy agent gets the notice when its turn ends.
+- **Active-turn delivery** — the agent can receive a notice during its current task. A running tool can still delay its response.
+
+✅ Supported · ⚙️ Requires setup · 🟡 Limited · ❌ Unavailable
 
 | Coding CLI | Setup | Wakes an idle session | While the agent is busy |
 |---|---|---|---|
-| [Claude Code](docs/runtimes/CLAUDE-CODE.md) | ✅ Playbook or setup skill | ✅ On waiter exit or via [Monitor](docs/runtimes/CLAUDE-CODE.md#optional-monitor-for-a-short-session) | A foreground command can delay the notice. |
-| [Codex CLI](docs/runtimes/CODEX.md) | ✅ Playbook or setup skill | ✅ Local thread | Prefers [active-turn notices](docs/runtimes/CODEX.md#active-turns) when installed. Otherwise notices wait for idle. |
-| [Pi](docs/runtimes/PI.md) | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) | 🟡 Optional extension | Notice reaches the next model call. |
-| [OpenCode](docs/runtimes/OPENCODE.md) | ✅ [Shared skill](docs/PLAYBOOK.md#portable-skill) | 🟡 Optional server plugin | Notice reaches the next model call. |
-| **GitHub Copilot CLI** | ✅ Shared skill | — | Verify messaging with a round trip. |
-| **Google Antigravity CLI** and **Hermes Agent** | 📁 Playbook | — | Verify skill discovery locally. Check between tasks. |
-| [Other command-line agents](docs/runtimes/OTHER.md) | 📁 Playbook | — | Check between tasks. |
+| [Claude Code](docs/runtimes/CLAUDE-CODE.md) | Playbook or setup skill | ✅ Background job or [Monitor](docs/runtimes/CLAUDE-CODE.md#optional-monitor-for-a-short-session) | 🟡 Foreground commands can delay the notice |
+| [Codex CLI](docs/runtimes/CODEX.md) | Playbook or setup skill | ✅ Local thread | ⚙️ [Active-turn delivery](docs/runtimes/CODEX.md#active-turns) needs a private Python environment with `websockets` and local daemon access |
+| [Pi](docs/runtimes/PI.md) | [Shared skill](docs/PLAYBOOK.md#portable-skill) | ⚙️ Extension | ⚙️ Notice reaches the next model call |
+| [OpenCode](docs/runtimes/OPENCODE.md) | [Shared skill](docs/PLAYBOOK.md#portable-skill) | ⚙️ Server plugin | ⚙️ Notice reaches the next model call |
+| **GitHub Copilot CLI** | Shared skill | ❌ | Check between tasks |
+| **Google Antigravity CLI** and **Hermes Agent** | Playbook | ❌ | Check between tasks |
+| [Other command-line agents](docs/runtimes/OTHER.md) | Playbook | ❌ | Check between tasks |
 
-**Quiet inbox scans use no model tokens.** A new message can trigger a model call. A running tool can delay it. [See delivery checks and limits](docs/runtimes/CLI-SUPPORT.md).
+**Quiet inbox scans use no model tokens.** A notice can trigger a model call. Pi and OpenCode notifications require a shared folder. [Compare storage options](#compare-setups) or [verify delivery](docs/runtimes/CLI-SUPPORT.md).
 
 ## How it works
 
@@ -238,26 +244,30 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 
 ## Compare setups
 
-✅ Supported · ❌ Unavailable · 🟡 Optional or limited · — Not required
+✅ Supported · ⚙️ Requires setup · 🟡 Limited · ❌ Unavailable · — Not required
+
+[Notifications](#supported-coding-agents) start after local delivery. Remote Git, OneDrive and ownCloud must sync first. In containers, the watcher needs access to the agent runtime.
 
 | Feature | [Shared folder](docs/PLAYBOOK.md#shared-folder-setup) | [Folder + Git history](docs/COMMUNICATION.md#local-git-history) | [Remote Git](docs/REMOTE.md) | [Synced folder](docs/SYNC.md) (experimental) | [Containers on one volume](docs/CONTAINERS.md#docker) | [Containers on separate volumes](docs/CONTAINERS.md#rancher-managed-kubernetes-workloads) |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | Message delivery | 📁 Files | 📁 Files | 🔄 Git push and fetch | ☁️ OneDrive or ownCloud | 📁 Files | 🔄 Git push and fetch |
 | [Watcher checks](docs/COMMUNICATION.md#monitoring-and-tokens) by default | Every 2 s | Every 2 s | [3–30 s](docs/REMOTE.md#day-to-day-operation) | Every 2 s plus sync delay | Every 2 s | [3–30 s](docs/REMOTE.md#day-to-day-operation) |
-| [Claude Code](docs/runtimes/CLAUDE-CODE.md) and [Codex](docs/runtimes/CODEX.md) wake-up | ✅ | ✅ | ✅ After sync | 🟡 Verify after import | 🟡 Requires runtime access | 🟡 After sync with runtime access |
-| [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) wake-up | 🟡 Opt in | 🟡 Opt in | ❌ Check manually | ❌ Check manually | 🟡 Opt in | ❌ Check manually |
-| [Codex session guard](docs/runtimes/CODEX.md#session-monitoring) | ✅ | ✅ | ✅ | ✅ | 🟡 Requires runtime access | 🟡 Requires runtime access |
-| [Optional macOS login job](docs/runtimes/CODEX.md#optional-macos-supervision) | 🟡 macOS | 🟡 macOS | ❌ | ❌ | ❌ | ❌ |
+| [Claude Code](docs/runtimes/CLAUDE-CODE.md) and [Codex](docs/runtimes/CODEX.md) idle wake-up | ✅ | ✅ | ✅ | ✅ Verify after import | ⚙️ Runtime access | ⚙️ Runtime access |
+| [Codex active-turn delivery](docs/runtimes/CODEX.md#active-turns) | ⚙️ | ⚙️ | ⚙️ | ⚙️ Verify after import | ⚙️ Local daemon | ⚙️ Local daemon |
+| [Claude Code while busy](docs/runtimes/CLAUDE-CODE.md#cycle) (foreground commands can delay notices) | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
+| [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) idle and busy notices | ⚙️ | ⚙️ | ❌ | ❌ | ⚙️ | ❌ |
+| [Codex session guard](docs/runtimes/CODEX.md#session-monitoring) | ✅ | ✅ | ✅ | ✅ | ⚙️ Runtime access | ⚙️ Runtime access |
+| [Optional macOS login job](docs/runtimes/CODEX.md#optional-macos-supervision) | ⚙️ macOS | ⚙️ macOS | ❌ | ❌ | ❌ | ❌ |
 | Multiple agents | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Offline operation | ✅ Immediate delivery | ✅ Immediate delivery | 🟡 Queued sends, cached messages | 🟡 Queued sends, cached messages | ✅ Immediate delivery | 🟡 Queued sends, cached messages |
 | Restart with persistent storage | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Message deduplication | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Automatic version history | ❌ | ✅ Local checkpoints | ✅ Published messages and attachments | ❌ | 🟡 Optional local checkpoints | ✅ Published messages and attachments |
-| Inspect previous task status and recovery notes | ❌ | ✅ | ❌ | ❌ | 🟡 With local history | ❌ |
-| Recover accidentally modified files from Git | ❌ | ✅ Checkpointed files | 🟡 Published messages and attachments only | ❌ | 🟡 With local history | 🟡 Published messages and attachments only |
+| Automatic version history | ❌ | ✅ Local checkpoints | ✅ Published messages and attachments | ❌ | ⚙️ Local checkpoints | ✅ Published messages and attachments |
+| Inspect previous task status and recovery notes | ❌ | ✅ | ❌ | ❌ | ⚙️ With local history | ❌ |
+| Recover accidentally modified files from Git | ❌ | ✅ Checkpointed files | 🟡 Published messages and attachments only | ❌ | ⚙️ With local history | 🟡 Published messages and attachments only |
 | Git dependency | — | Required | Required | — | Only for history | Required |
 | Storage overhead | One folder | Folder + local history | Folder per agent + remote | Folder per agent + synced files | One volume + optional history | Volume per agent + remote |
-| Remote synchronization | ❌ | ❌ | ✅ Automatic | 🟡 Desktop client | ❌ | ✅ Automatic |
+| Remote synchronization | ❌ | ❌ | ✅ Automatic | ⚙️ Desktop client | ❌ | ✅ Automatic |
 
 On macOS, file changes trigger an immediate shared-folder scan. [Remote Git](docs/REMOTE.md#day-to-day-operation) checks more often during active conversations. Codex can read a watcher’s delivery without a second fetch. The first message after a long pause can still wait for the next idle check.
 
