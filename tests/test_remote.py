@@ -260,7 +260,7 @@ class RemoteTests(unittest.TestCase):
         self.action("bob", "take")
         offline = self.repo.rename(self.base / "offline.git")
         args = ("bob", "reply", mid, "--complete")
-        queued = self.action(*args, body="done", warning="SYNC_PENDING")
+        queued = self.action(*args, body="done", warning="retry with identical input")
         self.assertTrue(queued.startswith("QUEUED\t"))
         key = queued.split("\t")[1]
         self.assertIn(mid, self.action("bob", "status", "--limit", "10"))

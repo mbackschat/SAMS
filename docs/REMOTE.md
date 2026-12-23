@@ -55,7 +55,7 @@ A sender cannot speed up an idle watcher on another machine. The first message c
 | Operation | Remote behavior |
 |---|---|
 | `send`, `reply` | Publishes locally first and attempts to push outgoing messages. `SENT` confirms publication to the remote. `QUEUED` preserves the same ID while confirmation is outstanding. Neither proves receipt or completion. |
-| [`reply --complete`](COMMUNICATION.md#sending) | Completes the request only on `SENT`. After `QUEUED` retry the same command and input to confirm completion, even if a watcher later publishes the reply. |
+| [`reply --complete`](COMMUNICATION.md#sending) | After `QUEUED` keep the reply ID. Once Git is available, repeat the original command and identical input, even if the watcher published it. Require `SENT` for that reply and `MARKED` for the request. |
 | `status --watcher` | Reads local watcher state without synchronizing. |
 | [`status --sent`](COMMUNICATION.md#check-a-sent-message) | Shows `UNKNOWN` for recipient intake. Receipts stay on the recipient’s machine. No synchronization. |
 | `take` | Synchronizes, records new messages and advances verified intake. Cached messages remain available while offline. |

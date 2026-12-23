@@ -234,6 +234,9 @@ def execute(args, source, *, binding=None):
                 pending = synchronize(store, receive=False) or []
             result = "QUEUED" if any(key == mid for key, _ in pending) else "SENT"
             print(result, mid, path, sep="\t")
+            if args.complete and result == "QUEUED":
+                print("Pending. After Git publication retry with identical input and the original request ID. "
+                      "Require SENT then MARKED.", file=sys.stderr)
             if args.complete and result == "SENT":
                 changed = mark(store, args.reply_to, "completed", mid) or changed
                 print("MARKED", args.reply_to, "completed", sep="\t")
