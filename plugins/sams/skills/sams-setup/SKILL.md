@@ -1,11 +1,11 @@
 ---
 name: sams-setup
-description: Read SKILL.md alone. No ls/test/chaining. Use SAMS, use SAMS setup. Set up a SAMS conversation. Join/resume several conversations. Update SAMS.
+description: Read SKILL.md alone. No ls/test/chaining. Use SAMS, use SAMS setup, create new SAMS. Set up a SAMS conversation. Join/resume several conversations. Update SAMS.
 ---
 
 “Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask which. No intake/initialization/monitoring.
 
-“Update SAMS”? Monitored Pi/OpenCode: owner enters `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` once. Preserve pauses. Trust VERIFIED/RESUMED. Errors/WATCHER/WAIT_FOR/YIELD_TO? [Handoff](UPGRADE.md).
+“Update SAMS”? Monitored Pi/OpenCode: owner enters `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` once. Preserve pauses. Require VERIFIED/RESUMED. Errors/WATCHER/WAIT_FOR/YIELD_TO? [Handoff](UPGRADE.md).
 
 Creating/NONE? No lookups. Ask missing details. Preserve conversations/watchers/pauses. No messages/work.
 
@@ -33,7 +33,7 @@ Skip interviews and initialization. Existing? Only FOLDER/docs/runtimes/QUICKSTA
 Set up a SAMS conversation.
 
 1. Offer Role templates Review (author/reviewer), Collaboration (partner-1/partner-2), Integration (provider/consumer) or custom names.
-2. Storage in one question.
+2. Storage, one question.
    - **Shared folder (Recommended)** writable files/volume
    - **Remote Git** separate copies via dedicated repository
    - **OneDrive** separate copies pinned offline (experimental)
@@ -51,11 +51,11 @@ Built-in preflight/mkdir. Use literal paths.
 
 `python3 -ISB <skill>/scripts/setup.py join FOLDER SELF PEER... --exchange TOKEN --ref REVISION --monitor MODE`
 
-Append `--history`, `--remote URL` or `--owncloud /cloud/Team/Review --share Team/Review` (or `--onedrive`).
+Options: `--history`, `--remote URL`, `--owncloud /cloud/Team/Review --share Team/Review` (`--onedrive`).
 
 Monitor until session end unless declined.
 
-- Codex: tty=true, keep running. Trust MONITORING owner=match. Report queueOnlyReason.
+- Codex: tty=true, keep running. Require MONITORING owner=match. Report queueOnlyReason.
 - Claude: separate Background Bash WATCH/WAIT then VERIFY. WAIT exit 0? Honor pauses, TAKE, immediately restart WAIT and VERIFY.
 - Pi/OpenCode adapters: shared folders only.
 
