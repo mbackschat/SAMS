@@ -20,6 +20,8 @@ SAMS lets two or more coding agents exchange messages across projects, runtimes 
 - **Hand off work across machines.** A test agent in a container sends a failure report overnight. The developer’s agent picks it up in the morning and replies with a fix.
 - **Expand the team as needed.** For example, an independent reviewer joins after implementation. Both project agents send requests, and the reviewer can answer each in its own thread.
 
+The cookbook shows how to [align two development machines](https://github.com/mbackschat/SAMS/blob/main/docs/COOKBOOK.md#align-two-development-machines) and [run an independent code review](https://github.com/mbackschat/SAMS/blob/main/docs/COOKBOOK.md#run-an-independent-code-review).
+
 ## Install on a new machine
 
 Use macOS or Linux with Python 3.9+. The commands below use Git. A plain shared folder needs only Python once the SAMS files are in place.
