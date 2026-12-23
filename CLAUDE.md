@@ -18,6 +18,8 @@ Apply all three criteria to every change. Before merging, exercise the user path
 
 For a confirmed two-person setup with local software, allow one skill load and one setup command. Keep it running for Codex. Skip extra probes, downloads, playbook reads and redundant checks. Creation as a participant and joining require a live, verified watcher before readiness. Test the default [idle creator](tests/test_codex_busy.py) separately from explicit opt-out traces. Limit guidance to 4 KiB and setup output to 1 KiB. Measure discovery, questions, approvals and monitoring separately. Compare actual token use on equivalent runtime/model traces. Keep the trace gate strict and report missing or failing live evidence. Never trade away an authorization, durability or integrity check to save a call.
 
+For routine work run the [operation trace checks](docs/ACCEPTANCE.md#check-the-routine-work-budget). With guidance already loaded, require zero extra lookups, one check for empty intake and two commands for a short authorized final reply. Test queued replies separately. Preserve watcher verification, pause checks and recovery on exceptions.
+
 ## Commits
 
 Commit each feature separately once verified. Include its tests and documentation in the same commit. Keep unrelated changes out of that commit.

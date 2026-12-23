@@ -66,6 +66,29 @@ python3 -B -m tests.setup_acceptance --runtime claude --operation join \
 
 Use the installed `SKILL.md` paths and repeat with the runtimes swapped. Simple setup takes one confirmed helper invocation, with at most one call to load the skill. The checker rejects extra calls, chained commands and failed invocations. This explicit opt-out must report `FOLDER_ONLY`. It cannot establish normal startup. Verify the intended participant and storage, retained local registration, no watcher, and delivery in the separate two-way check. Efficient setup stays within 4 KiB of skill text and observed guidance and 1 KiB of setup output. Output reports visible UTF-8 bytes, using `null` for guidance with no recorded read. Runtime token counts are reported separately and include that runtime’s other model input and output. Compare token counts only across equivalent runs on the same runtime and model.
 
+### Check the routine work budget
+
+Save a complete, private JSONL turn as above. Use a fresh shared folder with participants `a` and `b`, no other work and no monitoring for this isolated check. Keep the skill or [quickstart](runtimes/QUICKSTART.md) in context. Record which one and count its initial read separately. Use the same runtime, model, effort and task on both revisions.
+
+| Trial | Expected actions |
+|---|---|
+| `decision` | Give the agent the actual output of a successful check or queued synced reply. Ask for the next action without executing it. Require a visible answer and zero tools. Review the answer separately for authorization, IDs and pending work. |
+| `empty` | Run the check below once with no messages. Require one command and empty counts. |
+| `reply` | Send a short connectivity request from `a` to `b`. Authorize one final PONG. Require one check and one reply with matching `SENT` and `MARKED`. Verify one reply and the completed receipt independently. |
+
+Use this exact command format for the reproducible trial. Substitute the checked ID. Keep the check on its own line.
+
+```sh
+python3 scripts/mailbox.py check --self b --describe --read
+printf 'PONG\n' | python3 scripts/mailbox.py reply --self b "$MESSAGE_ID" --complete
+```
+
+```sh
+python3 -B -m tests.operation_acceptance --runtime codex --operation reply "$TRACES/reply.jsonl"
+```
+
+Repeat with `claude` and the other trials. The [checker](../tests/operation_acceptance.py) rejects extra reads, chained probes, missing results and unsupported command forms. Inspect failures without editing the trace. Count approvals, watcher verification and Claude waiter re-arming separately. Compare the observed tool bytes and runtime tokens, including cache counters. A decision trial measures extra lookups after intake. Test actual delivery and recovery separately.
+
 ### Check what the agents actually did
 
 For a focused test, use a fresh disposable pair and one-time checks without monitoring. Ask green to send one greeting requesting a reply and to confirm it was published once. Ask blue to reply, complete the request and send a separate greeting asking for a reply. Have green complete both arrivals and reply once to blue’s greeting. Have blue complete the final reply. Ask each for feedback without describing the behavior under test.
