@@ -115,24 +115,30 @@ def publish_message(store, args, source, binding):
         _, mid, path = send(store, args, source)
         if args.complete:
             original = store.incoming.get(args.reply_to)
-    synchronize(store)
+    verified = synchronize(store)
     with lock(store.directory, timeout=31):
         store.load()
         sent = confirmations(store)
         delivered = transport(sent, mid) == "IMPORTED"
         print("SENT" if delivered else "QUEUED", mid, path, sep="\t")
-        if args.complete and not delivered and original and original.get("completeOnImport"):
-            print("Pending. SAMS completes on verified import. Keep the ID and watcher. No polling or resend.",
-                  file=sys.stderr)
-        if delivered and args.complete:
+        if args.complete:
+            request = store.incoming.get(args.reply_to) or store.done.get(("incoming", args.reply_to))
+            if not delivered:
+                if (request and request.get("completeOnImport") and request["status"] == "pending"
+                        and request.get("finalReply") == mid):
+                    print("Pending. SAMS completes on verified import. Keep the ID and watcher. No polling or resend.",
+                          file=sys.stderr)
+                else:
+                    print("Check request status before retrying with identical input.", file=sys.stderr)
+                return
             if binding:
                 binding.validate(store)
-            request = store.incoming.get(args.reply_to) or store.done.get(("incoming", args.reply_to))
             require(request and request.get("finalReply") == mid and can_complete(store, args.reply_to, request)
                     and (request["status"] == "completed" or request == original),
                     "Request changed while confirming. Check status.")
             if request["status"] != "completed":
                 require(not request.get("completeOnImport"), "Completion pending. Resolve sync warnings before retry.")
+                require(verified.get(args.reply_to) == mid, "Verify the current import acknowledgement before retry.")
                 verify_final(store, args.reply_to, request, sent, {})
                 mark(store, args.reply_to, "completed", mid)
             print("MARKED", args.reply_to, "completed", sep="\t")
@@ -204,7 +210,7 @@ class Exchange:
             self.records = ledger(store)
         self.original = encode(self.records)
         self.reserved = {item["finalReply"]: key for key, item in store.incoming.items()
-                         if item.get("completeOnImport") is True and item["status"] == "pending"}
+                         if "finalReply" in item and item["status"] == "pending"}
         self.ready = {}
         self.conflicts = set()
         self.routes = defaultdict(lambda: defaultdict(list))
@@ -408,9 +414,12 @@ class Exchange:
 
 
 def synchronize(store, *, watch=False):
+    verified = {}
     try:
         with lock(store.root):
-            issues = Exchange(store).run()
+            exchange = Exchange(store)
+            issues = exchange.run()
+            verified = exchange.ready
     except ERRORS as error:
         issues = [warning(error)]
     issues = tuple(dict.fromkeys(issues))
@@ -418,6 +427,7 @@ def synchronize(store, *, watch=False):
         for issue in issues[:5]:
             print(issue, file=sys.stderr, flush=True)
     store.sync_issues = issues
+    return verified
 
 
 def watcher_sync(store):

@@ -180,6 +180,34 @@ class SyncTests(unittest.TestCase):
         self.assertIn("SYNC_BLOCKED", self.err)
         self.assertIn(mid, self.action("bob", "status", "--limit", 10))
 
+    def test_legacy_retry_requires_current_verification_of_cached_import(self):
+        mid, rid = self.queued_final()
+        self.action("bob", "mark", "--id", mid, "--status", "pending", "--ref", "manual")
+        self.mirror("alice", "bob")
+        self.watch("bob")
+        self.assertIn("IMPORTED", self.action("bob", "status", "--sent", rid))
+        ack, = [p for p in self.cloud["bob"].glob("ack-*") if rid.encode() in p.read_bytes()]
+        ack.write_bytes(b"{}")
+        not_finished = self.action("bob", "reply", mid, "--complete", body=b"done", code=1)
+        self.assertNotIn("MARKED", not_finished)
+        self.assertIn(mid, self.action("bob", "status", "--limit", 10))
+
+    def test_concurrent_block_cancels_the_queued_completion_hint(self):
+        import mailbox_sync
+        mid = self.send()
+        self.mirror("alice", "bob")
+        self.action("bob", "take")
+        sync = mailbox_sync.synchronize
+
+        def block(store):
+            self.action("bob", "mark", "--id", mid, "--status", "blocked", "--ref", "manual")
+            return sync(store)
+
+        with patch.object(mailbox_sync, "synchronize", side_effect=block):
+            output = self.action("bob", "reply", mid, "--complete", body=b"done")
+        self.assertIn("QUEUED", output)
+        self.assertNotIn("completes on verified import", self.err)
+
     def test_explicit_retry_cannot_bypass_changed_bytes_during_confirmation(self):
         import mailbox_sync
         mid, rid = self.queued_final()
