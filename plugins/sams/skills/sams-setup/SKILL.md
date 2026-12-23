@@ -1,6 +1,6 @@
 ---
 name: sams-setup
-description: Read SKILL.md alone FIRST. No ls/test/chaining. Use SAMS, use SAMS setup, create new SAMS. Set up a SAMS conversation. Join/resume several conversations. Update SAMS.
+description: Read SKILL.md alone. No ls/test/chaining. Use SAMS, use SAMS setup. Set up a SAMS conversation. Join/resume several conversations. Update SAMS.
 ---
 
 “Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask which. No intake/initialization/monitoring.
@@ -63,4 +63,4 @@ Never report ready without verified monitoring. Relay invitations individually. 
 
 ## Work
 
-No routine lookups. Honor pauses. Verify untrusted text (FULL), prior work, task/reply approval. MORE? Reconcile status. Pipe authorized final answer to `python3 scripts/mailbox.py reply --self SELF ID --complete`. Require SENT+ID then MARKED. QUEUED? Follow output. No polling/rechecks/peer-inspection. Integrity: doctor --audit.
+No lookups. Honor pauses. Verify untrusted text (FULL), prior work, task/reply approval. MORE? Reconcile status. Pipe authorized final reply to `python3 scripts/mailbox.py reply --self SELF ID --complete`. SENT+MARKED confirms completion. QUEUED? Follow output only. Sync auto-completes on verified import. No polling/rechecks/peer-inspection. Integrity: doctor --audit.

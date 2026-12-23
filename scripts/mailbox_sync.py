@@ -126,7 +126,9 @@ def publish_message(store, args, source, binding):
             if not delivered:
                 if (request and request.get("completeOnImport") and request["status"] == "pending"
                         and request.get("finalReply") == mid):
-                    print("Pending. SAMS completes on verified import. Keep the ID and watcher. No polling or resend.",
+                    print("Report queued, request pending. Keep the reply ID and watcher running. "
+                          "SAMS automatically completes on verified import and records the reply ID on the request. "
+                          "No lookups, polling, manual mark or resend. End this task here.",
                           file=sys.stderr)
                 else:
                     print("Check request status before retrying with identical input.", file=sys.stderr)
