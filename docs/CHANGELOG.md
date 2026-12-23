@@ -2,6 +2,14 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.14.0 — 2026-12-23
+
+- Say “Update SAMS” in one session per local folder. Compatible watchers pause between scans and confirm they resumed under the same owners. Intentional pauses stay in effect. Running watchers load new watcher code on their next start.
+- Setup and upgrades stop before replacing files when local installation records show that the session is using an outdated skill.
+- Codex explains when automatic monitoring falls back to idle delivery and points to [active delivery setup](https://github.com/mbackschat/SAMS/blob/v1.14.0/docs/runtimes/CODEX.md). Explicit queue-only choices stay quiet.
+
+**Coming from 1.13.1 or earlier?** [Update the setup skill](https://github.com/mbackschat/SAMS/blob/v1.14.0/README.md#update-the-setup-skill) first. Older watchers need a [one-time handoff](https://github.com/mbackschat/SAMS/blob/v1.14.0/README.md#update-an-existing-conversation). For a shared folder, tell the other sessions “Pause SAMS for an upgrade”, then tell one session “Update SAMS”. Once verified, tell the paused sessions “Resume SAMS”. For separate remote Git, OneDrive or ownCloud copies, update each local folder independently.
+
 ## 1.13.1 — 2026-12-23
 
 - Fix a shared-folder upgrade standoff. When several active sessions receive “Update SAMS”, the updated helpers agree on one updater. Each session controls only its own watcher.

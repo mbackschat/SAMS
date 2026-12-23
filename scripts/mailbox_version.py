@@ -1,6 +1,6 @@
 """Software release of the installed SAMS scripts, independent of exchange storage."""
 
-VERSION = "1.13.1"
+VERSION = "1.14.0"
 
 
 def release_data(via_gh, limit):
