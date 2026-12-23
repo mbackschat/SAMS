@@ -10,6 +10,14 @@ nice -n 10 python3 -B -m unittest discover -s tests -t . -v
 
 For one module, run `nice -n 10 python3 -B -m unittest tests.test_mailbox`. See [runtime checks](#additional-coding-clis) for optional integrations and [live acceptance](ACCEPTANCE.md) for two real sessions.
 
+## Maintenance release tasks
+
+- [x] [Upgrade a shared folder from one session](../tests/test_maintenance.py). Verify that every active watcher pauses between scans, keeps its owner and resumes automatically. Test simultaneous requests, stalled and replaced watchers, rollback, crash recovery, queued arrivals and the [transition from older watchers](../tests/test_upgrade.py).
+- [x] [Detect a stale setup skill](../tests/test_stale_skill.py) before replacing any files. Check current and older local installations without requesting network access.
+- [x] [Explain Codex queue-only fallback at startup](../tests/test_codex_watch.py). Preserve explicit notification choices and show how to restore active delivery.
+
+For each release verify the full suite, runtime integrations, upgrades from earlier revisions and the published installation files.
+
 ## One agent in several conversations
 
 **Named conversations for Claude Code and Codex.** One running agent can join several independent SAMS exchanges. Each conversation has its own folder, roster, storage choice, messages, attachments, receipts, recovery notes and monitoring. The agent has one assigned name per conversation. A thread stays inside its conversation. Several roles for one agent in the same conversation are out of scope.

@@ -17,7 +17,7 @@ import unittest
 from tests.test_setup_command import SKILL, SOURCE, software
 
 
-class UpgradeTests(unittest.TestCase):
+class UpgradeFolder(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -67,6 +67,36 @@ class UpgradeTests(unittest.TestCase):
     def cli(self, *args, data=b""):
         return subprocess.check_output([sys.executable, "-B", self.folder / "scripts/mailbox.py", *args],
                                        cwd=self.base, env=self.env, input=data, timeout=10)
+
+    def fail_after_move(self, number, failure):
+        harness = self.base / "interrupt.py"
+        harness.write_text(f"""import os, runpy, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+import upgrade
+real = upgrade.move
+moves = 0
+def move(source, target):
+    global moves
+    real(source, target)
+    moves += 1
+    if moves == {number}:
+        {failure}
+upgrade.move = move
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+""")
+        return [sys.executable, "-ISB", harness, self.command[-1]]
+
+    def legacy_watchers(self):
+        name = "scripts/watch_inbox.py"
+        self.old[name] = self.old[name].replace(b"MAINTENANCE_PROTOCOL = 1", b"MAINTENANCE_PROTOCOL = 0")
+        (self.folder / name).write_bytes(self.old[name])
+        self.previous["sha256"] = software.digest(self.old)
+        self.publish(self.new)
+
+
+class UpgradeTests(UpgradeFolder):
 
     def test_upgrades_once_offline_preserving_unread_pending_attachments_and_pauses(self):
         attachment = self.base / "file.bin"
@@ -142,11 +172,17 @@ class UpgradeTests(unittest.TestCase):
         for directive in ("WAIT_FOR", "YIELD_TO"):
             for guide in (skill, handoff, (SOURCE / "docs/PLAYBOOK.md").read_text()):
                 self.assertIn(directive, guide)
+        for guide in (skill, handoff):
+            self.assertIn("RESUMED", guide)
+        for guide in (handoff, (SOURCE / "docs/PLAYBOOK.md").read_text()):
+            self.assertIn("STALE_SKILL", guide)
         for guide in (skill, handoff, (SOURCE / "docs/runtimes/QUICKSTART.md").read_text()):
             self.assertIn("tty=true", guide)
         for doc in ("README.md", "docs/PLAYBOOK.md"):
             text = (SOURCE / doc).read_text()
             self.assertIn("Update SAMS", text)
+            self.assertIn("one session", text)
+            self.assertIn("1.13.1", text)
             self.assertIn("Pause SAMS for an upgrade", text)
             self.assertIn("Resume SAMS", text)
             self.assertNotIn("No separate pause prompt is needed.", text)
@@ -155,6 +191,7 @@ class UpgradeTests(unittest.TestCase):
             self.assertIn("/sams-upgrade", guide.read_text())
 
     def test_adapter_handoff_rejects_stale_wrong_session_and_unconfirmed_stop(self):
+        self.legacy_watchers()
         self.env["SAMS_SESSION_ID"] = "owned"
         with subprocess.Popen([sys.executable, "-IB", self.folder / "scripts/watch_inbox.py",
                                "--recipient", "a", "--after-state", "--notice-json", "--runtime", "pi",
@@ -181,6 +218,7 @@ class UpgradeTests(unittest.TestCase):
                 job.wait(timeout=5)
 
     def test_three_adapters_keep_one_updater_as_peers_pause(self):
+        self.legacy_watchers()
         self.cli("add", "--participants", "c")
         jobs = {}
 
@@ -213,26 +251,6 @@ class UpgradeTests(unittest.TestCase):
             self.assertIn(f"/sams-stop-folder {self.folder}", result)
             stop(jobs[who][0])
         self.assertEqual(self.old, software.checkout(self.folder))
-
-    def fail_after_move(self, number, failure):
-        harness = self.base / "interrupt.py"
-        harness.write_text(f"""import os, runpy, sys
-from pathlib import Path
-sys.path.insert(0, str(Path(sys.argv[1]).parent))
-import upgrade
-real = upgrade.move
-moves = 0
-def move(source, target):
-    global moves
-    real(source, target)
-    moves += 1
-    if moves == {number}:
-        {failure}
-upgrade.move = move
-sys.argv = sys.argv[1:]
-runpy.run_path(sys.argv[0], run_name="__main__")
-""")
-        return [sys.executable, "-ISB", harness, self.command[-1]]
 
     def test_caught_failure_restores_software_and_handles_backup_collision(self):
         before = self.snapshot()
@@ -308,6 +326,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                 self.assertIn("UPGRADED", self.run_upgrade())
 
     def test_claude_and_codex_agree_on_one_upgrade_in_either_order_and_concurrently(self):
+        self.legacy_watchers()
         codex = self.base / "codex"
         codex.write_text('#!/bin/sh\n[ "$2" = "--help" ] && echo --resume\n')
         codex.chmod(0o755)
@@ -419,6 +438,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                 self.assertIn(b"OK\tPAYLOAD", self.cli("doctor", "--self", "a", "--audit"))
 
     def test_self_owned_watcher_returns_verified_handoff_without_stopping_or_guessing(self):
+        self.legacy_watchers()
         self.env["CODEX_THREAD_ID"] = "01234567-89ab-4cde-8012-3456789abcde"
         with subprocess.Popen([sys.executable, "-IB", self.folder / "scripts/watch_inbox.py",
                                "--recipient", "a", "--after-state", "--announce-start"],

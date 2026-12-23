@@ -55,6 +55,7 @@ class CodexJoinTests(Exchange):
         self.assertEqual(result.returncode, 0, result)
         self.assertIn("CODEX_QUEUE_ONLY", result.stderr)
         self.assertIn("reason=missing-python", result.stderr)
+        self.assertIn("Notices wait until idle. Active setup in docs/runtimes/CODEX.md#active-turns", result.stderr)
         self.assertIn("reason=queue-only", result.stdout)
         self.assertTrue(record.exists(), "Codex printed a notice but never queued it")
         args = record.read_text().splitlines()

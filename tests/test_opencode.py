@@ -160,7 +160,7 @@ class OpenCodeDelivery(unittest.TestCase):
         self.assertEqual(self.watcher(), first)
         self.command(self.session, "sams-upgrade", str(self.root))
         second = self.watcher()
-        self.assertNotEqual(first["pid"], second["pid"])
+        self.assertEqual(first["pid"], second["pid"])
         self.assertEqual(second["owner"], "match")
         self.assertEqual(len(list(self.root.glob(".sams-backup-*/old"))), 1)
         self.command(self.session, "sams-upgrade", str(self.root))

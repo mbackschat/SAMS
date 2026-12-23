@@ -138,7 +138,7 @@ export default Plugin.define({
         if (watch.paused && !watch.upgrading) await watch.stop()
         throw error
       }
-      if (result === "CURRENT" || !owns()) return
+      if (result === "CURRENT" || result === "RESUMED" || !owns()) return
       await watch.stop()
       await start({ sessionID, prompt: { text: watch.id + " " + root } })
       if (result === "ROLLED_BACK") throw new Error("Upgrade rolled back. Original watcher restored.")

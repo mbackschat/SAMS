@@ -1,14 +1,17 @@
 # Upgrade one conversation
 
-“Update SAMS” covers your own verified monitoring. No extra pause prompt for your job. Preserve prior pauses and opt-outs. Select one local SAMS folder and assigned ID. If unclear, ask. For a requested release, verify the matching skill first. No setup, intake, messages or work during maintenance.
+“Update SAMS” coordinates compatible watchers in one local folder. No extra pause prompt. Preserve prior pauses and opt-outs. Select your assigned ID and folder. If unclear, ask. For a requested release, verify the matching skill first. No setup, intake, messages or work during maintenance.
 
 For active Pi or OpenCode adapters, give the owner the exact `/sams-upgrade` command with the absolute shared folder path to enter in that session. Never infer the adapter session ID or stop other folders. For a stopped watcher use the regular helper.
 
-Follow the helper's decision for this folder. Never stop another session's job or poll for a pause.
+Never stop another session's job, suggest PID signals or poll for a pause. Only older or incompatible watchers need a manual handoff.
 
 | Result | Action |
 |---|---|
 | `CURRENT` | Leave existing jobs alone. |
+| `VERIFIED` with `RESUMED` | Report the version and restored monitoring. No manual restart. Keep prior delivery limitations. |
+| `STALE_SKILL` | Leave jobs alone. Load the updated skill in the owning runtime before retrying. Do not select an arbitrary cache path. |
+| `UPGRADED` without `VERIFIED` | Report the installed version and any monitoring gap. Follow the diagnostic in the affected session. Do not repeat installation. |
 | `WAIT_FOR` | You coordinate. Keep monitoring. Ask the user to tell the listed sessions “Pause SAMS for an upgrade”. After confirmation repeat the command here. |
 | `YIELD_TO` | Pause your own verified job as below. Report paused and tell the user to say “Update SAMS” in the named session. Do not retry, ask that session to pause or resume before the user confirms the upgrade. |
 | `WATCHER` | Pause your own verified job as below, then repeat the command here. |
@@ -18,4 +21,4 @@ For `YIELD_TO` and `WATCHER`, require `owner=match`, match the printed status to
 
 - Only add `--download` with permission. Trust `VERIFIED`. Never scan files or rerun to confirm. If blocked before replacement, restore monitoring you paused once the original installation is known safe. Report any monitoring gap.
 - After `UPGRADED`, `CURRENT` or verified `ROLLED_BACK`, restore any monitoring you paused, in the same mode. For Codex `sessionGuard` relaunch the same command with `tty=true` and require `MONITORING`, matching ownership and wake mode. If originally started by setup, use `python3 -IB FOLDER/scripts/codex_watch.py session --self SELF` (append `--queue-only` for explicit idle-only preference). Never repeat creation. For other modes follow the local SAMS folder’s `docs/runtimes/QUICKSTART.md`. Verify before reporting readiness. Remind other owners to resume.
-- After abrupt interruption, leave writers stopped and repeat the same upgrade with the original skill and identity to recover. If recovery fails, preserve the folder including `.sams-upgrade` and report the gap. Never initialize or reset state.
+- After abrupt interruption, leave writers stopped and repeat the same upgrade with the original skill and identity. Parked watchers wait for recovery automatically. If recovery fails, preserve the folder including `.sams-upgrade` and report the gap. Never initialize or reset state.

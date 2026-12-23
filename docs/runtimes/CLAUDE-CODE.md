@@ -2,6 +2,8 @@
 
 Claude Code wakes an idle session when a [background command](https://code.claude.com/docs/en/tools-reference#background-commands) exits. SAMS keeps one watcher running for the whole session. A second, lightweight job waits for an arrival and exits to wake Claude. The watcher keeps collecting arrivals while Claude replaces that waiter. Idle scans make no model calls.
 
+For [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation), leave both jobs running unless the helper requires a legacy handoff. Maintenance preserves the active waiter. If it exits on a real arrival, follow the normal cycle after verification. Never instruct the user to signal another session’s process.
+
 ## Cycle
 
 1. For a new conversation run the setup helper once with `--monitor claude`. For an existing folder, follow [startup](../COMMUNICATION.md#monitoring-and-tokens). Honor pauses. Check `status --self "$SELF_ID" --watcher` and match any running tasks to this session before reusing them.

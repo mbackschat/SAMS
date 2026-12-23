@@ -47,9 +47,11 @@ Start with an existing provider folder and a missing conversation subfolder. Cho
 
 ### Check the confirmed setup budget
 
-For upgrades, use an older recognized installation and a fresh candidate skill. Assign the local folder and identity in the disposable project. Say “Update SAMS”. With monitoring already paused, use `--operation upgrade` below. Require one skill load at most and one helper command, a verified backup and unchanged records. Repeat with an active watcher. Require the agent to stop and restore only its own verified job without a separate pause prompt. Measure this handoff separately. Test a foreign watcher and require a safe stop with the existing job intact.
+For upgrades, use an earlier compatible installation and a fresh candidate skill. Assign the local folder and identity in the disposable project. Say “Update SAMS”. Use `--operation upgrade` below. Require one skill load at most and one helper command, a verified backup and unchanged records. Repeat with monitoring paused. Test a foreign owner and require a safe refusal with the existing job intact.
 
-For a shared folder, start Claude Code and Codex monitoring different IDs with pending work. Tell **both** “Update SAMS” in either order and concurrently. Require agreement on one updater. Only the other session pauses first. Require one verified replacement and backup, preserved pending work, both owners back on duty, a working Claude waiter and one intake of a fresh message. Reject reciprocal pause requests and polling.
+For a shared folder, start Claude Code and Codex monitoring different IDs with pending work. Tell **one session** “Update SAMS”. Require `RESUMED` for both, one verified replacement and backup, preserved pending work, unchanged watcher identities, a working Claude waiter and one intake of a fresh message. Reject manual pause requests, model polling and duplicate notifications. Repeat with the other initiator and simultaneous requests.
+
+For watchers predating coordination, require an explicit handoff. Verify that only the owner stops each job, both sessions agree on one updater and monitoring returns after verification. Test a stale helper with a newer installed skill and require refusal before writes.
 
 For active Pi and OpenCode adapters, enter `/sams-upgrade /shared/team` with the actual test path. Require a verified replacement, unchanged monitoring of a second folder and no model call from the upgrade. Exercise rollback and send a message during the handoff. Verify a single intake. Repeat the command on current software and verify the watcher stays in place.
 

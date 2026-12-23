@@ -187,12 +187,15 @@ def execute(args, source, *, binding=None):
         mailbox_sync.synchronize(store)
     if synced and args.command == "send":
         return mailbox_sync.publish_message(store, args, source or sys.stdin.buffer, binding)
-    with lock(store.directory, timeout=31 if remote or synced else 0):
+    with lock(store.directory, timeout=31 if remote or synced else 5 if guarded else 0):
+        require(not (root / ".sams-upgrade").exists(), "Interrupted upgrade. Recover the SAMS folder first.")
         if binding:
             binding.validate(store)
         if guarded:
             watcher = watcher_status(store, generation=args.if_watcher)
-            require(watcher["state"] == "running", "Stale notice. Verify monitoring before intake")
+            # A parked watcher keeps the same generation. The writer lock
+            # excludes replacement while an already accepted notice is taken.
+            require(watcher["state"] in ("running", "maintenance"), "Stale notice. Verify monitoring before intake")
             if remote or synced:
                 require(watcher["mode"] == "codex" and watcher["owner"] == "match",
                         "Stale notice. Verify the owning Codex thread before intake")

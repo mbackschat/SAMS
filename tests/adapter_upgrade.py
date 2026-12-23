@@ -31,6 +31,14 @@ def install(folder):
 def interrupt_or_send(adapters):
     """Force an interrupted move once and publish during the next handoff before the adapter restarts."""
     scripts = adapters.parent / "plugins/sams/skills/sams-setup/scripts"
+    # Keep exercising the native PAUSE fallback for pre-maintenance installations.
+    root = adapters.parent.parent / "shared folder"
+    watcher = root / "scripts/watch_inbox.py"
+    watcher.write_bytes(watcher.read_bytes().replace(b"MAINTENANCE_PROTOCOL = 1", b"MAINTENANCE_PROTOCOL = 0"))
+    software = runpy.run_path(str(scripts / "software.py"))
+    pins = json.loads((scripts / "software.json").read_bytes())
+    pins[1]["sha256"] = software["digest"](software["checkout"](root))
+    (scripts / "software.json").write_text(json.dumps(pins))
     (scripts / "setup.py").rename(scripts / "original.py")
     (scripts / "setup.py").write_text('''from pathlib import Path
 import runpy, subprocess, sys

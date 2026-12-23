@@ -37,6 +37,8 @@ Each recipient has one logical inbox. Each sender owns its own log in that inbox
 | `state/<SELF_ID>/sync.json` | Private publication and import evidence for [synced folders](SYNC.md) |
 | `state/<SELF_ID>/watcher.json` | Local job metadata. Only a locked record is current. Use `status --watcher` to check it. |
 | `state/<SELF_ID>/watcher.lock/` | Stable directory for the live watcher’s advisory lock. Leave it in place after exit. |
+| `.sams-maintenance` and `state/<SELF_ID>/maintenance.json` | Temporary local upgrade request and watcher response. Only locked records count. |
+| `.sams-upgrade/` | In-progress software replacement. Use [upgrade recovery](PLAYBOOK.md#update-an-existing-conversation) if interrupted. |
 | `state/<SELF_ID>.md` | Your recovery snapshot, or the processing ledger in a legacy exchange |
 | `material/<SELF_ID>/` | [Exchange material](#exchange-material) and its index, written only by you |
 | [scripts/](../scripts/) | Shared CLI, watcher, runtime adapter and tests |

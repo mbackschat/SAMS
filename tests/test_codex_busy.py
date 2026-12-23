@@ -351,6 +351,69 @@ wire_api = "responses"
                 reader.join(timeout=3)
         self.assertEqual(json.loads(mailbox("status", "--self", "reviewer", "--watcher")), {"state": "stopped"})
 
+    def test_claude_upgrades_while_supervised_codex_is_idle_then_both_receive_once(self):
+        from tests import adapter_upgrade
+
+        self.server.build_seconds = 0
+        self.server.ready.set()
+        self.assertEqual(self.completed_turn(), self.turn)
+        work = tempfile.TemporaryDirectory(dir=self.root.parent)
+        self.addCleanup(work.cleanup)
+        folder = Path(work.name).resolve() / "shared folder"
+        helper = adapter_upgrade.install(folder).parent / "plugins/sams/skills/sams-setup/scripts/setup.py"
+        scripts = folder / "scripts"
+        private = self.root / ".local/share/sams/codex"
+        private.parent.mkdir(parents=True)
+        private.symlink_to(sys.prefix, target_is_directory=True)
+        claude = dict(HOME=str(self.root), PATH=os.defpath, CLAUDE_CODE_SESSION_ID="owner")
+
+        def mailbox(*args):
+            return subprocess.check_output([sys.executable, "-B", scripts / "mailbox.py", *args],
+                                           env=self.env, input="synthetic", text=True, timeout=6)
+
+        def start(env, *args):
+            job = subprocess.Popen([sys.executable, "-IB", *args], cwd=scripts, env=env, stdout=subprocess.PIPE)
+
+            def cleanup():
+                if job.poll() is None:
+                    job.terminate()
+                job.communicate(timeout=6)
+
+            self.addCleanup(cleanup)
+            return job
+
+        mailbox("init", "--participants", "author", "reviewer")
+        guard = start(self.env, "codex_watch.py", "session", "--self", "reviewer")
+        collector = start(claude, "watch_inbox.py", "--recipient", "author", "--after-state", "--claude")
+        waiter = start(claude, "watch_inbox.py", "--recipient", "author", "--after-state", "--claude-wait")
+        deadline = time.monotonic() + 10
+        while True:
+            author = json.loads(mailbox("status", "--self", "author", "--watcher"))
+            reviewer = json.loads(mailbox("status", "--self", "reviewer", "--watcher"))
+            if author.get("waiterPid") == waiter.pid and reviewer.get("sessionGuard") == guard.pid:
+                break
+            self.assertLess(time.monotonic(), deadline, (author, reviewer))
+            time.sleep(.05)
+        self.assertEqual(author["pid"], collector.pid)
+        self.assertTrue(reviewer["activeTurn"])
+        report = subprocess.check_output([sys.executable, "-ISB", helper, "upgrade", folder, "author"],
+                                         env=claude, text=True, timeout=12)
+        self.assertIn("RESUMED\tauthor\treviewer", report)
+        self.assertIn("VERIFIED", report)
+        self.assertEqual(json.loads(mailbox("status", "--self", "reviewer", "--watcher")), reviewer)
+        self.assertEqual(json.loads(mailbox("status", "--self", "author", "--watcher")), author)
+        self.assertTrue(self.server.requests.empty())
+        mailbox("send", "--self", "author", "--to", "reviewer", "--subject", "after")
+        inputs = self.server.requests.get(timeout=12)
+        self.assertEqual(str(inputs).count("SAMS delivery"), 1)
+        self.assertNotEqual(self.completed_turn(), self.turn)
+        self.assertIn("NEW\t1", mailbox("check", "--self", "reviewer"))
+        mailbox("send", "--self", "reviewer", "--to", "author", "--subject", "received")
+        self.assertIn(b"INBOX_CHANGED", waiter.communicate(timeout=6)[0])
+        self.assertIn("NEW\t1", mailbox("check", "--self", "author"))
+        for who in ("author", "reviewer"):
+            self.assertIn("NEW\t0", mailbox("check", "--self", who))
+
     def test_quickstart_five_checks_during_one_turn_leave_no_idle_backlog(self):
         guide = (SCRIPTS.parent / "docs/runtimes/QUICKSTART.md").read_text()
         command, = re.findall(r"```sh\n(.*?)\n```", guide.split("### Codex\n")[1], re.S)

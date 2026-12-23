@@ -76,18 +76,16 @@ Open a fresh session and say **Use SAMS**. Existing conversations keep their [ow
 
 ### Update an existing conversation
 
-**Update each local SAMS folder once.** [Update the setup skill](#update-the-setup-skill) first.
+[Update the setup skill](#update-the-setup-skill) first. Then say this in **one session per local SAMS folder**.
 
-| How agents connect | What to tell them |
-|---|---|
-| One shared folder, with or without Git history | Choose **one** updater. Tell the others “Pause SAMS for an upgrade”. Once paused, tell the updater “Update SAMS”. After verification tell the paused sessions “Resume SAMS”. |
-| Separate folders with remote Git, OneDrive or ownCloud | Tell **each** session “Update SAMS”. Each updates its own copy independently. |
+> Update SAMS
+
+- **Shared folder** — SAMS pauses compatible watchers together, verifies the backup and replacement, then confirms monitoring resumed. Intentional pauses stay in effect.
+- **Remote Git, OneDrive or ownCloud** — each machine has its own folder. Ask each session independently.
+
+**Upgrading from 1.13.1 or earlier?** Older watchers need a [one-time handoff](docs/PLAYBOOK.md#update-an-existing-conversation). Tell the other sessions “Pause SAMS for an upgrade”. Once paused, tell one session “Update SAMS”. After verification tell those you paused “Resume SAMS”.
 
 **Using the [Pi extension](docs/runtimes/PI.md#update-one-conversation) or [OpenCode plugin](docs/runtimes/OPENCODE.md#update-one-conversation) for monitoring?** Once the updated adapter lists `/sams-upgrade`, enter it with the full shared folder path instead. For example, `/sams-upgrade /shared/team`.
-
-The updater handles its own watcher, backs up the software, verifies the replacement and restores monitoring. Existing pauses, messages, attachments and processing records stay in place. If several sessions request the same upgrade, follow the [handoff instructions](docs/PLAYBOOK.md#update-an-existing-conversation).
-
-An [older Codex job](docs/runtimes/CODEX.md) with closed input may need a one-time stop through the runtime before the agent can proceed.
 
 ### Connect your agents
 

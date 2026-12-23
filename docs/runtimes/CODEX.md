@@ -8,7 +8,7 @@ After startup, reuse current instructions unless context is missing or has chang
 
 [Codex queues wait for idle](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/ext/queue/src/service.rs#L658-L675). A long turn can delay delivery across many commands. Check at safe boundaries, including before long waits and after interruptions. Remote-server delivery remains unverified.
 
-**[Update SAMS](../PLAYBOOK.md#update-an-existing-conversation)** includes a temporary pause and restart of your own verified monitoring. Run persistent Codex jobs with `tty=true` so you can send Ctrl-C through the managed terminal. Match the session and job before stopping it. For older jobs with closed input, use the runtime’s stop control. If unavailable, leave the watcher running and report the required handoff. Never guess a PID or start a second watcher.
+**[Update SAMS](../PLAYBOOK.md#update-an-existing-conversation)** coordinates compatible watchers automatically. Keep the existing guard running. For explicit pauses and older watchers, run persistent Codex jobs with `tty=true` so you can send Ctrl-C through the managed terminal. Match the session and job before stopping it. For older jobs with closed input, use the runtime’s stop control. If unavailable, leave the watcher running and report the required handoff. Never suggest a PID signal or start a second watcher.
 
 ## Folder and network access
 
@@ -175,7 +175,7 @@ Confirm `supervised=true`, `owner=match` and the normal Codex fields in `status 
 - Quiet scans signal progress over a local pipe. SAMS uses standard macOS scheduling because adaptive jobs can be throttled while waiting for XPC activity that this pipe never generates. The watcher makes no model calls while idle.
 - After ten seconds without a complete event, the private log records the UTC time, PID and phase (`startup` before readiness or `scan` after it). A stall or crash allows one restart if all earlier notices are covered by intake. Delivery timeouts stop the job for reconciliation. Never retry an uncertain submission automatically.
 - On arrival, the supervisor waits for a missing local daemon before submitting. It skips notices already covered by intake. If Codex accepts a notice and then stalls, SAMS cannot force it to run. Use the printed check with its `--if-watcher` guard intact.
-- Before a pause, upgrade, move or handoff, repeat the command with `stop` instead of `start` and verify `stopped`. Unload even a failed job before restarting. After a confirmed handoff use `stop --previous <PREVIOUS_THREAD_UUID>` only for an owner-verified former thread in the same folder. If the folder already moved, verify the original job label against its private log and macOS job details before unloading it. Never guess a target.
+- Before a manual pause, move or handoff, repeat the command with `stop` instead of `start` and verify `stopped`. Unload even a failed job before restarting. After a confirmed handoff use `stop --previous <PREVIOUS_THREAD_UUID>` only for an owner-verified former thread in the same folder. If the folder already moved, verify the original job label against its private log and macOS job details before unloading it. Never guess a target.
 
 [Integration tests](https://github.com/mbackschat/SAMS/blob/main/tests/test_codex_busy.py) use disposable profiles and a local model simulator. Set `SAMS_TEST_CODEX=1` and `SAMS_TEST_LAUNCHD=1` to include temporary login jobs on macOS.
 

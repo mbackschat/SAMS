@@ -133,7 +133,7 @@ class PiDelivery(unittest.TestCase):
         self.command(upgrade, "UPGRADED")
         self.command("/sams-status", "SAMS ready")
         second = self.watcher()
-        self.assertNotEqual(first["pid"], second["pid"])
+        self.assertEqual(first["pid"], second["pid"])
         self.assertEqual(second["mode"], "pi")
         self.assertEqual(len(list(self.root.glob(".sams-backup-*/old"))), 1)
         self.command(upgrade, "CURRENT")

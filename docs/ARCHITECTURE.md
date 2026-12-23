@@ -18,6 +18,14 @@
 2. **Intake.** The [recipient](../scripts/mailbox_entries.py) runs `take` or `check` to verify and record new entries. A watcher notice leaves intake unchanged.
 3. **Completion.** `mark --status completed` and a confirmed `reply --complete` each save a [receipt](COMMUNICATION.md#delivery-records). A recorded request can remain pending even when the next check finds no new messages.
 
+## How does a shared upgrade work?
+
+One [upgrade helper](PLAYBOOK.md#update-an-existing-conversation) holds the folder lock. It takes a snapshot of live watcher registrations and asks each compatible watcher to pause after finishing its current scan and receiving any outstanding notification acknowledgement. Each answers with its own instance ID and the request token. The updater waits for every answer before locking writers and replacing software.
+
+Watchers retain their session bindings, detection cursors and heartbeats. After the writer locks are released they confirm readiness and leave maintenance together. No process runs instructions from the request. Existing scanners keep their in-memory code until their next ordinary launch. A change that cannot coexist with those scanners requires a new maintenance protocol version and a guided handoff.
+
+The request and acknowledgements are valid only while locked. If the updater disappears, watchers continue unless a replacement journal exists. A split installation stays in maintenance until the original updater recovers it. A stopped watcher is never started by maintenance.
+
 ## Where does the data live?
 
 | Transport | Shared | Participant records |

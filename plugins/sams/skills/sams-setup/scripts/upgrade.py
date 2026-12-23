@@ -1,6 +1,6 @@
-"""Upgrade only the pinned software in a stopped, established SAMS folder."""
+"""Upgrade verified software with local watcher coordination and recoverable replacement."""
 
-from contextlib import ExitStack, redirect_stdout
+from contextlib import ExitStack, contextmanager, redirect_stdout
 import io
 import json
 import os
@@ -9,6 +9,7 @@ import re
 import select
 import sys
 import tempfile
+import time
 import uuid
 
 import software
@@ -111,11 +112,6 @@ def adapter_owner(store, generation):
 def coordinate(root, who, active, generation):
     """Keep one watcher running until the other owners have paused their jobs."""
     own = active.get(who)
-    if own and own.get("owner") != "match":
-        raise ValueError(f"Busy: {who} watcher ({own.get('owner', 'unknown')}). "
-                         "Return to its owning session. Leave monitoring unchanged.")
-    if not active:
-        return
     leader = min(active)
     if not own:
         raise ValueError(f"Busy: {leader} watcher. Stay stopped. Ask the other session ({leader}) "
@@ -138,16 +134,72 @@ def coordinate(root, who, active, generation):
                          "managed job, retry upgrade, then restore its mode. No PID signals.")
 
 
+def confirm(root, jobs, request, timeout):
+    """Match both the process lifetime and the current request, never just a PID."""
+    from mailbox_store import require
+    from watch_inbox import live_record
+
+    deadline = time.monotonic() + timeout
+    while True:
+        waiting = []
+        for who, record in jobs.items():
+            directory = root / "state" / who
+            require(live_record(directory / "watcher.json") == record,
+                    f"Monitoring changed for {who}. Check that session before continuing.")
+            expected = (dict(token=request["token"], instance=record["instance"], resumed=request["resume"])
+                        if request else None)
+            if live_record(directory / "maintenance.json") != expected:
+                waiting.append(who)
+        if not waiting:
+            return
+        phase = "resume" if not request or request["resume"] else "pause"
+        require(time.monotonic() < deadline,
+                f"Watcher {phase} timed out for {', '.join(waiting)}. Check the owning session.")
+        time.sleep(.05)
+
+
+@contextmanager
+def maintenance(root, cfg, jobs):
+    """Hold the request through replacement and get a second response before reporting success."""
+    from mailbox_store import safe
+    from watch_inbox import locked_record
+
+    if not jobs:
+        yield None
+        return
+    path = safe(root / ".sams-maintenance")
+    request = dict(exchange=cfg["exchangeId"], token=uuid.uuid4().hex, resume=False,
+                   instances=[job["instance"] for job in jobs.values()])
+    # Remote scans can be sleeping on the idle Git interval or finishing a fetch.
+    timeout = 70 if cfg["storage"] == "remote" else 6
+    try:
+        with locked_record(path, request):
+            confirm(root, jobs, request, timeout)
+            try:
+                yield request
+            finally:
+                if not os.path.lexists(root / ".sams-upgrade"):
+                    # Replace the still-locked pause record atomically, without a gap.
+                    request["resume"] = True
+                    with locked_record(path, request):
+                        confirm(root, jobs, request, 6)
+    finally:
+        if not os.path.lexists(root / ".sams-upgrade"):
+            # A ready watcher still holds its acknowledgement until it observes
+            # the release. Do not return control to the caller before that.
+            confirm(root, jobs, None, 6)
+
+
 def install(root, who, prepared, pins, generation):
     from mailbox_audit import audit
     from mailbox_store import (Store, check_established_files, configuration, local_writers,
                                lock, require, safe)
     from mailbox_version import VERSION
-    from watch_inbox import watcher_status
+    from watch_inbox import MAINTENANCE_PROTOCOL, live_record, watcher_status
 
     with ExitStack() as locks:
         # Two simultaneous upgrade requests should both see the same handoff.
-        locks.enter_context(lock(root, timeout=1))
+        locks.enter_context(lock(root, timeout=5))
         cfg = configuration(root)
         store = Store(root, who, cfg)
         writers = local_writers(cfg)
@@ -158,10 +210,10 @@ def install(root, who, prepared, pins, generation):
         transaction = root / ".sams-upgrade"
         recovering = os.path.lexists(transaction)
         if generation:
-            require(not recovering, "Complete interrupted recovery with the original skill before restarting")
             adapter_owner(store, generation)
         identity = (cfg["exchangeId"] + "\n" + who + "\n").encode()
         if not recovering:
+            software.check_skill()
             previous, installed = recognized(root, pins)
             require(os.access(root / "scripts/notify_codex.py", os.X_OK),
                     "Original software hook is not executable. Verify the installation and file permissions.")
@@ -170,14 +222,18 @@ def install(root, who, prepared, pins, generation):
                 return
             require(installed <= tuple(map(int, VERSION.split("."))), "Refusing a software downgrade")
 
-        active = {}
+        active, records = {}, {}
         for participant in writers:
             writer = Store(root, participant, cfg)
             directory = writer.directory / "claude-waiter.lock"
             require(not os.path.lexists(directory) or directory.is_dir(), "Invalid waiter lock directory")
             status = watcher_status(writer)
-            if status["state"] == "running":
+            if status["state"] in ("running", "maintenance"):
                 active[participant] = status
+                record = live_record(writer.directory / "watcher.json")
+                require(record and record["pid"] == status["pid"] and record["exchange"] == store.exchange_id
+                        and record["recipient"] == participant, f"Busy: {participant} watcher changed")
+                records[participant] = record
                 continue
             require(status["state"] == "stopped",
                     f"Busy: {participant} watcher changing. Verify ownership before proceeding.")
@@ -189,43 +245,68 @@ def install(root, who, prepared, pins, generation):
                 if directory.exists():
                     locks.enter_context(lock(directory))
 
-        require(not recovering or not active, "Stop monitoring before recovering the interrupted upgrade.")
-        coordinate(root, who, active, generation)
-        for participant in writers:
-            writer = Store(root, participant, cfg)
-            locks.enter_context(lock(writer.directory))
-            require(not safe(writer.transaction).exists(), "Finish pending participant recovery first")
-        require(configuration(root) == cfg, "Membership changed. Verify this folder before retrying.")
-        if recovering:
-            restore(root, transaction, pins, identity)
-            raise ValueError("ROLLED_BACK. Interrupted upgrade restored. Retry the upgrade when ready.")
-        report = io.StringIO()
-        with redirect_stdout(report):
-            failed = audit(root, who, writers_locked=True)
-        if failed:
-            raise ValueError(report.getvalue().strip().splitlines()[-1])
-        # Verify the original installation and audit before asking the native
-        # adapter to release its own watcher. Retain all writer locks throughout.
         if generation:
-            adapter_owner(store, generation)
-            print("PAUSE", generation, sep="\t", flush=True)
-            require(select.select([sys.stdin], [], [], 5)[0] and sys.stdin.readline(34) == generation + "\n",
-                    "The owning adapter did not confirm the pause")
-        try:
-            if generation:
-                directory = store.directory / "watcher.lock"
-                require(directory.resolve() == directory and directory.is_dir(), "Invalid watcher lock")
-                locks.enter_context(lock(directory))
-            backup = replace(root, prepared, transaction, pins, identity, previous)
-        except Exception:
-            if (generation and not os.path.lexists(transaction)
-                    and recognized(root, pins)[0] == previous):
-                print("RESTORED", generation, sep="\t", flush=True)
-            raise
-        print("UPGRADED", VERSION, pins[0]["commit"], sep="\t")
-        print("BACKUP", backup / "old", sep="\t")
-        print("VERIFIED\tNew software and backup match their respective revisions. Records and pauses unchanged. Watchers stopped.")
-        print("No rechecks. Restore only monitoring paused for this upgrade, in each owning session.")
+            require(records.get(who, {}).get("generation") == generation, "Stale adapter. Watcher changed")
+        if who in active and active[who].get("owner") != "match":
+            raise ValueError(f"Busy: {who} watcher ({active[who]['owner']}). Return to its owning session.")
+        jobs = records
+        native_pause = False
+        if not all(record.get("maintenance") == MAINTENANCE_PROTOCOL and record.get("instance")
+                   and record.get("session") for record in jobs.values()):
+            require(not recovering, "Stop legacy monitoring before recovering the interrupted upgrade.")
+            coordinate(root, who, active, generation)
+            # Only a single older adapter can continue past the guided handoff.
+            native_pause = True
+            jobs = {}
+
+        # The root lock serializes upgrades. Release writer locks before permitting
+        # scans again, since transports also acquire participant locks.
+        with maintenance(root, cfg, jobs) as request, ExitStack() as writing:
+            for participant in writers:
+                writer = Store(root, participant, cfg)
+                writing.enter_context(lock(writer.directory))
+                require(not safe(writer.transaction).exists(), "Finish pending participant recovery first")
+            require(configuration(root) == cfg, "Membership changed. Verify this folder before retrying.")
+            if recovering:
+                restore(root, transaction, pins, identity)
+                raise ValueError("ROLLED_BACK. Interrupted upgrade restored. Retry the upgrade when ready.")
+            report = io.StringIO()
+            with redirect_stdout(report):
+                failed = audit(root, who, writers_locked=True)
+            if failed:
+                raise ValueError(report.getvalue().strip().splitlines()[-1])
+            if jobs:
+                # The audit may take time. Revalidate every lease before moving files.
+                confirm(root, jobs, request, 0)
+            # Only legacy adapters release their own watcher. Keep the writer locks.
+            if native_pause:
+                adapter_owner(store, generation)
+                print("PAUSE", generation, sep="\t", flush=True)
+                require(select.select([sys.stdin], [], [], 5)[0] and sys.stdin.readline(34) == generation + "\n",
+                        "The owning adapter did not confirm the pause")
+            try:
+                if native_pause:
+                    directory = store.directory / "watcher.lock"
+                    require(directory.resolve() == directory and directory.is_dir(), "Invalid watcher lock")
+                    writing.enter_context(lock(directory))
+                backup = replace(root, prepared, transaction, pins, identity, previous)
+            except Exception:
+                if (native_pause and not os.path.lexists(transaction)
+                        and recognized(root, pins)[0] == previous):
+                    print("RESTORED", generation, sep="\t", flush=True)
+                raise
+            print("UPGRADED", VERSION, pins[0]["commit"], sep="\t")
+            print("BACKUP", backup / "old", sep="\t")
+        if jobs:
+            for participant, record in jobs.items():
+                writer = Store(root, participant, cfg)
+                require(live_record(writer.directory / "watcher.json") == record,
+                        f"Check monitoring for {participant}. Its watcher changed after installation.")
+                if "waiterPid" in active[participant]:
+                    require(watcher_status(writer).get("waiterPid") == active[participant]["waiterPid"],
+                            f"Check Claude wake-up for {participant}. The waiter changed during installation.")
+            print("RESUMED", *sorted(jobs), sep="\t")
+        print("VERIFIED\tSoftware and backup verified. Preserve intentional pauses. No rechecks.")
 
 
 def upgrade(args, stage):

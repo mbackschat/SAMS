@@ -17,6 +17,11 @@ import tempfile
 from time import monotonic, sleep
 
 
+# Change this whenever a resident scanner, waiter or bridge cannot safely
+# continue across a software replacement. Older jobs use the manual handoff.
+MAINTENANCE_PROTOCOL = 1
+
+
 def poll_interval(storage, requested):
     if requested is not None:
         return requested
@@ -332,6 +337,8 @@ def watcher_lock(root, args, binding=None):
     require(directory.resolve() == directory, "Unexpected watcher lock link")
     directory.mkdir(exist_ok=True)
     with lock(directory):
+        require(not live_record(root / ".sams-maintenance"), "SAMS maintenance in progress. Retry after the upgrade.")
+        require(not (root / ".sams-upgrade").exists(), "Interrupted upgrade. Recover before starting a watcher.")
         if binding:
             binding.validate(store)
         if args.once:
@@ -377,6 +384,10 @@ def register_watcher(store, args):
         mode = "codex" if args.notify.resolve() == builtin else "hook"
     record = dict(exchange=store.exchange_id, recipient=store.who, pid=os.getpid(),
                   mode=mode, session=session_key(store, mode, launching=True))
+    if (MAINTENANCE_PROTOCOL and args.after_state and not args.until_notice and not args.interval
+            and record["session"] and mode != "hook"):
+        record["maintenance"] = MAINTENANCE_PROTOCOL
+        args.instance = record["instance"] = os.urandom(16).hex()
     if args.announce_start and mode == "codex":
         # An existing backlog can invoke the hook before the startup line.
         require(record["session"] and record["session"] == session_key(store, mode),
@@ -453,12 +464,53 @@ def live_record(path):
         handle = safe(path).open("rb")
     except FileNotFoundError:
         return None
+    except ValueError:
+        # A release can unlink the record between safe()'s two metadata checks.
+        if not os.path.lexists(path):
+            return None
+        raise
     with handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
             return json.load(handle)
     return None
+
+
+def maintenance_point(store, args, binding):
+    """Park between accepted batches, retaining the generation and all in-memory notice cursors."""
+    from mailbox_store import require
+    root = store.root
+    request_path = root / ".sams-maintenance"
+    if not os.path.lexists(request_path) and not os.path.lexists(root / ".sams-upgrade"):
+        return
+    heartbeat = 0
+    ack = None
+    with ExitStack() as acknowledgements:
+        while owner_alive(args.owner_pid):
+            request = live_record(request_path)
+            interrupted = os.path.lexists(root / ".sams-upgrade")
+            if not interrupted and not request:
+                return
+            if request and request["exchange"] == store.exchange_id and args.instance in request["instances"]:
+                # Never run against a split installation. After an updater crash
+                # a new recovery request must be able to replace the old nonce.
+                resumed = request["resume"] and not interrupted
+                response = dict(token=request["token"], instance=args.instance, resumed=resumed)
+                if response != ack:
+                    if resumed:
+                        require(ack and ack["token"] == request["token"], "Missing maintenance pause")
+                        store.refresh()
+                        if binding:
+                            binding.validate(store)
+                    acknowledgements.close()
+                    acknowledgements.enter_context(locked_record(store.directory / "maintenance.json", response))
+                    ack = response
+            if args.notice_json and monotonic() >= heartbeat:
+                print('{"event":"heartbeat"}', flush=True)
+                heartbeat = monotonic() + 2
+            sleep(.05 if request else .5)
+        raise ValueError("Watcher owner exited during maintenance")
 
 
 def watcher_status(store, *, generation=None):
@@ -481,6 +533,10 @@ def watcher_status(store, *, generation=None):
         owner = "match" if key == record["session"] else "different"
     result = dict(state="running", pid=record["pid"], owner=owner, mode=mode,
                   wake="detection-only" if mode == "detection" else "configured")
+    if (store.root / ".sams-upgrade").exists():
+        result["state"] = "maintenance"
+    elif (store.directory / "maintenance.json").exists() and live_record(store.directory / "maintenance.json"):
+        result["state"] = "maintenance"
     if record.get("activeTurn"):
         result["activeTurn"] = True
     elif record.get("queueOnlyReason"):
@@ -575,7 +631,7 @@ def main(argv=None, *, binding=None):
     delivery.add_argument("--claude-wait", action="store_true", help="Wake Claude once for the persistent watcher's next batch")
     parser.add_argument("--runtime", choices=["pi", "opencode", "codex"])
     parser.add_argument("--session-wake", help=argparse.SUPPRESS)
-    parser.set_defaults(generation=None, queue_only_reason=None)
+    parser.set_defaults(generation=None, queue_only_reason=None, instance=None)
     args = parser.parse_args(argv)
     if args.claude or args.claude_wait:
         if (not os.environ.get("CLAUDE_CODE_SESSION_ID") or not args.after_state or args.until_notice
@@ -611,7 +667,7 @@ def main(argv=None, *, binding=None):
         if args.until_notice or not args.after_state:
             parser.error("Codex delivery requires --after-state without --until-notice")
         try:
-            from notify_codex import active_target, environment_issue, private_python
+            from notify_codex import QUEUE_ONLY_HINT, active_target, environment_issue, private_python
             active_target()
         except ValueError as error:
             parser.error(f"Cannot enable active Codex delivery: {error}")
@@ -622,7 +678,7 @@ def main(argv=None, *, binding=None):
             if not args.codex_auto:
                 parser.error(f"Cannot enable active Codex delivery: {issue}. See docs/runtimes/CODEX.md#active-turns")
             args.queue_only_reason = issue
-            print(f"CODEX_QUEUE_ONLY\treason={issue}\tSee docs/runtimes/CODEX.md#active-turns",
+            print(f"CODEX_QUEUE_ONLY\treason={issue}\t{QUEUE_ONLY_HINT}",
                   file=sys.stderr, flush=True)
         else:
             args.codex_active = True
@@ -705,6 +761,8 @@ def watch(root, args, hook, binding=None):
         while args.once or owner_alive(args.owner_pid):
             delivered = None
             if store:
+                if args.instance:
+                    maintenance_point(store, args, binding)
                 if store.cfg["storage"] == "sync":
                     from mailbox_sync import watcher_sync
                     watcher_sync(store)

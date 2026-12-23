@@ -146,6 +146,7 @@ export default function sams(pi: ExtensionAPI) {
         const result = await upgrade(root, watch, watch.session, owns);
         if (!owns()) return;
         if (result === "CURRENT") return ctx.ui.notify("SAMS CURRENT for " + watch.label, "info");
+        if (result === "RESUMED") return ctx.ui.notify("SAMS UPGRADED and monitoring resumed for " + watch.label, "info");
         watches.delete(root);
         await start(watch.id + " " + root, ctx, result + " · ");
       } catch (error) {
