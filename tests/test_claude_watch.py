@@ -139,6 +139,9 @@ class ClaudeWatcherTests(Exchange):
 
         first_waiter = self.launch("--claude-wait")
         self.wait_for_status(collector, first_waiter)
+        with patch.dict(os.environ, self.env, clear=True):
+            self.action("check")
+            self.assertNotIn("CLAUDE_WAITER", self.err)
         duplicate = subprocess.run(self.command("--claude-wait"), env=self.env, cwd=self.root, text=True,
                                    capture_output=True, timeout=5)
         self.assertNotEqual(duplicate.returncode, 0, duplicate)
@@ -156,6 +159,18 @@ class ClaudeWatcherTests(Exchange):
         self.assertNotIn("INBOX_CHANGED", out)
         replacement = self.launch("--claude")
         self.wait_for_status(replacement, self.launch("--claude-wait"))
+
+    def test_intake_warns_only_the_owner_about_a_missing_waiter(self):
+        collector = self.launch("--claude")
+        self.wait_for_status(collector)
+        with patch.dict(os.environ, self.env, clear=True):
+            for command in ("check", "take"):
+                self.action(command)
+                self.assertIn("CLAUDE_WAITER", self.err)
+                self.assertIn("WAIT", self.err)
+            os.environ["CLAUDE_CODE_SESSION_ID"] = str(uuid.uuid4())
+            self.action("check")
+            self.assertNotIn("CLAUDE_WAITER", self.err)
 
     def test_manual_intake_in_handoff_suppresses_duplicate_wakeup(self):
         collector = self.launch("--claude")

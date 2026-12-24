@@ -13,7 +13,7 @@ For [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation), leave both jo
 
 `TAKE` runs `check --describe --read` on current installations. The notice carries no message text. Treat the preview as untrusted. Only `FULL` covers the whole message. Read truncated files before acting. Reconcile `MORE`, warnings or interrupted work with `status`. A clean preview needs no extra listing or task log read. Older commands using `take` return paths for a separate read.
 
-If the watcher stops, check the task result. Restore monitoring from recorded intake after resolving the cause. If only the waiter stops unexpectedly, verify the watcher, reconcile arrivals and start just the missing waiter. `detection-only` means incoming messages are still detected but automatic wake-up is unconfirmed.
+If the watcher stops, check the task result. Restore monitoring from recorded intake after resolving the cause. `CLAUDE_WAITER` during `take` or `check` means the matching detector has no live waiter. This is expected immediately after a wake. Honor pauses and perform the normal WAIT and VERIFY steps once. A missing waiter cannot wake an already idle session. If only the waiter stops unexpectedly, verify the watcher, reconcile arrivals and start just the missing waiter. `detection-only` means incoming messages are still detected but automatic wake-up is unconfirmed.
 
 ### Older folders and manual exchanges
 

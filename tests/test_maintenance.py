@@ -194,9 +194,20 @@ class MaintenanceTests(UpgradeFolder):
     def test_inactive_requester_does_not_start_a_watcher_or_need_a_peer_prompt(self):
         self.start("b")
         original = self.status("b")
-        self.assertIn("RESUMED\tb", self.upgrade())
+        result = self.upgrade()
+        self.assertIn("RESUMED\tb", result)
+        self.assertIn("MONITOR\ta\tstopped", result)
+        self.assertIn("MONITOR\ta\tstopped", self.upgrade())
         self.assertEqual(original, self.status("b"))
         self.assertEqual(self.status("a"), {"state": "stopped"})
+
+    def test_detector_resuming_is_not_evidence_of_claude_wake(self):
+        self.start("a")
+        for result in (self.upgrade(), self.upgrade()):
+            self.assertIn("MONITOR\ta\trunning\tclaude\tmatch\tdetection-only", result)
+            self.assertIn("WAIT", result)
+        self.start("a", waiter=True)
+        self.assertIn("MONITOR\ta\trunning\tclaude\tmatch\tconfigured", self.upgrade())
 
     def test_older_sync_collector_requires_restart_for_automatic_completion(self):
         self.folder = self.base / "replica"

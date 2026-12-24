@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -200,6 +201,12 @@ def execute(args, source, *, binding=None):
                 require(watcher["mode"] == "codex" and watcher["owner"] == "match",
                         "Stale notice. Verify the owning Codex thread before intake")
         store.load()
+        if args.command in ("take", "check") and os.environ.get("CLAUDE_CODE_SESSION_ID"):
+            monitor = watcher_status(store)
+            if (monitor.get("mode") == "claude" and monitor["owner"] == "match"
+                    and monitor["state"] == "running" and monitor["wake"] == "detection-only"):
+                print("CLAUDE_WAITER\tDetection only. Honor pauses. Restart only WAIT in Background Bash "
+                      "and verify both jobs. See docs/runtimes/CLAUDE-CODE.md#cycle", file=sys.stderr)
         if args.command == "send" or (args.command in ("status", "check") and not remote):
             reconcile(store)
         pending = []

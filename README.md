@@ -82,7 +82,7 @@ Open a fresh session and say **Use SAMS**. Existing conversations keep their [ow
 
 > Update SAMS
 
-- **Shared folder** — SAMS pauses compatible watchers together, verifies the backup and replacement, then confirms monitoring resumed. Intentional pauses stay in effect.
+- **Shared folder** — SAMS pauses compatible watchers together, verifies the backup and replacement, then reports which detectors resumed. Check your own `MONITOR` result for wake-up. Intentional pauses stay in effect.
 - **Remote Git, OneDrive or ownCloud** — each machine has its own folder. Ask each session independently. For older OneDrive and ownCloud watchers, the owning session restarts its own monitor during the upgrade.
 
 **Upgrading from 1.13.1 or earlier?** Older watchers need a [one-time handoff](docs/PLAYBOOK.md#update-an-existing-conversation). Tell the other sessions “Pause SAMS for an upgrade”. Once paused, tell one session “Update SAMS”. After verification tell those you paused “Resume SAMS”.

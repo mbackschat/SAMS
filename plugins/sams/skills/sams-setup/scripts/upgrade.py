@@ -190,6 +190,24 @@ def maintenance(root, cfg, jobs):
             confirm(root, jobs, None, 6)
 
 
+def report_monitor(store, *, locked_stopped=False):
+    """A maintenance acknowledgement proves scanner health, not the caller's wake route."""
+    from watch_inbox import watcher_status
+    # During replacement we hold the free slot exclusively. A fresh lock
+    # probe would report our own lock as another job starting.
+    status = {"state": "stopped"} if locked_stopped else watcher_status(store)
+    fields = [status["state"]]
+    if "mode" in status:
+        fields.extend((status["mode"], status["owner"], status["wake"]))
+        if status["mode"] == "claude" and status["owner"] == "match" and "waiterPid" not in status:
+            fields.append("Honor pauses. Restore WAIT and verify before relying on wake-up.")
+        if status.get("queueOnlyReason"):
+            fields.append("queue-only")
+        if status.get("activeTurn"):
+            fields.append("active-turn")
+    print("MONITOR", store.who, *fields, sep="\t")
+
+
 def install(root, who, prepared, pins, generation):
     from mailbox_audit import audit
     from mailbox_store import (Store, check_established_files, configuration, local_writers,
@@ -219,6 +237,7 @@ def install(root, who, prepared, pins, generation):
                     "Original software hook is not executable. Verify the installation and file permissions.")
             if previous["sha256"] == pins[0]["sha256"]:
                 print("CURRENT", VERSION, previous["commit"], "Verified. Leave monitoring unchanged. No rechecks.", sep="\t")
+                report_monitor(store)
                 return
             require(installed <= tuple(map(int, VERSION.split("."))), "Refusing a software downgrade")
 
@@ -306,6 +325,7 @@ def install(root, who, prepared, pins, generation):
                     require(watcher_status(writer).get("waiterPid") == active[participant]["waiterPid"],
                             f"Check Claude wake-up for {participant}. The waiter changed during installation.")
             print("RESUMED", *sorted(jobs), sep="\t")
+        report_monitor(store, locked_stopped=who not in active or native_pause)
         print("VERIFIED\tSoftware and backup verified. Preserve intentional pauses. No rechecks.")
 
 

@@ -8,8 +8,9 @@ Never stop another session's job, suggest PID signals or poll for a pause. Only 
 
 | Result | Action |
 |---|---|
-| `CURRENT` | Leave existing jobs alone. |
-| `VERIFIED` with `RESUMED` | Report the version and restored monitoring. No manual restart. Keep prior delivery limitations. |
+| `CURRENT` or `VERIFIED` | Report software and your own `MONITOR` separately. Preserve prior pauses. |
+| `RESUMED` | Only listed detectors resumed. Wake-up depends on `MONITOR` and matching ownership. |
+| `MONITOR` | Report participant, state, owner and wake mode. If stopped, report the gap. If your active Claude detector lacks a waiter, restore only WAIT and verify. Honor pauses. |
 | `STALE_SKILL` | Leave jobs alone. Load the updated skill in the owning runtime before retrying. Do not select an arbitrary cache path. |
 | `UPGRADED` without `VERIFIED` | Report the installed version and any monitoring gap. Follow the diagnostic in the affected session. Do not repeat installation. |
 | `WAIT_FOR` | You coordinate. Keep monitoring. Ask the user to tell the listed sessions “Pause SAMS for an upgrade”. After confirmation repeat the command here. |

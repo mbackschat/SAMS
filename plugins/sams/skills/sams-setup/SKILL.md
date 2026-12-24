@@ -5,7 +5,7 @@ description: Read SKILL.md alone. No ls/test/chaining. Use SAMS, use SAMS setup,
 
 “Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask which. No intake/initialization/monitoring.
 
-“Update SAMS”? Monitored Pi/OpenCode: owner enters `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` once. Preserve pauses. Require VERIFIED/RESUMED. Errors/WATCHER/WAIT_FOR/YIELD_TO? [Handoff](UPGRADE.md).
+“Update SAMS”? Monitored Pi/OpenCode: owner enters `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` once. Honor pauses. Report VERIFIED/RESUMED/MONITOR. Errors/WATCHER/WAIT_FOR/YIELD_TO? [Handoff](UPGRADE.md).
 
 Creating/NONE? No lookups. Ask missing details. Preserve conversations/watchers/pauses. No messages/work.
 
