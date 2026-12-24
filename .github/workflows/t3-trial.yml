@@ -1,0 +1,29 @@
+name: T3 bridge trial
+on:
+  push:
+    branches: [verify/t3-bridge]
+permissions: {}
+jobs:
+  isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Stage public sources without credentials
+        run: |
+          set -eu
+          git init -q
+          git remote add origin https://github.com/mbackschat/SAMS.git
+          git fetch -q --no-tags origin "$GITHUB_SHA" refs/pull/1/head:refs/heads/submission
+          test "$(git rev-parse submission)" = 2349f73cc9070a533b4ef53ddbdd03ed728cbde2
+          git checkout -q --detach "$GITHUB_SHA"
+          if ! test -f integrations/t3/watch.py; then
+            git diff bb614e7250ca793701e7609b5edaf1c7fc054a10 submission -- README.md scripts/watch_inbox.py integrations/t3 tests/test_t3.py | git apply
+          fi
+      - name: Prepare disposable Linux image
+        run: |
+          curl -fsSL --retry 2 -o t3.tar.gz https://github.com/pingdotgg/t3code/releases/download/v0.1.17/t3-0.1.17-linux-x64.tar.gz
+          echo 'bf4f5fb427ccc44d980f67884252febc8f34f5902ac07734c1cac2b2b33f332e  t3.tar.gz' | sha256sum -c
+          docker build -q -f tests/t3/Dockerfile -t sams-trial .
+      - name: Run offline with no host mounts
+        run: |
+          docker run --rm --init --network none --read-only --tmpfs /tmp:exec,size=1g,mode=1777 --cap-drop ALL --security-opt=no-new-privileges --pids-limit 256 --memory 3g sams-trial
