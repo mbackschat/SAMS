@@ -81,7 +81,7 @@ def main():
     with process("t3", "serve", "--host", "127.0.0.1", "--port", "3773",
                  stdout=subprocess.DEVNULL, cwd=project):
         wait_for(ready)
-        t3("project", "add", str(project))
+        subprocess.run(["t3", "project", "add", str(project)], check=True, timeout=20)
         ids = []
         for label in ("target", "control"):
             reply = t3("thread", "start", str(project), label, "--provider", "trial",
