@@ -437,17 +437,23 @@ def locked_record(path, record):
     from mailbox_store import encode, safe
     safe(path)
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".watcher-", delete=False) as handle:
+        cleanup_path = Path(handle.name)
         try:
             handle.write(encode(record))
             handle.flush()
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            os.replace(handle.name, path)
-        finally:
-            Path(handle.name).unlink(missing_ok=True)
-        try:
+            os.replace(cleanup_path, path)
+            cleanup_path = path
             yield
-        finally:
-            path.unlink(missing_ok=True)
+        except BaseException:
+            # Losing folder access can break both the scan and removal of its record.
+            try:
+                cleanup_path.unlink(missing_ok=True)
+            except OSError as cleanup:
+                print(f"Watcher cleanup also failed: {cleanup}", file=sys.stderr)
+            raise
+        else:
+            cleanup_path.unlink(missing_ok=True)
 
 
 def unregistered_status(store):

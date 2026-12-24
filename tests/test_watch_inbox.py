@@ -413,6 +413,50 @@ class StartupAnnouncementTests(Exchange):
     def test_default_startup_stays_quiet(self):
         self.assertEqual(self.run_watch(announce=False), (0, "", ""))
 
+    def deny_registration_cleanup(self):
+        registration = self.root / "state/b/watcher.json"
+        original = Path.unlink
+
+        def deny_record(path, *args, **kwargs):
+            if path == registration:
+                raise PermissionError(1, "Operation not permitted", str(path))
+            return original(path, *args, **kwargs)
+
+        return patch.object(Path, "unlink", deny_record)
+
+    def test_denied_cleanup_does_not_hide_the_failed_scan_or_revive_the_watcher(self):
+        registration = self.root / "state/b/watcher.json"
+
+        def fail_scan(_):
+            raise PermissionError(1, "Operation not permitted", "state/exchange/config.json")
+
+        with self.deny_registration_cleanup():
+            code, _, err = self.run_watch(on_wait=fail_scan)
+        self.assertEqual(code, 1)
+        self.assertRegex(err, r"Watcher stopped: .*config\.json")
+        self.assertRegex(err, r"cleanup also failed: .*watcher\.json")
+        self.assertTrue(registration.exists())
+        self.assertEqual(json.loads(self.action("status", "--watcher")), {"state": "stopped"})
+        self.assertEqual(self.run_watch(announce=False), (0, "", ""))
+        self.assertFalse(registration.exists())
+
+    def test_cleanup_error_alone_still_fails_the_job(self):
+        with self.deny_registration_cleanup():
+            code, _, err = self.run_watch()
+        self.assertEqual(code, 1)
+        self.assertRegex(err, r"Watcher stopped: .*watcher\.json")
+        self.assertNotIn("also failed", err)
+
+    def test_denied_registration_only_cleans_up_its_own_staging_file(self):
+        registration = self.root / "state/b/watcher.json"
+        registration.write_bytes(b"old")
+        with patch.object(os, "replace", side_effect=PermissionError("publication denied")):
+            with self.assertRaisesRegex(PermissionError, "publication denied"):
+                with watch.locked_record(registration, {}):
+                    self.fail("unpublished registration")
+        self.assertEqual(registration.read_bytes(), b"old")
+        self.assertFalse(list(registration.parent.glob(".watcher-*")))
+
     def test_first_scan_failure_does_not_announce(self):
         with patch.object(watch.Monitor, "scan", side_effect=watch.LogChanged("scan failed")):
             code, out, err = self.run_watch()

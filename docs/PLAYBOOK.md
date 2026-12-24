@@ -569,6 +569,7 @@ For an intentional pause, record it in the recovery note, stop and verify your o
 | Situation | Action |
 |---|---|
 | Interrupted send or history warning | Follow [troubleshooting](#troubleshooting). Reuse the original send ID. Repair history separately. |
+| Watcher stopped with an access error | Start with the error on the `Watcher stopped` line. Cleanup can also fail and leave a stale record. Restore [folder access](#access), check `status --self "$SELF_ID" --watcher` and [resume](#resume-monitoring) if stopped. Never delete the record or stop a process by PID. |
 | Network interruption | Preserve queued IDs. Follow [remote recovery](REMOTE.md#recover-after-interruption). Report pending synchronization separately from recorded work. |
 | Container or pod replacement | Stop the old writer and watcher. Reattach the same volume, restore credential access and verify the binding before resuming. |
 | Planned session replacement | Update the recovery note, stop the departing session’s verified watcher and hand off the ID. The replacement [resumes monitoring](#resume-monitoring). |
