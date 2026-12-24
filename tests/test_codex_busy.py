@@ -21,6 +21,31 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 
 
+def expected_request(requests, timeout, phase, log=None):
+    """Retain the last supervision events on a missed deadline before the fixture deletes the log."""
+    try:
+        return requests.get(timeout=timeout)
+    except queue.Empty as error:
+        evidence = ""
+        if log is not None:
+            evidence = log.read_text()[-1500:].replace("\n", " | ") if log.is_file() else "missing supervisor log"
+        raise AssertionError(f"No simulator request during {phase} within {timeout}s. {evidence}") from error
+
+
+class DeliveryEvidence(unittest.TestCase):
+    def test_deadline_preserves_the_supervisor_result_before_profile_cleanup(self):
+        requests = queue.Queue()
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "supervisor.log"
+            log.write_text("Restarting failed idle watcher\nCODEX_QUEUE_RETURNED_OK\n")
+            with self.assertRaisesRegex(AssertionError, "stall recovery.*CODEX_QUEUE_RETURNED_OK"):
+                expected_request(requests, 0, "stall recovery", log)
+            with self.assertRaisesRegex(AssertionError, "initial turn"):
+                expected_request(requests, 0, "initial turn")
+            requests.put(["one"])
+            self.assertEqual(expected_request(requests, 0, "stall recovery", log), ["one"])
+
+
 class Model(BaseHTTPRequestHandler):
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -104,7 +129,7 @@ wire_api = "responses"
         self.mailbox("init", "--participants", "blue", "green", "third")
         self.mailbox("take", "--self", "green")
         self.turn = self.rpc(3, "turn/start", threadId=self.thread, input=[dict(type="text", text="simulate build")])["turn"]["id"]
-        server.requests.get(timeout=8)
+        expected_request(server.requests, 8, "initial turn")
 
     def receive(self, matches):
         for index, event in enumerate(self.pending):
@@ -168,7 +193,7 @@ wire_api = "responses"
     @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
                          "requires a disposable macOS login job")
     def test_supervisor_waits_for_daemon_replacement(self):
-        self.login_watcher()
+        log = self.login_watcher()
         watcher = self.mailbox("status", "--self", "green", "--watcher")
         self.client.close()
         self.app.terminate()
@@ -181,7 +206,7 @@ wire_api = "responses"
                               env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL) as replacement:
             try:
-                inputs = self.server.requests.get(timeout=15)
+                inputs = expected_request(self.server.requests, 15, "daemon replacement", log)
                 self.assertEqual(str(inputs).count("SAMS delivery"), 1)
                 self.assertIn("--read --if-watcher", str(inputs))
                 self.assertNotIn("PRIVATE_PAYLOAD", str(inputs))
@@ -213,7 +238,7 @@ wire_api = "responses"
         try:
             body = "PRIVATE_PAYLOAD" * 90
             self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "during stall", body=body)
-            inputs = self.server.requests.get(timeout=20)
+            inputs = expected_request(self.server.requests, 20, "stall recovery", log)
             self.assertEqual(str(inputs).count("SAMS delivery"), 1)
             self.assertNotIn("PRIVATE_PAYLOAD", str(inputs))
             notice, = [part["text"] for item in inputs if item.get("role") == "user"
