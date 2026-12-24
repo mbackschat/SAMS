@@ -1,5 +1,14 @@
 [
   {
+    "commit": "d64491c26afeb5c086dae0d7b98825a9a67951f4",
+    "sha256": "482d83cf5c4dfb3c8a40f0f0890b0e40ea9765e3dc43ff78a24a18390c44d392"
+  },
+  {
+    "commit": "4b51cfba0f63501e41c08856cbf31a065fe4bc54",
+    "sha256": "bfb2480b6eb78b52589f32158f1487fba6edaa95955a327a0f3835600163cef4",
+    "tag": "v1.17.1"
+  },
+  {
     "commit": "9c4f7f312e024916952e93d2f89eef65499f30bf",
     "sha256": "bfb2480b6eb78b52589f32158f1487fba6edaa95955a327a0f3835600163cef4"
   },
