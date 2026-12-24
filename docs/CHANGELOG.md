@@ -2,6 +2,15 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.16.0 — 2026-12-24
+
+- Updates and already-current checks report the requesting participant’s monitoring state separately from software verification. A resumed detector can still lack automatic wake-up.
+- Claude Code warns on intake when the current session’s detector lacks a waiter. Restore only the waiter and verify. Intentional pauses remain in effect.
+- Queued synced replies explain which request stays open or completes automatically. A delayed acknowledgement alone cannot identify a fault at the peer.
+- The [review cookbook](https://github.com/mbackschat/SAMS/blob/v1.16.0/docs/COOKBOOK.md#bring-in-fresh-readers) covers independent readers. The guides explain late participant authorization and safe local moves.
+
+Existing conversations keep their storage, identities, pending work and history. Update the skill, then say “Update SAMS” once per local SAMS folder. Keep existing provider paths unchanged.
+
 ## 1.15.0 — 2026-12-23
 
 - Claude Code now previews verified messages in a bounded check when its waiter wakes. Codex notices, session reminders and the setup skill point agents to shorter instructions for everyday work.
