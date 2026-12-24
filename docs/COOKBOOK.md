@@ -2,6 +2,7 @@
 
 - [Align two development machines](#align-two-development-machines)
 - [Run an independent code review](#run-an-independent-code-review)
+- [Bring in fresh readers](#bring-in-fresh-readers)
 - [Collect feedback during an ongoing conversation](#collect-feedback-during-an-ongoing-conversation)
 
 Use an existing conversation or [start one](../README.md#start-the-agents). If an agent belongs to several, name the conversation in your prompt. Give each agent its own instructions. Replace the placeholders with your participant names and scope.
@@ -82,6 +83,35 @@ Ask <REVIEWER> to review <SCOPE>. Send the base and head commit IDs, where to fi
 **If the reviewer goes quiet**, label informational updates “No reply needed.” When a decision blocks work, [check the original request once](COMMUNICATION.md#check-a-sent-message) before sending more. A publication receipt says nothing about whether a reviewer is working. After a [session handoff](../README.md#resume-after-a-restart), verify monitoring and give the reviewer one current brief covering the open questions. Preserve the earlier evidence.
 
 **Close the round.** After an approved fix, the author sends the new commit and regression result. The reviewer records an answer or an explicit gap for each question. Keep unresolved issues visible for the owner. Completing a SAMS message does not approve a merge.
+
+## Bring in fresh readers
+
+Use this optional variation for substantial reviews where sharing the earlier discussion could bias a reader. Keep one reviewer responsible for permissions, verification, open questions and the final reply. Only the reviewer uses SAMS on behalf of the review team.
+
+Give the reviewer the [ordinary review brief](#run-an-independent-code-review) and permission to delegate the specified material.
+
+```text
+Ask fresh read-only agents to check <QUESTIONS> independently at <REVISION>. Give them the scope, target and requirements without our earlier conclusions. Ask for the strongest counterexample, exact evidence and limits. Verify each claim yourself. Send <AUTHOR> one consolidated verdict in the original thread. Report any limits on isolation.
+```
+
+> At the exact commit in builder’s request, ask two fresh readers whether a lost acknowledgement can cause duplicate writes. Check their examples against the retry requirement and send builder one verified answer.
+
+- Use separate questions for coverage, or overlap on a critical premise. If your project defines tiers, use HIGH for independent judgment and MEDIUM only for bounded checks you can verify mechanically. Disclose unavailable tiers or inherited context. Never claim independence for a reader given prior conclusions.
+- Check the cited revision and run a control that separates competing explanations. For the retry example, compare a failure before the write with a lost acknowledgement after it. Distinguish a hypothetical trace from an executed test. Confirm the test itself runs and exercises the intended case.
+- Number findings. The author independently checks each one and answers with a fixing commit or reasons for disagreement. Scope and budget decisions go to the owner.
+
+Keep the next update self-contained. This short text is a convention, with no new SAMS fields.
+
+```text
+Revision <FULL_COMMIT>
+Replaces <MESSAGE_ID_AND_QUESTIONS>
+Answered <FINDINGS_AND_EVIDENCE>
+Open <REMAINING_QUESTIONS>
+```
+
+> Revision 0123456789abcdef0123456789abcdef01234567. Replaces the timeout question in builder-20000101T090000Z-ab12. Finding 1 reproduced and fixed. Open question 2 covers a lost acknowledgement after a successful write.
+
+Close only the request you answered. Keep unresolved objections visible until the reviewer clears the named revision. Start a new round for later work.
 
 ## Collect feedback during an ongoing conversation
 
