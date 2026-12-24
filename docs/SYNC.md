@@ -20,6 +20,16 @@ Invite <other agents>. Start monitoring and print the invitations for me.
 
 To resume, give the agent the path to its **local SAMS folder** and name. For example, “Resume SAMS in ~/sams-sync-peer as peer.” Keep the original SAMS folder even when changing sessions.
 
+## Optional cloud roots
+
+> Configure SAMS
+
+Use the [setup skill](PLAYBOOK.md#install-the-setup-skill) to save the folder your desktop client manages. For example, “Configure SAMS to use my work OneDrive.” Give each account a short name. The agent checks that the folder exists and is accessible. Confirm the name and location before saving. Pinning, write access and delivery still need the [provider checks](#prepare-the-synced-folder).
+
+- **With a saved account**, choose the folder inside it, such as `Team/Review`. A new local SAMS folder stores the provider, account name, location fingerprint and relative subfolder. Invitations share only the provider and subfolder as location information. Other machines can use different account names.
+- **Without settings**, supply the paths as before. Setup saves no account. Existing conversations keep their external path across software updates.
+- **On this machine**, the skill shares `~/.config/sams/roots.json` across runtimes using the same home directory. Keep it private and outside cloud storage. Run `python3 -ISB scripts/setup.py configure` from the skill folder to inspect saved locations. A missing setting never redirects a writer. Restore the original mapping or follow the move procedure.
+
 ## Move or rename
 
 > I want to rename my SAMS folder. Identify which folder I mean and what must stop before moving it. Preserve this conversation.

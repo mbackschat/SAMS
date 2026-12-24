@@ -151,6 +151,8 @@ For local labels or a combined overview in Claude Code or Codex, follow [named c
 
 ## Guided setup
 
+**“Configure SAMS”** — inspect [optional cloud roots](SYNC.md#optional-cloud-roots) with the setup skill. Confirm before saving. During cloud setup check saved accounts only when a local path is missing. Ask which account if ambiguous. Use the existing full-path flow without settings. Configuration never starts a conversation.
+
 **“Use SAMS” alone** — check this session’s known conversations and run the installed skill’s read-only `scripts/discover.py` from the project directory. It checks Claude Code or Codex registrations for this project and looks for `state/exchange/config.json` here and in visible, directly nested folders. It skips nested folders when started in the home directory, filesystem root or a conversation folder. It never opens messages or contacts a provider. A folder or registration is a candidate only. Verify identity and ownership before any requested resume.
 
 | Result | Next step |

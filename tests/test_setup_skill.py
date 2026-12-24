@@ -77,6 +77,17 @@ class CodexJoinTests(Exchange):
 
 
 class SetupSkillTests(unittest.TestCase):
+    def test_cloud_settings_are_optional_and_loaded_on_demand(self):
+        root = Path(__file__).resolve().parents[1]
+        skill = root / "plugins/sams/skills/sams-setup"
+        guide = (skill / "SKILL.md").read_text()
+        self.assertIn("Configure SAMS", guide.split("---", 2)[1])
+        self.assertIn("(PATHS.md)", guide.split("## Join or resume")[0])
+        self.assertNotIn("PATHS", guide.split("## Work")[1])
+        for path in (root / "README.md", root / "docs/PLAYBOOK.md", root / "docs/SYNC.md", skill / "PATHS.md"):
+            self.assertIn("Configure SAMS", path.read_text())
+        self.assertIn("full path", (skill / "PATHS.md").read_text())
+
     def test_routine_work_needs_no_reference_lookup(self):
         root = Path(__file__).resolve().parents[1]
         for path in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/runtimes/QUICKSTART.md"):

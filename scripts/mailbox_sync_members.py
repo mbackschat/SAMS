@@ -3,13 +3,12 @@
 from argparse import ArgumentTypeError
 from functools import lru_cache
 import json
-from pathlib import Path
 import re
 import uuid
 
 from mailbox_store import (atomic, check_established_files, check_invited_roster, digest, encode, initial_roster,
                            initialize, parse_config, require, safe, validate_config)
-from mailbox_sync_io import check_folder, inventory, publish, read_record
+from mailbox_sync_io import bind_folder, check_folder, inventory, publish, read_record, sync_folder
 from watch_inbox import participant_id
 
 
@@ -34,7 +33,7 @@ def cached_metadata(folder, name, signature):
 
 
 def metadata(cfg, files, name):
-    folder = Path(cfg["remote"])
+    folder = sync_folder(cfg)
     signature = files[name]
     return cached_metadata(folder, name, signature) if signature else read_record(folder, name, LIMIT)
 
@@ -190,12 +189,14 @@ def save(root, cfg):
 
 
 def refresh(root, cfg, files, *, persist=True):
-    folder = Path(cfg["remote"])
+    folder = sync_folder(cfg)
     data = read_record(folder, "manifest.json", LIMIT)
     require(digest(data) == cfg["anchor"] and data == manifest(cfg), "Sync manifest changed")
     issues = []
-    updated = follow(cfg, files, issues)
+    # Resolve a named root once per scan, even with many writer declarations.
+    updated = follow(dict(cfg, remote=str(folder)), files, issues)
     claims = writers(updated, files, issues)
+    updated["remote"] = cfg["remote"]
     if cfg["joining"] and not cfg["ready"]:
         require(cfg["creator"] in claims, "Wait for the creator's verified writer declaration")
     updated = dict(updated, claims={**updated["claims"], **claims})
@@ -256,13 +257,14 @@ def setup(root, args):
     require(args.who, "Sync folder setup requires --self")
     expected = getattr(args, "expected_roster", None)
     folder = args.sync_folder.expanduser().absolute()
+    location = bind_folder(folder, getattr(args, 'sync_root', None))
     check_folder(root, folder)
     files = inventory(folder)
     config = safe(root / "state/exchange/config.json")
     marker = safe(config.with_name("setup.json"))
     if config.exists() or marker.exists():
         cfg = parse_config(config if config.exists() else marker)
-        require(cfg["storage"] == "sync" and cfg["self"] == args.who and cfg["remote"] == str(folder)
+        require(cfg["storage"] == "sync" and cfg["self"] == args.who and cfg["remote"] == location
                 and cfg["joining"] == (args.command == "join"), "Use the original setup command")
         if cfg["joining"]:
             verify_invitation(cfg, args.exchange)
@@ -273,6 +275,7 @@ def setup(root, args):
         check_invited_roster(cfg, expected)
     else:
         cfg = new_config(args.who, folder, files, participants=args.participants)
+    cfg["remote"] = location
     initialize(root, cfg["participants"], remote=cfg)
     if not cfg["ready"]:
         if cfg["joining"]:
@@ -303,7 +306,7 @@ def setup(root, args):
 def add(root, cfg, ids):
     require(cfg["ready"] and not cfg["joining"], "Add participants from the creator's SAMS folder")
     check_established_files(root, cfg)
-    folder = Path(cfg["remote"])
+    folder = sync_folder(cfg)
     check_folder(root, folder)
     cfg, claims, issues = refresh(root, cfg, inventory(folder))
     require(cfg["self"] in claims and not issues, "Resolve sync membership warnings before adding participants")

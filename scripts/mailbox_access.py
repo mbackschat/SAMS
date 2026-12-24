@@ -83,7 +83,7 @@ def check_new_sync(root, folder, who, token):
 
 def diagnose(root, args):
     from mailbox_remote import Offline, Transport
-    from mailbox_sync_io import bounded_probe
+    from mailbox_sync_io import bounded_probe, sync_folder
 
     folder = None
     repo = None
@@ -99,7 +99,7 @@ def diagnose(root, args):
         if cfg["storage"] == "sync":
             store.require_replica()
             require(args.remote is None, "Use the configured sync folder")
-            folder = Path(cfg["remote"])
+            folder = sync_folder(cfg)
         elif cfg["storage"] == "remote":
             store.require_replica()
             require(args.remote is None or args.remote == cfg["remote"], "Use the configured remote")

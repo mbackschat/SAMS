@@ -1,0 +1,19 @@
+# Cloud folders
+
+Run helpers from this skill’s directory. Only use this page for configuration, an unknown cloud path or a move.
+
+## Configure SAMS
+
+Run `python3 -ISB scripts/setup.py configure` once. It lists this machine’s mappings and checks directory access. No conversations are opened. Ask which provider, then the path of its existing root. For several accounts use distinct short lowercase names. Offer `work` as an example. Confirm the provider, name and path before saving.
+
+```sh
+python3 -ISB scripts/setup.py configure owncloud/work "/cloud/Work"
+```
+
+For OneDrive use `onedrive/work`. A path change requires `--replace "/cloud/Old"`. Explain first that all local replicas using that name need a verified rebind before syncing again. Preserve the old path for verification. Another account needs a different name. Never change a mapping to fix an ambiguous invitation.
+
+## Create or join
+
+If the owner gave a full path, use it directly. Otherwise inspect settings once with the command above. For one matching available account, propose it for creation or use it for the invitation’s relative path. Multiple matches? Ask which. With no match or settings access, ask for the full local path on join, or ask the creator for the provider root and subfolder separately. Never guess or save a setting implicitly.
+
+For saved roots use `--owncloud @work --share Team/Review` or `--onedrive @work --share Team/Review`. Use the full path for an older invitation. Setup checks access and identity. An unavailable directory or a mismatch is a stop, never permission to initialize a replacement.

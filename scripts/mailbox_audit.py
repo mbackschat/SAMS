@@ -20,11 +20,11 @@ ERRORS = (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError
 
 def inspect_folder(store):
     from mailbox_sync import RECORD
-    from mailbox_sync_io import check_folder, inventory
+    from mailbox_sync_io import check_folder, inventory, sync_folder
     from mailbox_sync_members import CLAIM, ROSTER, refresh
 
     cfg = store.cfg
-    folder = Path(cfg["remote"])
+    folder = sync_folder(cfg)
     check_folder(store.root, folder)
     files = inventory(folder)
     updated, claims, issues = refresh(store.root, cfg, files, persist=False)

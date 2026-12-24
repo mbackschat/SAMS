@@ -3,7 +3,6 @@
 from collections import defaultdict
 from datetime import datetime, timezone
 import json
-from pathlib import Path
 import re
 import sys
 import time
@@ -12,7 +11,7 @@ from mailbox_entries import entry_id, mark
 from mailbox_send import can_complete, reconcile, send
 from mailbox_store import (Busy, atomic, digest, encode, imported_boundary, lock, read, require,
                            sealed, stream_log, unseal, verified_prefix)
-from mailbox_sync_io import check_folder, folder_signature, inventory, publish, read_record
+from mailbox_sync_io import check_folder, folder_signature, inventory, publish, read_record, sync_folder
 from mailbox_sync_members import refresh
 from mailbox_wire import decode_message, envelope_name, export_message, install_files, publications
 
@@ -206,7 +205,7 @@ class Exchange:
     def __init__(self, store):
         self.store = store
         store.refresh()
-        self.folder = Path(store.cfg["remote"])
+        self.folder = sync_folder(store.cfg)
         check_folder(store.root, self.folder)
         self.files = inventory(self.folder)
         self.cfg, self.claims, self.issues = refresh(store.root, store.cfg, self.files)
@@ -443,7 +442,7 @@ def synchronize(store, *, watch=False):
 def watcher_sync(store):
     """Amortize full scans while still catching replacements and missing events."""
     try:
-        signal = (folder_signature(Path(store.cfg["remote"])), store.receipts.stat().st_mtime_ns)
+        signal = (folder_signature(sync_folder(store.cfg)), store.receipts.stat().st_mtime_ns)
     except ERRORS:
         signal = None
     now = time.monotonic()

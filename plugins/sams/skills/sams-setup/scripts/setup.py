@@ -52,6 +52,7 @@ def arguments():
         else:
             parser.error("Choose --monitor for this runtime. Use off only for an explicit opt-out.")
     args.sync = args.onedrive or args.owncloud
+    args.account = None
     if args.action == "join":
         if not (args.sync or args.remote) or not args.exchange or not args.ref:
             parser.error("First replica join needs its transport, --exchange and --ref. Shared folders use the quickstart.")
@@ -62,8 +63,14 @@ def arguments():
     if args.share is not None and not args.sync:
         parser.error("--share applies only to synced folders")
     if args.sync:
-        args.sync = args.sync.expanduser().absolute()
         share = Path(args.share or "")
+        if str(args.sync).startswith("@"):
+            if (not share.parts or share.is_absolute() or not args.share.isprintable()
+                    or any(part.startswith(".") for part in share.parts)):
+                raise ValueError("Supply a visible relative --share below the configured root")
+            args.account = ("onedrive/" if args.onedrive else "owncloud/") + str(args.sync)[1:]
+            return args
+        args.sync = args.sync.expanduser().absolute()
         if (not share.parts or share.is_absolute() or ".." in args.sync.parts or ".." in share.parts
                 or not args.share.isprintable() or not str(args.sync).isprintable()
                 or args.sync.parts[-len(share.parts):] != share.parts):
@@ -134,6 +141,8 @@ def prepare(args, root, stage_dir):
     setup = ["join" if args.action == "join" else "init", "--participants", *ids]
     if location:
         setup.extend(["--self", args.self_id, *location])
+        if args.account:
+            setup.extend(["--sync-root", args.account])
     if args.exchange:
         setup.extend(["--exchange", args.exchange])
         if args.sync:
@@ -241,7 +250,45 @@ def monitor(args, root):
     os.execv(sys.executable, [sys.executable, "-IB", *watch])
 
 
+def stage_settings(tmp, files):
+    scripts = Path(tmp) / "scripts"
+    scripts.mkdir()
+    for module in ("mailbox_sync_io", "mailbox_store", "watch_inbox"):
+        name = module + ".py"
+        (scripts / name).write_bytes(files["scripts/" + name])
+    sys.path.insert(0, str(scripts))
+
+
+def configure(argv):
+    parser = argparse.ArgumentParser(description="Inspect local cloud roots or save one confirmed account.")
+    parser.add_argument("key", nargs="?", help="owncloud/NAME or onedrive/NAME")
+    parser.add_argument("path", nargs="?", type=Path)
+    parser.add_argument("--replace", metavar="OLD_PATH")
+    args = parser.parse_args(argv)
+    if bool(args.key) != bool(args.path) or (args.replace and not args.key):
+        parser.error("Use configure [PROVIDER/NAME PATH [--replace OLD_PATH]]")
+    _, files = software.load(None, False)
+    with tempfile.TemporaryDirectory() as tmp:
+        stage_settings(tmp, files)
+        from mailbox_sync_io import configure as save_root
+        save_root(args.key, args.path, args.replace)
+
+
+def resolve_account(args, files):
+    # Resolve before staging anything beside a proposed local SAMS folder.
+    with tempfile.TemporaryDirectory() as tmp:
+        stage_settings(tmp, files)
+        import mailbox_sync_io
+        if not hasattr(mailbox_sync_io, "account_root"):
+            raise ValueError("Older invitation. Supply the full local synced folder instead of an account.")
+        args.provider_root = mailbox_sync_io.account_root(args.account)
+        args.sync = args.provider_root / args.share
+        sys.path.pop(0)
+
+
 def main():
+    if sys.argv[1:2] == ["configure"]:
+        return configure(sys.argv[2:])
     args = arguments()
     if args.action == "upgrade":
         # An interrupted upgrade needs its original skill for rollback.
@@ -249,8 +296,12 @@ def main():
             software.check_skill()
         from upgrade import upgrade
         return upgrade(args, stage)
+    if args.account:
+        commit, files = software.load(args.ref, args.download)
+        resolve_account(args, files)
     root = destination(args)
-    commit, files = software.load(args.ref, args.download)
+    if not args.account:
+        commit, files = software.load(args.ref, args.download)
     with tempfile.TemporaryDirectory(dir=root.parent, prefix=".sams-") as tmp:
         stage_dir = Path(tmp)
         stage(stage_dir, files)

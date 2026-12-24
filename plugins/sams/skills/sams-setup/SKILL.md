@@ -1,13 +1,15 @@
 ---
 name: sams-setup
-description: Read SKILL.md alone. No ls/test/chaining. Use SAMS, use SAMS setup, create new SAMS. Set up a SAMS conversation. Join/resume several conversations. Update SAMS.
+description: Read SKILL.md alone. No ls/test/chaining. Use SAMS, use SAMS setup, create new SAMS. Set up a SAMS conversation. Join/resume several conversations. Update SAMS. Configure SAMS.
 ---
+
+“Configure SAMS”/moves/unknown cloud root? [Paths](PATHS.md).
 
 “Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask which. No intake/initialization/monitoring.
 
 “Update SAMS”? Monitored Pi/OpenCode: owner enters `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` once. Honor pauses. Report VERIFIED/RESUMED/MONITOR. Errors/WATCHER/WAIT_FOR/YIELD_TO? [Handoff](UPGRADE.md).
 
-Creating/NONE? No lookups. Ask missing details. Preserve conversations/watchers/pauses. No messages/work.
+Creating/NONE? Ask missing details. Preserve conversations/watchers/pauses. No messages/work.
 
 Fallback: numbered chat. End the turn. Wait for answers.
 
@@ -26,7 +28,7 @@ On storage selection/invitation:
 
 ## Join or resume
 
-Skip interviews and initialization. Existing? Only FOLDER/docs/runtimes/QUICKSTART.md. Uncertain ownership? Stop. First replica? join. Missing synced folder? Ask full local path. Never guess/create.
+Skip interviews and initialization. Existing? Only FOLDER/docs/runtimes/QUICKSTART.md. Uncertain ownership? Stop. Unknown synced folder? [Paths](PATHS.md), then full local path. Never guess/create.
 
 ## Create or expand
 
@@ -39,13 +41,13 @@ Set up a SAMS conversation.
    - **OneDrive** separate copies pinned offline (experimental)
    - **ownCloud** separate copies offline (experimental)
 
-Sync creator: separate questions.
-- Where is your <provider> folder on this machine?
+Sync: separate questions.
+- Unsaved? Where is your <provider> folder on this machine?
 - Which folder inside? Suggest `SAMS/<conversation>`.
 
-Enable local Git history only on request. Accept corrections. Unused local SAMS folder outside checkouts/cloud/caches. Confirm creator, roster, folders, storage. Additions: confirm history access.
+Accept corrections. Enable local Git history only on request. Unused local SAMS folder outside checkouts/cloud/caches. Confirm creator, roster, folders, storage. Additions: confirm history access.
 
-Built-in preflight/mkdir. Use literal paths.
+Built-in preflight/mkdir, literal paths.
 
 `python3 -ISB <skill>/scripts/setup.py create FOLDER SELF PEER... --monitor MODE`
 
@@ -56,7 +58,7 @@ Options: `--history`, `--remote URL`, `--owncloud /cloud/Team/Review --share Tea
 Monitor until session end unless declined.
 
 - Codex: tty=true, keep running. Require MONITORING owner=match. Report queueOnlyReason.
-- Claude: separate Background Bash WATCH/WAIT then VERIFY. WAIT exit 0? Honor pauses, TAKE, immediately restart WAIT and VERIFY.
+- Claude: separate Background Bash WATCH/WAIT then VERIFY. WAIT exit 0? Honor pauses, TAKE, immediately restart WAIT/VERIFY.
 - Pi/OpenCode adapters: shared folders only.
 
 Never report ready without verified monitoring. Relay invitations individually. --download only with permission.

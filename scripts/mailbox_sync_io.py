@@ -10,7 +10,9 @@ from contextlib import contextmanager
 import ctypes
 import errno
 import hashlib
+import json
 import os
+from pathlib import Path
 import re
 import secrets
 import stat
@@ -22,6 +24,94 @@ import time
 TIMEOUT = 2.0
 _active = {}
 _guard = threading.Lock()
+
+
+ACCOUNT = re.compile(r"(owncloud|onedrive)/[a-z][a-z0-9_-]{0,39}")
+
+
+def _settings():
+    return Path.home() / ".config/sams/roots.json"
+
+
+def _accounts():
+    from mailbox_store import read, require
+    try:
+        accounts = json.loads(read(_settings()))
+    except FileNotFoundError:
+        return {}
+    require(isinstance(accounts, dict) and all(ACCOUNT.fullmatch(key) and isinstance(path, str)
+            and Path(path).is_absolute() and ".." not in Path(path).parts and path.isprintable()
+            and Path(path) != Path("/") for key, path in accounts.items()), "Invalid SAMS root settings")
+    return accounts
+
+
+def account_root(key):
+    path = _accounts().get(key)
+    if path is None:
+        raise ValueError("Missing cloud root. Configure SAMS or use a verified full path. See docs/SYNC.md")
+    return Path(path)
+
+
+def configure(key=None, folder=None, replace=None):
+    """Only explicit configuration writes settings. Compare the old path under the writer lock."""
+    from mailbox_store import atomic, encode, lock, require, safe
+    if key is None:
+        accounts = _accounts()
+        if not accounts:
+            print("NONE")
+        for name, path in sorted(accounts.items()):
+            try:
+                folder_signature(Path(path))
+                status = "AVAILABLE"
+            except (OSError, ValueError):
+                status = "CHECK_PATH"
+            print(status, name, path, sep="\t")
+        return
+    require(ACCOUNT.fullmatch(key), "Use owncloud/NAME or onedrive/NAME with a short lowercase account name")
+    path = folder.expanduser()
+    require(path.is_absolute() and path != path.parent and str(path).isprintable(), "Supply an absolute cloud root")
+    folder_signature(path)
+    config = safe(_settings())
+    config.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with lock(config.parent):
+        accounts = _accounts()
+        previous = accounts.get(key)
+        require(previous == str(path) or previous == replace,
+                "Check the current mapping. To change it confirm --replace OLD_PATH, then rebind each replica.")
+        if previous != str(path):
+            accounts[key] = str(path)
+            atomic(config, encode(accounts))
+    print("SAVED", key, sep="\t")
+
+
+def bind_folder(folder, key):
+    if not key:
+        return str(folder)
+    root = account_root(key)
+    if not folder.is_relative_to(root) or folder == root:
+        raise ValueError("Choose a subfolder under the configured cloud root")
+    relative = folder.relative_to(root)
+    if not str(relative).isprintable() or any(part.startswith(".") for part in relative.parts):
+        raise ValueError("Choose a visible subfolder without traversal")
+    return f"@{key}/{hashlib.sha256(bytes(root)).hexdigest()}/{relative}"
+
+
+def sync_folder(cfg, *, previous_root=None):
+    """Never let an edited local account redirect an existing writer."""
+    location = cfg["remote"]
+    if not location.startswith("@"):
+        if not Path(location).is_absolute():
+            raise ValueError("Expected an absolute sync path or a configured account")
+        return Path(location)
+    provider, name, fingerprint, share = location[1:].split("/", 3)
+    key = provider + "/" + name
+    root = previous_root or account_root(key)
+    if (not ACCOUNT.fullmatch(key) or not root.is_absolute() or ".." in root.parts
+            or hashlib.sha256(bytes(root)).hexdigest() != fingerprint):
+        raise ValueError("Cloud root changed. Configure SAMS to restore it or verify a rebind. See docs/SYNC.md")
+    if not share.isprintable() or any(not part or part.startswith(".") for part in share.split("/")):
+        raise ValueError("Invalid relative sync folder")
+    return root / share
 
 
 def _bounded(key, operation):

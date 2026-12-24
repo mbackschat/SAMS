@@ -93,6 +93,8 @@ Open a fresh session and say **Use SAMS**. Existing conversations keep their [ow
 
 The skill guides setup. Each conversation keeps its own scripts, guides and messages in a folder you choose.
 
+**OneDrive or ownCloud?** Say **“Configure SAMS”** to save an [optional cloud root](docs/SYNC.md#optional-cloud-roots) on this machine. You can still supply a full path each time.
+
 | What you need | Where to start |
 |---|---|
 | Agents can write to the same folder | [Start or join](#start-the-agents) · [Shared folder playbook](docs/PLAYBOOK.md#shared-folder-setup) |

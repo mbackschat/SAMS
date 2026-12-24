@@ -67,6 +67,70 @@ class SetupCommandTests(unittest.TestCase):
             self.assertNotIn("Traceback", result.stderr)
         return result.stdout + result.stderr
 
+    def roots(self, *args, ok=True):
+        result = subprocess.run([sys.executable, "-ISB", str(self.helper), "configure", *map(str, args)],
+                                capture_output=True, text=True, env=self.env, cwd=self.root, timeout=20)
+        self.assertEqual(result.returncode, 0 if ok else 1, result)
+        self.assertNotIn("Traceback", result.stderr)
+        return result.stdout + result.stderr
+
+    def test_optional_roots_keep_full_path_setup_and_invitation_private(self):
+        registry = self.home / ".config/sams/roots.json"
+        self.assertIn("NONE", self.roots())
+        self.assertFalse(registry.exists())
+        for provider in ("owncloud", "onedrive"):
+            account = self.root / (provider + " first")
+            account.mkdir()
+            key = provider + "/work"
+            self.assertIn("SAVED", self.roots(key, account))
+            self.assertEqual(registry.stat().st_mode & 0o777, 0o600)
+            self.assertIn(key, self.roots())
+            self.assertIn("replace", self.roots(key, self.home, ok=False))
+            local = self.root / (provider + " local")
+            args = ["--" + provider, "@work", "--share", "Team/Review"]
+            invite = self.setup_command("create", local, "a", "b", *args)
+            self.assertNotIn(str(account), invite)
+            self.assertNotIn("@work", invite)
+            token = invite.splitlines()[0].split()[-1]
+            pin = invite.split("SAMS at ")[1].split()[0].rstrip(".")
+            dest = account / "Team/Review"
+            self.assertTrue((dest / "manifest.json").is_file())
+            cfg = local / "state/exchange/config.json"
+            original = cfg.read_bytes()
+            self.assertNotIn(bytes(account), original)
+            self.assertTrue(json.loads(original)["remote"].startswith("@" + key + "/"))
+            peer = self.root / (provider + " peer")
+            self.setup_command("join", peer, "b", "a", *args, "--exchange", token, "--ref", pin)
+            self.assertNotIn(bytes(account), (peer / "state/exchange/config.json").read_bytes())
+            saved = registry.read_bytes()
+            registry.unlink()
+            result = subprocess.run([sys.executable, "-B", local / "scripts/mailbox.py",
+                                     "doctor", "--self", "a"], env=self.env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Configure SAMS", result.stderr + result.stdout)
+            self.assertEqual(cfg.read_bytes(), original)
+            self.assertIn("Configure SAMS", self.setup_command("create", "wrong", "c", "d", *args, ok=False))
+            self.assertFalse((self.root / "wrong").exists())
+            fresh = account / "Team/Other"
+            self.setup_command("create", provider + " fallback", "c", "d",
+                               "--" + provider, fresh, "--share", "Team/Other")
+            self.assertFalse(registry.exists())
+            registry.write_bytes(saved)
+
+    def test_configure_refuses_ambiguous_or_unsafe_paths(self):
+        link = self.root / "alias"
+        link.symlink_to(self.home)
+        for key, path in (("bad/work", self.home), ("onedrive/../work", self.home), ("onedrive/work", link),
+                          ("owncloud/work", "/"), ("owncloud/work", self.root / "absent")):
+            self.roots(key, path, ok=False)
+        self.assertIn("NONE", self.roots())
+        self.roots("owncloud/personal", self.home)
+        for sub in ("../escape", "/absolute", ".hidden", "A/../B"):
+            self.setup_command("create", "wrong", "a", "b", "--owncloud", "@personal", "--share", sub, ok=False)
+        self.assertFalse((self.root / "wrong").exists())
+        self.assertFalse((self.root / "escape").exists())
+        self.assertFalse((self.home / ".hidden").exists())
+
     def test_codex_preflight_failures_cannot_leave_an_unmonitored_conversation(self):
         for thread in ("", "wrong", str(uuid.uuid4())):
             with self.subTest(thread=thread):
@@ -77,6 +141,12 @@ class SetupCommandTests(unittest.TestCase):
         self.assertIn("FOLDER_ONLY", self.setup_command("create", "local", "a", "b"))
 
     def test_default_codex_creator_and_replica_join_run_until_stopped(self):
+        self.codex_pair(saved=False)
+
+    def test_saved_account_supports_the_same_supervised_codex_pair(self):
+        self.codex_pair(saved=True)
+
+    def codex_pair(self, *, saved):
         self.env.update(CODEX_THREAD_ID=str(uuid.uuid4()), PATH=str(self.home))
         fake = self.home / "codex"
         fake.write_text('#!/bin/sh\necho --resume\n')
@@ -84,7 +154,9 @@ class SetupCommandTests(unittest.TestCase):
         provider = self.root / "Account with spaces"
         provider.mkdir()
         sync = provider / "Team" / "review"
-        location = ["--owncloud", sync, "--share", "Team/review"]
+        if saved:
+            self.roots("owncloud/work", provider)
+        location = ["--owncloud", "@work" if saved else sync, "--share", "Team/review"]
         invitation = []
         for action, who, peer in (("create", "reviewer", "author"), ("join", "author", "reviewer")):
             self.env["CODEX_THREAD_ID"] = str(uuid.uuid4())

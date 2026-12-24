@@ -38,6 +38,8 @@ def arguments(argv):
     location.add_argument("--remote")
     location.add_argument("--sync-folder", type=Path, help="local replica of the creator's synced folder")
     join.add_argument("--self", dest="who", type=participant_id, required=True)
+    for command in (init, join):
+        command.add_argument("--sync-root", help="optional configured account, e.g. owncloud/work")
     join.add_argument("--exchange", required=True, help="fingerprint printed by the creator")
     join.add_argument("--participants", dest="expected_roster", type=participant_id, nargs="+", metavar="ID",
                       help="require the invitation's complete participant list before claiming this ID")
@@ -139,6 +141,7 @@ def execute(args, source, *, binding=None):
             print("READY", *cfg["participants"], cfg["storage"], *suffix, sep="\t")
         return
     if args.command in ("init", "join"):
+        require(args.sync_folder is not None or not args.sync_root, "Use --sync-root with --sync-folder")
         with lock(root):
             if args.sync_folder is not None:
                 from mailbox_sync_members import setup
