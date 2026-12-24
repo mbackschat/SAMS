@@ -153,7 +153,9 @@ def audit(root, who, *, writers_locked=False):
     except Busy:
         print("WARN\tBUSY\tRetry after the current local operation finishes.")
         return 1
-    except ERRORS:
+    except ERRORS as error:
+        if isinstance(error, PermissionError):
+            remedy = "Access denied. Check agent and OS permissions for the affected folders."
         print("FAIL", stage, remedy, "See docs/PLAYBOOK.md#check-a-conversation", sep="\t")
         return 1
     return 0

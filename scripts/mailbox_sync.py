@@ -193,6 +193,8 @@ def warning(error):
         return "SYNC_PENDING\tAnother local operation is active. Retry with the same ID."
     if isinstance(error, Pending):
         return f"SYNC_PENDING\t{error}. Check both clients. See docs/SYNC.md"
+    if isinstance(error, PermissionError):
+        return "SYNC_PENDING\tAccess denied. Check agent and OS access to both folders. See docs/SYNC.md"
     if isinstance(error, FileNotFoundError):
         return "SYNC_PENDING\tMissing path. Check sync location and downloads. Do not recreate the conversation. See docs/SYNC.md"
     if isinstance(error, OSError):

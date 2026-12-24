@@ -436,6 +436,16 @@ class SyncTests(unittest.TestCase):
         self.assertIn(first, status)
         self.assertNotIn(second, status)
 
+    def test_access_denial_is_distinct_from_corrupt_records_or_delay(self):
+        with patch("mailbox_sync.check_folder", side_effect=PermissionError(1, "denied", "private")):
+            self.watch("bob")
+        self.assertIn("SYNC_PENDING\tAccess denied", self.err)
+        self.assertNotIn("private", self.err)
+        with patch("mailbox_sync_io.check_folder", side_effect=PermissionError(1, "denied", "private")):
+            report = self.action("bob", "doctor", "--audit", code=1)
+        self.assertIn("FAIL\tSYNC_FOLDER\tAccess denied", report)
+        self.assertNotIn("private", report)
+
     def test_offline_send_repair_missing_export_and_lost_ack(self):
         folder = self.cloud["alice"]
         moved = folder.rename(self.base / "paused")
