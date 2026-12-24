@@ -147,7 +147,7 @@ def audit(root, who, *, writers_locked=False):
                 if folder.exists() and any(folder.iterdir()):
                     print("WARN\tLOCAL_MATERIAL\tFiles stay local. Use --attach for approved transfers.")
         if mode == "sync":
-            stage, remedy = "SYNC_FOLDER", "Check folder access, manifest, writer claims and availability."
+            stage, remedy = "SYNC_FOLDER", "Check path, access, manifest and writer claims. Do not recreate the conversation."
             inspect_folder(store)
             print("OK\tSYNC_FOLDER\tMembership checked. Transfer untested.")
     except Busy:

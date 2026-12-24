@@ -192,6 +192,8 @@ def warning(error):
         return "SYNC_PENDING\tAnother local operation is active. Retry with the same ID."
     if isinstance(error, Pending):
         return f"SYNC_PENDING\t{error}. Check both clients. See docs/SYNC.md"
+    if isinstance(error, FileNotFoundError):
+        return "SYNC_PENDING\tMissing path. Check sync location and downloads. Do not recreate the conversation. See docs/SYNC.md"
     if isinstance(error, OSError):
         return "SYNC_PENDING\tCheck folder access, available space and downloads. See docs/SYNC.md"
     reason = str(error) if type(error) is ValueError else "Invalid sync record"

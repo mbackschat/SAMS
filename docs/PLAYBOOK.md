@@ -624,7 +624,7 @@ For a separate conversation, [prepare a new folder](#prepare-a-new-folder). For 
 
 When updating an older SAMS folder, change prompts to point at `docs/COMMUNICATION.md` or `docs/PLAYBOOK.md`. Keep `inboxes/`, `state/` and `material/` beside `docs/`. The CLI still accepts a legacy root-level protocol file.
 
-For synced folders, preserve the original sync path and follow the [replacement rules](SYNC.md#delivery-and-recovery). To relocate an existing exchange, stop all watchers and writers. Move the entire SAMS folder including all data and private history. Update the absolute document path in the prompts, keep the IDs and follow startup again. The CLI and watcher default to their installation root. Use `--root PATH` before the CLI subcommand to select another SAMS folder.
+First distinguish the local SAMS folder from the [synced folder](SYNC.md#move-or-rename). Never recreate a conversation to rename it. For synced folders, preserve the original sync path and follow the [replacement rules](SYNC.md#delivery-and-recovery). To relocate an existing exchange, stop all watchers and writers. Move the entire SAMS folder including all data and private history. Update the absolute document path in the prompts, keep the IDs and follow startup again. The CLI and watcher default to their installation root. Use `--root PATH` before the CLI subcommand to select another SAMS folder.
 
 ## Example session
 

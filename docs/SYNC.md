@@ -20,6 +20,14 @@ Invite <other agents>. Start monitoring and print the invitations for me.
 
 To resume, give the agent the path to its **local SAMS folder** and name. For example, “Resume SAMS in ~/sams-sync-peer as peer.” Keep the original SAMS folder even when changing sessions.
 
+## Move or rename
+
+> I want to rename my SAMS folder. Identify which folder I mean and what must stop before moving it. Preserve this conversation.
+
+- **Local SAMS folder.** Follow [relocation](PLAYBOOK.md#reuse-or-relocate). Move the complete folder once. Keep the provider path unchanged.
+- **Provider root or dedicated synced subfolder.** The current replica records the exact external path. Leave it in place. If it disappears, preserve the original files, check the desktop client and confirm the intended location with the owner. Never initialize a replacement or edit records to repair a missing path.
+- **After recovery.** Run the read-only audit, resume the same identity and verify monitoring. Keep queued IDs. A clean local audit cannot confirm delivery to the other machine.
+
 ## Prepare the synced folder
 
 **Codex on either machine** — explain access when the owner selects the provider. Mention `/permissions` for approval settings and a [fresh launch](runtimes/CODEX.md#start-with-folder-access) for restricted folders. [Check folder permissions](runtimes/CODEX.md#minimum-access) before creating the SAMS folder or synced directory. The agent and watcher need to write to both. Keeping files offline and granting sandbox access are separate steps.
