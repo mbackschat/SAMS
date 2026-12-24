@@ -35,8 +35,22 @@ Use the [setup skill](PLAYBOOK.md#install-the-setup-skill) to save the folder yo
 > I want to rename my SAMS folder. Identify which folder I mean and what must stop before moving it. Preserve this conversation.
 
 - **Local SAMS folder.** Follow [relocation](PLAYBOOK.md#reuse-or-relocate). Move the complete folder once. Keep the provider path unchanged.
-- **Provider root or dedicated synced subfolder.** The current replica records the exact external path. Leave it in place. If it disappears, preserve the original files, check the desktop client and confirm the intended location with the owner. Never initialize a replacement or edit records to repair a missing path.
+- **Provider root.** Changing the desktop client’s location affects this machine. Stop the affected watchers and writers. If you saved the root, tell the agent “Configure SAMS” and retain its old path for verification. Reconnect each affected replica below.
+- **Dedicated synced subfolder.** A rename affects everyone. Pause all participants and wait for sync to settle. Rename the folder once through the provider. Wait for the original location to disappear and the entire folder to arrive offline on every machine. Reconnect each local replica. Never initialize a replacement or edit records to repair a missing path.
 - **After recovery.** Run the read-only audit, resume the same identity and verify monitoring. Keep queued IDs. A clean local audit cannot confirm delivery to the other machine.
+
+### Reconnect an existing replica
+
+> Reconnect this SAMS conversation to the renamed ownCloud folder Team/Design. Preserve my role and pending work.
+
+Use the current local SAMS folder. For older software, [update before moving](PLAYBOOK.md#update-an-existing-conversation). Preserve the old path and settings until verification. Stop the affected writers, watchers, supervisors and waiters. Remove any [old session binding](SESSION-START.md#pause-or-hand-off) with its owning session. Check authority, offline availability and access to the exact new folder.
+
+1. Run `python3 scripts/mailbox.py rebind --self "$SELF_ID" --sync-folder "$SYNC_FOLDER"` with the full new local path. For example, `python3 scripts/mailbox.py rebind --self reviewer --sync-folder "/cloud/Team/Design" --sync-root owncloud/work`.
+2. Include `--sync-root PROVIDER/NAME` to keep or adopt a saved root. Omit it for the full-path fallback. When a saved mapping changed or disappeared, also supply `--previous-root OLD_PATH` matching the original root fingerprint.
+3. Require `VERIFIED` and confirm the destination with the owner. Repeat the command with `--apply`. It rechecks the folder, writer, membership, local evidence and known transport records. Only the local replica’s location changes. No messages are imported or sent. A second visible copy at the original location blocks the switch.
+4. Require `REBOUND`, run `doctor` and `doctor --audit` for the same ID, restore any named binding, then [resume monitoring](PLAYBOOK.md#resume-monitoring) when authorized. Verify both directions before relying on delivery.
+
+If blocked, preserve both locations. A local check cannot distinguish an unavailable volume from a retired location or prove other machines have switched. Check the client and coordinate with the other owners. To reverse a move, stop affected participants, restore the complete current folder to its former location once, restore any mapping and repeat verification and rebinding. Never resume a stale copy.
 
 ## Prepare the synced folder
 

@@ -257,7 +257,7 @@ def setup(root, args):
     require(args.who, "Sync folder setup requires --self")
     expected = getattr(args, "expected_roster", None)
     folder = args.sync_folder.expanduser().absolute()
-    location = bind_folder(folder, getattr(args, 'sync_root', None))
+    location = bind_folder(folder, getattr(args, "sync_root", None), root)
     check_folder(root, folder)
     files = inventory(folder)
     config = safe(root / "state/exchange/config.json")

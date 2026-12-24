@@ -84,10 +84,12 @@ def configure(key=None, folder=None, replace=None):
     print("SAVED", key, sep="\t")
 
 
-def bind_folder(folder, key):
+def bind_folder(folder, key, local):
     if not key:
         return str(folder)
     root = account_root(key)
+    if local.is_relative_to(root):
+        raise ValueError("Keep the local SAMS folder outside the configured cloud root")
     if not folder.is_relative_to(root) or folder == root:
         raise ValueError("Choose a subfolder under the configured cloud root")
     relative = folder.relative_to(root)

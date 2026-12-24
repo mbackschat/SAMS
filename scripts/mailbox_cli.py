@@ -38,7 +38,12 @@ def arguments(argv):
     location.add_argument("--remote")
     location.add_argument("--sync-folder", type=Path, help="local replica of the creator's synced folder")
     join.add_argument("--self", dest="who", type=participant_id, required=True)
-    for command in (init, join):
+    move = commands.add_parser("rebind", allow_abbrev=False, help="verify a moved synced folder without initializing")
+    move.add_argument("--self", dest="who", type=participant_id, required=True)
+    move.add_argument("--sync-folder", required=True, type=Path)
+    move.add_argument("--previous-root", type=Path, help="former provider root if its saved mapping changed")
+    move.add_argument("--apply", action="store_true", help="save the verified location in this replica")
+    for command in (init, join, move):
         command.add_argument("--sync-root", help="optional configured account, e.g. owncloud/work")
     join.add_argument("--exchange", required=True, help="fingerprint printed by the creator")
     join.add_argument("--participants", dest="expected_roster", type=participant_id, nargs="+", metavar="ID",
@@ -168,6 +173,10 @@ def execute(args, source, *, binding=None):
     synced = cfg["storage"] == "sync"
     if remote or synced:
         store.require_replica()
+    if args.command == "rebind":
+        require(synced, "Only a synced folder can be rebound")
+        from mailbox_sync import rebind
+        return rebind(store, args)
     if remote:
         from mailbox_remote import local_queue, synchronize
     if synced:

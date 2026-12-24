@@ -67,6 +67,131 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(result, 0, self.err)
         return out.getvalue()
 
+    def test_move_preserves_queued_final_reply_and_rolls_back_without_reinitializing(self):
+        mid = self.send()
+        self.mirror("alice", "bob")
+        self.action("bob", "check")
+        reply = self.action("bob", "reply", mid, "--complete", body=b"done").split("\t")[1]
+        local = self.base / "bob"
+        def records():
+            return {file.relative_to(local): file.read_bytes() for file in local.rglob("*") if file.is_file()}
+        before = records()
+        original = self.cloud["bob"]
+        self.cloud["bob"] = original.rename(self.base / "renamed")
+        target = self.cloud["bob"]
+        args = ("bob", "rebind", "--sync-folder", target)
+        self.assertIn("VERIFIED", self.action(*args))
+        self.assertEqual(before, records())
+        self.assertIn("REBOUND", self.action(*args, "--apply"))
+        changed = records()
+        self.assertEqual([str(p) for p in before if changed[p] != before[p]], ["state/exchange/config.json"])
+        self.assertIn("OK\tSYNC_FOLDER", self.action("bob", "doctor", "--audit"))
+        self.cloud["bob"] = target.rename(original)
+        self.action("bob", "rebind", "--sync-folder", original, "--apply")
+        self.assertEqual(before, records())
+        self.mirror("bob", "alice")
+        self.assertIn(reply, self.action("alice", "check"))
+        self.mirror("alice", "bob")
+        self.assertIn("PENDING\t0", self.action("bob", "status", "--summary"))
+        self.assertIn("IMPORTED", self.action("bob", "status", "--sent", reply))
+        self.assertIn("NEW\t0", self.action("alice", "check"))
+
+    def test_rebind_rejects_split_writer_partial_copy_conflict_and_active_watcher(self):
+        from mailbox_store import lock
+        self.send()
+        self.mirror("alice", "bob")
+        self.action("bob", "check")
+        local = self.base / "bob"
+        config = local / "state/exchange/config.json"
+        before = config.read_bytes()
+        original = self.cloud["bob"]
+        target = self.base / "moved"
+        args = ("bob", "rebind", "--sync-folder", target, "--apply")
+        shutil.copytree(original, target)
+        self.action(*args, code=1)
+        self.assertIn("original", self.err.lower())
+        original.rename(self.base / "offline")
+        for file in (target / "manifest.json", next(target.glob("claim-*")), next(target.glob("msg-*")),
+                     next(target.glob("ack-*"))):
+            data = file.read_bytes()
+            file.unlink()
+            self.action(*args, code=1)
+            file.write_bytes(data + b"x")
+            self.action(*args, code=1)
+            file.write_bytes(data)
+        conflict = target / "conflict.json"
+        conflict.touch()
+        self.action(*args, code=1)
+        conflict.unlink()
+        slot = local / "state/bob/watcher.lock"
+        slot.mkdir(exist_ok=True)
+        with lock(slot):
+            self.action(*args, code=1)
+        waiter = local / "state/bob/claude-waiter.lock"
+        waiter.mkdir()
+        with lock(waiter):
+            self.action(*args, code=1)
+        payload = next((local / "inboxes/bob").glob("alice-*.md"))
+        data = payload.read_bytes()
+        payload.write_bytes(data + b"x")
+        self.action(*args, code=1)
+        payload.write_bytes(data)
+        self.assertEqual(config.read_bytes(), before)
+        self.action(*args)
+
+    def test_move_rechecks_source_before_commit_and_rejects_a_root_surrounding_local_state(self):
+        import mailbox_sync
+        import mailbox_sync_io as sync
+        old = self.cloud["alice"]
+        target = old.rename(self.base / "new")
+        config = self.base / "alice/state/exchange/config.json"
+        before = config.read_bytes()
+        args = ("alice", "rebind", "--sync-folder", target, "--apply")
+        with patch.object(sync, "_settings", return_value=self.base / "roots.json"), redirect_stdout(io.StringIO()):
+            sync.configure("onedrive/work", self.base)
+            self.action(*args, "--sync-root", "onedrive/work", code=1)
+
+        verify = mailbox_sync.verify_move
+
+        def delayed(*params):
+            verify(*params)
+            shutil.copytree(target, old)
+
+        with patch.object(mailbox_sync, "verify_move", delayed):
+            self.action(*args, code=1)
+        self.assertEqual(config.read_bytes(), before)
+
+    def test_root_changes_require_verified_rebind_and_allow_full_path_fallback(self):
+        import mailbox_sync_io as sync
+        old = self.base / "old"
+        new = self.base / "new"
+        old.mkdir()
+        target = self.cloud["alice"].rename(old / "Team")
+        args = ("alice", "rebind", "--sync-folder")
+        key = "owncloud/company"
+        registry = self.base / "private/roots.json"
+        with patch.object(sync, "_settings", return_value=registry), redirect_stdout(io.StringIO()):
+            sync.configure(key, old)
+            self.action(*args, target, "--sync-root", key, "--apply")
+            old.rename(new)
+            sync.configure(key, new, str(old))
+            self.action("alice", "doctor", code=1)
+            self.assertIn("rebind", self.err)
+            self.assertFalse(old.exists())
+            self.action(*args, new / "Team", "--sync-root", key, "--previous-root", old, "--apply")
+            self.assertIn("OK\tSYNC_FOLDER", self.action("alice", "doctor"))
+            registry.unlink()
+            with patch.object(watch_inbox, "resume_monitors", side_effect=AssertionError("started without account")):
+                with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+                    result = watch_inbox.main(["--root", str(self.base / "alice"), "--recipient", "alice",
+                                               "--after-state", "--once"])
+                self.assertNotEqual(result, 0)
+                self.assertIn("Configure SAMS", err.getvalue())
+            self.action(*args, new / "Team", "--previous-root", old, "--apply", code=1)
+            self.action(*args, new / "Team", "--previous-root", new, "--apply")
+            self.assertIn("OK\tSYNC_FOLDER", self.action("alice", "doctor"))
+            self.assertFalse(registry.exists())
+
     def test_codex_wake_covers_later_imports_without_treating_pending_as_unread(self):
         self.send()
         self.send()

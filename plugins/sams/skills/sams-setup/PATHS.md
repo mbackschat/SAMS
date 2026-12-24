@@ -17,3 +17,7 @@ For OneDrive use `onedrive/work`. A path change requires `--replace "/cloud/Old"
 If the owner gave a full path, use it directly. Otherwise inspect settings once with the command above. For one matching available account, propose it for creation or use it for the invitation’s relative path. Multiple matches? Ask which. With no match or settings access, ask for the full local path on join, or ask the creator for the provider root and subfolder separately. Never guess or save a setting implicitly.
 
 For saved roots use `--owncloud @work --share Team/Review` or `--onedrive @work --share Team/Review`. Use the full path for an older invitation. Setup checks access and identity. An unavailable directory or a mismatch is a stop, never permission to initialize a replacement.
+
+## Move or rename
+
+Clarify local SAMS folder, provider root or shared subfolder. Preserve identity, pending work and intentional pauses. Stop affected writers, watchers, supervision and waiters with their owners. For a local move follow “Reuse or relocate” in the local folder’s `docs/PLAYBOOK.md`. For a changed cloud path follow “Reconnect an existing replica” in `docs/SYNC.md`. Upgrade older software before moving. Verify before applying. Never reinitialize, edit records or run a second copy.

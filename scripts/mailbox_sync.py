@@ -1,8 +1,10 @@
 """Reconcile immutable cloud records with one private SAMS replica."""
 
 from collections import defaultdict
+from contextlib import ExitStack
 from datetime import datetime, timezone
 import json
+import os
 import re
 import sys
 import time
@@ -420,6 +422,93 @@ class Exchange:
         self.save()
         self.finish_replies()
         return self.issues
+
+
+def verify_move(store, candidate, folder):
+    """Check the existing writer and its durable transport history without repairing the destination."""
+    from mailbox_audit import inspect_indexes, inspect_payload
+    from mailbox_sync_members import CLAIM, ROSTER
+
+    check_folder(store.root, folder)
+    files = inventory(folder)
+    _, claims, issues = refresh(store.root, candidate, files, persist=False)
+    require(not issues and claims.get(store.who) == candidate["client"],
+            "Wait for all roster and writer declarations. Resolve conflicts before moving.")
+    available = {}
+    for name in files:
+        if name == "manifest.json" or CLAIM.fullmatch(name) or ROSTER.fullmatch(name):
+            continue
+        match = RECORD.fullmatch(name)
+        require(match, "Unexpected file. Resolve placeholders and conflicts before rebinding.")
+        kind, key, offset, checksum = match.groups()
+        slot = kind, key, int(offset)
+        require(slot not in available, "Competing sync records")
+        available[slot] = checksum
+
+    def verify(sender, recipient, offset, record, confirmed):
+        key = route(sender, recipient)
+        for kind in ("msg", "ack"):
+            found = available.get((kind, key, offset))
+            if kind == "ack" and not confirmed and not found:
+                continue
+            checksum = record["sha"] if kind == "msg" else digest(
+                acknowledgement(candidate, sender, recipient, claims[recipient], record, offset))
+            require(found == checksum, "Missing or conflicting sync history. Wait for the complete folder.")
+            data = read_record(folder, filename(kind, key, offset, checksum), RECORD_LIMIT if kind == "msg" else 4096)
+            require(digest(data) == checksum, "Changed sync history")
+
+    records = ledger(store)
+    for sender, mid, parent, payloads in inspect_indexes(store, records):
+        inspect_payload(store, sender, mid, parent, payloads)
+    for sender, stream in records["received"].items():
+        for offset, record in stream.items():
+            verify(sender, store.who, int(offset), record, True)
+    for _, mid, item in publications(store):
+        record = records["sent"].get(mid)
+        if record:
+            verify(store.who, store.destination(item), item["before"]["through"], record, record.get("confirmed"))
+    require(inventory(folder) == files, "Sync folder changed during verification. Wait for sync to settle.")
+
+
+def rebind(store, args):
+    from mailbox_sync_io import bind_folder, bounded_probe
+    from mailbox_sync_members import save
+    from watch_inbox import live_record, watcher_status
+
+    root = store.root
+    folder = args.sync_folder.expanduser().absolute()
+    with lock(root), lock(store.directory), ExitStack() as locks:
+        store.load(recover=False)
+        require(not (root / ".sams-upgrade").exists() and not live_record(root / ".sams-maintenance")
+                and "adding" not in store.cfg and not store.outgoing, "Finish interrupted work before moving")
+        require(watcher_status(store)["state"] == "stopped", "Stop this replica's watcher before rebinding")
+        for name in ("watcher.lock", "claude-waiter.lock"):
+            slot = store.directory / name
+            require(slot.resolve() == slot, "Unexpected watcher lock link")
+            if args.apply and name == "watcher.lock":
+                slot.mkdir(exist_ok=True)
+            if slot.exists():
+                require(slot.is_dir(), "Invalid watcher lock directory")
+                locks.enter_context(lock(slot))
+        old = sync_folder(store.cfg, previous_root=args.previous_root)
+        identity = folder_signature(folder)[:2]
+        def check_original():
+            try:
+                existing = folder_signature(old)[:2]
+            except FileNotFoundError:
+                return
+            require(existing == identity, "The original sync folder still exists. Do not fork this exchange.")
+
+        check_original()
+        candidate = dict(store.cfg, remote=bind_folder(folder, args.sync_root, root))
+        verify_move(store, candidate, folder)
+        require(bounded_probe(folder, lambda path: os.access(path, os.W_OK)), "Check write access before rebinding")
+        if args.apply:
+            check_original()
+            require(sync_folder(candidate) == folder and folder_signature(folder)[:2] == identity,
+                    "Destination changed during verification")
+            save(root, candidate)
+        print("REBOUND" if args.apply else "VERIFIED", store.who, candidate["anchor"], sep="\t")
 
 
 def synchronize(store, *, watch=False):
