@@ -78,7 +78,7 @@ def main():
     shutil.copyfile("docs/COMMUNICATION.md", root / "docs/COMMUNICATION.md")
     mailbox("init", "--participants", "blue", "green")
     mailbox("take", "--self", "green")
-    subprocess.run(["t3", "project", "add", str(project)], check=True, timeout=20)
+    subprocess.run(["t3", "project", "add", str(project)], check=True, timeout=20, stdout=subprocess.DEVNULL)
     with process("t3", "serve", "--host", "127.0.0.1", "--port", "3773",
                  stdout=subprocess.DEVNULL, cwd=project) as server:
         def registered():
@@ -90,7 +90,7 @@ def main():
         ids = []
         for label in ("target", "control"):
             reply = t3("thread", "start", str(project), label, "--provider", "trial",
-                       "--model", "test-model", "--wait")
+                       "--model", "default", "--wait")
             assert reply["status"] == "completed" and reply["reply"] == "initialized", reply
             ids.append(reply["threadId"])
         rows = t3("thread", "list", "--project", str(project))

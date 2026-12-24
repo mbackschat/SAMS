@@ -7,8 +7,8 @@ import shlex
 import subprocess
 import sys
 
-model = dict(id="model", name="Model", category="model", type="select", currentValue="test-model",
-             options=[dict(name="Test model", value="test-model")])
+model = dict(id="model", name="Model", category="model", type="select", currentValue="default",
+             options=[dict(name="Test model", value="default")])
 root = Path("/tmp/exchange")
 cli = ["python3", str(root / "scripts/mailbox.py"), "--root", str(root)]
 
