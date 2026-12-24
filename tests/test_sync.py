@@ -120,6 +120,28 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.watch("bob"), "")
         self.assertEqual(len(list(self.cloud["bob"].glob("msg-*"))), 2)
 
+    def test_queue_guidance_is_scoped_and_distinguishes_intermediate_replies(self):
+        first, second = self.send(), self.send()
+        self.mirror("alice", "bob")
+        self.action("bob", "check")
+        self.action("bob", "reply", first, body=b"update")
+        self.assertIn("request stays open", self.err)
+        self.assertNotIn("automatically completes", self.err)
+        self.action("bob", "reply", first, "--complete", body=b"final")
+        self.assertIn("this request only", self.err)
+        self.assertNotIn("End this task", self.err)
+        self.mirror("bob", "alice")
+        self.watch("alice")
+        with patch("mailbox_sync.time.time", return_value=4102444800):
+            self.action("bob", "status", "--summary")
+            self.assertIn("acknowledgement", self.err)
+            self.assertNotIn("peer watcher", self.err)
+        self.mirror("alice", "bob")
+        self.watch("bob")
+        remaining = self.action("bob", "status")
+        self.assertIn(second, remaining)
+        self.assertNotIn(first, remaining)
+
     def queued_final(self):
         mid = self.send()
         self.mirror("alice", "bob")

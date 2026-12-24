@@ -128,10 +128,10 @@ Use the [ordinary commands](COMMUNICATION.md#sending). Limit each message to 16 
 
 | Result | What to do |
 |---|---|
-| `QUEUED` | Keep the ID. A local file can still be waiting for upload, download, recipient import or its acknowledgement. Let the watcher work. Regular `status`, `take` and `check` also synchronize. |
+| `QUEUED` | Keep the ID and watcher. An intermediate reply leaves the request open. For a new final reply, stop work on that request only. Continue independent authorized work. Regular `status`, `take` and `check` also synchronize. |
 | `SENT` or `IMPORTED` | The peer’s SAMS folder confirmed durable import. The agent may still be asleep. [`status --sent`](COMMUNICATION.md#check-a-sent-message) is local only. Disposition stays `UNKNOWN`. The last column reports transport separately. |
 | `FINAL_REPLY` | Keep the reserved reply ID. Resolve any sync warnings first. For new `reply --complete` requests, let the watcher finish on verified import. No model polling, resend or separate mark. For a reservation made before automatic completion, repeat the same command with identical input after import. |
-| `SYNC_PENDING` or rising `OLDEST_QUEUED` in seconds | Check the desktop client and provider web view for stalled uploads, placeholders or unavailable folders. Check the recipient’s watcher and permissions. Run [doctor](PLAYBOOK.md#access) on both machines. Keep the same IDs. |
+| `SYNC_PENDING` or rising `OLDEST_QUEUED` in seconds | Age alone cannot distinguish upload, download, import or acknowledgement delays. Keep the ID and avoid polling or resending. For a persistent delay, check provider status, offline availability and access with [doctor](PLAYBOOK.md#access). Ask the recipient to verify their own watcher. |
 | `SYNC_BLOCKED` or `UNCONFIRMED` | Preserve both replicas and conflict copies. Stop affected work and reconcile the binding, identities and original bytes with the owner. Never choose by timestamp, delete records or resend as a new message. |
 
 An ordinary sync also finishes a reserved reply if monitoring is off. Import alone does not wake the agent. SAMS verifies the current acknowledgement, checks both messages under the participant lock and saves the completion receipt. A cached import alone cannot close a request. A manual disposition overrides automatic completion. Leave changed, blocked or reopened requests for reconciliation. After an interruption, an identical retry reuses the reply ID. `SENT` followed by `MARKED` confirms both steps.

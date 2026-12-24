@@ -66,8 +66,8 @@ def local_queue(store, details, *, summary):
             age = max(0, int(time.time() - stamp.timestamp()))
             rows.append(f"OLDEST_QUEUED\t{age}")
             if age >= 120:
-                print("SYNC_PENDING\tWaiting for import. Check both clients and the peer watcher. "
-                      "Keep the original ID. See docs/SYNC.md", file=sys.stderr)
+                print("SYNC_PENDING\tNo verified import acknowledgement yet. Delay location unknown. "
+                      "Keep the ID. Do not resend. See docs/SYNC.md", file=sys.stderr)
         if summary:
             replies = [(key, item["finalReply"]) for key, item in store.incoming.items() if "finalReply" in item]
             for key, mid in replies[:10]:
@@ -121,6 +121,9 @@ def publish_message(store, args, source, binding):
         sent = confirmations(store)
         delivered = transport(sent, mid) == "IMPORTED"
         print("SENT" if delivered else "QUEUED", mid, path, sep="\t")
+        if not delivered and not args.complete and args.reply_to and not store.sync_issues:
+            print("Intermediate reply queued. An open request stays open. Keep the ID and watcher. "
+                  "No polling or resend.", file=sys.stderr)
         if args.complete:
             request = store.incoming.get(args.reply_to) or store.done.get(("incoming", args.reply_to))
             if not delivered:
@@ -130,7 +133,8 @@ def publish_message(store, args, source, binding):
                         and request.get("finalReply") == mid):
                     print("Report queued, request pending. Keep the reply ID and watcher running. "
                           "SAMS automatically completes on verified import and records the reply ID on the request. "
-                          "No lookups, polling, manual mark or resend. End this task here.",
+                          "No lookups, polling, manual mark or resend. Stop work on this request only. "
+                          "Continue independent authorized work.",
                           file=sys.stderr)
                 else:
                     print("Check request status before retrying with identical input.", file=sys.stderr)
