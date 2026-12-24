@@ -6,6 +6,7 @@ import secrets
 import shlex
 import subprocess
 import sys
+import time
 
 model = dict(id="model", name="Model", category="model", type="select", currentValue="default",
              options=[dict(name="Test model", value="default")])
@@ -18,6 +19,14 @@ def send(**fields):
 
 
 def answer(prompt):
+    if "SAMS_HOLD_TURN" in prompt and "SAMS notice only." not in prompt:
+        Path("/tmp/busy").touch()
+        deadline = time.monotonic() + 30
+        while not Path("/tmp/release").exists():
+            if time.monotonic() > deadline:
+                raise TimeoutError
+            time.sleep(0.1)
+        return "released"
     if "SAMS notice only." not in prompt:
         return "initialized"
     assert "TEST_PAYLOAD" not in prompt

@@ -114,6 +114,13 @@ class T3Delivery(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.cli("check", "--self", "green", "--read", "--if-watcher", generation)
 
+    def test_quiet_stop_is_successful(self):
+        proc = self.start()
+        self.expect(proc, "Ready")
+        proc.terminate()
+        self.assertEqual(proc.wait(timeout=8), 0)
+        self.assertEqual(proc.stderr.read(), "")
+
     def test_wrong_session(self):
         for mode in ("moved", "child"):
             self.assertNotEqual(self.start(mode).wait(timeout=8), 0)

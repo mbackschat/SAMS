@@ -102,23 +102,55 @@ def main():
         assert len(base) == 2 and base[0] != base[1]
         args = [sys.executable, "-IB", "integrations/t3/watch.py", root, "green",
                 project_id, ids[0], sys.executable, "-IB", fixture / "proxy.py"]
+
+        def publish():
+            nonce = secrets.token_hex(8)
+            mailbox("send", "--self", "blue", "--to", "green", "--subject", "test",
+                    body="TEST_PAYLOAD_" + nonce)
+            return nonce
+
+        def round_trip(bridge, *, busy=False):
+            before = turns.read_text().splitlines()
+            if busy:
+                t3("thread", "send", ids[0], "SAMS_HOLD_TURN")
+                wait_for(Path("/tmp/busy").exists)
+            nonce = publish()
+            if busy:
+                event(bridge, ["queued"])
+                assert turns.read_text().splitlines() == before
+                Path("/tmp/release").touch()
+            else:
+                event(bridge, ["started"])
+            verify(before, nonce, busy)
+
+        def verify(before, nonce, busy=False):
+            expected = ["processed " + nonce]
+            if busy:
+                expected.insert(0, "released")
+            wait_for(lambda: len(turns.read_text().splitlines()) >= len(before) + len(expected))
+            actual = turns.read_text().splitlines()[len(before):]
+            assert actual == [base[0].split()[0] + " " + item for item in expected], actual
+            reply = mailbox("check", "--self", "blue", "--describe", "--read")
+            assert reply.count("ACK_" + nonce) == 1 and "FULL" in reply, reply
+            wait_for(lambda: any(t["threadId"] == ids[0] and t["status"] in ("idle", "completed")
+                                 for t in t3("thread", "list", "--project", str(project))))
+
         with process(*args, stdout=subprocess.PIPE, text=True) as bridge:
             event(bridge, ["Ready"])
             for index in range(2):
-                nonce = secrets.token_hex(8)
-                mailbox("send", "--self", "blue", "--to", "green", "--subject", "test",
-                        body="TEST_PAYLOAD_" + nonce)
-                event(bridge, ["started", "queued"])
-                wait_for(lambda: len(turns.read_text().splitlines()) >= len(base) + index + 1)
-                actual = turns.read_text().splitlines()[2:]
-                assert actual[-1] == base[0].split()[0] + " processed " + nonce, actual
-                reply = mailbox("check", "--self", "blue", "--describe", "--read")
-                assert reply.count("ACK_" + nonce) == 1 and "FULL" in reply, reply
-                wait_for(lambda: any(t["threadId"] == ids[0] and t["status"] in ("idle", "completed")
-                                     for t in t3("thread", "list", "--project", str(project))))
+                round_trip(bridge)
                 print("Verified idle round trip", index + 1, flush=True)
-            assert len(turns.read_text().splitlines()) == 4
-            print("Control thread quiet, two guarded messages processed", flush=True)
+            round_trip(bridge, busy=True)
+            print("Verified queue while busy and processing after release", flush=True)
+        before = turns.read_text().splitlines()
+        assert len(before) == 6
+        nonce = publish()
+        with process(*args, stdout=subprocess.PIPE, text=True) as bridge:
+            event(bridge, ["Ready"])
+            event(bridge, ["started"])
+            verify(before, nonce)
+            assert len(turns.read_text().splitlines()) == 7
+            print("Verified offline recovery, control thread quiet", flush=True)
 
 
 if __name__ == "__main__":
