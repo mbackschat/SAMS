@@ -26,6 +26,26 @@ class FolderIO(unittest.TestCase):
     def publish(self, data=b"record"):
         sync.publish(self.root, self.cloud, self.target.name, data)
 
+    @unittest.skipIf(os.geteuid() == 0, "root can read the restricted parent")
+    def test_scoped_folder_access_does_not_require_reading_its_parent(self):
+        parent = self.cloud.parent
+        parent.chmod(0o100)
+        try:
+            with self.assertRaises(PermissionError):
+                os.listdir(parent)
+            if hasattr(os, "O_SEARCH"):
+                self.addCleanup(setattr, os, "O_SEARCH", os.O_SEARCH)
+                del os.O_SEARCH
+            sync.check_folder(self.root, self.cloud)
+            self.publish()
+            self.assertEqual(sync.read_record(self.cloud, self.target.name, 6), b"record")
+            self.cloud.chmod(0o100)
+            with self.assertRaises(PermissionError):
+                sync.inventory(self.cloud)
+        finally:
+            parent.chmod(0o700)
+            self.cloud.chmod(0o700)
+
     def test_require_existing_separate_physical_directories(self):
         sync.check_folder(self.root, self.cloud)
         link = self.root.parent / "link"

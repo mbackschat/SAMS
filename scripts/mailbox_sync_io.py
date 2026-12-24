@@ -174,7 +174,10 @@ def _directory(path, *, create_below=None, deadline=None):
         raise ValueError("Choose an absolute sync path without traversal")
     # Anchor every lookup to an opened directory, including the final move.
     flags = os.O_DIRECTORY | os.O_NOFOLLOW
-    search = getattr(os, "O_PATH", getattr(os, "O_SEARCH", os.O_RDONLY))
+    # Some macOS Python builds omit O_SEARCH. Darwin sys/fcntl.h defines it as
+    # O_EXEC | O_DIRECTORY. O_RDONLY would require read access to every parent.
+    fallback = 0x40000000 | os.O_DIRECTORY if sys.platform == "darwin" else os.O_RDONLY
+    search = getattr(os, "O_PATH", getattr(os, "O_SEARCH", fallback))
     fd = os.open("/", flags | search)
     parents = set()
     try:
