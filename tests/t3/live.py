@@ -71,7 +71,8 @@ def main():
     provider = dict(driver="acpRegistry", displayName="SAMS test", enabled=True,
                     config=dict(source="local", commandPath=sys.executable,
                                 commandArgs=[str(fixture / "agent.py")]))
-    settings.write_text(json.dumps(dict(providerInstances={"trial": provider})))
+    settings.write_text(json.dumps(dict(providerInstances={"trial": provider},
+                                         defaultRuntimeMode="approval-required")))
     project.mkdir()
     shutil.copytree("scripts", root / "scripts")
     (root / "docs").mkdir()
@@ -95,6 +96,7 @@ def main():
             ids.append(reply["threadId"])
         rows = t3("thread", "list", "--project", str(project))
         assert {r["threadId"] for r in rows} == set(ids)
+        print("Thread modes", [r["runtimeMode"] for r in rows])
         project_id = next(r["projectId"] for r in rows if r["threadId"] == ids[0])
         base = turns.read_text().splitlines()
         assert len(base) == 2 and base[0] != base[1]

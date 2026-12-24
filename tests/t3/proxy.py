@@ -61,5 +61,7 @@ for line in sys.stdin.buffer:
         if request["method"] == "initialize":
             headers["MCP-Protocol-Version"] = result["result"]["protocolVersion"]
         if "error" in result or result["result"].get("isError"):
-            print("MCP failed:", request["params"].get("name"), result.get("error", {}).get("code"), file=sys.stderr)
+            error = result.get("error") or result["result"].get("structuredContent") or {}
+            print("MCP failed:", request["params"].get("name"), error.get("code"),
+                  str(error.get("message", ""))[:180], file=sys.stderr)
         print(json.dumps(result), flush=True)
