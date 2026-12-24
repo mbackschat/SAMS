@@ -24,7 +24,7 @@ This assessment records input to the release decisions. See [shipped changes](CH
 | N1 | Provider | No corrections to A3–A6. Highest priority is limiting the stop instruction to the queued final reply. Keep the original ID, let SAMS complete that request on verified import, avoid polling, resending and manual marking, and continue unrelated authorized work. |
 | N2 | Author | No corrections to the review report. Automatic wake-up worked during lengthy work without polling. The author still replaces a waiter after every batch. Missing that step, including during compaction, can leave the detector alive without automatic wake-up. Prefer automatic re-arming, with an intake warning as a fallback. |
 | N3 | Reviewer | No corrections to the pilot. Highest priority is an optional reviewer-led cold review recipe with a short follow-up naming the revision, superseded questions and open questions. One accountable reviewer verifies findings, resolves differences, tracks outstanding work and sends the final reply. See R10–R13. |
-| N4 | Consumer | The final request was queued without confirmed import at the assessment boundary. A1–A2 remain the last report. No final ranking can be inferred from silence. |
+| N4 | Consumer | The final request was queued at assessment. Sender status later confirmed import. A1–A2 remain the last report. Import alone cannot establish that the agent read the request or had no further feedback. |
 
 ### Findings checked against 1.15.0
 
@@ -61,6 +61,10 @@ The [setup skill](../plugins/sams/skills/sams-setup/PATHS.md) handles “Configu
 **A5 · Stop instruction has ambiguous scope.** The final reply said “End this task here.” Several independent requests were active. The reference agent interpreted the instruction as applying only to the queued request and wanted that scope explicit. Check what happens when an unrelated authorized request arrives before acknowledgement.
 
 **A6 · Evidence that worked.** Both sides reported active-turn delivery under 1.15.0 on macOS. The reference agent received notices while working. The receiving agent distinguished its earlier idle queue experience from the later active setup. These reports establish neither the cause of A1 nor a guarantee that every busy turn can be interrupted.
+
+**A7 · Two failures hid the reason a watcher stopped.** macOS denied access to the local configuration, then denied cleanup of the watcher record. Only the cleanup error was visible. An earlier warning about an unexpected synced file had no recorded filename. In isolation, that warning allowed an unrelated valid message through. Losing local access alone reproduced the exit. [Watcher tests](../tests/test_watch_inbox.py) cover preserving both errors and restarting with a stale record.
+
+**A8 · Folder permissions depend on what the process opens.** A Python build without `O_SEARCH` caused SAMS to request read access to every parent directory. [Restricted-folder tests](../tests/test_sync_io.py) verify that traversal works while an unreadable destination still fails. A separate watcher kept running after its Python executable was replaced. macOS could no longer identify that process. Whether this affected the first watcher remains unknown. Check [access and delivery](SYNC.md) independently of process health.
 
 ## Review in practice
 
