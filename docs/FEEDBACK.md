@@ -4,6 +4,7 @@ This is the maintainer record for ongoing feedback. The [playbook](PLAYBOOK.md) 
 
 | Topic | Sources |
 |---|---|
+| [Release assessment](#release-assessment) | Final participant priorities and verification against 1.15.0 |
 | [Machine alignment and delivery](#machine-alignment-and-delivery) | Both participants using Codex with ownCloud |
 | [Review in practice](#review-in-practice) | Author, reviewer, owner and shared message history |
 | [Collecting feedback](#collecting-feedback) | Owner, author and collector |
@@ -13,6 +14,37 @@ This is the maintainer record for ongoing feedback. The [playbook](PLAYBOOK.md) 
 | [What to preserve](#what-to-preserve) | Recurring owner requirements and positive feedback |
 
 Keep stable entry IDs when consolidating reports. Separate what someone saw, what they expected, the impact and possible explanations. Retain conflicting accounts and successful cases. Keep exact source messages, identifiers, private paths, timings and raw traces outside the public repository. Recovery notes carry session continuity. This file carries the feedback across sessions.
+
+## Release assessment
+
+The owner requested a final round before prioritizing the next release. The following is a recommendation for discussion. It changes no operating instructions.
+
+| ID | Source | Final feedback |
+|---|---|---|
+| N1 | Provider | No corrections to A3–A6. Highest priority is limiting the stop instruction to the queued final reply. Keep the original ID, let SAMS complete that request on verified import, avoid polling, resending and manual marking, and continue unrelated authorized work. |
+| N2 | Author | No corrections to the review report. Automatic wake-up worked during lengthy work without polling. The author still replaces a waiter after every batch. Missing that step, including during compaction, can leave the detector alive without automatic wake-up. Prefer automatic re-arming, with an intake warning as a fallback. |
+| N3 | Reviewer | No corrections to the pilot. Highest priority is an optional reviewer-led cold review recipe with a short follow-up naming the revision, superseded questions and open questions. One accountable reviewer verifies findings, resolves differences, tracks outstanding work and sends the final reply. See R10–R13. |
+| N4 | Consumer | The final request was queued without confirmed import at the assessment boundary. A1–A2 remain the last report. No final ranking can be inferred from silence. |
+
+### Findings checked against 1.15.0
+
+**N5 · The same upgrade output can describe different wake capabilities.** In disposable upgrades a Claude detector alone and a detector with a live waiter both produced the same `RESUMED` participant and `VERIFIED` output. [Watcher status](../scripts/watch_inbox.py) distinguished `detection-only` from `configured`. With only a peer running, the requester stayed stopped while the peer appeared in `RESUMED`. With no watchers, only software verification was reported. The [upgrade helper](../plugins/sams/skills/sams-setup/scripts/upgrade.py) returns `CURRENT` before examining watcher health. These results explain the ambiguity in A2. They do not establish why a terminal disappeared.
+
+**N6 · The waiter gap is real.** The [Claude cycle](runtimes/CLAUDE-CODE.md#cycle) keeps a detector while the waiter exits. A new arrival remains recoverable between waiters. The existing [handoff tests](../tests/test_claude_watch.py) launch the replacement explicitly. Ordinary intake does not flag the missing waiter. Detector health alone cannot demonstrate a working notification route. The author reported a risk during compaction, not a confirmed message loss.
+
+**N7 · The sender cannot always locate a delay.** A simulated provider withholding delivery and one withholding only the import acknowledgement produced the same queue summary and age warning. Returning the acknowledgement completed the final request. [Synced publication](../scripts/mailbox_sync.py) emits the disputed stop instruction for a clean queued final reply and no guidance for an intermediate reply. A local audit checks local evidence and visible membership. It cannot prove a particular remote client or watcher is at fault.
+
+### Recommended scope
+
+| Order | Change | Evidence required before shipping |
+|---|---|---|
+| 1 | Report the requester’s actual monitoring state separately from software status on upgrade and when already current. Surface missing Claude wake-up on the existing intake path and provide one ownership-checked recovery step. Preserve explicit pauses and opt-outs. | Distinguish stopped, peer-only, detector-only and configured cases. Exercise a waiter exit during upgrade, interrupted re-arm, compaction, a second arrival, a stale owner and intentional pause. Verify two consecutive wake-ups in real interactive sessions. |
+| 2 | Scope the queued final instruction to one request. Explain intermediate replies in one line. Distinguish missing confirmation from verified local errors. Keep Git retry rules separate. | With two independent requests, queue one final reply and continue the other. Delay import and acknowledgement independently. Verify exactly one completion, no premature mark, no duplicate send and no new polling or routine lookups. |
+| 3 | Clarify safe relocation and the optional review workflow in on-demand guidance. Include the distinction between local moves and changed external paths, a short review follow-up and an owner introduction for late participants. | A rename request preserves the existing identity and outstanding work. A restarted reviewer identifies the exact revision and open questions without guessing from inbox numbers. No new required metadata or routine context. |
+
+Keep the goal of automatic Claude wake-up recovery open. Evaluate a session-long adapter independently of the warning. Require verified session ownership, delivery after interruption, explicit stop, no idle model turns and clear permission boundaries before treating it as a replacement. A warning during intake cannot wake a session that is already idle.
+
+Plan named cloud roots, “Configure SAMS” and safe rebinding of a renamed exchange together (P3–P11, C1–C8). They need migration, rollback, protection against duplicate writers and real cross-machine tests. Keep stale Codex notices under investigation until submission, presentation and intake can be correlated. The existing reports do not justify weakening retries or suppressing unread arrivals.
 
 ## Machine alignment and delivery
 
