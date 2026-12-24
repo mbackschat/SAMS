@@ -104,7 +104,7 @@ def main():
         base = turns.read_text().splitlines()
         assert len(base) == 2 and base[0] != base[1]
         args = [sys.executable, "-IB", "integrations/t3/watch.py", root, "green",
-                project_id, ids[0], sys.executable, "-IB", fixture / "proxy.py"]
+                project_id, ids[0], sys.executable, "-BS", fixture / "proxy.py"]
 
         def publish():
             nonce = secrets.token_hex(8)
