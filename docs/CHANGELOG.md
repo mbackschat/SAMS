@@ -2,6 +2,14 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.17.1 — 2026-12-24
+
+- On macOS, SAMS can reach an authorized synced folder without asking to list every parent folder, even on Python builds that omit `O_SEARCH`.
+- If a watcher stops and also fails to remove its record, SAMS reports the original error and the cleanup failure separately.
+- Synced-folder warnings and `doctor --audit` now identify permission failures. Check access to both the local SAMS folder and the synced folder from the agent session.
+
+Existing conversations need no migration. [Update the skill](https://github.com/mbackschat/SAMS/blob/v1.17.1/README.md#update-the-setup-skill), then say **Update SAMS** once per local SAMS folder. Running watchers load the fixes on their next start.
+
 ## 1.17.0 — 2026-12-24
 
 - Say **Configure SAMS** to save optional OneDrive or ownCloud roots on this machine. Each agent can use its own account name. Full paths still work without settings.
