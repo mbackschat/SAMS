@@ -74,6 +74,8 @@ def main():
     settings.write_text(json.dumps(dict(providerInstances={"trial": provider})))
     project.mkdir()
     shutil.copytree("scripts", root / "scripts")
+    (root / "docs").mkdir()
+    shutil.copyfile("docs/COMMUNICATION.md", root / "docs/COMMUNICATION.md")
     mailbox("init", "--participants", "blue", "green")
     mailbox("take", "--self", "green")
     with process("t3", "serve", "--host", "127.0.0.1", "--port", "3773",
