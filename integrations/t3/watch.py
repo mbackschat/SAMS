@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import select
 import shlex
 import signal
 import subprocess
@@ -31,14 +32,33 @@ def child(command, env=None):
                 process.kill()
 
 
-def receive(process):
-    line = process.stdout.readline(1024 * 1024)
-    if not line.endswith(b"\n"):
-        raise BridgeError("Closed or oversized stream")
-    value = json.loads(line)
-    if not isinstance(value, dict):
-        raise BridgeError("Invalid frame")
-    return value
+class Frames:
+    """Keep read-ahead visible when switching between the two pipes."""
+
+    def __init__(self, process):
+        self.pipe = process.stdout
+        self.pending = bytearray()
+
+    def ready(self):
+        return b"\n" in self.pending
+
+    def read(self):
+        if not self.ready():
+            chunk = self.pipe.read1(65536)
+            if not chunk:
+                raise BridgeError("Closed stream")
+            self.pending.extend(chunk)
+        end = self.pending.find(b"\n")
+        if (end if end >= 0 else len(self.pending)) >= 1024 * 1024:
+            raise BridgeError("Oversized frame")
+        if end < 0:
+            return None
+        line = self.pending[:end]
+        del self.pending[:end + 1]
+        value = json.loads(line)
+        if not isinstance(value, dict):
+            raise BridgeError("Invalid frame")
+        return value
 
 
 def write(process, line):
@@ -49,6 +69,7 @@ def write(process, line):
 class T3:
     def __init__(self, process, project, thread):
         self.process = process
+        self.frames = Frames(process)
         self.project = project
         self.thread = thread
         self.sequence = 0
@@ -62,17 +83,39 @@ class T3:
         self.sequence += 1
         write(self.process, json.dumps(dict(jsonrpc="2.0", id=self.sequence, method=method, params=params)).encode())
         while True:
-            frame = receive(self.process)
-            if frame.get("jsonrpc") != "2.0":
-                raise BridgeError("Invalid MCP response")
-            if frame.get("method") == "ping" and "id" in frame:
-                write(self.process, json.dumps(dict(jsonrpc="2.0", id=frame["id"], result={})).encode())
-                continue
-            if "id" not in frame and str(frame.get("method")).startswith("notifications/"):
+            frame = self.response()
+            if frame is None:
                 continue
             if frame.get("id") != self.sequence or "error" in frame or not isinstance(frame.get("result"), dict):
                 raise BridgeError("Unconfirmed MCP call")
             return frame["result"]
+
+    def response(self):
+        frame = self.frames.read()
+        if frame is None:
+            return None
+        if frame.get("jsonrpc") != "2.0":
+            raise BridgeError("Invalid MCP response")
+        if frame.get("method") == "ping" and "id" in frame:
+            write(self.process, json.dumps(dict(jsonrpc="2.0", id=frame["id"], result={})).encode())
+            return None
+        if "id" not in frame and str(frame.get("method")).startswith("notifications/"):
+            return None
+        return frame
+
+    def next_event(self, events):
+        # Only a watcher event may renew the heartbeat deadline.
+        signal.alarm(10)
+        while True:
+            pending = self.frames.ready() or events.ready()
+            ready, _, _ = select.select([self.frames.pipe, events.pipe], [], [], 0 if pending else None)
+            if self.frames.ready() or self.frames.pipe in ready:
+                if self.response() is not None:
+                    raise BridgeError("Unexpected MCP response")
+            if events.ready() or events.pipe in ready:
+                event = events.read()
+                if event is not None:
+                    return event
 
     def tool(self, name, **args):
         result = self.request("tools/call", dict(name=name, arguments=dict(threadId=self.thread, **args)))
@@ -105,8 +148,8 @@ def monitor(args, t3):
                "--recipient", args.recipient, "--after-state", "--notice-json", "--runtime", "t3"]
     env = dict(PATH=os.environ["PATH"], HOME=os.environ["HOME"], SAMS_SESSION_ID=args.thread)
     with child(command, env) as watcher:
-        signal.alarm(10)
-        ready = receive(watcher)
+        events = Frames(watcher)
+        ready = t3.next_event(events)
         if ready.get("event") != "ready" or not re.fullmatch("[a-f0-9]{32}", ready["generation"]):
             raise BridgeError("Watcher did not start")
         check = shlex.join(["python3", str(root / "scripts/mailbox.py"), "--root", str(root),
@@ -116,8 +159,7 @@ def monitor(args, t3):
                    "Reconcile prior work before acting.\n\n" + check)
         print("Ready", flush=True)
         while True:
-            signal.alarm(10)
-            event = receive(watcher)
+            event = t3.next_event(events)
             if t3.process.poll() is not None:
                 raise BridgeError("T3 disconnected")
             if event.get("event") == "heartbeat":

@@ -42,6 +42,8 @@ mismatch or uncertain delivery, inspect the thread and check the mailbox manuall
 before restarting. Reconcile message IDs first. An unread batch may be announced
 again on restart. Do not retry work automatically.
 
+The bridge answers MCP keepalive pings even when no messages arrive. A ping does not trigger a model call or extend the watcher heartbeat deadline.
+
 ## Verification
 
 `python3 -B -m unittest tests.test_t3` uses a real mailbox and a simulated
