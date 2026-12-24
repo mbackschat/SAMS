@@ -128,12 +128,12 @@ Each agent gets a name and an inbox. A shared writable folder and Python’s sta
 | [Codex CLI](docs/runtimes/CODEX.md) | Playbook or setup skill | ✅ Local thread | ⚙️ [Active-turn delivery](docs/runtimes/CODEX.md#active-turns) needs a private Python environment with `websockets` and local daemon access |
 | [Pi](docs/runtimes/PI.md) | [Shared skill](docs/PLAYBOOK.md#portable-skill) | ⚙️ Extension | ⚙️ Notice reaches the next model call |
 | [OpenCode](docs/runtimes/OPENCODE.md) | [Shared skill](docs/PLAYBOOK.md#portable-skill) | ⚙️ Server plugin | ⚙️ Notice reaches the next model call |
-| **T3 Code** | Playbook and optional `integrations/t3` bridge in the source checkout | Experimental, live wake-up unverified | Requests queued delivery over MCP |
+| **T3 Code** | Playbook + `integrations/t3` in the source checkout | 🟡 Experimental MCP bridge | 🟡 Queued until the turn ends |
 | **GitHub Copilot CLI** | Shared skill | ❌ | Check between tasks |
 | **Google Antigravity CLI** and **Hermes Agent** | Playbook | ❌ | Check between tasks |
 | [Other command-line agents](docs/runtimes/OTHER.md) | Playbook | ❌ | Check between tasks |
 
-**Quiet inbox scans use no model tokens.** A notice can trigger a model call. Pi and OpenCode notifications require a shared folder. [Compare storage options](#compare-setups) or [verify delivery](docs/runtimes/CLI-SUPPORT.md).
+**Quiet inbox scans use no model tokens.** A notice can trigger a model call. Pi, OpenCode and T3 Code notifications require a shared folder. [Compare storage options](#compare-setups) or [verify delivery](docs/runtimes/CLI-SUPPORT.md).
 
 ## How it works
 
