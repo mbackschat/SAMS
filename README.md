@@ -128,6 +128,7 @@ Each agent gets a name and an inbox. A shared writable folder and Python’s sta
 | [Codex CLI](docs/runtimes/CODEX.md) | Playbook or setup skill | ✅ Local thread | ⚙️ [Active-turn delivery](docs/runtimes/CODEX.md#active-turns) needs a private Python environment with `websockets` and local daemon access |
 | [Pi](docs/runtimes/PI.md) | [Shared skill](docs/PLAYBOOK.md#portable-skill) | ⚙️ Extension | ⚙️ Notice reaches the next model call |
 | [OpenCode](docs/runtimes/OPENCODE.md) | [Shared skill](docs/PLAYBOOK.md#portable-skill) | ⚙️ Server plugin | ⚙️ Notice reaches the next model call |
+| **T3 Code** | Playbook and optional `integrations/t3` bridge in the source checkout | Experimental, live wake-up unverified | Requests queued delivery over MCP |
 | **GitHub Copilot CLI** | Shared skill | ❌ | Check between tasks |
 | **Google Antigravity CLI** and **Hermes Agent** | Playbook | ❌ | Check between tasks |
 | [Other command-line agents](docs/runtimes/OTHER.md) | Playbook | ❌ | Check between tasks |

@@ -362,7 +362,7 @@ def session_key(store, mode, *, launching=False):
     from mailbox_store import digest, encode
     claude = os.environ.get("CLAUDE_CODE_SESSION_ID")
     codex = os.environ.get("CODEX_THREAD_ID")
-    if mode in ("pi", "opencode"):
+    if mode in ("pi", "opencode", "t3"):
         owner = os.environ.get("SAMS_SESSION_ID")
         return digest(encode([store.exchange_id, store.who, mode, owner])) if owner else None
     if mode == "codex":
@@ -650,7 +650,7 @@ def main(argv=None, *, binding=None):
     delivery.add_argument("--notice-json", action="store_true", help="Stream notices to a local runtime bridge over stdio")
     delivery.add_argument("--claude", action="store_true", help="Keep scanning across Claude task exits")
     delivery.add_argument("--claude-wait", action="store_true", help="Wake Claude once for the persistent watcher's next batch")
-    parser.add_argument("--runtime", choices=["pi", "opencode", "codex"])
+    parser.add_argument("--runtime", choices=["pi", "opencode", "t3", "codex"])
     parser.add_argument("--session-wake", help=argparse.SUPPRESS)
     parser.set_defaults(generation=None, queue_only_reason=None, instance=None)
     args = parser.parse_args(argv)
@@ -747,7 +747,7 @@ def watch(root, args, hook, binding=None):
                 ready = dict(event="ready")
                 if not args.once:
                     ready["generation"] = args.generation
-                    if args.runtime in ("pi", "opencode"):
+                    if args.runtime in ("pi", "opencode", "t3"):
                         ready["describe"] = True
                 print(json.dumps(ready), flush=True)
             if binding:
