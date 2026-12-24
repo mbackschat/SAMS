@@ -2,7 +2,7 @@ FROM python:3.12-bookworm
 ADD t3.tar.gz /opt/t3/
 RUN find /opt/t3 -type f -name t3 -print -exec ln -s {} /usr/local/bin/t3 \; && test -x /usr/local/bin/t3
 WORKDIR /trial
-COPY README.md LICENSE ./
+COPY README.md LICENSE CLAUDE.md ./
 COPY scripts scripts
 COPY docs docs
 COPY plugins/sams plugins/sams

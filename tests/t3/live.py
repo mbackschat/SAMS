@@ -142,6 +142,7 @@ def main():
                 print("Verified idle round trip", index + 1, flush=True)
             round_trip(bridge, busy=True)
             print("Verified queue while busy and processing after release", flush=True)
+        assert bridge.returncode == 0, "intentional stop failed"
         before = turns.read_text().splitlines()
         assert len(before) == 6
         nonce = publish()
@@ -151,6 +152,20 @@ def main():
             verify(before, nonce)
             assert len(turns.read_text().splitlines()) == 7
             print("Verified offline recovery, control thread quiet", flush=True)
+
+            def waiting():
+                threads = t3("thread", "list", "--project", str(project))
+                return any(t["threadId"] == ids[0] and t.get("waitingForInput") for t in threads)
+
+            t3("thread", "send", ids[0], "SAMS_WAIT_APPROVAL")
+            wait_for(waiting)
+            pending = publish()
+            assert bridge.wait(timeout=20) == 1
+            assert waiting() and not Path("/tmp/answered").exists()
+            assert len(turns.read_text().splitlines()) == 7
+            preview = mailbox("check", "--self", "green", "--read")
+            assert "TEST_PAYLOAD_" + pending in preview and "NEW\t1" in preview
+            print("Verified pending approval remained unanswered and message recoverable", flush=True)
 
 
 if __name__ == "__main__":

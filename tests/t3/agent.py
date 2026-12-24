@@ -48,6 +48,9 @@ for line in sys.stdin:
     request = json.loads(line)
     if "id" not in request:
         continue
+    if request["id"] == 801 and "method" not in request:
+        Path("/tmp/answered").touch()
+        continue
     method = request["method"]
     params = request.get("params", {})
     if method == "initialize":
@@ -59,6 +62,13 @@ for line in sys.stdin:
         result = dict(configOptions=[model])
     elif method == "session/prompt":
         prompt = "\n".join(item.get("text", "") for item in params["prompt"])
+        if "SAMS_WAIT_APPROVAL" in prompt and "SAMS notice only." not in prompt:
+            send(id=801, method="session/request_permission", params=dict(
+                sessionId=params["sessionId"],
+                toolCall=dict(toolCallId="fixture", title="Approve the synthetic test?"),
+                options=[dict(optionId="yes", name="Allow", kind="allow_once"),
+                         dict(optionId="no", name="Deny", kind="reject_once")]))
+            continue
         try:
             text = answer(prompt)
         except Exception as error:
