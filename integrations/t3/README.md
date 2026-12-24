@@ -36,7 +36,7 @@ The notice contains the local check command and folder path, without subject or
 payload. A model call may follow. `started` and `queued` only report T3 acceptance.
 Verify intake and receipts independently.
 
-Stop with Ctrl-C to pause. Queued notices may still arrive. The check command
+Stop with Ctrl-C to pause. A stop between messages exits successfully. An interruption during delivery requires checking the thread and inbox before retrying. Queued notices may still arrive. The check command
 rejects stale watcher generations. On disconnect, a pending question, target
 mismatch or uncertain delivery, inspect the thread and check the mailbox manually
 before restarting. Reconcile message IDs first. An unread batch may be announced

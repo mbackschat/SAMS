@@ -6,6 +6,7 @@ import selectors
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 from . import adapter_upgrade
@@ -42,13 +43,24 @@ for line in sys.stdin:
             assert name == 't3_thread_send'
             with open('sent', 'a') as out:
                 print(json.dumps(args), file=out)
+            if mode == 'waiting':
+                Path('waiting').touch()
+                sys.stdin.readline()
+                break
             if mode == 'lost':
                 break
             data = dict(threadId='target', messageId='m', runId='r', delivery=mode)
             if mode == 'wrong':
                 data.update(threadId='other', delivery='started')
         result = dict(structuredContent=data)
-    print(json.dumps(dict(jsonrpc='2.0', id=req['id'], result=result)), flush=True)
+    response = json.dumps(dict(jsonrpc='2.0', id=req['id'], result=result))
+    if req['id'] == 2 and mode == 'ping':
+        ping = json.dumps(dict(jsonrpc='2.0', method='ping', id=77))
+        print(response + '\\n' + ping, flush=True)
+        assert json.loads(sys.stdin.readline()) == dict(jsonrpc='2.0', id=77, result={})
+        Path('confirmed').touch()
+    else:
+        print(response, flush=True)
 """
 
 
@@ -113,6 +125,31 @@ class T3Delivery(unittest.TestCase):
         proc.wait(timeout=8)
         with self.assertRaises(subprocess.CalledProcessError):
             self.cli("check", "--self", "green", "--read", "--if-watcher", generation)
+
+    def wait_for_peer(self, name):
+        deadline = time.monotonic() + 5
+        while not (self.home / name).exists():
+            if time.monotonic() > deadline:
+                self.fail("Peer did not report " + name)
+            time.sleep(0.05)
+
+    def test_idle_ping_coalesced_with_response(self):
+        proc = self.start("ping")
+        self.expect(proc, "Ready")
+        self.wait_for_peer("confirmed")
+        self.mode.write_text("started")
+        self.publish()
+        self.expect(proc, "started")
+
+    def test_interrupted_send_remains_uncertain(self):
+        proc = self.start("waiting")
+        self.expect(proc, "Ready")
+        self.publish()
+        self.wait_for_peer("waiting")
+        proc.terminate()
+        self.assertNotEqual(proc.wait(timeout=8), 0)
+        self.assertIn("Inspect the thread", proc.stderr.read())
+        self.assertEqual(len(self.sent.read_text().splitlines()), 1)
 
     def test_quiet_stop_is_successful(self):
         proc = self.start()

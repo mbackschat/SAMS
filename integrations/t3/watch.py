@@ -159,7 +159,10 @@ def monitor(args, t3):
                    "Reconcile prior work before acting.\n\n" + check)
         print("Ready", flush=True)
         while True:
-            event = t3.next_event(events)
+            try:
+                event = t3.next_event(events)
+            except KeyboardInterrupt:
+                return
             if t3.process.poll() is not None:
                 raise BridgeError("T3 disconnected")
             if event.get("event") == "heartbeat":
@@ -175,7 +178,9 @@ def monitor(args, t3):
 
 
 def interrupt(signum, frame):
-    raise InterruptedError
+    if signum == signal.SIGALRM:
+        raise TimeoutError
+    raise KeyboardInterrupt
 
 
 def main():
@@ -195,11 +200,15 @@ def main():
             signal.alarm(120)
             t3 = T3(proxy, args.project, args.thread)
             t3.verify()
-            monitor(args, t3)
+            return monitor(args, t3)
     except BridgeError as error:
         reason = str(error)
-    except (KeyboardInterrupt, OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
-        reason = "Interrupted, timed out or invalid response"
+    except KeyboardInterrupt:
+        reason = "Interrupted during startup or delivery"
+    except TimeoutError:
+        reason = "Timed out"
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        reason = "Transport error or invalid response"
     sys.exit(f"SAMS stopped. {reason}. Inspect the thread and intake before restarting.")
 
 
