@@ -1,7 +1,7 @@
 """Create a SAMS folder, join a first replica or upgrade an existing conversation."""
 
 import argparse
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 import io
 import os
 import shlex
@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 import sys
 import tempfile
+from types import ModuleType
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import software
@@ -250,13 +251,24 @@ def monitor(args, root):
     os.execv(sys.executable, [sys.executable, "-IB", *watch])
 
 
-def stage_settings(tmp, files):
-    scripts = Path(tmp) / "scripts"
-    scripts.mkdir()
-    for module in ("mailbox_sync_io", "mailbox_store", "watch_inbox"):
-        name = module + ".py"
-        (scripts / name).write_bytes(files["scripts/" + name])
-    sys.path.insert(0, str(scripts))
+@contextmanager
+def settings(files):
+    """Load only the three pinned modules needed for settings, even in a read-only session."""
+    # software.load has verified the entire manifest. Never import from the
+    # caller's project or reopen paths between verification and execution.
+    modules = {}
+    try:
+        for name in ("watch_inbox", "mailbox_store", "mailbox_sync_io"):
+            if name in sys.modules:
+                raise ValueError("Run setup.py in a fresh isolated Python process")
+            path = "scripts/" + name + ".py"
+            module = modules[name] = ModuleType(name)
+            sys.modules[name] = module
+            exec(compile(files[path], path, "exec"), module.__dict__)
+        yield modules["mailbox_sync_io"]
+    finally:
+        for name in modules:
+            del sys.modules[name]
 
 
 def configure(argv):
@@ -268,22 +280,17 @@ def configure(argv):
     if bool(args.key) != bool(args.path) or (args.replace and not args.key):
         parser.error("Use configure [PROVIDER/NAME PATH [--replace OLD_PATH]]")
     _, files = software.load(None, False)
-    with tempfile.TemporaryDirectory() as tmp:
-        stage_settings(tmp, files)
-        from mailbox_sync_io import configure as save_root
-        save_root(args.key, args.path, args.replace)
+    with settings(files) as cloud:
+        cloud.configure(args.key, args.path, args.replace)
 
 
 def resolve_account(args, files):
     # Resolve before staging anything beside a proposed local SAMS folder.
-    with tempfile.TemporaryDirectory() as tmp:
-        stage_settings(tmp, files)
-        import mailbox_sync_io
+    with settings(files) as mailbox_sync_io:
         if not hasattr(mailbox_sync_io, "account_root"):
             raise ValueError("Older invitation. Supply the full local synced folder instead of an account.")
         args.provider_root = mailbox_sync_io.account_root(args.account)
         args.sync = args.provider_root / args.share
-        sys.path.pop(0)
 
 
 def main():

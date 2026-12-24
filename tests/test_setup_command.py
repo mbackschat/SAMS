@@ -117,6 +117,25 @@ class SetupCommandTests(unittest.TestCase):
             self.assertFalse(registry.exists())
             registry.write_bytes(saved)
 
+    def test_configure_inspection_needs_no_temporary_directory_or_writes(self):
+        script = """import runpy, sys, tempfile
+def denied(*args, **kwargs):
+    raise PermissionError("no temporary storage")
+tempfile.TemporaryDirectory = tempfile.mkstemp = denied
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        for expected in ("NONE", "AVAILABLE"):
+            if expected == "AVAILABLE":
+                self.roots("onedrive/team", self.root)
+            config = self.home / ".config/sams/roots.json"
+            original = config.read_bytes() if config.exists() else None
+            result = subprocess.run([sys.executable, "-ISB", "-c", script, str(self.helper), "configure"],
+                                    capture_output=True, text=True, env=self.env, cwd=self.root, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(expected, result.stdout)
+            self.assertEqual(config.read_bytes() if config.exists() else None, original)
+
     def test_configure_refuses_ambiguous_or_unsafe_paths(self):
         link = self.root / "alias"
         link.symlink_to(self.home)
