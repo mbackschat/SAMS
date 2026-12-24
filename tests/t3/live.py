@@ -11,6 +11,9 @@ import subprocess
 import sys
 import time
 
+from isolation import require_trial
+
+require_trial()
 root = Path("/tmp/exchange")
 fixture = Path(__file__).parent.resolve()
 project = Path("/tmp/test-project")

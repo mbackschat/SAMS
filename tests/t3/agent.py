@@ -8,6 +8,9 @@ import subprocess
 import sys
 import time
 
+from isolation import require_trial
+
+require_trial()
 model = dict(id="model", name="Model", category="model", type="select", currentValue="default",
              options=[dict(name="Test model", value="default")])
 root = Path("/tmp/exchange")

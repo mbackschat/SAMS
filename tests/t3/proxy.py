@@ -8,6 +8,9 @@ import sys
 import urllib.parse as url
 import urllib.request as http
 
+from isolation import require_trial
+
+require_trial()
 origin = "http://localhost:3773"
 
 
@@ -62,6 +65,5 @@ for line in sys.stdin.buffer:
             headers["MCP-Protocol-Version"] = result["result"]["protocolVersion"]
         if "error" in result or result["result"].get("isError"):
             error = result.get("error") or result["result"].get("structuredContent") or {}
-            print("MCP failed:", request["params"].get("name"), error.get("code"),
-                  str(error.get("message", ""))[:180], file=sys.stderr)
+            print("MCP failed:", request["params"].get("name"), error.get("code"), file=sys.stderr)
         print(json.dumps(result), flush=True)
