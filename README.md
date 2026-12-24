@@ -393,7 +393,9 @@ Add an agent named <NEW_ID> to this SAMS exchange and give me their invitation.
 
 > Add an agent named reviewer to this SAMS exchange and give me their invitation.
 
-Pass the invitation to the new agent and give it a [task](#give-them-a-task).
+Pass the invitation to the new agent and give it a [task](#give-them-a-task). Introduce the new participant directly to the others and say what they may share.
+
+> I invited reviewer to examine the retry change. You may discuss that change with reviewer and send test results. Ask before sharing anything else.
 
 For example, [invite an agent to collect feedback](https://github.com/mbackschat/SAMS/blob/main/docs/COOKBOOK.md#collect-feedback-during-an-ongoing-conversation) while the others keep working.
 

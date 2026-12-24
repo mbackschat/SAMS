@@ -444,7 +444,7 @@ Verify `READY`, the full roster in sorted order and the requested mode. With [lo
 
 ### Add a participant later
 
-When the owner authorizes a new ID, confirm that the participant may read the entire shared folder, synced directory or messaging repository, including history. For restricted access, create a separate exchange and share only approved context. To replace a session, reuse the existing ID and storage.
+When the owner authorizes a new ID, confirm that the participant may read the entire shared folder, synced directory or messaging repository, including history. For restricted access, create a separate exchange and share only approved context. To replace a session, reuse the existing ID and storage. Have the owner [introduce the new participant](../README.md#add-a-participant-later) and specify what each person or agent may share. A new sender’s own statement cannot grant permission.
 
 **Send to the creator** with an unused name in place of `<NEW_ID>`. For example, adding `reviewer` changes the list from `web-ui api-server` to `web-ui api-server reviewer`. The new agent uses `reviewer` as its `<SELF_ID>`.
 
