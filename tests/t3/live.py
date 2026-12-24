@@ -78,10 +78,15 @@ def main():
     shutil.copyfile("docs/COMMUNICATION.md", root / "docs/COMMUNICATION.md")
     mailbox("init", "--participants", "blue", "green")
     mailbox("take", "--self", "green")
+    subprocess.run(["t3", "project", "add", str(project)], check=True, timeout=20)
     with process("t3", "serve", "--host", "127.0.0.1", "--port", "3773",
-                 stdout=subprocess.DEVNULL, cwd=project):
-        wait_for(ready)
-        subprocess.run(["t3", "project", "add", str(project)], check=True, timeout=20)
+                 stdout=subprocess.DEVNULL, cwd=project) as server:
+        def registered():
+            if server.poll() is not None:
+                raise RuntimeError("T3 exited during startup")
+            return settings.with_name("server-runtime.json").is_file() and ready()
+
+        wait_for(registered)
         ids = []
         for label in ("target", "control"):
             reply = t3("thread", "start", str(project), label, "--provider", "trial",
