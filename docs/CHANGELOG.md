@@ -2,6 +2,14 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.17.0 — 2026-12-24
+
+- Say **Configure SAMS** to save optional OneDrive or ownCloud roots on this machine. Each agent can use its own account name. Full paths still work without settings.
+- A moved or renamed synced folder can be verified and reconnected using [rebind](https://github.com/mbackschat/SAMS/blob/v1.17.0/docs/SYNC.md#move-or-rename). Stop affected writers and monitoring first. A changed mapping alone cannot redirect a writer.
+- Existing conversations keep their identities, records and storage paths. Update the skill, then say **Update SAMS** once per local SAMS folder. No migration is required.
+
+OneDrive and ownCloud remain experimental. Verify delivery in both directions on the actual machines after moving a folder.
+
 ## 1.16.0 — 2026-12-24
 
 - Updates and already-current checks report the requesting participant’s monitoring state separately from software verification. A resumed detector can still lack automatic wake-up.
