@@ -67,6 +67,38 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(result, 0, self.err)
         return out.getvalue()
 
+    def test_two_profiles_keep_local_roots_private_through_a_folder_move(self):
+        import mailbox_sync_io as sync
+        for who, provider in (("alice", "owncloud/company"), ("bob", "owncloud/office")):
+            root = self.base / ("cloud-" + who)
+            root.mkdir()
+            self.cloud[who] = self.cloud[who].rename(root / "Team")
+            with patch.object(sync, "_settings", return_value=self.base / (who + ".settings")), redirect_stdout(io.StringIO()):
+                sync.configure(provider, root)
+                self.action(who, "rebind", "--sync-folder", root / "Team", "--sync-root", provider, "--apply")
+        with patch.object(sync, "_settings", return_value=self.base / "alice.settings"):
+            mid = self.send()
+        self.mirror("alice", "bob")
+        with patch.object(sync, "_settings", return_value=self.base / "bob.settings"):
+            self.assertIn(mid, self.action("bob", "check"))
+            reply = self.action("bob", "reply", mid, "--complete", body=b"done").split("\t")[1]
+            original = self.base / "bob"
+            moved = original.rename(self.base / "other local folder")
+            for file in moved.rglob("*"):
+                if file.is_file():
+                    self.assertNotIn(bytes(self.base), file.read_bytes())
+            self.assertIn("OK\tSYNC_FOLDER", self.run_cli(moved, "doctor", "--self", "bob", "--audit"))
+        self.mirror("bob", "alice")
+        with patch.object(sync, "_settings", return_value=self.base / "alice.settings"):
+            self.assertIn(reply, self.action("alice", "check"))
+            self.assertIn("NEW\t0", self.action("alice", "check"))
+        self.mirror("alice", "bob")
+        with patch.object(sync, "_settings", return_value=self.base / "bob.settings"):
+            self.assertIn("PENDING\t0", self.run_cli(moved, "status", "--self", "bob", "--summary"))
+            self.assertFalse(original.exists())
+        for file in self.cloud["bob"].iterdir():
+            self.assertNotIn(bytes(self.base), file.read_bytes())
+
     def test_move_preserves_queued_final_reply_and_rolls_back_without_reinitializing(self):
         mid = self.send()
         self.mirror("alice", "bob")

@@ -17,7 +17,7 @@ Keep stable entry IDs when consolidating reports. Separate what someone saw, wha
 
 ## Release assessment
 
-The owner requested a final round before prioritizing the next release. The following is a recommendation for discussion. It changes no operating instructions.
+This assessment records input to the release decisions. See [shipped changes](CHANGELOG.md) for the monitoring and queued-reply fixes, [optional roots](SYNC.md#optional-cloud-roots) and [verified moves](SYNC.md#move-or-rename). Keep the original reports as evidence. Existing conversations retain their paths until an explicit change.
 
 | ID | Source | Final feedback |
 |---|---|---|
@@ -44,7 +44,7 @@ The owner requested a final round before prioritizing the next release. The foll
 
 Keep the goal of automatic Claude wake-up recovery open. Evaluate a session-long adapter independently of the warning. Require verified session ownership, delivery after interruption, explicit stop, no idle model turns and clear permission boundaries before treating it as a replacement. A warning during intake cannot wake a session that is already idle.
 
-Plan named cloud roots, “Configure SAMS” and safe rebinding of a renamed exchange together (P3–P11, C1–C8). They need migration, rollback, protection against duplicate writers and real cross-machine tests. Keep stale Codex notices under investigation until submission, presentation and intake can be correlated. The existing reports do not justify weakening retries or suppressing unread arrivals.
+The [setup skill](../plugins/sams/skills/sams-setup/PATHS.md) handles “Configure SAMS” on demand. A saved account is optional. Verify actual desktop client moves on both machines separately from the [isolated move tests](../tests/test_sync.py). Keep stale Codex notices under investigation until submission, presentation and intake can be correlated. The existing reports do not justify weakening retries or suppressing unread arrivals.
 
 ## Machine alignment and delivery
 
