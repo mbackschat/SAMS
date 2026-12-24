@@ -162,8 +162,11 @@ def check_setup(lines, runtime, operation, skill, cwd):
                     and guide.split("---", 2)[-1].strip() in body, "Expected the selected skill's loaded guidance")
         elif name == "Read":
             require(path(args["file_path"]) == skill, "Expected one read of the selected SKILL.md")
-            numbered = re.findall(r"^[ ]*\d+\t([^\n]*)$", guidance, flags=re.MULTILINE)
-            require(guidance == guide or numbered == guide.splitlines(), "Expected the full skill text")
+            # Claude Read may number the empty line after a terminal newline.
+            rows = [line.lstrip(" ") for line in guidance.splitlines()]
+            expected = [f"{i}\t{line}" for i, line in enumerate(guide.split("\n"), 1)]
+            require(guidance == guide or rows == expected or (guide.endswith("\n") and rows == expected[:-1]),
+                    "Expected the full skill text")
         else:
             require(name == "shell", "Unexpected call before setup")
             read = argv(args)

@@ -76,6 +76,21 @@ class SetupTraceTests(unittest.TestCase):
         self.assertGreater(result["guidance_bytes"], len(launch[2]))
         self.assertEqual(result["setup_bytes"], len(self.ready))
 
+    def test_claude_numbered_read_requires_exact_lines_and_allows_displayed_final_newline(self):
+        def read(text):
+            return self.check("claude", self.claude(("Read", {"file_path": str(self.skill)}, text),
+                                                    ("Bash", {"command": self.command}, self.ready)))
+
+        numbered = "\n".join(f"{i}\t{line}" for i, line in enumerate(self.guide.split("\n"), 1))
+        compact = numbered.rsplit("\n", 1)[0]
+        for output in (numbered, compact, self.guide):
+            with self.subTest(output=output):
+                self.assertEqual(read(output)["guidance_bytes"], len(output.encode()))
+        for output in (compact + "\nextra", compact.replace("3\t", "2\t"), numbered + "\n7\t",
+                       compact.replace("Run", "Skip"), compact.split("\n", 1)[1]):
+            with self.subTest(output=output), self.assertRaises(ValueError):
+                read(output)
+
     def test_accepts_preloaded_guidance_with_no_observed_read(self):
         result = self.check("codex", self.codex((self.command, self.ready)))
         self.assertEqual(result["calls"], 1)
