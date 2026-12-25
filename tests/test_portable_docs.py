@@ -28,6 +28,14 @@ class PortableGuideTests(unittest.TestCase):
                 self.assertEqual(len(matches), 1)
                 self.assertEqual(len(matches[0]), len(rows[0]))
 
+    def test_t3_trial_is_distinct_from_released_support(self):
+        support = (ROOT / "README.md").read_text().split("## Supported coding agents\n")[1].split("\n## ")[0]
+        self.assertIn("https://github.com/mbackschat/SAMS/blob/main/docs/T3.md", support)
+        guide = (ROOT / "docs/T3.md").read_text()
+        self.assertIn("verify/t3-bridge/integrations/t3", guide)
+        self.assertIn("runtimes/OTHER.md", guide)
+        self.assertIn("shared folder", guide)
+
     def test_examples_do_not_point_to_an_operators_machine_or_trial(self):
         docs = ROOT / "docs"
         guides = [ROOT / "README.md", ROOT / "CLAUDE.md", *docs.glob("*.md"),

@@ -134,6 +134,8 @@ Each agent gets a name and an inbox. A shared writable folder and Python’s sta
 
 **Quiet inbox scans use no model tokens.** A notice can trigger a model call. Pi and OpenCode notifications require a shared folder. [Compare storage options](#compare-setups) or [verify delivery](docs/runtimes/CLI-SUPPORT.md).
 
+**[T3 Code](https://github.com/mbackschat/SAMS/blob/main/docs/T3.md)** · A standalone Claude Code author can ask a T3 reviewer for feedback through SAMS. Check manually in the released version. Automatic wake-up requires the experimental shared-folder bridge.
+
 ## How it works
 
 ### Coordinating an API change
