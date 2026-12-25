@@ -90,6 +90,10 @@ class SetupSkillTests(unittest.TestCase):
 
     def test_routine_work_needs_no_reference_lookup(self):
         root = Path(__file__).resolve().parents[1]
+        work = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text().split("## Work")[1]
+        for command in ("check --self SELF --describe --read", "reply --self SELF ID --complete",
+                        "mark --self SELF --id ID --status completed"):
+            self.assertIn(command, work)
         for path in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/runtimes/QUICKSTART.md"):
             guide = (root / path).read_text()
             with self.subTest(path=path):
@@ -328,6 +332,12 @@ class SetupSkillTests(unittest.TestCase):
                 self.assertIn(target, monitor)
                 self.assertTrue((root / "docs/runtimes" / target).is_file())
         self.assertIn("shared folders only", skill.lower())
+
+    def test_skill_identifies_the_explicit_monitoring_opt_out(self):
+        skill = (SCRIPTS.parent / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        line = next((line for line in skill.splitlines() if "--monitor off" in line), "")
+        self.assertIn("declin", line.lower())
+        self.assertIn("FOLDER_ONLY", line)
 
     def test_playbook_prepares_a_new_folder_without_replacing_an_existing_one(self):
         source = Path(__file__).resolve().parents[1]

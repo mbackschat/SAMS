@@ -236,8 +236,8 @@ For a first replica join, use `join` instead of `create`, put your assigned name
 |---|---|
 | Codex (`codex`) | Run setup as one managed job. Keep it open. Require `MONITORING` with `owner=match`, `mode=codex`, `wake=configured`. Report queue-only fallback. With older pinned software run the printed `VERIFY` instead. |
 | Claude Code (`claude`) | Launch `WATCH` and `WAIT` as separate Background Bash tasks, then `VERIFY`. In [continuous mode](runtimes/CLAUDE-CODE.md#cycle) leave both running. A verified one-shot `INBOX_CHANGED` exit supplies `TAKE` and `REARM`. Run them in order and verify. |
-| Pi, OpenCode or other (`manual`) | Follow [runtime startup](#3-start-monitoring). Report explicit checks when no adapter is available. |
-| Owner opt-out | Use `queue` for Codex idle only, `detection` for a managed watcher without wake-up, or `off` for `FOLDER_ONLY`. State the limitation. |
+| Pi, OpenCode or other (`manual`) | `MONITOR_REQUIRED` means the runtime still needs to [start monitoring](#3-start-monitoring). Report explicit checks when no adapter is available. |
+| Owner opts out for this session | Use `--monitor off` for `FOLDER_ONLY`. Invitations keep monitoring enabled by default for each other session. For limited monitoring, use `queue` for Codex idle only or `detection` for a managed watcher without wake-up. State the limitation. |
 
 A failed launch leaves the folder intact. Report the blocker and [resume](#resume-monitoring) there after resolving it. Never reinitialize to repair monitoring. Actual wake-up needs [separate evidence](#optional-round-trip-test).
 

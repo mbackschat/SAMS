@@ -244,6 +244,16 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                         job.send_signal(signal.SIGINT)
                         job.wait(timeout=5)
 
+    def test_invitation_leaves_monitoring_with_each_owner_even_if_creator_declines(self):
+        for mode, settings in (("local", []), ("synced", ["--owncloud", self.root / "cloud/team", "--share", "team"])):
+            with self.subTest(mode=mode):
+                if settings:
+                    (self.root / "cloud").mkdir()
+                result = self.setup_command("create", mode, "a", "b", *settings, monitor="off")
+                self.assertIn("FOLDER_ONLY", result)
+                self.assertNotIn("MONITOR_REQUIRED", result)
+                self.assertIn("Verify monitoring unless", result)
+
     def test_claude_start_instructions_require_a_live_background_job(self):
         self.env["CLAUDE_CODE_SESSION_ID"] = str(uuid.uuid4())
         result = self.setup_command("create", "my folder", "reviewer", "author", monitor="claude")

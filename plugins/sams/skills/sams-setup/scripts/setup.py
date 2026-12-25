@@ -188,7 +188,7 @@ def prepare(args, root, stage_dir):
 def invitation(args, root, peer, commit, token):
     if not (args.sync or args.remote):
         return (f"Join SAMS in {root} as {peer}. No skill? docs/runtimes/QUICKSTART.md. "
-                "Verify monitoring. Honor pauses. Leave other conversations unchanged.")
+                "Verify monitoring unless declined. Honor pauses. Only this conversation.")
     if args.sync:
         provider = "OneDrive" if args.onedrive else "ownCloud"
         access = "Always Keep on This Device." if args.onedrive else "Keep offline."
@@ -203,7 +203,7 @@ def invitation(args, root, peer, commit, token):
     return (f"Join SAMS {target} as {peer}. {access} Roster {roster}. Exchange {token}. "
             f"Pin github.com/mbackschat/SAMS at {commit}. Only sams-setup join (includes doctor, no extra checks). "
             f"No skill? {guide}. New local folder outside cloud. Never initialize. Honor pauses. "
-            "Verify monitoring. No sends or changes to other conversations.")
+            "Verify monitoring unless declined. No sends or changes to other conversations.")
 
 
 def monitor(args, root):
