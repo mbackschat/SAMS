@@ -1,7 +1,11 @@
 [
   {
-    "commit": "b6b8dfd0554c33245b3c5852037f287e76a0b993",
-    "sha256": "4b29edfee5741609e79f26fe0826f6ef35faa70178c9895dbeb972fb2c4e735f"
+    "commit": "f21745a66d16a4dcce301d16cbf829cb51b46089",
+    "sha256": "9590497edfafffcafabefaa64ce2767b2ca629ee9cdae4f32f4eac8ab871a89c"
+  },
+  {
+    "commit": "2dc41d21a3cba2ccc917d6a10f1e551643fa3c27",
+    "sha256": "a54e29c3de100c8b319fb9b11e159109707e7b75c399cf307796776e246a02dd"
   },
   {
     "commit": "4b51cfba0f63501e41c08856cbf31a065fe4bc54",
@@ -103,5 +107,33 @@
     "commit": "75393c09b72bdafb53e34b2d16a850d1cc91e1de",
     "sha256": "3ffa8fd07336178aec218cb9c338c2e2bc71ec839340e4acaf402aee5dc65084",
     "tag": "v1.11.1"
+  },
+  {
+    "commit": "3e0b61d5dc8b3f019a9d4c9757401ee946e3de6a",
+    "sha256": "23ca21569fa5dec03187bfd2f6f8bc8b094b7ba49b5e59d5cda6f0c5a0df0ab4"
+  },
+  {
+    "commit": "9c379417933e4c19c8ec57322c9446adfd5e93f2",
+    "sha256": "692f99b929e587b964f012a8cc13e8ef5b22ff19741a280424c614518e280453"
+  },
+  {
+    "commit": "e23d82cf5c0a2ce3cd3fb501135ce04a893ec26f",
+    "sha256": "8b2dd5a470c040b23a60208443bb9786923cffba4c5467c88982663d5719d84c"
+  },
+  {
+    "commit": "b0ee1a18a72f37c95dd60c3ba5e00485a46c0d1f",
+    "sha256": "da5061b8205ba6f46cd1f825cf1a2e08cd556c02a1fd69b82afc4f3b1bda9cec"
+  },
+  {
+    "commit": "a53e955ff6e8db358b59e7cff6f3662bdfe917a1",
+    "sha256": "cf0c372c6d298c33fd1e62e359d4999bb536037f21f21230a3d2c11f1b136681"
+  },
+  {
+    "commit": "ef5d0a36cc23872bbbabf97f1b7d25f242dcdb47",
+    "sha256": "25a5c3b77422532a2427786bd356168564e351b61758888f039ed78f4861c568"
+  },
+  {
+    "commit": "4347fae178d16088cbfb6ca68aa8fc064fa4ec14",
+    "sha256": "56c6b3e8190bc670327ff93ab97bf476650ab8b5a8202b23ea35c40c7065e1d7"
   }
 ]
