@@ -245,11 +245,12 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertIn("WATCH\t", result)
         self.assertIn("--claude\n", result)
         self.assertIn("WAIT\t", result)
-        self.assertIn("--claude-wait", result)
+        self.assertIn("--claude-wait-auto", result)
         self.assertIn("WAIT exit 0", result)
         self.assertIn("check --self reviewer --describe --read", result)
         self.assertIn("VERIFY\t", result)
         self.assertNotIn("MONITORING\t", result)
+        self.assertLessEqual(len(result.encode()), 1024)
 
     def test_one_call_without_git_installs_only_the_verified_runtime_and_prints_invites(self):
         (self.market / "tests").mkdir()

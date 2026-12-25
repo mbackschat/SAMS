@@ -53,12 +53,12 @@ Built-in preflight/mkdir, literal paths.
 
 `python3 -ISB <skill>/scripts/setup.py join FOLDER SELF PEER... --exchange TOKEN --ref REVISION --monitor MODE`
 
-Options: `--history`, `--remote URL`, `--owncloud /cloud/Team/Review --share Team/Review` (`--onedrive`).
+`--history`, `--remote URL`, `--owncloud /cloud/Team/Review --share Team/Review` (`--onedrive`).
 
 Monitor until session end unless declined.
 
 - Codex: tty=true, keep running. Require MONITORING owner=match. Report queueOnlyReason.
-- Claude: separate Background Bash WATCH/WAIT then VERIFY. WAIT exit 0? Honor pauses, TAKE, immediately restart WAIT/VERIFY.
+- Claude: separate Background Bash WATCH/WAIT then VERIFY. Continuous? Keep both. Verified one-shot INBOX_CHANGED? TAKE, restart WAIT/VERIFY.
 - Pi/OpenCode adapters: shared folders only.
 
 Never report ready without verified monitoring. Relay invitations individually. --download only with permission.

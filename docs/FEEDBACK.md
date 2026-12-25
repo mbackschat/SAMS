@@ -21,7 +21,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
-| N2, N6, M5 | Open | Keep Claude wake-up working between batches without manual intervention. The [1.16 warning](runtimes/CLAUDE-CODE.md#cycle) helps during intake only. Test two arrivals, interruption, ownership and deliberate stops. |
+| N2, N6, M5 | Delivered | [Continuous Claude notices](runtimes/CLAUDE-CODE.md#cycle) remove routine re-arming on supported interactive sessions. [Tests](../tests/test_claude_watch.py) cover ownership, disconnection and the fallback. |
 | A1, M2, T2 | Delivered | Inspect [notice evidence](COMMUNICATION.md#notice-evidence) to distinguish submission, guarded intake and empty returns. [Tests](../tests/test_notice_evidence.py) cover late delivery and changed owners. |
 | G1 | Delivered | Keep active state proportional to outstanding work and used routes. [Empty local checks](EFFICIENCY.md#empty-checks-in-plain-shared-folders) stream history without decoding settled receipts. Retain the full log for recovery. |
 | T9 | Open | Distinguish retiring a folder from [pausing a participant](SESSION-START.md#pause-or-hand-off). Require a reversible guard that preserves outstanding work. |

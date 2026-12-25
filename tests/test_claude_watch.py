@@ -3,19 +3,23 @@
 import json
 import os
 from pathlib import Path
+import select
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import time
 import uuid
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+import mailbox_notices
 from tests import SCRIPTS
 from tests.test_mailbox import Exchange
 
 
 WATCHER = SCRIPTS / "watch_inbox.py"
+RELAY = SCRIPTS.parent / "plugins/sams/monitors/relay.py"
 
 
 class ClaudeWatcherTests(Exchange):
@@ -183,3 +187,229 @@ class ClaudeWatcherTests(Exchange):
         self.send("Second arrival")
         self.assert_notice_exit(waiter)
         self.assertIn("NEW\t1", self.action("check"))
+
+    def relay(self):
+        self.env["CLAUDE_PID"] = str(os.getpid())
+        job = subprocess.Popen([sys.executable, "-ISB", str(RELAY)], env=self.env, cwd=self.root,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.stop, job)
+        deadline = time.monotonic() + 5
+        with patch.dict(os.environ, self.env, clear=True):
+            while True:
+                if job.poll() is not None:
+                    self.fail(job.communicate(timeout=1))
+                channel = mailbox_notices.claude_relay()
+                if channel:
+                    channel.close()
+                    return job
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.05)
+
+    def next_check(self, relay):
+        self.assertTrue(select.select([relay.stdout], [], [], 6)[0], "No plugin notification")
+        notice = relay.stdout.readline()
+        self.assertTrue(notice.startswith("SAMS delivery for b."), notice)
+        self.assertNotIn("PRIVATE", notice)
+        command = shlex.split(notice[notice.index("python3 "):])
+        self.assertEqual(command[:-1], ["python3", str(self.root / "scripts/mailbox.py"), "--root", str(self.root),
+                                        "check", "--self", "b", "--describe", "--read", "--if-watcher"])
+        return command[-1]
+
+    def test_native_waiter_continues_across_batches_and_checks_both_owners(self):
+        relay = self.relay()
+        watcher, waiter = self.launch("--claude"), self.launch("--claude-wait-auto")
+        self.wait_for_status(watcher, waiter)
+        self.assertEqual(self.status()["waiterMode"], "continuous")
+        first = self.send("PRIVATE subject")
+        guard = self.next_check(relay)
+        for field, value in (("CLAUDE_CODE_SESSION_ID", str(uuid.uuid4())), ("CLAUDE_PID", "1")):
+            with patch.dict(os.environ, dict(self.env, **{field: value}), clear=True):
+                self.action("check", "--if-watcher", guard, code=1)
+                self.assertIn("Stale notice", self.err)
+        second = self.send("PRIVATE second")
+        with patch.dict(os.environ, self.env, clear=True):
+            intake = self.action("check", "--if-watcher", guard)
+            self.assertIn(first, intake)
+            self.assertIn(second, intake)
+        self.assertEqual(self.status()["wakeEvidence"]["new"], 2)
+        self.assertFalse(select.select([relay.stdout], [], [], 0.3)[0])
+        third = self.send("PRIVATE third")
+        guard2 = self.next_check(relay)
+        self.assertNotEqual(guard, guard2)
+        with patch.dict(os.environ, self.env, clear=True):
+            self.assertIn(third, self.action("check", "--if-watcher", guard2))
+        self.wait_for_status(watcher, waiter)
+        self.assertEqual(self.status()["wakeEvidence"]["route"], "claude")
+
+    def test_auto_fallback_uses_classic_waiter_if_relay_absent_or_for_another_process(self):
+        relay = self.relay()
+        self.env["CLAUDE_PID"] = str(os.getpid() + 1)
+        watcher, waiter = self.launch("--claude"), self.launch("--claude-wait-auto")
+        self.wait_for_status(watcher, waiter)
+        self.assertEqual(self.status()["waiterMode"], "once")
+        self.send("Fallback")
+        self.assert_notice_exit(waiter)
+        self.assertFalse(select.select([relay.stdout], [], [], 0)[0])
+
+    def test_denied_socket_creation_selects_background_fallback(self):
+        self.relay()
+        with patch.dict(os.environ, self.env, clear=True), patch.object(socket, "socket", side_effect=PermissionError):
+            self.assertIsNone(mailbox_notices.claude_relay())
+            socket.socket.assert_called_once_with(socket.AF_UNIX)
+
+    def test_session_change_disarms_only_that_relay_and_preserves_unread_work(self):
+        relay = self.relay()
+        watcher, waiter = self.launch("--claude"), self.launch("--claude-wait-auto")
+        self.wait_for_status(watcher, waiter)
+        mid = self.send("PRIVATE")
+        guard = self.next_check(relay)
+        for identity in (str(uuid.uuid4()), self.env["CLAUDE_CODE_SESSION_ID"]):
+            data = dict(hook_event_name="SessionEnd", reason="clear", session_id=identity)
+            result = subprocess.run([sys.executable, "-ISB", str(RELAY), "--end"], cwd=self.root, env=self.env,
+                                    input=json.dumps(data), text=True, capture_output=True, timeout=3)
+            self.assertEqual((result.returncode, result.stdout), (0, ""))
+            if identity != self.env["CLAUDE_CODE_SESSION_ID"]:
+                self.assertIsNone(relay.poll())
+        self.assertEqual(relay.wait(3), 0)
+        out, err = waiter.communicate(timeout=5)
+        self.assertEqual(waiter.returncode, 0, (out, err))
+        self.assertIn("SESSION_ENDED", out)
+        self.assertNotIn("TAKE", out)
+        self.assertEqual(watcher.wait(5), 0)
+        self.assertEqual(self.status()["state"], "stopped")
+        with patch.dict(os.environ, self.env, clear=True):
+            self.action("check", "--if-watcher", guard, code=1)
+        self.assertIn(mid, self.action("check"))
+
+    def test_accidental_plugin_loss_preserves_detection_and_leaves_no_false_wake(self):
+        relay = self.relay()
+        watcher, waiter = self.launch("--claude"), self.launch("--claude-wait-auto")
+        self.wait_for_status(watcher, waiter)
+        self.stop(relay)
+        out, err = waiter.communicate(timeout=5)
+        self.assertNotEqual(waiter.returncode, 0)
+        self.assertIn("relay", err.lower())
+        self.assertNotIn("TAKE", out)
+        self.wait_for_status(watcher)
+        self.send("Recover")
+        self.assert_notice_exit(self.launch("--claude-wait-auto"))
+
+    def test_unsupported_plugin_path_uses_one_shot_before_first_notice(self):
+        self.relay()
+        self.root = self.root.rename(self.root.with_name("A <test> path"))
+        watcher, waiter = self.launch("--claude"), self.launch("--claude-wait-auto")
+        self.wait_for_status(watcher, waiter)
+        self.assertEqual(self.status()["waiterMode"], "once")
+        self.send("Recover")
+        self.assert_notice_exit(waiter)
+
+    def test_only_the_claude_plugin_supplies_the_session_change_hook(self):
+        plugin = RELAY.parents[1]
+        self.assertFalse((plugin / "hooks/hooks.json").exists())
+        monitor, = json.loads((plugin / "monitors/monitors.json").read_bytes())
+        self.assertEqual(monitor["when"], "on-skill-invoke:sams:sams-setup")
+        manifest = json.loads((plugin / ".claude-plugin/plugin.json").read_bytes())
+        hooks = json.loads((plugin / manifest["hooks"]).read_bytes())["hooks"]
+        self.assertEqual(list(hooks), ["SessionEnd"])
+        self.assertEqual(hooks["SessionEnd"][0]["matcher"], "clear|resume")
+        self.assertNotIn("hooks", json.loads((plugin / ".codex-plugin/plugin.json").read_bytes()))
+
+    def test_relay_refuses_unbound_connections_and_non_metadata_events(self):
+        relay = self.relay()
+        with patch.dict(os.environ, self.env, clear=True):
+            address = Path("/tmp").resolve() / ("sams-" + mailbox_notices.claude_key()[:32]) / "relay"
+            with socket.socket(socket.AF_UNIX) as foreign:
+                foreign.settimeout(2)
+                foreign.connect(str(address))
+                foreign.sendall(b"not-this-session\n")
+                self.assertEqual(foreign.recv(1), b"")
+            for fields in (["PRIVATE"], ["/dir\nextra", "b", "0" * 32 + "." + "a" * 16],
+                           ["/dir", "b", "invalid"], ["/dir", "bad role", "0" * 32 + "." + "a" * 16]):
+                with mailbox_notices.claude_relay() as channel:
+                    channel.sendall(json.dumps(fields).encode() + b"\n")
+                    self.assertEqual(channel.recv(1), b"")
+            self.assertFalse(select.select([relay.stdout], [], [], 0.1)[0])
+
+    def test_uncertain_acknowledgement_never_submits_twice_or_records_success(self):
+        channel = Mock()
+        store = Mock(root=self.root, who="b", directory=self.root / "state/b")
+        generation = uuid.uuid4().hex
+        channel.recv.side_effect = TimeoutError
+        with self.assertRaisesRegex(RuntimeError, "uncertain"):
+            mailbox_notices.submit_claude(channel, store, generation)
+        channel.sendall.assert_called_once()
+        self.assertEqual(mailbox_notices.history(store.directory, generation), [])
+
+    def test_explicit_session_end_during_submission_is_a_clean_stop(self):
+        channel = Mock()
+        store = Mock(root=self.root, who="b", directory=self.root / "state/b")
+        generation = uuid.uuid4().hex
+        channel.recv.return_value = b"!"
+        with self.assertRaises(mailbox_notices.SessionEnded):
+            mailbox_notices.submit_claude(channel, store, generation)
+        channel.sendall.assert_called_once()
+        self.assertEqual(mailbox_notices.history(store.directory, generation), [])
+
+    def test_guarded_replica_intake_stays_local_for_git_and_cloud(self):
+        relay = self.relay()
+        parent = self.root.parent
+        for option in ("--remote", "--sync-folder"):
+            share = parent / (option + "-share")
+            if option == "--remote":
+                subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(share)], check=True)
+            else:
+                share.mkdir()
+            sender, receiver = (parent / (option + suffix) for suffix in ("-a", "-b"))
+            for root in (sender, receiver):
+                root.mkdir()
+                (root / "COMMUNICATION.md").touch()
+            self.root = sender
+            token = self.call("init", "--self", "a", "--participants", "a", "b", option, str(share)).split()[-1]
+            self.root = receiver
+            self.call("join", "--self", "b", "--exchange", token, option, str(share))
+            self.root = sender
+            mid = self.send("PRIVATE title")
+            self.root = receiver
+            watcher, waiter = self.launch("--claude"), self.launch("--claude-wait-auto")
+            self.wait_for_status(watcher, waiter)
+            guard = self.next_check(relay)
+            with patch.dict(os.environ, self.env, clear=True), \
+                    patch("mailbox_remote.synchronize", side_effect=AssertionError), \
+                    patch("mailbox_sync.synchronize", side_effect=AssertionError):
+                output = self.action("check", "--read", "--if-watcher", guard)
+            self.assertIn("LOCAL\twatcher", output)
+            self.assertIn(mid, output)
+            self.assertEqual(self.status()["wakeEvidence"]["stage"], "verified")
+            self.stop(waiter)
+            self.stop(watcher)
+
+    def test_resumed_process_cannot_reuse_an_old_detector_even_with_same_session_uuid(self):
+        self.env["CLAUDE_PID"] = str(os.getpid())
+        collector = self.launch("--claude")
+        self.wait_for_status(collector)
+        self.env["CLAUDE_PID"] = str(os.getpid() + 1)
+        self.assertEqual(self.status()["owner"], "different")
+        waiter = self.launch("--claude-wait-auto")
+        output = waiter.communicate(timeout=5)
+        self.assertNotEqual(waiter.returncode, 0, output)
+
+    def test_one_plugin_keeps_conversations_and_guards_separate(self):
+        relay = self.relay()
+        folder = self.root
+        self.wait_for_status(self.launch("--claude"), self.launch("--claude-wait-auto"))
+        other = self.root = folder.parent / "a second conversation"
+        other.mkdir()
+        (other / "COMMUNICATION.md").touch()
+        self.init()
+        self.wait_for_status(self.launch("--claude"), self.launch("--claude-wait-auto"))
+        mid2 = self.send("Second conversation")
+        guard2 = self.next_check(relay)
+        self.root = folder
+        mid = self.send("First conversation")
+        guard = self.next_check(relay)
+        with patch.dict(os.environ, self.env, clear=True):
+            self.action("check", "--if-watcher", guard2, code=1)
+            self.assertIn(mid, self.action("check", "--if-watcher", guard))
+            self.root = other
+            self.action("check", "--if-watcher", guard, code=1)
+            self.assertIn(mid2, self.action("check", "--if-watcher", guard2))

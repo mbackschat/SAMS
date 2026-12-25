@@ -230,8 +230,8 @@ class SyncTests(unittest.TestCase):
         self.mirror("alice", "bob")
         self.assertIn("NEW\t2", self.action("bob", "check"))
         _, store = watch_inbox.resume_monitors(self.base / "bob", "bob")
-        wake = watch_inbox.CodexNotices(store)
         with patch.object(watch_inbox, "stream_notice") as submit:
+            wake = watch_inbox.BatchedNotices(store, submit)
             for _ in range(2):
                 self.send()
                 self.mirror("alice", "bob")

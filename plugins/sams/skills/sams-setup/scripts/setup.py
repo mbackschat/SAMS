@@ -220,16 +220,17 @@ def monitor(args, root):
         import codex_watch
         if hasattr(codex_watch, "session"):
             return codex_watch.session(root, args.self_id, scripts, args.monitor == "queue")
-    watch = [str(scripts / "watch_inbox.py"), "--root", str(root), "--recipient", args.self_id, "--after-state"]
-    mailbox = ["python3", str(scripts / "mailbox.py"), "--root", str(root)]
+    watch = [str(scripts / "watch_inbox.py"), "--recipient", args.self_id, "--after-state"]
+    mailbox = ["python3", str(scripts / "mailbox.py")]
     verify = [*mailbox, "status", "--self", args.self_id, "--watcher"]
     if args.monitor == "claude":
         import watch_inbox
         watcher = Path(watch[0]).read_bytes()
         if os.environ.get("CLAUDE_CODE_SESSION_ID") and b"--claude-wait" in watcher:
             print("WATCH", shlex.join(["python3", *watch, "--claude"]), sep="\t")
-            print("WAIT", shlex.join(["python3", *watch, "--claude-wait"]), sep="\t")
-            print("WAIT exit 0 only: honor pauses, run TAKE below, immediately relaunch WAIT and VERIFY. Skip task logs.")
+            waiter = "--claude-wait-auto" if b"--claude-wait-auto" in watcher else "--claude-wait"
+            print("WAIT", shlex.join(["python3", *watch, waiter]), sep="\t")
+            print("One-shot WAIT exit 0 with INBOX_CHANGED only: honor pauses, TAKE, restart WAIT and VERIFY.")
             if hasattr(watch_inbox, "claude_intake"):
                 intake = watch_inbox.claude_intake(root, args.self_id)
             else:

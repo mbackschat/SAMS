@@ -214,10 +214,10 @@ def execute(args, source, *, binding=None):
             # A parked watcher keeps the same generation. The writer lock
             # excludes replacement while an already accepted notice is taken.
             require(watcher["state"] in ("running", "maintenance"), "Stale notice. Verify monitoring before intake")
-            if token:
-                require(watcher["mode"] in ("codex", "claude") and watcher["owner"] == "match",
-                        "Stale notice. Verify the owning session before intake")
-            if remote or synced:
+            if watcher["mode"] == "claude":
+                require(token and watcher["owner"] == "match" and watcher.get("waiterMode") == "continuous",
+                        "Stale notice. Verify the owning Claude session before intake")
+            elif token or remote or synced:
                 require(watcher["mode"] == "codex" and watcher["owner"] == "match",
                         "Stale notice. Verify the owning Codex thread before intake")
         if args.command == "check":

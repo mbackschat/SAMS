@@ -3,8 +3,12 @@
 from datetime import datetime, timezone
 import json
 import os
+from pathlib import Path
 import re
+import socket
+import stat
 import sys
+import uuid
 
 from mailbox_store import atomic, digest, encode, require, safe
 
@@ -96,3 +100,71 @@ def history(directory, generation):
             event.update(checkedAt=match["at"], new=match["new"], stage="verified" if match["new"] else "empty")
         results.append(event)
     return results
+
+
+def claude_key():
+    """Derive a per-process session address and proof as in plugins/sams/monitors/relay.py."""
+    try:
+        session = str(uuid.UUID(os.environ["CLAUDE_CODE_SESSION_ID"]))
+        pid = int(os.environ["CLAUDE_PID"])
+        if pid > 0:
+            return digest(f"sams-claude-v1:{session}:{pid}".encode())
+    except (ValueError, KeyError):
+        pass
+    return None
+
+
+def claude_process():
+    key = claude_key()
+    return key[:32] if key else None
+
+
+def claude_relay():
+    """Try the plugin before taking responsibility for any notice."""
+    key = claude_key()
+    if not key:
+        return None
+    channel = None
+    try:
+        endpoint = Path("/tmp").resolve() / ("sams-" + key[:32]) / "relay"
+        parent = endpoint.parent.lstat()
+        if (stat.S_ISDIR(parent.st_mode) and parent.st_uid == os.geteuid()
+                and stat.S_IMODE(parent.st_mode) == 0o700 and stat.S_ISSOCK(endpoint.lstat().st_mode)):
+            channel = socket.socket(socket.AF_UNIX)
+            channel.settimeout(2)
+            channel.connect(str(endpoint))
+            channel.sendall(key[32:].encode() + b"\n")
+            if channel.recv(1) == b"+":
+                return channel
+    except OSError:
+        pass
+    if channel:
+        channel.close()
+    return None
+
+
+def relay_path(store):
+    root = str(store.root)
+    return (root.isprintable() and "<" not in root and ">" not in root
+            and len(encode([root, store.who, "0" * 49])) <= 4096)
+
+
+class SessionEnded(Exception):
+    """The authenticated relay explicitly acknowledged a switch of sessions."""
+
+
+def submit_claude(channel, store, generation):
+    guard = new_guard(store.directory, generation)
+    data = encode([str(store.root), store.who, guard])
+    require(len(data) <= 4096, "Path too long for plugin notice. Use --claude-wait.")
+    try:
+        channel.sendall(data)
+        response = channel.recv(1)
+        if response == b"!":
+            raise SessionEnded
+        if response == b"+":
+            remember(store.directory, guard, route="claude")
+            return
+    except OSError:
+        pass
+    raise RuntimeError("Claude relay outcome uncertain. Check intake before restarting WAIT.")

@@ -1,0 +1,8 @@
+[
+  {
+    "name": "sams-notices",
+    "description": "Relay SAMS arrival notices for this Claude session",
+    "command": "python3 -ISB \"${CLAUDE_PLUGIN_ROOT}/monitors/relay.py\"",
+    "when": "on-skill-invoke:sams:sams-setup"
+  }
+]

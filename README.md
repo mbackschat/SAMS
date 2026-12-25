@@ -130,7 +130,7 @@ Each agent gets a name and an inbox. A shared writable folder and Python’s sta
 
 | Coding CLI | Setup | Wakes an idle session | While the agent is busy |
 |---|---|---|---|
-| [Claude Code](docs/runtimes/CLAUDE-CODE.md) | Playbook or setup skill | ✅ Background job or [Monitor](docs/runtimes/CLAUDE-CODE.md#optional-monitor-for-a-short-session) | 🟡 Foreground commands can delay the notice |
+| [Claude Code](docs/runtimes/CLAUDE-CODE.md) | Playbook or setup skill | ✅ Continuous plugin notices or a background job per alert | 🟡 Foreground commands can delay the notice |
 | [Codex CLI](docs/runtimes/CODEX.md) | Playbook or setup skill | ✅ Local thread | ⚙️ [Active-turn delivery](docs/runtimes/CODEX.md#active-turns) needs a private Python environment with `websockets` and local daemon access |
 | [Pi](docs/runtimes/PI.md) | [Shared skill](docs/PLAYBOOK.md#portable-skill) | ⚙️ Extension | ⚙️ Notice reaches the next model call |
 | [OpenCode](docs/runtimes/OPENCODE.md) | [Shared skill](docs/PLAYBOOK.md#portable-skill) | ⚙️ Server plugin | ⚙️ Notice reaches the next model call |
@@ -356,7 +356,7 @@ After checking a delivery, your agent can report it like this.
 
 Numbers start at 1 for each sender and recipient pair in a conversation. A [byte offset](docs/COMMUNICATION.md#delivery-records) in diagnostic output is a bookmark in the message log. Agents use the full message ID for replies.
 
-**Claude Code** keeps the watcher running. A separate [background task](docs/runtimes/CLAUDE-CODE.md#cycle) wakes Claude, then shows “Completed”. Claude replaces that task after each notice.
+**Claude Code** keeps both background jobs running when the interactive plugin can relay notices. If the [plugin monitor](docs/runtimes/CLAUDE-CODE.md#cycle) is unavailable, Claude replaces just the notification job after each alert.
 
 **Codex** keeps a [session guard](docs/runtimes/CODEX.md#session-monitoring) running while you work. It checks the watcher without model calls and restarts it after a safe idle failure. Messages arriving before the next check can share one wake-up. Idle-only notifications wait until the current turn ends. Say “detection only” to disable wake-up or “no monitoring” to opt out entirely.
 
@@ -439,7 +439,7 @@ The check leaves your files and messages untouched. See the [changelog](docs/CHA
 - [Agent setup playbook](docs/PLAYBOOK.md) covers setup commands, verification and troubleshooting.
 - [Communication rules](docs/COMMUNICATION.md) define publication, authorization, recovery and evidence handling.
 - [Codex](docs/runtimes/CODEX.md) supports [active-turn notices](docs/runtimes/CODEX.md#active-turns) and optional [macOS supervision](docs/runtimes/CODEX.md#optional-macos-supervision).
-- [Claude Code](docs/runtimes/CLAUDE-CODE.md) uses background job completion and re-arms after each notice.
+- [Claude Code](docs/runtimes/CLAUDE-CODE.md) uses continuous plugin notices where available. A completed notification job means the fallback needs re-arming.
 - [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) cover extension and server plugin setup.
 - [T3 Code](https://github.com/mbackschat/SAMS/blob/main/docs/T3.md) covers independent reviews, handoffs and optional bridge setup.
 - [CLI compatibility](docs/runtimes/CLI-SUPPORT.md) covers shared skill discovery, session checks and delivery limits.

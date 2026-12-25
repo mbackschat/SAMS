@@ -52,9 +52,15 @@ class RemotePolling:
         info = self.receipts.lstat()
         return info.st_ino, info.st_size, info.st_mtime_ns
 
-    def wait(self, *, received, offline):
+    def wait(self, *, received, offline, interrupt=None):
+        def wait_or_interrupt(seconds):
+            if interrupt:
+                return bool(select.select([interrupt], [], [], seconds)[0])
+            sleep(seconds)
+            return False
+
         if offline:
-            sleep(self.idle_interval)
+            wait_or_interrupt(self.idle_interval)
             return
         now = monotonic()
         if received:
@@ -68,7 +74,8 @@ class RemotePolling:
             delay = self.idle_interval
         deadline = now + delay
         while now < deadline:
-            sleep(min(self.active_interval, deadline - now))
+            if wait_or_interrupt(min(self.active_interval, deadline - now)):
+                return
             now = monotonic()
             signature = self.receipt_signature()
             if signature != self.signature:
@@ -225,11 +232,12 @@ def resume_monitors(root, recipient):
     return monitors, store
 
 
-class CodexNotices:
+class BatchedNotices:
     """Let one accepted wake cover all streams read by the next check."""
 
-    def __init__(self, store):
+    def __init__(self, store, deliver):
         self.store = store
+        self.deliver = deliver
         self.announced = {}
         self.later = {}
         self.deadline = 0
@@ -240,11 +248,11 @@ class CodexNotices:
             if not changes:
                 return
             if covered(self.store, self.announced):
-                stream_notice(changes)
+                self.deliver(changes)
                 self.announced = changes
                 return
             # Start the deadline with the first additional arrival. A busy sender
-            # must never postpone a follow-up indefinitely if Codex misses a wake.
+            # must never postpone a follow-up indefinitely if a runtime misses a wake.
             self.deadline = monotonic() + 30
             self.later = changes
             return
@@ -256,7 +264,7 @@ class CodexNotices:
         if covered(self.store, self.later):
             self.announced = {}
         else:
-            stream_notice(self.later)
+            self.deliver(self.later)
             self.announced = self.later
         self.later = {}
 
@@ -404,7 +412,11 @@ def register_watcher(store, args):
         require(record["session"] and record["session"] == session_key(store, mode),
                 "Could not verify Codex watcher owner")
     if args.claude:
+        from mailbox_notices import claude_process
+        record["claudeProcess"] = claude_process()
         args.generation = record["generation"] = os.urandom(16).hex()
+        if store.cfg["storage"] in ("remote", "sync"):
+            record["replica"] = replica_key(store)
     elif args.notice_json:
         record["generation"] = args.generation
         if args.session_wake:
@@ -430,7 +442,14 @@ def register_watcher(store, args):
         record["queueOnlyReason"] = args.queue_only_reason
     if args.runtime == "codex" and not args.session_wake:
         record["supervised"] = True
-    with locked_record(store.directory / "watcher.json", record):
+    with ExitStack() as jobs:
+        if args.claude and record["claudeProcess"]:
+            from mailbox_notices import claude_relay
+            args.claude_events = claude_relay()
+            if args.claude_events:
+                jobs.enter_context(args.claude_events)
+                record["sessionEnd"] = True
+        jobs.enter_context(locked_record(store.directory / "watcher.json", record))
         yield
 
 
@@ -564,9 +583,13 @@ def watcher_status(store, *, generation=None, notices=None):
     if record.get("sessionGuard"):
         result["sessionGuard"] = record["sessionGuard"]
     if mode == "claude":
+        from mailbox_notices import claude_process
+        if owner == "match" and record.get("claudeProcess") and record["claudeProcess"] != claude_process():
+            result["owner"] = "different"
         waiter = live_record(store.directory / "claude-waiter.json")
         if waiter and waiter["generation"] == record["generation"] and waiter["session"] == record["session"]:
             result["waiterPid"] = waiter["pid"]
+            result["waiterMode"] = "continuous" if waiter.get("continuous") else "once"
         else:
             result["wake"] = "detection-only"
     if notices is not None and record.get("generation") and mode in ("codex", "claude"):
@@ -581,12 +604,12 @@ def watcher_status(store, *, generation=None, notices=None):
 
 def claude_intake(root, recipient):
     """Keep the cached setup command and the waiter's recovery command identical."""
-    return shlex.join(["python3", str(root / "scripts/mailbox.py"), "--root", str(root),
-                       "check", "--self", recipient, "--describe", "--read"])
+    return shlex.join(["python3", str(root / "scripts/mailbox.py"), "check", "--self", recipient, "--describe", "--read"])
 
 
 def claude_wait(root, args):
-    """Exit on a verified outstanding batch while the session watcher continues scanning."""
+    """Keep the plugin informed, or exit once for runtimes using background task completion."""
+    from mailbox_notices import SessionEnded, claude_process, claude_relay, relay_path, submit_claude
     from mailbox_store import Store, configuration, covered, lock, read, require
     store = Store(root, args.recipient, configuration(root))
     if store.cfg["storage"] in ("remote", "sync"):
@@ -599,6 +622,7 @@ def claude_wait(root, args):
         record = live_record(watcher)
         if record:
             require(record["mode"] == "claude" and record["session"] == owner
+                    and (not record.get("claudeProcess") or record["claudeProcess"] == claude_process())
                     and record["exchange"] == store.exchange_id and record["recipient"] == store.who,
                     "Expected the current Claude session's watcher")
             if notice.exists() and json.loads(read(notice))["generation"] == record["generation"]:
@@ -609,13 +633,32 @@ def claude_wait(root, args):
     require(folder.resolve() == folder, "Unexpected waiter lock link")
     folder.mkdir(exist_ok=True)
     waiter = dict(session=owner, generation=record["generation"], pid=os.getpid())
-    with lock(folder), locked_record(store.directory / "claude-waiter.json", waiter):
+    with lock(folder), ExitStack() as tasks:
+        # Older detectors can survive an upgrade. Their waiters must retain
+        # the previous route until a new detector binds the process and replica.
+        channel = claude_relay() if args.claude_wait_auto and record.get("sessionEnd") and relay_path(store) else None
+        if channel:
+            tasks.enter_context(channel)
+            waiter["continuous"] = True
+
+            def deliver(counts):
+                if not covered(store, counts):
+                    require(live_record(watcher) == record, "Claude watcher stopped or changed")
+                    submit_claude(channel, store, record["generation"])
+
+            wake = BatchedNotices(store, deliver)
+        tasks.enter_context(locked_record(store.directory / "claude-waiter.json", waiter))
         previous = None
         while owner_alive(args.owner_pid):
             with local_events([notice, watcher]) as events:
-                require(live_record(watcher) == record, "Claude watcher stopped or changed")
+                active = live_record(watcher) == record
+                if channel and select.select([channel], [], [], 0)[0]:
+                    require(channel.recv(1) == b"!", "Claude relay stopped. Verify session ownership before resuming.")
+                    raise SessionEnded
+                require(active, "Claude watcher stopped or changed")
                 info = notice.stat()
                 signature = info.st_ino, info.st_mtime_ns
+                counts = {}
                 if signature != previous:
                     batch = json.loads(read(notice))
                     require(batch["generation"] == record["generation"], "Stale Claude notice")
@@ -623,7 +666,7 @@ def claude_wait(root, args):
                     store.refresh()
                     require(isinstance(counts, dict) and all(sender in store.peers and type(n) is int and n > 0
                                                             for sender, n in counts.items()), "Invalid Claude notice")
-                    if not covered(store, counts):
+                    if not channel and not covered(store, counts):
                         require(live_record(watcher) == record, "Claude watcher stopped or changed")
                         print("INBOX_CHANGED", root / "inboxes" / store.who, sep="\t")
                         print("TAKE", claude_intake(root, store.who), sep="\t")
@@ -631,6 +674,8 @@ def claude_wait(root, args):
                                                    "--recipient", store.who, "--after-state", "--claude-wait"]), sep="\t")
                         return 0
                     previous = signature
+                if channel:
+                    wake(counts)
                 wait_for_change(events, 2)
     return 3
 
@@ -659,10 +704,12 @@ def main(argv=None, *, binding=None):
     delivery.add_argument("--notice-json", action="store_true", help="Stream notices to a local runtime bridge over stdio")
     delivery.add_argument("--claude", action="store_true", help="Keep scanning across Claude task exits")
     delivery.add_argument("--claude-wait", action="store_true", help="Wake Claude once for the persistent watcher's next batch")
+    delivery.add_argument("--claude-wait-auto", action="store_true", help="Use the session plugin monitor or fall back to a single wake")
     parser.add_argument("--runtime", choices=[*SHARED_ADAPTERS, "codex"])
     parser.add_argument("--session-wake", help=argparse.SUPPRESS)
-    parser.set_defaults(generation=None, queue_only_reason=None, instance=None)
+    parser.set_defaults(generation=None, queue_only_reason=None, instance=None, claude_events=None)
     args = parser.parse_args(argv)
+    args.claude_wait = args.claude_wait or args.claude_wait_auto
     if args.claude or args.claude_wait:
         if (not os.environ.get("CLAUDE_CODE_SESSION_ID") or not args.after_state or args.until_notice
                 or args.once or binding or args.interval or args.announce_start):
@@ -719,7 +766,12 @@ def main(argv=None, *, binding=None):
     root = args.root.resolve()
     try:
         if args.claude_wait:
-            return claude_wait(root, args)
+            from mailbox_notices import SessionEnded
+            try:
+                return claude_wait(root, args)
+            except SessionEnded:
+                print("SESSION_ENDED\tNo intake. Honor handoff.")
+                return 0
         with watcher_lock(root, args, binding):
             if args.codex_active:
                 hook = [python, "-I", "-B", hook, "--active"]
@@ -752,7 +804,7 @@ def watch(root, args, hook, binding=None):
                     hook.extend(["--if-watcher", args.generation])
             if args.notice_json:
                 require(args.session_wake or store.cfg["storage"] not in ("remote", "sync"), "Notice streams require local storage")
-                hook = CodexNotices(store) if args.runtime == "codex" else stream_notice
+                hook = BatchedNotices(store, stream_notice) if args.runtime == "codex" else stream_notice
                 ready = dict(event="ready")
                 if not args.once:
                     ready["generation"] = args.generation
@@ -789,6 +841,14 @@ def watch(root, args, hook, binding=None):
             hook = signal_batch
             first_scan = True
         while args.once or owner_alive(args.owner_pid):
+            if args.claude_events and select.select([args.claude_events], [], [], 0)[0]:
+                try:
+                    if args.claude_events.recv(1) == b"!":
+                        print("SESSION_ENDED\tNo intake. Honor handoff.")
+                        return 0
+                except OSError:
+                    pass
+                args.claude_events = None
             delivered = None
             if store:
                 if args.instance:
@@ -851,7 +911,7 @@ def watch(root, args, hook, binding=None):
                 if args.notice_json:
                     print('{"event":"heartbeat"}', flush=True)
                 if remote_polling:
-                    remote_polling.wait(received=delivered is not None, offline=quiet)
+                    remote_polling.wait(received=delivered is not None, offline=quiet, interrupt=args.claude_events)
                 else:
                     wait_for_change(events, interval)
     except KeyboardInterrupt:

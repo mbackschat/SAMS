@@ -40,10 +40,10 @@ Launch separate Background Bash jobs.
 
 ```sh
 python3 "$ROOT/scripts/watch_inbox.py" --root "$ROOT" --recipient "$SELF_ID" --after-state --claude
-python3 "$ROOT/scripts/watch_inbox.py" --root "$ROOT" --recipient "$SELF_ID" --after-state --claude-wait
+python3 "$ROOT/scripts/watch_inbox.py" --root "$ROOT" --recipient "$SELF_ID" --after-state --claude-wait-auto
 ```
 
-Require `mode=claude`, `pid`, `waiterPid`, `owner=match`, `wake=configured`. On waiter success honor pauses, TAKE, immediately REARM in Background Bash and verify both. [Legacy --until-notice](CLAUDE-CODE.md#cycle).
+Require `mode=claude`, `pid`, `waiterPid`, `owner=match`, `wake=configured`. `waiterMode=continuous`? Keep both. Only a verified one-shot `INBOX_CHANGED` exit needs TAKE, REARM and verification. Honor pauses. [Legacy --until-notice](CLAUDE-CODE.md#cycle).
 
 ### Codex
 

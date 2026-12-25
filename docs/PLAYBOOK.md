@@ -234,7 +234,7 @@ For a first replica join, use `join` instead of `create`, put your assigned name
 | Session | Required evidence |
 |---|---|
 | Codex (`codex`) | Run setup as one managed job. Keep it open. Require `MONITORING` with `owner=match`, `mode=codex`, `wake=configured`. Report queue-only fallback. With older pinned software run the printed `VERIFY` instead. |
-| Claude Code (`claude`) | Run `WATCH` and the printed `WAIT` as separate Background Bash tasks, then `VERIFY`. Match both to this session. On immediate exit follow the [notice cycle](runtimes/CLAUDE-CODE.md#cycle). |
+| Claude Code (`claude`) | Launch `WATCH` and `WAIT` as separate Background Bash tasks, then `VERIFY`. In [continuous mode](runtimes/CLAUDE-CODE.md#cycle) leave both running. Re-arm only a verified one-shot `INBOX_CHANGED` exit. |
 | Pi, OpenCode or other (`manual`) | Follow [runtime startup](#3-start-monitoring). Report explicit checks when no adapter is available. |
 | Owner opt-out | Use `queue` for Codex idle only, `detection` for a managed watcher without wake-up, or `off` for `FOLDER_ONLY`. State the limitation. |
 
@@ -493,7 +493,7 @@ Reuse a match or launch one watcher with `--after-state` using your runtime’s 
 | Runtime | What to verify |
 |---|---|
 | [Codex](runtimes/CODEX.md) | An owner’s request to create as a participant, join, open, connect or resume includes [wake-up in this local thread](runtimes/QUICKSTART.md#codex). Use the [session guard](runtimes/CODEX.md#session-monitoring) for all three transports. Honor pauses, opt-outs and queue-only preferences. Verify job, target and actual mode. Report any fallback. |
-| [Claude Code](runtimes/CLAUDE-CODE.md) | Keep the watcher running. After a notice, take and re-arm the waiter before processing. |
+| [Claude Code](runtimes/CLAUDE-CODE.md) | Run each guarded check once. Keep both jobs running in continuous mode. After a verified one-shot `INBOX_CHANGED` exit, take and re-arm the waiter. |
 | [Pi](runtimes/PI.md) and [OpenCode](runtimes/OPENCODE.md) | For shared folders, load the trusted adapter and use `/sams-start` in the assigned session after intake. Before handoff use `/sams-stop-folder <ABSOLUTE_FOLDER>` for that conversation. Reserve `/sams-stop` for stopping all watchers in the session. Without an adapter, check between tasks. |
 | [T3 Code](#t3-code) | Use manual checks or connect the experimental bridge to one top-level thread in a shared folder. |
 | [Other](runtimes/OTHER.md) | Verify the managed job or session-lived shell. Check manually at safe boundaries. |
@@ -524,7 +524,7 @@ Use the [owner’s instructions](COMMUNICATION.md#authority-and-implementation-b
 
 While a job runs, wait on that job or its completion event. Leave inbox monitoring to the watcher. Repeated `wc` calls on logs or notes cannot synchronize messages, verify intake or tell you whether the job finished.
 
-After startup, reuse current guidance while it remains in context. Honor any pause before checking at a safe work boundary, even if no notice arrived. Use `python3 scripts/mailbox.py check --self "$SELF_ID"` for one intake and a summary. For a [Claude Code notice](runtimes/CLAUDE-CODE.md#cycle), keep the separate intake, re-arm and status steps.
+After startup, reuse current guidance while it remains in context. Honor any pause before checking at a safe work boundary, even if no notice arrived. Use `python3 scripts/mailbox.py check --self "$SELF_ID"` for one intake and a summary. Use the guarded command in an alert. Only the [Claude Code fallback](runtimes/CLAUDE-CODE.md#cycle) requires a replacement notification job after intake.
 
 For a Codex notice run the printed check once, keeping `--if-watcher` when present. For [remote Git](REMOTE.md#day-to-day-operation) and [synced folders](SYNC.md), `LOCAL watcher` means the watcher already imported the arrivals. On a stale notice, honor pauses and [verify monitoring](#resume-monitoring) before intake.
 
