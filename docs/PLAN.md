@@ -20,7 +20,9 @@ For one module, run `nice -n 10 python3 -B -m unittest tests.test_mailbox`. See 
 | Real Pi, OpenCode and other runtimes outside the local allowlist | GitHub-hosted runners only. Adding a local exception requires the owner's express approval. |
 | Personal OneDrive or ownCloud accounts | Separately authorized [two-machine test](SYNC.md#verify-both-directions) with dedicated folders and synthetic data. |
 
-The [hosted runtime checks](../.github/workflows/runtime-checks.yml) run Pi and OpenCode on relevant pushes and version tags. Run them manually from **Actions → Hosted runtime checks → Run workflow** on a reviewed branch before release. Verify both jobs passed for the exact revision. Each job verifies the download, runs one CLI as a non-root user in an offline container with no host mounts, and fails on skipped or missing tests. The [runtime guard](../tests/hosted_runtime.py) prevents accidental local launches. Isolation comes from the workflow and container.
+The [hosted runtime checks](../.github/workflows/runtime-checks.yml) run full Python discovery in four groups and exercise Pi, OpenCode and T3 separately on relevant pushes and version tags. To repeat a check, choose **Actions → Hosted runtime checks → Run workflow** on a reviewed branch. Verify every job for the exact revision. Each runtime job verifies its download and runs one CLI as a non-root user in an offline container without host mounts. The [runtime guard](../tests/hosted_runtime.py) prevents accidental local launches. The workflow and container provide isolation.
+
+The [T3 exercise](../tests/t3/live.py) uses a real server with a deterministic ACP agent and a local proxy. Check two idle deliveries, queueing while busy, recovery after a stop, a quiet control thread and an unanswered pending approval. This leaves real model providers and third-party proxies for separate acceptance.
 
 ## Maintenance release tasks
 

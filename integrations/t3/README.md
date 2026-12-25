@@ -2,7 +2,7 @@
 
 Use this optional bridge when an agent in T3 needs messages from an independent SAMS participant. T3 can already [coordinate its own threads](https://t3.codes/docs/subagents). You can also use [manual checks](../../docs/runtimes/OTHER.md).
 
-See [review, integration and handoff scenarios](../../docs/T3.md). Run real T3 maintenance tests only in the [GitHub-hosted trial](../../.github/workflows/t3-trial.yml).
+See [review, integration and handoff scenarios](../../docs/T3.md). Run real T3 maintenance tests only in the [hosted runtime checks](../../.github/workflows/runtime-checks.yml).
 
 ## Connect one thread
 

@@ -2,27 +2,25 @@ name: Hosted runtime checks
 on:
   workflow_dispatch:
   push:
-    branches: [main, verify/runtime-policy, verify/t3-bridge]
+    branches: [main, verify/t3-bridge]
     tags: ['v*']
     paths:
       - '.github/workflows/runtime-checks.yml'
       - 'integrations/**'
       - 'plugins/sams/**'
       - 'scripts/**'
-      - 'tests/hosted*'
-      - 'tests/test_runtime_policy.py'
-      - 'tests/test_pi.py'
-      - 'tests/test_opencode.py'
-      - 'tests/adapter_upgrade.py'
+      - 'tests/**'
+      - 'README.md'
+      - 'docs/**'
 permissions: {}
 jobs:
   delivery:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        runtime: [pi, opencode]
+        runtime: [pi, opencode, t3, suite-0, suite-1, suite-2, suite-3]
     env:
       SAMS_HOSTED_RUNTIME: ${{ matrix.runtime }}
     steps:
@@ -34,7 +32,13 @@ jobs:
           git checkout -q --detach "$GITHUB_SHA"
       - name: Verify the Linux runtime
         run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
           case "$SAMS_HOSTED_RUNTIME" in
+            suite-*) ;;
+            t3)
+              curl -fsSL --retry 2 -o runtime.tgz https://github.com/pingdotgg/t3code/releases/download/v0.1.17/t3-0.1.17-linux-x64.tar.gz
+              echo 'bf4f5fb427ccc44d980f67884252febc8f34f5902ac07734c1cac2b2b33f332e  runtime.tgz' | sha256sum -c
+              ;;
             pi)
               curl -fsSL --retry 2 -o runtime.tgz https://github.com/earendil-works/pi/releases/download/v1.10.0/pi-linux-x64.tar.gz
               echo '9d3ab63c88f9974b74526b206592f50b2ef6e5858a5016d174a0234b28a6bd82  runtime.tgz' | sha256sum -c
@@ -47,8 +51,12 @@ jobs:
           esac
       - name: Test in a disposable container with loopback only
         run: |
-          test "$RUNNER_ENVIRONMENT" = github-hosted
-          docker build --network none -q -f tests/hosted.Dockerfile -t sams-runtime .
+          case "$SAMS_HOSTED_RUNTIME" in
+            suite-*) target=suite ;;
+            t3) target=t3 ;;
+            *) target=cli ;;
+          esac
+          docker build --network none -q --target "$target" -f tests/hosted.Dockerfile -t sams-runtime .
           docker run --rm --init --network none --read-only --tmpfs /tmp:exec,size=1g,mode=1777 \
             --cap-drop ALL --security-opt=no-new-privileges --pids-limit 256 --memory 3g \
             -e RUNNER_ENVIRONMENT -e SAMS_HOSTED_RUNTIME sams-runtime

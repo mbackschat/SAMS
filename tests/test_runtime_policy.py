@@ -41,11 +41,13 @@ class RuntimePolicy(TestCase):
     def test_workflow_isolates_real_agents(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/runtime-checks.yml").read_text()
-        for option in ("permissions: {}", "runs-on: ubuntu-", "--network none", "--read-only",
+        for option in ("t3)", "pi)", "opencode)", "tags: ['v*']", "branches: [main", "permissions: {}", "runs-on: ubuntu-", "--network none", "--read-only",
                        "--cap-drop ALL", "--security-opt=no-new-privileges", "sha256sum -c", "sha512sum -c"):
             self.assertIn(option, workflow)
         for option in ("self-hosted", "--privileged", "--mount", "--volume", " -v ", "secrets.", "pull_request_target"):
             self.assertNotIn(option, workflow)
+        for shard in range(4):
+            self.assertIn(f"suite-{shard}", workflow)
         for guide in ("PI", "OPENCODE"):
             self.assertNotIn("SAMS_TEST_", (root / "docs/runtimes" / (guide + ".md")).read_text())
 
