@@ -84,7 +84,10 @@ class OperationTests(unittest.TestCase):
         self.assertIn("MARKED\t" + greeting, result)
         reply = result.split("\t")[1]
         self.assertIn(reply, run("check", "green"))
-        self.assertIn("MARKED\t" + reply, run("mark", "green", ID=reply))
+        self.assertIn("MARKED\t" + reply, run("mark", "green", ID=reply, RESULT="Greeting received"))
+        receipts = (self.root / "state/green/receipts.jsonl").read_bytes().splitlines()
+        completed, = [item for item in map(json.loads, receipts) if item["id"] == reply]
+        self.assertEqual(completed["ref"], "Greeting received")
 
     def test_quickstart_handles_one_time_intake_and_recovers_prior_work(self):
         source = Path(__file__).resolve().parents[1]
