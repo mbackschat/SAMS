@@ -408,6 +408,8 @@ python3 scripts/mailbox.py --help
 python3 scripts/watch_inbox.py --help
 ```
 
+The setup helper uses `python3 -ISB`. Those flags also work with the `mailbox.py` entry point from SAMS 1.19 onward. Use plain `python3` for older conversations.
+
 ## 2. Create or join
 
 Set `SELF_ID` to your assigned name. For `init` and `join`, set `PARTICIPANTS` to a Bash or zsh array so each name reaches the command as a separate argument. Joiners use the complete list from the owner-pasted invitation. Passing `--participants` makes SAMS check that list before claiming the name. Older invitations without this option still work.

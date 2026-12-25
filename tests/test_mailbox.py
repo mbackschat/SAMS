@@ -48,6 +48,18 @@ class Exchange(unittest.TestCase):
 
 
 class SetupTests(Exchange):
+    def test_setup_python_flags_also_work_for_the_first_send_and_intake(self):
+        command = [sys.executable, "-ISB", str(SCRIPTS / "mailbox.py"), "--root", str(self.root)]
+        sent = subprocess.run([*command, "send", "--self", "a", "--to", "b", "--subject", "Greeting"],
+                              input=b"hello", cwd=self.root.parent, capture_output=True, timeout=5)
+        self.assertEqual(sent.returncode, 0, sent.stderr)
+        self.assertTrue(sent.stdout.startswith(b"SENT\t"))
+        check = [*command, "check", "--self", "b", "--describe", "--read"]
+        first = subprocess.check_output(check, cwd=self.root.parent, timeout=5)
+        self.assertIn(b"NEW\t1", first)
+        self.assertIn(sent.stdout.split(b"\t")[1], first)
+        self.assertIn(b"NEW\t0", subprocess.check_output(check, cwd=self.root.parent, timeout=5))
+
     def test_docs_layout_resumes_legacy_folder_without_moving_exchange_data(self):
         self.action("send", "--subject", "Request", "--to", "b", who="a", body=b"request")
         self.action("take")
