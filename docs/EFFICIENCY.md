@@ -97,6 +97,12 @@ Keep the [integrity guarantees](../CLAUDE.md#invariants-to-test) in every mode. 
 
 For local Git history, checkpoint changed intake as `take` does. An idle check verifies history as `status` does without silently repairing it. Preserve `OUTGOING_UNCERTAIN`, [remote diagnostics](REMOTE.md#recover-after-interruption) and `HISTORY_PENDING` outside all display limits. A checkpoint failure never reverses successful intake.
 
+### Empty checks in plain shared folders
+
+After a local settlement, SAMS records an optional digest linking the receipt file’s checksum to the destinations with established outgoing logs. An empty `check` can verify these routes and the exact receipt and incoming log bytes in chunks of at most 64 KiB. It skips decoding historical receipts into memory. Total bytes read still grow with history, since a same-length edit anywhere in a verified prefix must stop intake.
+
+Existing folders need no migration. A missing or stale digest, recovery, an unfinished send, a new stream or an append uses the full check. Git history, remote Git and synced folders retain their existing verification paths. The [regression tests](../tests/test_efficiency.py) measure read sizes and receipt decoding separately from output and check replay, corruption and concurrent arrivals.
+
 ## Optional improvements
 
 - **Thread lookup.** `python3 scripts/mailbox.py thread --self api-server --id web-ui-20000101T090000Z-a1b2 --limit 10` shows up to ten recent entries from the caller’s locally recorded conversation, with IDs, participants, subjects and message paths. Indicate omitted entries. Never fetch, advance intake or expose another participant’s processing records.

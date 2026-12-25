@@ -220,7 +220,10 @@ def execute(args, source, *, binding=None):
             if remote or synced:
                 require(watcher["mode"] == "codex" and watcher["owner"] == "match",
                         "Stale notice. Verify the owning Codex thread before intake")
-        store.load()
+        if args.command == "check":
+            idle = store.load_for_check()
+        else:
+            store.load()
         if args.command in ("take", "check") and os.environ.get("CLAUDE_CODE_SESSION_ID"):
             monitor = watcher_status(store)
             if (monitor.get("mode") == "claude" and monitor["owner"] == "match"
@@ -242,8 +245,9 @@ def execute(args, source, *, binding=None):
         if args.command == "take":
             changed = take(store, describe=args.describe)
         elif args.command == "check":
-            changed, arrivals = check(store, pending, preview_bytes=args.read, from_watcher=(remote or synced) and guarded,
-                                      extra_bytes=extra_bytes, describe=args.describe)
+            changed, arrivals = check(store, pending, idle=idle, preview_bytes=args.read,
+                                      from_watcher=(remote or synced) and guarded, extra_bytes=extra_bytes,
+                                      describe=args.describe)
             if guarded and token:
                 from mailbox_notices import remember
                 remember(store.directory, args.if_watcher, arrivals=arrivals)

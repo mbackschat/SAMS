@@ -1,6 +1,8 @@
 """Verify bounded output without losing outstanding work."""
 
 import json
+import os
+from pathlib import Path
 from unittest.mock import patch
 
 import mailbox_entries
@@ -360,6 +362,187 @@ class PageTests(ManualExchange):
         for args in (("--limit", "0"), ("--limit", "101"), ("--after", "1"), ("--summary", "--limit", "1")):
             with self.subTest(args=args), self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
                 self.action("status", *args)
+
+
+class IdleCheckTests(ManualExchange):
+    def finish(self, mid="a-1"):
+        self.publish(mid)
+        self.action("take")
+        self.action("mark", "--id", mid, "--status", "completed")
+
+    def load_for_check(self):
+        store = mailbox_store.Store(self.root, "b", mailbox_store.configuration(self.root))
+        with mailbox_store.lock(store.directory):
+            return store.load_for_check(), store
+
+    def edit_state(self, **fields):
+        exchange = mailbox_store.configuration(self.root)["exchangeId"]
+        state = mailbox_store.load_current(self.root, "b", exchange)
+        state.update(fields)
+        self.record.write_bytes(mailbox_store.encode(mailbox_store.sealed(state, exchange, "b")))
+
+    def test_idle_check_verifies_history_once_in_chunks_without_parsing_settled_receipts(self):
+        for i in range(19):
+            self.publish(f"a-{i}", name="x" * 4096)
+        self.action("take")
+        for i in range(18):
+            self.action("mark", "--id", f"a-{i}", "--status", "completed")
+        before = contents(self.root)
+        sizes = {self.receipts: 0, self.log: 0}
+        original_open, decode = Path.open, json.loads
+
+        def watch(path, *args, **kwargs):
+            handle = original_open(path, *args, **kwargs)
+            if path in sizes:
+                original_read = handle.read
+
+                def read(size=-1):
+                    self.assertTrue(0 < size <= 65536, (path, size))
+                    data = original_read(size)
+                    sizes[path] += len(data)
+                    return data
+
+                handle.read = read
+            return handle
+
+        def parse(data, **kwargs):
+            if isinstance(data, bytes):
+                self.assertNotIn(b'"direction":', data)
+            return decode(data, **kwargs)
+
+        with patch.object(Path, "open", watch), patch.object(json, "loads", parse):
+            out = self.action("check", "--read", "--describe")
+        self.assertEqual(out, "NEW\t0\n" + self.action("status", "--summary"))
+        self.assertIn("PENDING\t1", out)
+        for path, size in sizes.items():
+            self.assertGreater(size, 65536)
+            self.assertEqual(size, path.stat().st_size)
+        self.assertEqual(before, contents(self.root))
+
+    def test_idle_check_refuses_same_size_edits_and_truncation_even_with_old_timestamps(self):
+        self.finish()
+        self.assertTrue(self.load_for_check()[0])
+        before = self.record.read_bytes()
+        for path, error in ((self.receipts, "Damaged receipts"), (self.log, "prefix changed")):
+            data, stat = path.read_bytes(), path.stat()
+            for damaged in (data.replace(b"a-1", b"a-X"), data[:-1]):
+                path.write_bytes(damaged)
+                os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                self.assertEqual("", self.action("check", code=1))
+                self.assertIn(error, self.err)
+                self.assertEqual(self.record.read_bytes(), before)
+            path.write_bytes(data)
+        bad = self.log.read_bytes()[:-1] + b"!"
+        self.log.write_bytes(bad)
+        self.edit_state(intake=dict(through=len(bad), sha256=mailbox_store.digest(bad)))
+        self.action("check", code=1)
+        self.assertIn("prefix changed", self.err)
+
+    def test_old_writer_or_missing_summary_requires_the_original_receipt_validation(self):
+        self.finish()
+        original = self.record.read_bytes()
+        state = json.loads(original)
+        del state["receiptRoutesSha256"], state["stateSha256"]
+        exchange = mailbox_store.configuration(self.root)["exchangeId"]
+        self.record.write_bytes(mailbox_store.encode(mailbox_store.sealed(state, exchange, "b")))
+        before = contents(self.root)
+        self.assertFalse(self.load_for_check()[0])
+        self.assertEqual(contents(self.root), before)
+        for proof in (None, {}, "0" * 64):
+            self.edit_state(receiptRoutesSha256=proof)
+            idle, store = self.load_for_check()
+            self.assertFalse(idle)
+            self.assertIn(("incoming", "a-1"), store.done)
+        self.record.write_bytes(original)
+        duplicate = self.receipts.read_bytes() * 2
+        self.receipts.write_bytes(duplicate)
+        self.edit_state(receiptsSha256=mailbox_store.digest(duplicate))
+        self.action("check", code=1)
+        self.assertIn("Invalid receipt", self.err)
+
+    def test_idle_check_catches_a_racing_append_and_ignores_only_an_unfinished_tail(self):
+        self.finish()
+        unchanged = mailbox_store._unchanged
+
+        def append(path, *args):
+            if path == self.log:
+                self.publish("a-2")
+            return unchanged(path, *args)
+
+        with patch.object(mailbox_store, "_unchanged", append):
+            self.assertIn("CHANGE\tNEW\ta\ta-2", self.action("check"))
+        with self.log.open("ab") as log:
+            log.write(b"- partial")
+        self.assertIn("NEW\t0\nPENDING\t1", self.action("check"))
+        with self.log.open("ab") as log:
+            log.write(b"\n")
+        self.assertIn("CHANGE\tMALFORMED", self.action("check"))
+        self.assertIn("NEW\t0\nPENDING\t1\nBLOCKED\t1", self.action("check"))
+
+    def test_missing_inbox_and_invalid_active_record_remain_errors_after_settlement(self):
+        self.finish()
+        self.edit_state(incoming={"a-1": {"status": "completed"}})
+        self.action("check", code=1)
+        self.assertIn("Invalid disposition", self.err)
+        self.edit_state(incoming={})
+        self.log.unlink()
+        with self.assertRaisesRegex(ValueError, "Missing established file"):
+            self.load_for_check()
+
+    def test_late_member_first_arrival_and_missing_established_outbox(self):
+        self.finish()
+        self.call("add", "--participants", "reviewer")
+        self.assertTrue(self.load_for_check()[0])
+        self.action("send", "--subject", "Note", "--to", "reviewer", body=b"question")
+        self.assertTrue(self.load_for_check()[0])
+        self.action("send", "--subject", "New", "--to", "b", who="reviewer", body=b"response")
+        self.assertFalse(self.load_for_check()[0])
+        self.assertIn("NEW\t1", self.action("check"))
+        self.assertTrue(self.load_for_check()[0])
+        (self.root / "inboxes/reviewer/b/MESSAGE_LOG.md").unlink()
+        self.action("check", code=1)
+        self.assertIn("Missing established file", self.err)
+
+    def test_unused_outbound_route_cannot_block_other_peers_or_be_adopted(self):
+        self.finish()
+        self.call("add", "--participants", "reviewer")
+        route = self.root / "inboxes/reviewer/b"
+        route.parent.mkdir(exist_ok=True)
+        route.symlink_to(self.log.parent)
+        self.assertIn("NEW\t0", self.action("check"))
+        self.action("send", "--subject", "Note", "--to", "reviewer", body=b"question", code=1)
+        self.assertIn("Unexpected link", self.err)
+
+    def test_reopening_replay_and_new_conflicts_still_use_settled_evidence(self):
+        self.finish()
+        self.action("mark", "--id", "a-1", "--status", "pending")
+        self.assertTrue(self.load_for_check()[0])
+        self.publish("a-1")
+        self.assertIn("NEW\t0\nPENDING\t1", self.action("check"))
+        self.action("mark", "--id", "a-1", "--status", "completed", "--ref", "rechecked")
+        self.assertTrue(self.load_for_check()[0])
+        self.publish("a-1", payload=b"different")
+        self.assertIn("CHANGE\tBLOCKED", self.action("check", "--read"))
+
+    def test_recovery_unsent_intents_and_optional_git_keep_the_full_check(self):
+        self.finish()
+        self.publish("a-2")
+        self.action("take")
+        with patch.object(mailbox_store, "append_receipt", side_effect=OSError("interrupted")):
+            self.action("mark", "--id", "a-2", "--status", "completed", code=1)
+        idle, store = self.load_for_check()
+        self.assertFalse(idle)
+        self.assertIn(("incoming", "a-2"), store.done)
+        self.assertTrue(self.load_for_check()[0])
+        with patch("mailbox_send.append", side_effect=OSError("interrupted")):
+            self.action("send", "--to", "a", "--subject", "New", body=b"message", code=1)
+        self.assertFalse(self.load_for_check()[0])
+        self.assertIn("OUTGOING\t1", self.action("check"))
+        key, = json.loads(self.record.read_bytes())["outgoing"]
+        self.action("mark", "--id", key, "--status", "cancelled", "--ref", "stopped")
+        self.assertTrue(self.load_for_check()[0])
+        self.call("init", "--participants", "a", "b", "--storage", "git")
+        self.assertFalse(self.load_for_check()[0])
 
 
 class ReceiptTests(ManualExchange):

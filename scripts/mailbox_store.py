@@ -36,6 +36,26 @@ def read(path):
     return safe(path).read_bytes()
 
 
+def _unchanged(path, expected, through=None):
+    """Verify all bytes in bounded chunks, including the LF boundary for a consumed log."""
+    checksum = hashlib.sha256()
+    with safe(path).open("rb") as stream:
+        remaining = os.fstat(stream.fileno()).st_size if through is None else through
+        data = b""
+        while remaining:
+            data = stream.read(min(remaining, 65536))
+            if not data:
+                break
+            checksum.update(data)
+            remaining -= len(data)
+        valid = not remaining and checksum.hexdigest() == expected
+        if through is None:
+            return valid and not stream.read(1)
+        require(valid and (not through or data.endswith(b"\n")),
+                f"{path}: Consumed log prefix changed or incomplete. Reconcile before resuming.")
+        return not stream.read(1)
+
+
 def sync_directory(path):
     fd = os.open(path, os.O_RDONLY)
     try:
@@ -381,15 +401,67 @@ class Store:
                     or (self.cfg["storage"], cfg["storage"]) == ("local", "git"), "Storage changed unexpectedly")
         self.set_roster(cfg)
 
-    def load(self, *, recover=True):
+    def _load_active(self, recover):
         if self.cfg["storage"] not in ("remote", "sync") or self.cfg["ready"]:
             self.refresh()
         for path in (self.path, self.snapshot, self.receipts):
             require(safe(path).is_file(), f"Missing established file: {path}")
-        if safe(self.transaction).exists():
+        recovering = safe(self.transaction).exists()
+        if recovering:
             require(recover, f"Unfinished transaction for {self.who}. Resume that participant first.")
             self._recover(json.loads(read(self.transaction)))
         self.state = load_current(self.root, self.who, self.exchange_id)
+        self.incoming = self.state["incoming"]
+        self.outgoing = self.state["outgoing"]
+        for sender in self.boundaries(self.state):
+            path = safe(self.inbox(sender))
+            require(path.is_file(), f"Missing established file: {path}")
+        for item in self.incoming.values():
+            require(item["status"] in ("pending", "blocked"), "Invalid disposition")
+        return recovering
+
+    def load(self, *, recover=True):
+        self._load_active(recover)
+        self._load_history()
+
+    def load_for_check(self):
+        """Return True for a verified idle local summary. Otherwise load all evidence for normal intake."""
+        if not self._load_active(True) and self._verified_idle():
+            return True
+        self._load_history()
+        return False
+
+    def _receipt_routes(self, destinations):
+        # Older writers can change receipts while preserving unknown active-state fields.
+        return digest(encode([self.state["receiptsSha256"], sorted(destinations)]))
+
+    def _verified_idle(self):
+        proof = self.state.get("receiptRoutesSha256")
+        if (self.cfg["storage"] != "local" or self.outgoing or "replicas" in self.state
+                or not isinstance(proof, str)):
+            return False
+        # Rule out arrivals on any stream before reading history. Size alone never proves intake.
+        logs = []
+        for sender, path, boundary in self.streams(self.state):
+            if boundary is None:
+                if sender in self.state["intake"] or path.exists():
+                    return False
+                continue
+            through = boundary["through"]
+            if type(through) is not int or path.stat().st_size != through:
+                return False
+            logs.append((path, boundary))
+        try:
+            destinations = [peer for peer in self.peers if safe(self.outbox(peer)).is_file()]
+        except (OSError, RuntimeError, ValueError):
+            # Only the full receipts can distinguish an unused route from a damaged one.
+            return False
+        if proof != self._receipt_routes(destinations):
+            return False
+        require(_unchanged(self.receipts, self.state["receiptsSha256"]), "Damaged receipts")
+        return all(_unchanged(path, boundary["sha256"], boundary["through"]) for path, boundary in logs)
+
+    def _load_history(self):
         data = read(self.receipts)
         self.receipt_hash = hashlib.sha256(data)
         self.receipt_size = len(data)
@@ -400,8 +472,6 @@ class Store:
             key = (item.pop("direction"), item["id"])
             require(key not in self.done and key[0] in ("incoming", "outgoing"), "Invalid receipt")
             self.done[key] = item
-        self.incoming = self.state["incoming"]
-        self.outgoing = self.state["outgoing"]
         # No stream exists before the first send. Once recorded, a missing log
         # must never be treated as an invitation to start at byte zero again.
         destinations = {self.destination(item) for (direction, _), item in self.done.items()
@@ -409,18 +479,14 @@ class Store:
         destinations.update(self.destination(item) for item in self.outgoing.values())
         if self.pair_peer:
             destinations.add(self.pair_peer)
+        self._destinations = destinations
         for recipient in destinations:
             path = safe(self.outbox(recipient))
-            require(path.is_file(), f"Missing established file: {path}")
-        for sender in self.boundaries(self.state):
-            path = safe(self.inbox(sender))
             require(path.is_file(), f"Missing established file: {path}")
         # A watcher may have imported a complete stream before the first take.
         for sender, record in self.state.get("replicas", {}).items():
             if "through" in record:
                 verified_prefix(record, read(self.inbox(sender)))
-        for item in self.incoming.values():
-            require(item["status"] in ("pending", "blocked"), "Invalid disposition")
 
     def save(self):
         atomic(self.path, encode(sealed(self.state, self.exchange_id, self.who)))
@@ -443,6 +509,10 @@ class Store:
             self.receipt_hash.update(data)
             self.receipt_size += len(data)
         self.state["receiptsSha256"] = self.receipt_hash.hexdigest()
+        if self.cfg["storage"] == "local":
+            if direction == "outgoing":
+                self._destinations.add(self.destination(item))
+            self.state["receiptRoutesSha256"] = self._receipt_routes(self._destinations)
         change["state"] = sealed(self.state, self.exchange_id, self.who)
         atomic(self.transaction, encode(change))
         self._finish(change["state"], data, change.get("offset"))

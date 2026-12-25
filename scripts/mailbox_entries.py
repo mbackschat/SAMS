@@ -220,7 +220,7 @@ def message_preview(data, limit=PREVIEW_SIZES[0]):
     return "TRUNCATED" if truncated else "FULL", json.dumps(text)
 
 
-def check(store, pending, *, preview_bytes=None, from_watcher=False, extra_bytes=0, describe=False):
+def check(store, pending, *, idle=False, preview_bytes=None, from_watcher=False, extra_bytes=0, describe=False):
     preview = []
     arrivals = changes = 0
 
@@ -238,7 +238,7 @@ def check(store, pending, *, preview_bytes=None, from_watcher=False, extra_bytes
                 fields = (row[2], *fields)
             preview.append((outcome, sender, key, *fields))
 
-    changed = intake(store, record, describe=describe)
+    changed = False if idle else intake(store, record, describe=describe)
     print("NEW", arrivals, sep="\t")
     summary(store, pending)
     if from_watcher:

@@ -23,7 +23,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 |---|---|---|
 | N2, N6, M5 | Open | Keep Claude wake-up working between batches without manual intervention. The [1.16 warning](runtimes/CLAUDE-CODE.md#cycle) helps during intake only. Test two arrivals, interruption, ownership and deliberate stops. |
 | A1, M2, T2 | Delivered | Inspect [notice evidence](COMMUNICATION.md#notice-evidence) to distinguish submission, guarded intake and empty returns. [Tests](../tests/test_notice_evidence.py) cover late delivery and changed owners. |
-| G1 | Open | [Incremental receipt writes](../tests/test_efficiency.py) still leave history to verify on every check. Bound memory and decoding work without losing exact-byte checks. |
+| G1 | Delivered | Keep active state proportional to outstanding work and used routes. [Empty local checks](EFFICIENCY.md#empty-checks-in-plain-shared-folders) stream history without decoding settled receipts. Retain the full log for recovery. |
 | T9 | Open | Distinguish retiring a folder from [pausing a participant](SESSION-START.md#pause-or-hand-off). Require a reversible guard that preserves outstanding work. |
 | P8, P9, P10, P11, D6 | Verify | [Reconnection](SYNC.md#move-or-rename) shipped in 1.17. Test real two-machine moves separately from the successful original deliveries and simulated moves. |
 | A6, D4, D5, S6 | Verify | Repeat [access and delivery checks](ACCEPTANCE.md) per platform and permission mode. Earlier success cannot explain every denial or delayed wake. |
