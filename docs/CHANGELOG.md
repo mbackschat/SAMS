@@ -2,6 +2,16 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.18.0 — 2026-12-25
+
+- [T3 Code](https://github.com/mbackschat/SAMS/blob/v1.18.0/docs/T3.md) can wake one selected top-level thread through an experimental [MCP bridge](https://github.com/mbackschat/SAMS/tree/v1.18.0/integrations/t3). It requires a shared folder. Busy threads receive notices after the current turn.
+- Notices carry a guarded check command. Subjects, bodies and attachments stay in SAMS until intake. If a target is ambiguous, has a pending approval or returns an uncertain receipt, the bridge stops for reconciliation.
+- GitHub-hosted checks exercise real T3, Pi and OpenCode in isolated containers and run the Python regression suite.
+
+Existing conversations need no migration or new dependencies. To enable the bridge, [update the skill](https://github.com/mbackschat/SAMS/blob/v1.18.0/README.md#update-the-setup-skill), say **Update SAMS** once in the shared folder and follow the bridge guide from a matching source checkout.
+
+Thanks to [@kokoskiwi](https://github.com/kokoskiwi) for the bridge and tests in [#1](https://github.com/mbackschat/SAMS/pull/1).
+
 ## 1.17.1 — 2026-12-24
 
 - On macOS, SAMS can reach an authorized synced folder without asking to list every parent folder, even on Python builds that omit `O_SEARCH`.
