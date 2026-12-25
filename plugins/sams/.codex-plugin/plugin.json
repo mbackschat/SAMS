@@ -1,6 +1,6 @@
 {
   "name": "sams",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "author": { "name": "Martin Backschat" },
   "description": "Set up SAMS conversations with custom names or Review, Collaboration and Integration role templates. Get an invitation to paste for each teammate.",
   "homepage": "https://github.com/mbackschat/SAMS",

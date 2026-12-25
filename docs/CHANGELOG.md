@@ -2,6 +2,16 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.19.0 — 2026-12-25
+
+- [Claude Code](https://github.com/mbackschat/SAMS/blob/v1.19.0/docs/runtimes/CLAUDE-CODE.md#cycle) keeps both background jobs running across alerts when the interactive plugin relay is available. Startup verifies both jobs together. The one-shot fallback remains available.
+- [Notice history](https://github.com/mbackschat/SAMS/blob/v1.19.0/docs/COMMUNICATION.md#notice-evidence) distinguishes submission, verified intake, an empty check and a blocked delivery for managed Codex and continuous Claude sessions. Older Codex notices also require the original thread.
+- [Empty checks in plain shared folders](https://github.com/mbackschat/SAMS/blob/v1.19.0/docs/EFFICIENCY.md#empty-checks-in-plain-shared-folders) verify settled history in bounded chunks without decoding every receipt.
+- [Close and reopen a SAMS folder](https://github.com/mbackschat/SAMS/blob/v1.19.0/docs/PLAYBOOK.md#close-or-reopen-a-folder) without losing unread messages, queues or pauses. Closure affects everyone using a shared folder and only the selected local copy for remote Git, OneDrive or ownCloud.
+- Monitored setup prints shorter invitations. SAMS refuses to rebind a synced folder during a send so the sender receives the original message ID.
+
+[Update the setup skill](https://github.com/mbackschat/SAMS/blob/v1.19.0/README.md#update-the-setup-skill) on each machine, then say **Update SAMS** once per shared folder or in each local replica. Existing monitoring jobs keep their delivery mode until their next normal launch. No exchange migration or new dependency is required.
+
 ## 1.18.0 — 2026-12-25
 
 - [T3 Code](https://github.com/mbackschat/SAMS/blob/v1.18.0/docs/T3.md) can wake one selected top-level thread through an experimental [MCP bridge](https://github.com/mbackschat/SAMS/tree/v1.18.0/integrations/t3). It requires a shared folder. Busy threads receive notices after the current turn.
