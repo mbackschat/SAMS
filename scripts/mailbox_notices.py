@@ -14,6 +14,7 @@ from mailbox_store import atomic, digest, encode, require, safe
 
 
 LIMIT = 4
+MAX_SEQUENCE = 0xffffffff
 ROUTES = ("queue", "active", "claude")
 UNAVAILABLE = (OSError, ValueError, RuntimeError, TypeError, KeyError, RecursionError)
 
@@ -24,7 +25,7 @@ def new_guard(directory, generation):
         rows = _read(directory / "notice-sent.json", generation)
     except UNAVAILABLE:
         rows = []
-    number = rows[0]["number"] % 0xffffffff + 1 if rows else 1
+    number = rows[0]["number"] % MAX_SEQUENCE + 1 if rows else 1
     return generation + f".{number:08x}" + os.urandom(4).hex()
 
 
@@ -52,7 +53,7 @@ def _read(path, generation):
     require(isinstance(rows, list) and len(rows) <= limit, "Unexpected notice history")
     for row in rows:
         require(isinstance(row, dict) and re.fullmatch(r"[a-f0-9]{12}", row["id"])
-                and type(row["number"]) is int and 0 < row["number"] < 2**32
+                and type(row["number"]) is int and 0 < row["number"] <= MAX_SEQUENCE
                 and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", row["at"]),
                 "Unexpected notice record")
         if path.name == "notice-sent.json":
@@ -76,8 +77,13 @@ def remember(directory, guard, *, route=None, arrivals=None, blocked=0):
             return
         now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         event = dict(route=route) if route else dict(new=arrivals, blocked=blocked)
-        rows.append(dict(id=key, number=int(token[:8], 16), at=now, **event))
-        rows.sort(key=lambda row: row["number"], reverse=True)
+        number = int(token[:8], 16)
+        rows.insert(0, dict(id=key, number=number, at=now, **event))
+        if not route:
+            # Submissions are serial. Checks may arrive on either side of
+            # rollover, so order the short window relative to this return.
+            origin = number - MAX_SEQUENCE // 2
+            rows.sort(key=lambda row: (row["number"] - origin) % MAX_SEQUENCE, reverse=True)
         limit = LIMIT if route else LIMIT + 1
         if len(rows) <= limit or rows[-1]["id"] != key:
             atomic(path, encode(dict(generation=generation, rows=rows[:limit])))

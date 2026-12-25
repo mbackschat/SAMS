@@ -178,3 +178,22 @@ class NoticeTests(Exchange):
             record["rows"][0]["number"] = 2**32 - 1
             sent.write_text(json.dumps(record))
             self.assertIn("NEW\t2", self.action("check", "--if-watcher", self.dispatch()))
+            self.assertEqual(self.status()["wakeEvidence"]["stage"], "verified")
+
+    def test_notice_history_remains_current_after_counter_rollover(self):
+        with self.watcher():
+            self.dispatch()
+            sent = self.folder / "notice-sent.json"
+            record = json.loads(sent.read_bytes())
+            record["rows"][0]["number"] = 2**32 - 7
+            sent.write_text(json.dumps(record))
+            for _ in range(6):
+                last = self.dispatch()
+                self.action("check", "--if-watcher", last)
+            for _ in range(6):
+                guard = self.dispatch()
+                self.action("check", "--if-watcher", guard)
+                self.action("check", "--if-watcher", last)
+                latest = self.status()["wakeEvidence"]
+                self.assertEqual(latest["id"], digest(guard.split(".")[1].encode())[:12])
+                self.assertEqual(latest["stage"], "verified")
