@@ -296,7 +296,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                 commands = dict(line.split("\t", 1) for line in jobs)
                 for label, script, flag in (("WATCH", "watch_inbox", "--claude"),
                                             ("WAIT", "watch_inbox", "--claude-wait-auto"),
-                                            ("VERIFY", "mailbox", "--watcher")):
+                                            ("VERIFY", "mailbox", "--wait")):
                     words = shlex.split(commands[label])
                     self.assertEqual(words[:2], ["python3", str(folder / "scripts" / (script + ".py"))])
                     self.assertIn("provider", words)

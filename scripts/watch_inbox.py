@@ -603,6 +603,29 @@ def watcher_status(store, *, generation=None, notices=None):
     return result
 
 
+def claude_startup_status(store):
+    """Wait for the two background jobs to register, without touching intake or their locks."""
+    from mailbox_store import require
+    require(os.environ.get("CLAUDE_CODE_SESSION_ID"), "Verify from the owning Claude session")
+    deadline = monotonic() + (30 if store.cfg["storage"] in ("remote", "sync") else 5)
+    interval = 0.05
+    while True:
+        status = watcher_status(store)
+        if status["state"] == "running":
+            if status["mode"] != "claude" or status["owner"] != "match":
+                return status, False
+            if status.get("waiterPid") and status["wake"] == "configured":
+                return status, True
+        elif status["state"] not in ("stopped", "busy"):
+            return status, False
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return status, False
+        sleep(min(remaining, interval))
+        interval = min(0.5, interval * 2)
+        store.refresh()
+
+
 def claude_intake(root, recipient):
     """Provide the intake command when the one-shot notification actually arrives."""
     return shlex.join(["python3", str(root / "scripts/mailbox.py"), "check", "--self", recipient, "--describe", "--read"])

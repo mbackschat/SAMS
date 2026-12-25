@@ -229,6 +229,7 @@ def monitor(args, root):
             waiter = "--claude-wait-auto" if b"--claude-wait-auto" in watcher else "--claude-wait"
             if waiter == "--claude-wait-auto":
                 watch.remove("--after-state")
+                verify.append("--wait")
             print("WATCH", shlex.join(["python3", *watch, "--claude"]), sep="\t")
             print("WAIT", shlex.join(["python3", *watch, waiter]), sep="\t")
             # Current waiters provide TAKE and REARM only when a one-shot

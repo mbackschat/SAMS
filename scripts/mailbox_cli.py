@@ -76,6 +76,7 @@ def arguments(argv):
                              help="include untrusted Markdown (default 1024 bytes per message, 8 KiB per check)")
         if name == "status":
             cmd.add_argument("--notices", action="store_true", help="include the last four wake-up results with --watcher")
+            cmd.add_argument("--wait", action="store_true", help="wait for both Claude jobs with --watcher and verify ownership")
             view = cmd.add_mutually_exclusive_group()
             view.add_argument("--watcher", action="store_true", help="inspect the local watcher as JSON without syncing")
             view.add_argument("--sent", nargs="?", const="", metavar="ID",
@@ -108,6 +109,8 @@ def arguments(argv):
     if args.command == "send" and not args.reply_to and (not args.to or args.subject is None):
         parser.error("A new message requires --to and --subject")
     if args.command == "status":
+        if args.wait and (not args.watcher or args.notices):
+            parser.error("Use --wait with --watcher alone for Claude startup")
         if args.notices and not args.watcher:
             parser.error("--notices requires --watcher")
         if args.limit is not None and not 1 <= args.limit <= 100:
@@ -194,7 +197,12 @@ def execute(args, source, *, binding=None):
     if args.command == "status" and (args.watcher or args.sent is not None):
         if binding:
             binding.validate(store)
-        if args.watcher:
+        if args.wait:
+            from watch_inbox import claude_startup_status
+            status_info, ready = claude_startup_status(store)
+            print(json.dumps(status_info))
+            require(ready, "Verify both Claude tasks and ownership. Honor pauses. Check WAIT for INBOX_CHANGED.")
+        elif args.watcher:
             print(json.dumps(watcher_status(store, notices=args.notices)))
         else:
             sent_status(store, args.sent)

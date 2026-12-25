@@ -23,6 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from tests import SCRIPTS
 from tests.test_mailbox import Exchange
+from tests.test_setup_command import software
 from watch_inbox import owner_alive
 
 
@@ -59,11 +60,21 @@ class Model(BaseHTTPRequestHandler):
                     tool = ("Bash", dict(command=check.group(), description="Check the announced SAMS batch"))
             notice = (last, check.group() if check else None)
         elif prior.get("name") == "Skill":
-            tool = ("Bash", dict(command=self.server.watch, description="Watch the SAMS inbox", run_in_background=True))
+            tool = ("Bash", dict(command=self.server.setup, description="Create the disposable SAMS folder"))
+        elif command == self.server.setup:
+            output = "\n".join(item["content"] for item in last if item.get("type") == "tool_result")
+            commands = {"WATCH": self.server.watch, "WAIT": self.server.wait, "VERIFY": self.server.verify}
+            if all(name + "\t" + cmd in output.splitlines() for name, cmd in commands.items()):
+                self.server.setup_bytes = len(output.encode())
+                tool = ("Bash", dict(command=self.server.watch, description="Watch the SAMS inbox", run_in_background=True))
+            else:
+                notice = ("Unexpected setup output", output)
         elif command == self.server.watch:
             tool = ("Bash", dict(command=self.server.wait, description="Relay SAMS arrivals", run_in_background=True))
         elif command == self.server.wait:
-            notice = "ready"
+            tool = ("Bash", dict(command=self.server.verify, description="Verify SAMS monitoring"))
+        elif command == self.server.verify:
+            notice = ("verified", "\n".join(item["content"] for item in last if item.get("type") == "tool_result"))
         elif command and command.startswith(self.server.check):
             notice = last
         elif "<status>failed</status>" in json.dumps(last):
@@ -118,29 +129,44 @@ def controlling_terminal():
                      "requires opt-in, installed Claude Code and macOS sandbox-exec")
 class ClaudeDelivery(Exchange):
     def setUp(self):
-        super().setUp()
-        shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
         profile = tempfile.TemporaryDirectory(dir="/private/tmp")
         self.addCleanup(profile.cleanup)
         home = Path(profile.name)
+        project = home / "project"
+        project.mkdir()
+        self.root = home / "SAMS conversation"
         cfg = home / ".claude"
         cfg.mkdir()
         (cfg / ".claude.json").write_text(json.dumps(dict(
             hasCompletedOnboarding=True, theme="dark",
-            projects={str(self.root): dict(hasTrustDialogAccepted=True, hasCompletedProjectOnboarding=True)})))
+            projects={str(project): dict(hasTrustDialogAccepted=True, hasCompletedProjectOnboarding=True)})))
+        # Serve candidate bytes from a private marketplace, including unpinned development changes.
+        market = cfg / "plugins/marketplaces/sams"
+        plugin = market / "plugins/sams"
+        shutil.copytree(PLUGIN, plugin, ignore=shutil.ignore_patterns("__pycache__"))
+        files = software.checkout(SCRIPTS.parent)
+        for name, payload in files.items():
+            path = market / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(payload)
+        setup = plugin / "skills/sams-setup/scripts/setup.py"
+        setup.with_name("software.json").write_text(json.dumps([dict(commit="a" * 40, sha256=software.digest(files))]))
         server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
         self.addCleanup(server.server_close)
         self.events = server.events = queue.Queue()
-        watch = ["python3", str(self.root / "scripts/watch_inbox.py"), "--recipient", "b", "--after-state"]
+        server.setup = shlex.join(["python3", "-ISB", str(setup), "create", str(self.root), "b", "a", "--monitor", "claude"])
+        watch = ["python3", str(self.root / "scripts/watch_inbox.py"), "--recipient", "b"]
         server.watch = shlex.join([*watch, "--claude"])
         server.wait = shlex.join([*watch, "--claude-wait-auto"])
+        server.verify = shlex.join(["python3", str(self.root / "scripts/mailbox.py"), "status", "--self", "b",
+                                    "--watcher", "--wait"])
         server.check = shlex.join(["python3", str(self.root / "scripts/mailbox.py"), "--root", str(self.root),
                                    "check", "--self", "b", "--describe", "--read", "--if-watcher"])
         (cfg / "settings.json").write_text(json.dumps(dict(
-            permissions=dict(allow=[f"Bash({server.watch})", f"Bash({server.wait})",
+            permissions=dict(allow=[f"Bash({server.setup})", f"Bash({server.watch})", f"Bash({server.wait})", f"Bash({server.verify})",
                                     f"Bash({server.check} *)", f"Skill({SKILL})"]))))
         port = self.port = server.server_port
-        self.env = dict(HOME=str(home), CLAUDE_CONFIG_DIR=str(cfg), TMPDIR=str(home), PWD=str(self.root),
+        self.env = dict(HOME=str(home), CLAUDE_CONFIG_DIR=str(cfg), TMPDIR=str(home), PWD=str(project),
                         PATH=os.defpath + ":/opt/homebrew/bin:/usr/local/bin", SHELL="/bin/bash",
                         TERM="xterm-256color", LANG="en_US.UTF-8", GIT_ALLOW_PROTOCOL="", GIT_CONFIG_GLOBAL=os.devnull,
                         GIT_CONFIG_NOSYSTEM="1", ANTHROPIC_AUTH_TOKEN="synthetic", ANTHROPIC_BASE_URL=f"http://127.0.0.1:{port}",
@@ -148,12 +174,12 @@ class ClaudeDelivery(Exchange):
         session = str(uuid.uuid4())
         # Plugin monitors only run in interactive mode. See https://code.claude.com/docs/en/plugins/components#monitors.
         self.master, slave = pty.openpty()
-        command = [SANDBOX, "-p", isolate(port), shutil.which("claude"), "--plugin-dir", str(PLUGIN),
+        command = [SANDBOX, "-p", isolate(port), shutil.which("claude"), "--plugin-dir", str(plugin),
                    "--session-id", session, "--model", "claude-sonnet-4-6", "--setting-sources", "user",
                    "--permission-mode", "default"]
         try:
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 165, 0, 0))
-            self.cli = subprocess.Popen(command, env=self.env, cwd=self.root, stdin=slave, stdout=slave,
+            self.cli = subprocess.Popen(command, env=self.env, cwd=project, stdin=slave, stdout=slave,
                                         stderr=slave, preexec_fn=controlling_terminal)
         except BaseException:
             os.close(self.master)
@@ -169,7 +195,12 @@ class ClaudeDelivery(Exchange):
         time.sleep(0.2)
         os.write(self.master, b"\r")
         self.until(lambda: not self.events.empty(), "skill and Bash")
-        self.assertEqual(self.events.get_nowait(), "ready")
+        kind, output = self.events.get_nowait()
+        self.assertEqual(kind, "verified", output)
+        self.assertLessEqual(server.setup_bytes, 1024)
+        status = json.loads(output.splitlines()[0])
+        self.assertEqual((status["state"], status.get("owner"), status.get("waiterMode")),
+                         ("running", "match", "continuous"), output)
         # This environment is only for the test's status and stale-command probes.
         # The real detector, waiter and guarded intake inherit identity from Claude.
         self.env.update(CLAUDE_CODE_SESSION_ID=session, CLAUDE_PID=str(self.cli.pid))
@@ -227,7 +258,7 @@ class ClaudeDelivery(Exchange):
         # /resume can switch to it without a session picker or user history.
         seed = subprocess.run([SANDBOX, "-p", isolate(self.port), shutil.which("claude"),
                                "--session-id", target, "--model", "claude-sonnet-4-6", "--setting-sources", "user",
-                               "-p", "Synthetic resume target"], cwd=self.root, env=env, stdin=subprocess.DEVNULL,
+                               "-p", "Synthetic resume target"], cwd=env["PWD"], env=env, stdin=subprocess.DEVNULL,
                               text=True, capture_output=True, timeout=30)
         self.assertEqual(seed.returncode, 0, seed.stderr)
         self.assertIn("READY", seed.stdout)

@@ -130,6 +130,47 @@ class ClaudeWatcherTests(Exchange):
         self.assert_notice_exit(waiter)
         self.assertIn("NEW\t1", self.action("check"))
 
+    def test_short_monitor_recipe_keeps_the_saved_boundary_when_omitting_claude(self):
+        quick = (SCRIPTS.parent / "docs/runtimes/QUICKSTART.md").read_text()
+        line = quick.split("### Claude Code")[1].split("```sh\n")[1].splitlines()[0]
+        command = shlex.split(line)
+        command.remove("--claude")
+        command = [arg.replace("$ROOT", str(self.root)).replace("$SELF_ID", "b") for arg in command]
+        command[0] = sys.executable
+        shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+        self.send("Already handled")
+        self.action("check")
+        result = subprocess.run([*command, "--once"], cwd=self.root, env=self.env, check=True,
+                                text=True, capture_output=True, timeout=5)
+        self.assertEqual(result.stdout, "")
+
+    def test_one_verification_waits_for_both_jobs_without_intake_or_restarting(self):
+        watcher = self.launch("--claude")
+        self.wait_for_status(watcher)
+        with patch.dict(os.environ, self.env, clear=True):
+            step = []
+
+            def start_waiter(interval):
+                if not step:
+                    step.append(self.launch("--claude-wait-auto"))
+                time.sleep(interval)
+
+            with patch("watch_inbox.sleep", side_effect=start_waiter):
+                status = json.loads(self.action("status", "--watcher", "--wait"))
+            self.assertEqual((status["pid"], status["waiterPid"], status["wake"]),
+                             (watcher.pid, step[0].pid, "configured"))
+            with patch.dict(os.environ, CLAUDE_CODE_SESSION_ID=str(uuid.uuid4())), \
+                    patch("watch_inbox.sleep", side_effect=AssertionError):
+                wrong = json.loads(self.action("status", "--watcher", "--wait", code=1))
+                self.assertEqual(wrong["owner"], "different")
+
+    def test_wait_times_out_and_never_claims_an_unowned_or_incomplete_watcher(self):
+        with patch.dict(os.environ, self.env, clear=True), patch("watch_inbox.monotonic", side_effect=[0, 500]):
+            status = json.loads(self.action("status", "--watcher", "--wait", code=1))
+        self.assertEqual(status["state"], "stopped")
+        self.assertNotIn("configured", self.err)
+        self.assertIn("verify", self.err.lower())
+
     def test_collector_survives_waiter_exit_and_delivers_handoff_arrival(self):
         collector = self.launch("--claude")
         self.wait_for_status(collector)
