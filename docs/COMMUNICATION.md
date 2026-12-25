@@ -287,7 +287,7 @@ In an initialized exchange, the first watcher creates a lock directory per parti
 
 Use `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher` for a local JSON snapshot without intake, recovery, Git or remote calls. `state` is `running` while the current watcher holds its record lock, `busy` when the participant lock is held without a live record, or `stopped` when free. On `busy`, check the managed job for a launch, diagnostic or older watcher. Never launch a replacement while ownership is unresolved. A normal exit removes the record. A crash can leave an unlocked file. Never signal a PID from a file or rely on it across hosts or containers.
 
-For [active Codex notices](runtimes/CODEX.md#active-turns), `activeTurn: true` records the selected mode. A running record gives the PID, `mode` (`detection`, `exit`, `codex`, `pi`, `opencode` or `hook`), `wake` (`detection-only` or `configured`) and `owner`. A hash of runtime session identifiers distinguishes `match`, `different` and `unknown` without publishing the identifiers. The match is a hint, not authentication. Verify the managed job and authorized destination before reuse. A configured delivery path needs a live idle test to claim wake-up.
+For [active Codex notices](runtimes/CODEX.md#active-turns), `activeTurn: true` records the selected mode. A running record gives the PID, `mode` (`detection`, `exit`, `codex`, `claude`, `pi`, `opencode` or `hook`), `wake` (`detection-only` or `configured`) and `owner`. A hash of runtime session identifiers distinguishes `match`, `different` and `unknown` without publishing the identifiers. Verify the managed job and authorized destination before reuse. A configured delivery path needs a live idle test to claim wake-up.
 
 Local adapters use `--after-state --notice-json --runtime`. A persistent watcher announces `ready` with a fresh generation after verifying intake. It sends a private `heartbeat` after each scan and an `arrival` with byte counts by sender for new entries. Only arrivals can trigger a model call. The adapter sends `ok` on acceptance or `waiting` to extend the 60-second timeout. A broken connection or missing confirmation stops detection without recording intake.
 
@@ -300,6 +300,20 @@ For remote Git, synced folders or three or more participants, always use `--afte
 Claude Code keeps the latest detected byte counts per sender in `state/<SELF_ID>/claude-notice.json`. A waiter must match the session and watcher generation. It checks recorded intake before announcing a batch. These local files never enter transport or history.
 
 For a persistent `--after-state` watcher, `--announce-start` prints `MONITORING` and compact JSON after the first successful scan and verification of the watcher lock. Match the live job and participant. An immediate `--until-notice` exit prints the notice instead. A startup line cannot prove continued operation or delivery.
+
+### Notice evidence
+
+For diagnosis, run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher --notices`. This is a local read. Managed Codex notices carry a unique suffix on `--if-watcher`. The usual `--watcher` view includes `wakeEvidence` for the latest recorded submission. `--notices` shows up to four submissions for this watcher, newest first.
+
+| Stage | What SAMS observed |
+|---|---|
+| `submitted` | The adapter accepted a notice. No matching check is recorded. |
+| `verified` | The owning session ran that guarded check and took at least one new message. |
+| `empty` | The first matching check found zero new messages. Earlier intake can explain this. |
+
+`route` identifies the delivery path. `submittedAt` and `checkedAt` are local observation times in UTC. Intake can finish before the adapter returns. This evidence cannot establish what triggered a check, whether a human helped or whether work finished. A missing record proves nothing. Never resend on that basis. These bounded records contain no message text and stay out of transport and Git history.
+
+### Startup order
 
 For a [fresh setup](PLAYBOOK.md#setup-with-the-skill), verify the new identity and empty recovery note. Start from the saved boundary with `--after-state` so arrivals during setup still trigger notices. For existing exchanges at startup, restart or recovery, use this order.
 

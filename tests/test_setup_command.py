@@ -26,6 +26,31 @@ spec.loader.exec_module(software)
 
 
 class SetupCommandTests(unittest.TestCase):
+    def test_release_must_include_every_current_runtime_module(self):
+        helpers = {"install_skill.py", "pin_setup.py"}
+        expected = {f"scripts/{p.name}" for p in (SOURCE / "scripts").glob("*.py") if p.name not in helpers}
+        self.assertEqual(expected, {p for p in software.FILES if p.startswith("scripts/")})
+        shutil.copytree(SKILL / "scripts", self.market / "plugins/sams/skills/sams-setup/scripts")
+        for name in software.ADDITIONS:
+            (self.market / name).unlink()
+            result = subprocess.run([sys.executable, "-ISB", "scripts/pin_setup.py", "--check"],
+                                    cwd=self.market, env=self.env, text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Incomplete current software", result.stderr)
+
+    def test_notice_module_is_pinned_without_changing_pre_119_software_digests(self):
+        relative = "scripts/mailbox_notices.py"
+        files = software.checkout(self.market)
+        self.assertIn(relative, files.keys())
+        before = software.digest(files)
+        (self.market / relative).unlink()
+        previous = software.checkout(self.market)
+        self.assertNotEqual(software.digest(previous), before)
+        self.assertNotIn(relative, previous)
+        with patch.object(software, "sources", return_value=[self.market]), patch.object(software, "HERE", self.pins.parent):
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                software.load(None, False)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

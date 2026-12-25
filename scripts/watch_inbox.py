@@ -530,7 +530,7 @@ def maintenance_point(store, args, binding):
         raise ValueError("Watcher owner exited during maintenance")
 
 
-def watcher_status(store, *, generation=None):
+def watcher_status(store, *, generation=None, notices=None):
     """Inspect only this SAMS folder's watcher, without taking messages or contacting a remote."""
     from mailbox_store import require
     record = live_record(store.directory / "watcher.json")
@@ -568,6 +568,13 @@ def watcher_status(store, *, generation=None):
             result["waiterPid"] = waiter["pid"]
         else:
             result["wake"] = "detection-only"
+    if notices is not None and record.get("generation") and mode in ("codex", "claude"):
+        from mailbox_notices import history
+        rows = history(store.directory, record["generation"])
+        if rows:
+            result["wakeEvidence"] = rows[0]
+        if notices:
+            result["notices"] = rows
     return result
 
 

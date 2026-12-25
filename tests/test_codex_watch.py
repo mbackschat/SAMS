@@ -228,9 +228,11 @@ class GuardTests(Exchange):
                                          preview_bytes=size)
                     notice = steer.call_args.args[1]
                     self.assertNotIn("privateprivate", notice)
-                    self.assertEqual(shlex.split(notice.splitlines()[-1]),
+                    check = shlex.split(notice.splitlines()[-1])
+                    self.assertRegex(check[-1], "^" + generation + r"\.[0-9a-f]{16}$")
+                    self.assertEqual(check[:-1],
                                      ["python3", str(self.root / "scripts/mailbox.py"), "--root", str(self.root),
-                                      "check", "--self", "b", "--describe", "--read", *expected, "--if-watcher", generation])
+                                      "check", "--self", "b", "--describe", "--read", *expected, "--if-watcher"])
         self.assertIn("NEW\t1", self.action("check"))
 
     def test_preview_size_rejected_before_launch_or_stop(self):

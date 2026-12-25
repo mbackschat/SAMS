@@ -11,6 +11,9 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 LIMIT = 4 * 1024 * 1024
+# Earlier pins cover the original manifest. A missing addition can only match
+# an older digest, never the trusted digest for the current release.
+ADDITIONS = ("scripts/mailbox_notices.py",)
 FILES = (
     "README.md", "LICENSE",
     *("scripts/" + name + ".py" for name in (
@@ -23,12 +26,14 @@ FILES = (
         "runtimes/CLAUDE-CODE", "runtimes/CLI-SUPPORT", "runtimes/CODEX", "runtimes/OPENCODE",
         "runtimes/OTHER", "runtimes/PI", "runtimes/QUICKSTART")),
     "docs/assets/sams-architecture.svg", "docs/assets/sams-layers.svg", "docs/assets/sams.svg",
-)
+) + ADDITIONS
 
 
 def digest(files):
     signature = hashlib.sha256()
     for name in FILES:
+        if name in ADDITIONS and name not in files:
+            continue
         signature.update(name.encode() + b"\0" + len(files[name]).to_bytes(8, "big") + files[name])
     return signature.hexdigest()
 
@@ -42,6 +47,8 @@ def checkout(root, *, moved=None):
         if moved is not None and os.path.lexists(moved / name.split("/", 1)[0]):
             base = moved
         path = base / name
+        if name in ADDITIONS and not os.path.lexists(path):
+            continue
         if not path.is_file() or path.resolve() != path or path.stat().st_size > remaining:
             raise ValueError("Incomplete software checkout")
         files[name] = path.read_bytes()
@@ -62,7 +69,10 @@ def revision(root, commit):
     stream = io.BytesIO(data)
     files = {}
     for name in FILES:
-        _, kind, size = stream.readline().split()
+        header = stream.readline()
+        if name in ADDITIONS and header == f"{commit}:{name} missing\n".encode():
+            continue
+        _, kind, size = header.split()
         if kind != b"blob" or not 0 <= int(size) <= LIMIT:
             raise ValueError("Invalid software object")
         files[name] = stream.read(int(size))
@@ -79,7 +89,9 @@ def download(commit):
         raise ValueError("Unexpected SAMS archive size")
     # Read an allowlist into memory. Archive paths and permission bits never reach disk.
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        members = {name: archive.getinfo(f"SAMS-{commit}/{name}") for name in FILES}
+        names = set(archive.namelist())
+        members = {name: archive.getinfo(f"SAMS-{commit}/{name}") for name in FILES
+                   if name not in ADDITIONS or f"SAMS-{commit}/{name}" in names}
         if sum(item.file_size for item in members.values()) > LIMIT:
             raise ValueError("Unexpected SAMS software size")
         return {name: archive.read(item) for name, item in members.items()}

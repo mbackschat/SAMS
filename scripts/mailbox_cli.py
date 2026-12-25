@@ -73,6 +73,7 @@ def arguments(argv):
             cmd.add_argument("--read", nargs="?", type=int, choices=PREVIEW_SIZES, const=PREVIEW_SIZES[0],
                              help="include untrusted Markdown (default 1024 bytes per message, 8 KiB per check)")
         if name == "status":
+            cmd.add_argument("--notices", action="store_true", help="include the last four wake-up results with --watcher")
             view = cmd.add_mutually_exclusive_group()
             view.add_argument("--watcher", action="store_true", help="inspect the local watcher as JSON without syncing")
             view.add_argument("--sent", nargs="?", const="", metavar="ID",
@@ -105,6 +106,8 @@ def arguments(argv):
     if args.command == "send" and not args.reply_to and (not args.to or args.subject is None):
         parser.error("A new message requires --to and --subject")
     if args.command == "status":
+        if args.notices and not args.watcher:
+            parser.error("--notices requires --watcher")
         if args.limit is not None and not 1 <= args.limit <= 100:
             parser.error("--limit must be between 1 and 100")
         if args.after is not None and args.limit is None:
@@ -185,7 +188,7 @@ def execute(args, source, *, binding=None):
         if binding:
             binding.validate(store)
         if args.watcher:
-            print(json.dumps(watcher_status(store)))
+            print(json.dumps(watcher_status(store, notices=args.notices)))
         else:
             sent_status(store, args.sent)
         return
@@ -205,10 +208,15 @@ def execute(args, source, *, binding=None):
         if binding:
             binding.validate(store)
         if guarded:
-            watcher = watcher_status(store, generation=args.if_watcher)
+            from mailbox_notices import split_guard
+            generation, token = split_guard(args.if_watcher)
+            watcher = watcher_status(store, generation=generation)
             # A parked watcher keeps the same generation. The writer lock
             # excludes replacement while an already accepted notice is taken.
             require(watcher["state"] in ("running", "maintenance"), "Stale notice. Verify monitoring before intake")
+            if token:
+                require(watcher["mode"] in ("codex", "claude") and watcher["owner"] == "match",
+                        "Stale notice. Verify the owning session before intake")
             if remote or synced:
                 require(watcher["mode"] == "codex" and watcher["owner"] == "match",
                         "Stale notice. Verify the owning Codex thread before intake")
@@ -234,8 +242,11 @@ def execute(args, source, *, binding=None):
         if args.command == "take":
             changed = take(store, describe=args.describe)
         elif args.command == "check":
-            changed = check(store, pending, preview_bytes=args.read, from_watcher=(remote or synced) and guarded,
-                            extra_bytes=extra_bytes, describe=args.describe)
+            changed, arrivals = check(store, pending, preview_bytes=args.read, from_watcher=(remote or synced) and guarded,
+                                      extra_bytes=extra_bytes, describe=args.describe)
+            if guarded and token:
+                from mailbox_notices import remember
+                remember(store.directory, args.if_watcher, arrivals=arrivals)
         elif args.command == "status" and args.summary:
             summary(store, pending)
         elif args.command == "status":

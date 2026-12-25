@@ -365,7 +365,7 @@ class RemoteTests(unittest.TestCase):
                 check = shlex.split(text.splitlines()[-1])[2:]
             self.assertEqual(check[:7], ["--root", str(root), "check", "--self", "bob", "--describe", "--read"])
             self.assertEqual(check[-2], "--if-watcher")
-            self.assertRegex(check[-1], "^[0-9a-f]{32}$")
+            self.assertRegex(check[-1], r"^[0-9a-f]{32}\.[0-9a-f]{16}$")
             if notices:
                 self.assertNotEqual(check[-1], notices[0][-1])
                 with redirect_stderr(io.StringIO()):

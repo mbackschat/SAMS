@@ -8,7 +8,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins/sams/skills/sams-setup/scripts"))
-from software import HERE, checkout, digest, revision
+from software import FILES, HERE, checkout, digest, revision
 
 
 def pin(ref):
@@ -37,7 +37,10 @@ def check_previous(pins):
 if __name__ == "__main__":
     if sys.argv[1:] == ["--check"]:
         pins = json.loads((HERE / "software.json").read_bytes())
-        if not pins or pins[0]["sha256"] != digest(checkout(ROOT)):
+        current = checkout(ROOT)
+        if set(current) != set(FILES):
+            raise SystemExit("Incomplete current software. Restore the missing files before pinning.")
+        if not pins or pins[0]["sha256"] != digest(current):
             raise SystemExit("Default pin differs from checkout. Refresh before distributing the skill.")
         if any(pin(item.get("tag", item["commit"])) != item for item in pins):
             raise SystemExit("Software pins differ from their trusted Git revisions.")

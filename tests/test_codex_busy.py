@@ -212,7 +212,9 @@ wire_api = "responses"
                 self.assertNotIn("PRIVATE_PAYLOAD", str(inputs))
                 self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
                 self.assertIn("NEW\t0", self.mailbox("check", "--self", "green"))
-                self.assertEqual(self.mailbox("status", "--self", "green", "--watcher"), watcher)
+                state = json.loads(self.mailbox("status", "--self", "green", "--watcher"))
+                self.assertEqual(state.pop("wakeEvidence")["stage"], "submitted")
+                self.assertEqual(state, json.loads(watcher))
             finally:
                 replacement.terminate()
                 try:
@@ -257,7 +259,10 @@ wire_api = "responses"
             self.assertIn("NEW\t0", self.mailbox("check", "--self", "green"))
             with self.assertRaises(queue.Empty):
                 self.server.requests.get(timeout=2.5)
-            self.assertEqual(watcher(), replacement)
+            actual = watcher()
+            self.assertEqual(actual.pop("wakeEvidence")["stage"], "verified")
+            replacement.pop("wakeEvidence", None)
+            self.assertEqual(actual, replacement)
         finally:
             if watcher().get("pid") == pid:
                 os.kill(pid, signal.SIGCONT)
@@ -358,11 +363,14 @@ wire_api = "responses"
                 check = shlex.split(notice.splitlines()[-1])
                 self.assertEqual(check[:4], ["python3", str(folder / "scripts/mailbox.py"), "--root", str(folder)])
                 self.assertEqual(check[4:-1], ["check", "--self", "reviewer", "--describe", "--read", "--if-watcher"])
-                self.assertRegex(check[-1], r"^[0-9a-f]{32}$")
+                self.assertRegex(check[-1], r"^[0-9a-f]{32}\.[0-9a-f]{16}$")
                 self.assertNotEqual(self.completed_turn(), self.turn)
                 self.assertIn(f"CHANGE\tNEW\tauthor\t{mid}\t", mailbox(*check[4:]))
                 self.assertIn("NEW\t0", mailbox("check", "--self", "reviewer"))
-                self.assertEqual(json.loads(mailbox("status", "--self", "reviewer", "--watcher")), status)
+                current = json.loads(mailbox("status", "--self", "reviewer", "--watcher"))
+                evidence = current.pop("wakeEvidence")
+                self.assertEqual((evidence["stage"], evidence["route"], evidence["new"]), ("verified", "queue", 1))
+                self.assertEqual(current, status)
                 with self.assertRaises(queue.Empty):
                     self.server.requests.get(timeout=2.5)
             finally:
@@ -541,8 +549,14 @@ wire_api = "responses"
                 self.assertNotEqual(self.completed_turn(), self.turn)
                 self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "after intake")
                 expect("CODEX_QUEUE_RETURNED_OK")
-                self.assertIn("SAMS delivery", str(self.server.requests.get(timeout=10)))
-                self.assertIn('Message #2 from blue with subject "after intake"', self.mailbox(*check[4:]))
+                inputs = self.server.requests.get(timeout=10)
+                current = [part["text"] for item in inputs if item.get("role") == "user"
+                           for part in item["content"] if "SAMS delivery" in part.get("text", "")]
+                followup = shlex.split(current[-1].splitlines()[-1])
+                self.assertNotEqual(check[-1], followup[-1])
+                self.assertIn('Message #2 from blue with subject "after intake"', self.mailbox(*followup[4:]))
+                status = json.loads(self.mailbox("status", "--self", "green", "--watcher", "--notices"))
+                self.assertEqual([row["new"] for row in status["notices"]], [1, 2])
                 self.assertEqual(self.rpc(5, "thread/queue/list", threadId=self.thread)["data"], [])
             finally:
                 job.terminate()
