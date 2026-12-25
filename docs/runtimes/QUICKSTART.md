@@ -8,7 +8,7 @@ Use only this page unless blocked. No scans. Use absolute `$ROOT` and assigned `
 
 1. Read `state/exchange/config.json` and `state/$SELF_ID.md`. Verify roster, path, storage and identity. Stop on a closed folder, pause, intentional stop, missing storage or uncertain ownership. Never initialize. [Named conversations](../SESSION-START.md) use the bound project.
 2. `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Match job, session, mode and target. Stop if busy or unclear. For `owner=different` check [Codex supervision](CODEX.md#optional-macos-supervision). Never kill by PID.
-3. Stop on integrity errors. One-time check? Use [Work](#work) without monitoring. Joining or resuming? Run `python3 scripts/mailbox.py take --self "$SELF_ID" --describe`, then reuse a verified job or [start one](#monitor).
+3. Stop on integrity errors. One-time check or unmonitored shared join? Run the [Work](#work) check once, then step 4. Otherwise run `python3 scripts/mailbox.py take --self "$SELF_ID" --describe`, then reuse a verified job or [start one](#monitor).
 4. Recover work with `python3 scripts/mailbox.py status --self "$SELF_ID"`. Verify jobs with `--watcher`. Report identity, blockers, delivery.
 
 ## Work

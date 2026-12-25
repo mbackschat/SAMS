@@ -91,7 +91,8 @@ class SetupSkillTests(unittest.TestCase):
     def test_routine_work_needs_no_reference_lookup(self):
         root = Path(__file__).resolve().parents[1]
         work = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text().split("## Work")[1]
-        for command in ("check --self SELF --describe --read", "reply --self SELF ID --complete",
+        for command in ("check --self SELF --describe --read", "send --self SELF --to PEER --subject SUBJECT",
+                        "reply --self SELF ID --complete",
                         "mark --self SELF --id ID --status completed"):
             self.assertIn(command, work)
         for path in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/runtimes/QUICKSTART.md"):

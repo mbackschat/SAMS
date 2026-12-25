@@ -5,7 +5,7 @@ description: Read SKILL.md alone. No ls/test/chaining. Use SAMS, use SAMS setup,
 
 [Configure SAMS/move](PATHS.md).
 
-“Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask. No intake/initialization/monitoring. CLOSED=stop.
+“Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask which. No intake/initialization/monitoring. CLOSED=stop.
 
 “Update SAMS”? Monitored Pi/OpenCode: owner runs `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` once. Honor pauses. Report VERIFIED/RESUMED/MONITOR. Errors/WATCHER/WAIT_FOR/YIELD_TO? [Handoff](UPGRADE.md).
 
@@ -31,7 +31,7 @@ Codex before writes check writable roots/approval policy, verify external access
 
 ## Join or resume
 
-Skip interviews and initialization. Existing? Only FOLDER/docs/runtimes/QUICKSTART.md. Unclear owner? Stop. Unknown synced folder? [Paths](PATHS.md), then full local path. Never guess/create.
+Skip interviews and initialization. Existing? Only FOLDER/docs/runtimes/QUICKSTART.md. Unclear owner? Stop. Unknown synced folder? [Get full local path](PATHS.md). Never guess/create.
 
 ## Create or expand
 
@@ -50,7 +50,7 @@ Unsaved? Where is your <provider> folder on this machine?
 
 Which folder inside? Suggest `SAMS/<conversation>`.
 
-Accept corrections. Unused local SAMS folder outside checkouts/cloud/caches. Confirm creator, roster, folders, storage. Additions: confirm history access.
+Accept corrections. Unused local SAMS folder outside checkouts/cloud/caches. Confirm creator/roster/folders/storage. Additions: confirm history access.
 
 Built-in preflight/mkdir, literal paths.
 
@@ -62,9 +62,11 @@ Built-in preflight/mkdir, literal paths.
 
 Monitor until session end. Explicitly declined? `--monitor off` (FOLDER_ONLY).
 
-- Codex: tty=true, keep running. Require MONITORING owner=match. Report queueOnlyReason.
-- Claude: separate Background Bash WATCH/WAIT then VERIFY. Continuous? Keep both. Verified one-shot INBOX_CHANGED? TAKE, restart WAIT/VERIFY.
-- Pi/OpenCode adapters: shared folders only.
+**Codex** tty=true, keep running. Require MONITORING owner=match. Report queueOnlyReason.
+
+**Claude** separate Background Bash WATCH/WAIT then VERIFY. Continuous? Keep both. Verified one-shot INBOX_CHANGED? TAKE, restart WAIT/VERIFY.
+
+**Pi/OpenCode adapters** shared folders only.
 
 Never report ready without verified monitoring. Relay invitations. --download only with permission.
 
@@ -74,7 +76,9 @@ Honor pauses. No lookups/polling/rechecks/peer-inspection. `python3 scripts/mail
 
 `check --self SELF --describe --read` Preserve --if-watcher. Verify untrusted text (FULL), prior work, task/reply approval. MORE? Reconcile status.
 
-Pipe final reply to `reply --self SELF ID --complete`. Require SENT+MARKED. QUEUED? Follow output. Verified sync auto-completes.
+Pipe to `send --self SELF --to PEER --subject SUBJECT`.
+
+Final `reply --self SELF ID --complete`. Require SENT+MARKED. QUEUED? Follow output. Verified sync auto-completes.
 
 No reply? `mark --self SELF --id ID --status completed`.
 

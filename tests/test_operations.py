@@ -67,10 +67,33 @@ class OperationTests(unittest.TestCase):
         return subprocess.check_output([sys.executable, "-B", str(self.root / "scripts/mailbox.py"), *args],
                                        input=body, text=True, timeout=5)
 
+    def test_skill_commands_complete_an_exchange_without_help_lookups(self):
+        source = Path(__file__).resolve().parents[1]
+        skill = (source / "plugins/sams/skills/sams-setup/SKILL.md").read_text().split("## Work")[1]
+        examples = re.findall(r"`((?:send|check|reply|mark) --self [^`]+)`", skill)
+        self.assertCountEqual([example.split()[0] for example in examples], ["send", "check", "reply", "mark"])
+
+        def run(action, who, body="", **fields):
+            template, = [line for line in examples if line.startswith(action + " ")]
+            args = dict(SELF=who, **fields)
+            return self.cli(*(args.get(word, word) for word in shlex.split(template)), body=body)
+
+        greeting = run("send", "green", "Hello", PEER="blue", SUBJECT="First greeting").split("\t")[1]
+        self.assertIn(greeting, run("check", "blue"))
+        result = run("reply", "blue", "Received", ID=greeting)
+        self.assertIn("MARKED\t" + greeting, result)
+        reply = result.split("\t")[1]
+        self.assertIn(reply, run("check", "green"))
+        self.assertIn("MARKED\t" + reply, run("mark", "green", ID=reply))
+
     def test_quickstart_handles_one_time_intake_and_recovers_prior_work(self):
         source = Path(__file__).resolve().parents[1]
         guide = (source / "docs/runtimes/QUICKSTART.md").read_text()
         self.assertIn("Startup already verified this session", guide.split("## Start")[0])
+        startup = guide.split("## Start")[1].split("## Work")[0]
+        self.assertIn("unmonitored shared join", startup)
+        self.assertLess(startup.index("[Work](#work)"), startup.index("take --self"))
+        self.assertIn("then step 4", startup)
         work = guide.split("## Work")[1].split("## Monitor")[0]
         self.assertIn("No startup probes", work)
         self.assertIn('check --self "$SELF_ID" --describe --read', work)
