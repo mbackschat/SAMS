@@ -10,6 +10,18 @@ nice -n 10 python3 -B -m unittest discover -s tests -t . -v
 
 For one module, run `nice -n 10 python3 -B -m unittest tests.test_mailbox`. See [runtime checks](#additional-coding-clis) for optional integrations and [live acceptance](ACCEPTANCE.md) for two real sessions.
 
+### Runtime trust and isolation
+
+| What runs | Where to test |
+|---|---|
+| Unreviewed contributions, including their tests or installers | Use a disposable GitHub-hosted runner with a separately reviewed harness. Keep credentials, write access and personal files out. Never run the candidate workflow blindly. |
+| Reviewed SAMS code, simulated peers and temporary storage | The ordinary local suite. A real CLI with a simulated model still counts as a real CLI. |
+| Already installed Codex CLI and Claude Code | Explicit opt-in with disposable profiles or authorized [live acceptance](ACCEPTANCE.md). Never install an agent automatically. |
+| Real Pi, OpenCode and other runtimes outside the local allowlist | GitHub-hosted runners only. Adding a local exception requires the owner's express approval. |
+| Personal OneDrive or ownCloud accounts | Separately authorized [two-machine test](SYNC.md#verify-both-directions) with dedicated folders and synthetic data. |
+
+The [hosted runtime checks](../.github/workflows/runtime-checks.yml) run Pi and OpenCode on relevant pushes and version tags. Run them manually from **Actions → Hosted runtime checks → Run workflow** on a reviewed branch before release. Verify both jobs passed for the exact revision. Each job verifies the download, runs one CLI as a non-root user in an offline container with no host mounts, and fails on skipped or missing tests. The [runtime guard](../tests/hosted_runtime.py) prevents accidental local launches. Isolation comes from the workflow and container.
+
 ## Maintenance release tasks
 
 - [x] [Upgrade a shared folder from one session](../tests/test_maintenance.py). Verify that every active watcher pauses between scans, keeps its owner and resumes automatically. Test simultaneous requests, stalled and replaced watchers, rollback, crash recovery, queued arrivals and the [transition from older watchers](../tests/test_upgrade.py).
@@ -44,7 +56,7 @@ Folder separation protects routing and bookkeeping. The same model session can s
 
 ## Additional coding CLIs
 
-The [shared installer](../scripts/install_skill.py) supports the [portable workflow](runtimes/CLI-SUPPORT.md). Keep the existing setup skill and scripts shared. Run the [live acceptance checks](ACCEPTANCE.md) with one new CLI at a time. A CLI can pass the messaging checks before it supports session reminders or automatic wake-up.
+The [shared installer](../scripts/install_skill.py) supports the [portable workflow](runtimes/CLI-SUPPORT.md). Keep the existing setup skill and scripts shared. Follow the [runtime policy](#runtime-trust-and-isolation) for each new CLI before [live acceptance](ACCEPTANCE.md). A CLI can pass the messaging checks before it supports session reminders or automatic wake-up.
 
 [Pi](../tests/test_pi.py) and [OpenCode](../tests/test_opencode.py) exercise idle and busy wake-up with loopback model simulators. [Codex tests](../tests/test_codex_busy.py) cover interruption, local daemon replacement and uncertain queue outcomes. Keep [live acceptance](ACCEPTANCE.md) separate from automated model-input checks.
 

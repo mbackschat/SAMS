@@ -1,6 +1,6 @@
 # Test SAMS with two real agents
 
-Run this check after changes to onboarding, delivery or recovery. It uses two real sessions and synthetic messages. The [automated rehearsal](../tests/test_operations.py) covers the same two threads without model calls. Neither replaces watching the agents use SAMS.
+Follow the [runtime policy](PLAN.md#runtime-trust-and-isolation) before launching agents. Run this check after changes to onboarding, delivery or recovery. It uses two real sessions and synthetic messages. The [automated rehearsal](../tests/test_operations.py) covers the same two threads without model calls. Neither replaces watching the agents use SAMS.
 
 ## Prepare
 

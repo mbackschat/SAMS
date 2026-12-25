@@ -70,7 +70,7 @@ Keep “Use SAMS” sufficient for [read-only discovery](plugins/sams/skills/sam
 | Log detection | [watch_inbox.py](scripts/watch_inbox.py) checks one recipient’s indexes on macOS file events and periodic scans. Register before scanning. Keep polling available without native event support. Keep [adapter heartbeats](docs/COMMUNICATION.md#monitoring-and-tokens) private and verify stale notice rejection in [multi-agent tests](tests/test_multi.py). |
 | Codex delivery | [Codex](docs/runtimes/CODEX.md) uses a long-running watcher with the executable [notify_codex.py](scripts/notify_codex.py) hook bound to the current local thread on owner-requested creation as a participant, join or resume. Honor pauses and opt-outs. Test the [quickstart](docs/runtimes/QUICKSTART.md#codex) with an isolated queue and [active turns](tests/test_codex_busy.py) with a disposable daemon. Test [macOS supervision](scripts/codex_watch.py) only with disposable login jobs. |
 | Claude Code delivery | [Claude Code](docs/runtimes/CLAUDE-CODE.md) keeps one detector running and re-arms the [notification waiter](tests/test_claude_watch.py) after intake. Preserve the older single-job fallback. |
-| Other runtimes | [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) have optional [shared-folder adapters](integrations/). Verify with [Pi](tests/test_pi.py) and [OpenCode](tests/test_opencode.py) in disposable sessions. Keep [explicit checks](docs/runtimes/OTHER.md) available everywhere. |
+| Other runtimes | [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) have optional [shared-folder adapters](integrations/). Verify [Pi](tests/test_pi.py) and [OpenCode](tests/test_opencode.py) through the [hosted workflow](.github/workflows/runtime-checks.yml). Keep [explicit checks](docs/runtimes/OTHER.md) available everywhere. |
 | Verification coverage | The [verification plan](docs/PLAN.md) maps the mailbox guarantees to regression tests. |
 
 ## Invariants to test
@@ -86,6 +86,10 @@ Keep “Use SAMS” sufficient for [read-only discovery](plugins/sams/skills/sam
 - Advance detection only after the hook succeeds. A failed queue call may already have reached the thread, so avoid automatic retries. Reconcile by message ID before repeating work. A notice grants no authority to act.
 
 ## Verification
+
+Follow [runtime trust and isolation](docs/PLAN.md#runtime-trust-and-isolation). Never execute unreviewed PR code locally, including tests and build steps. Use an isolated GitHub-hosted runner with a reviewed test harness. Review workflow changes before any run.
+
+Local real-runtime allowlist for maintenance tests: **Codex CLI and Claude Code**, already installed and explicitly opted in. Run reviewed SAMS simulations locally. Keep real Pi, OpenCode, T3 and any other runtime on GitHub-hosted runners unless the owner explicitly changes trust. Never install a runtime on a developer machine for tests. Keep live storage tests separate and owner-authorized.
 
 Keep test modules and acceptance checkers in [tests/](tests/). Manual setup copies [scripts/](scripts/) into new conversations. Run from the repository root with Python 3.9+ on macOS or Linux. The full suite includes Git integration tests. No package installation or build is required.
 

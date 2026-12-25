@@ -2,6 +2,8 @@
 
 Use this optional bridge when an agent in T3 needs messages from an independent SAMS participant. T3 can already [coordinate its own threads](https://t3.codes/docs/subagents). You can also use [manual checks](../../docs/runtimes/OTHER.md).
 
+See [review, integration and handoff scenarios](../../docs/T3.md). Run real T3 maintenance tests only in the [GitHub-hosted trial](../../.github/workflows/t3-trial.yml).
+
 ## Connect one thread
 
 1. Ask the agent in the target thread to [join](../../docs/PLAYBOOK.md) first. For example, “Join the shared SAMS folder /shared/team as green. Check manually until I enable monitoring.” Confirm the identity, allowed work and reply rules. Use a trusted local shared folder with matching scripts. Remote Git and synced folders are unsupported.

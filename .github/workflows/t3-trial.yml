@@ -19,7 +19,10 @@ jobs:
         run: |
           curl -fsSL --retry 2 -o t3.tar.gz https://github.com/pingdotgg/t3code/releases/download/v0.1.17/t3-0.1.17-linux-x64.tar.gz
           echo 'bf4f5fb427ccc44d980f67884252febc8f34f5902ac07734c1cac2b2b33f332e  t3.tar.gz' | sha256sum -c
-          docker build -q -f tests/t3/Dockerfile -t sams-trial .
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          docker build --network none -q -f tests/t3/Dockerfile -t sams-trial .
       - name: Run offline with no host mounts
         run: |
-          docker run --rm --init --network none --read-only --tmpfs /tmp:exec,size=1g,mode=1777 --cap-drop ALL --security-opt=no-new-privileges --pids-limit 256 --memory 3g sams-trial
+          docker run --rm --init --network none --read-only --tmpfs /tmp:exec,size=1g,mode=1777 \
+            --cap-drop ALL --security-opt=no-new-privileges --pids-limit 256 --memory 3g \
+            -e RUNNER_ENVIRONMENT -e SAMS_HOSTED_RUNTIME=t3 sams-trial

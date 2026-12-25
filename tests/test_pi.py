@@ -1,4 +1,4 @@
-"""Opt-in Pi integration test using a disposable RPC session and a local model simulator."""
+"""GitHub-hosted Pi integration test using a disposable RPC session and a local model simulator."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -16,8 +16,10 @@ import unittest
 
 if __package__:
     from . import adapter_upgrade
+    from .hosted_runtime import hosted
 else:
     import adapter_upgrade
+    from hosted_runtime import hosted
 
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -43,7 +45,7 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(b"data: [DONE]\n\n")
 
 
-@unittest.skipUnless(os.environ.get("SAMS_TEST_PI") == "1", "requires Pi CLI")
+@unittest.skipUnless(hosted("pi"), "requires isolated Pi job on GitHub Actions")
 class PiDelivery(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
