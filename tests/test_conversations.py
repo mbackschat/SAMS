@@ -240,25 +240,21 @@ class ConversationTests(ContextFixture):
                 watcher = json.loads(self.manage("run", "codex", "--name", "alpha", "status", "--watcher")
                                      .splitlines()[-1])
                 self.assertEqual(watcher["queueOnlyReason"], "missing-python")
-                if remote:
-                    self.assertEqual(check[-5:-1], ["check", "--describe", "--read", "--if-watcher"])
-                    result = subprocess.run(check, cwd=self.project, env=self.env, capture_output=True, timeout=5)
-                    self.assertEqual(result.returncode, 0, result)
-                    self.assertIn(b"LOCAL\twatcher", result.stdout)
-                    self.assertIn(b"UNTRUSTED\tFULL\t", result.stdout)
+                self.assertEqual(check[-5:-1], ["check", "--describe", "--read", "--if-watcher"])
+                result = subprocess.run(check, cwd=self.project, env=self.env, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result)
+                self.assertEqual(b"LOCAL\twatcher" in result.stdout, remote)
+                self.assertIn(b"UNTRUSTED\tFULL\t", result.stdout)
+                self.assertIn(b"# ping", result.stdout)
+                watcher = json.loads(self.manage("run", "codex", "--name", "alpha", "status", "--watcher")
+                                     .splitlines()[-1])
+                self.assertEqual(watcher["wakeEvidence"]["stage"], "verified")
             finally:
                 p.terminate()
                 p.wait(4)
         result = subprocess.run(check, cwd=self.project, env=self.env, capture_output=True, timeout=5)
-        if remote:
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn(b"Stale notice", result.stderr)
-            return
-        self.assertEqual(check[-3:], ["check", "--describe", "--read"])
-        self.assertEqual(result.returncode, 0, result)
-        self.assertIn(b"PENDING\t1", result.stdout)
-        self.assertIn(b"UNTRUSTED\tFULL\t", result.stdout)
-        self.assertIn(b"# ping", result.stdout)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"Stale notice", result.stderr)
 
     def test_suspended_remote_and_active_local_conversation_recover_separately(self):
         repo = self.root.parent / "messaging.git"

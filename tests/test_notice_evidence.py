@@ -105,3 +105,33 @@ class NoticeTests(Exchange):
             token = self.dispatch()
             self.assertIn("NEW\t2", self.action("check", "--if-watcher", token))
             self.assertNotIn("wakeEvidence", self.status())
+
+    def test_return_order_and_duplicates_cannot_displace_a_newer_result(self):
+        with self.watcher():
+            guards = [self.dispatch() for _ in range(7)]
+            self.assertIn("NEW\t7", self.action("check", "--if-watcher", guards[-1]))
+            expected = self.status()["wakeEvidence"]
+            for guard in reversed(guards):
+                self.assertIn("NEW\t0", self.action("check", "--if-watcher", guard))
+            self.assertEqual(self.status()["wakeEvidence"], expected)
+            self.action("check", "--if-watcher", guards[-1])
+            self.assertEqual(self.status()["wakeEvidence"], expected)
+
+            def early_check(guard):
+                self.assertIn("NEW\t1", self.action("check", "--if-watcher", guard))
+                for stale in guards:
+                    self.action("check", "--if-watcher", stale)
+                self.assertEqual(self.status()["wakeEvidence"], expected)
+                self.assertEqual([r["new"] for r in self.status("--notices")["notices"]], [7, 0, 0, 0])
+
+            self.dispatch(before_reply=early_check)
+            self.assertEqual([r["new"] for r in self.status("--notices")["notices"]], [1, 7, 0, 0])
+
+    def test_bad_counter_never_breaks_the_next_guarded_check(self):
+        with self.watcher():
+            self.dispatch()
+            sent = self.folder / "notice-sent.json"
+            record = json.loads(sent.read_bytes())
+            record["rows"][0]["number"] = 2**32 - 1
+            sent.write_text(json.dumps(record))
+            self.assertIn("NEW\t2", self.action("check", "--if-watcher", self.dispatch()))

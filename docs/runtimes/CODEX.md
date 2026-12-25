@@ -146,7 +146,9 @@ With `--after-state`, the adapter checks intake just before steering or queueing
 
 For uncertain submission the watcher stops without a second attempt. Queued notices can survive interruption and reach the model later. Check once after an interruption before continuing work.
 
-For delayed or repeated notices, [inspect the last four results](../COMMUNICATION.md#notice-evidence) with `status --self "$SELF_ID" --watcher --notices`. The route is `active` for steering and `queue` for idle delivery. A later `empty` check can mean an earlier command already took the batch.
+For delayed or repeated notices, [inspect the last four results](../COMMUNICATION.md#notice-evidence) with `status --self "$SELF_ID" --watcher --notices`. The route is `active` for steering and `queue` for idle delivery. The results follow submission order even if checks run out of order. An `empty` check can mean an earlier command already took the batch.
+
+Persistent watchers targeting the current local thread use guarded checks, including [named conversations](../SESSION-START.md#several-conversations-in-one-session). Single-use hooks and external targets lack this evidence. A watcher that survived an upgrade may need its next normal restart to start recording results.
 
 The [busy-turn regression](https://github.com/mbackschat/SAMS/blob/main/tests/test_codex_busy.py) exercises Codex with a local model simulator. This optional adapter depends on the experimental app server and its Unix socket layout. Recheck after Codex upgrades.
 

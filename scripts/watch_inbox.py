@@ -411,7 +411,7 @@ def register_watcher(store, args):
             record["sessionGuard"] = args.owner_pid
             if store.cfg["storage"] in ("remote", "sync"):
                 record["replica"] = replica_key(store)
-    elif mode == "codex" and not args.until_notice and store.cfg["storage"] in ("remote", "sync") and record["session"]:
+    elif mode == "codex" and args.after_state and not args.until_notice and record["session"]:
         from notify_codex import active_target
         try:
             active_target()
@@ -420,7 +420,8 @@ def register_watcher(store, args):
             pass
         else:
             args.generation = record["generation"] = os.urandom(16).hex()
-            record["replica"] = replica_key(store)
+            if store.cfg["storage"] in ("remote", "sync"):
+                record["replica"] = replica_key(store)
     if args.session_wake and args.session_wake != "active":
         record["queueOnlyReason"] = args.session_wake
     elif args.codex_active or args.runtime == "codex":

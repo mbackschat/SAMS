@@ -219,7 +219,7 @@ def main(argv=None, *, connection=None, preview_bytes=None):
             check += " " + shlex.quote(str(preview_bytes))
         if args.if_watcher:
             from mailbox_notices import new_guard
-            guard = new_guard(args.if_watcher)
+            guard = new_guard(root / "state" / inbox.name, args.if_watcher)
             check += " --if-watcher " + shlex.quote(guard)
         notice += (
             f"check once after startup. No routine lookups. Only if context lost use {guide}. "
