@@ -58,6 +58,7 @@ Keep “Use SAMS” sufficient for [read-only discovery](plugins/sams/skills/sam
 | Participant audit | [Audit](scripts/mailbox_audit.py) must stay read-only and scoped to the assigned ID. See [audit tests](tests/test_audit.py). |
 | Commands | [mailbox.py](scripts/mailbox.py) loads the [CLI](scripts/mailbox_cli.py). Keep all modules together when copying the SAMS folder. |
 | Initialization and recovery | [mailbox_store.py](scripts/mailbox_store.py) owns exchange identity, atomic replacement, receipts and recovery transactions. |
+| Closing a folder | [Closure](scripts/mailbox_closure.py) requires stopped local writers and monitors. Keep [reopening](tests/test_closure.py) offline, reversible and independent of participant pauses. |
 | Publication | [mailbox_send.py](scripts/mailbox_send.py) preserves publication identity across interruption and cancellation. |
 | Intake | [mailbox_entries.py](scripts/mailbox_entries.py) parses the log and tracks outstanding work. |
 | Routine checks | [Efficiency tests](tests/test_efficiency.py) verify bounded output and durable intake. `check --read` previews only verified message bytes and excludes attachment contents. Preserve the [startup order](docs/COMMUNICATION.md#monitoring-and-tokens) and Claude Code’s one-shot fallback. |

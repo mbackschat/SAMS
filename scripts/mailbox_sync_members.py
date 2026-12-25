@@ -256,14 +256,15 @@ def ready(cfg):
 def setup(root, args):
     require(args.who, "Sync folder setup requires --self")
     expected = getattr(args, "expected_roster", None)
+    config = safe(root / "state/exchange/config.json")
+    marker = safe(config.with_name("setup.json"))
+    existing = config if config.exists() else marker
+    cfg = parse_config(existing) if existing.exists() else None
     folder = args.sync_folder.expanduser().absolute()
     location = bind_folder(folder, getattr(args, "sync_root", None), root)
     check_folder(root, folder)
     files = inventory(folder)
-    config = safe(root / "state/exchange/config.json")
-    marker = safe(config.with_name("setup.json"))
-    if config.exists() or marker.exists():
-        cfg = parse_config(config if config.exists() else marker)
+    if cfg is not None:
         require(cfg["storage"] == "sync" and cfg["self"] == args.who and cfg["remote"] == location
                 and cfg["joining"] == (args.command == "join"), "Use the original setup command")
         if cfg["joining"]:

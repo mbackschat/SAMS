@@ -90,15 +90,20 @@ class Busy(ValueError):
     """Another local operation currently owns this directory."""
 
 
+class Closed(ValueError):
+    """This local SAMS folder has been explicitly retired."""
+
+
 @contextmanager
-def lock(directory, timeout=0):
+def lock(directory, timeout=0, *, shared=False):
     """Lock a stable directory inode so replacing a data file never releases its lock."""
     fd = os.open(directory, os.O_RDONLY)
     try:
+        mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
         deadline = time.monotonic() + timeout
         while True:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(fd, mode | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
                 if time.monotonic() >= deadline:
@@ -140,6 +145,8 @@ def parse_config(path):
 
 
 def validate_config(cfg):
+    if isinstance(cfg, dict) and "closed" in cfg:
+        raise Closed("SAMS folder is closed. Stop here. Only with owner approval use reopen --self ID.")
     ids = cfg["participants"]
     require(cfg["storage"] in ("local", "git", "remote", "sync")
             and isinstance(cfg["exchangeId"], str) and uuid.UUID(cfg["exchangeId"]).hex == cfg["exchangeId"]
@@ -404,6 +411,9 @@ class Store:
     def _load_active(self, recover):
         if self.cfg["storage"] not in ("remote", "sync") or self.cfg["ready"]:
             self.refresh()
+        return self._read_active(recover)
+
+    def _read_active(self, recover):
         for path in (self.path, self.snapshot, self.receipts):
             require(safe(path).is_file(), f"Missing established file: {path}")
         recovering = safe(self.transaction).exists()
@@ -423,6 +433,16 @@ class Store:
     def load(self, *, recover=True):
         self._load_active(recover)
         self._load_history()
+
+    def verify_stopped(self):
+        """Verify the locked configuration even when closed. Never recover writes during a transition."""
+        self._read_active(False)
+        self._load_history()
+        require(not self.outgoing, f"Resolve unfinished publication for {self.who} before closing.")
+        for sender, boundary in self.boundaries(self.state).items():
+            end = boundary["through"]
+            require(type(end) is int and end >= 0, "Invalid intake position")
+            _unchanged(self.inbox(sender), boundary["sha256"], end)
 
     def load_for_check(self):
         """Return True for a verified idle local summary. Otherwise load all evidence for normal intake."""

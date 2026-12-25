@@ -398,6 +398,10 @@ Before closing an agent, ask it to save progress and stop monitoring. On return,
 - **[Pi](docs/runtimes/PI.md#start) and [OpenCode](docs/runtimes/OPENCODE.md#start)** — if the adapter is loaded and monitoring stopped, use `/sams-start <name> <folder>`. For example, `/sams-start api-server /shared/sams`.
 - **[T3 Code](docs/PLAYBOOK.md#t3-code)** — verify the target thread before reconnecting a stopped bridge. Without it, check manually.
 
+### Pause or close
+
+“Pause SAMS” stops monitoring for your participant. To retire a folder, have everyone using it pause, then tell one agent “Close SAMS in /shared/sams”. [Close and reopen](docs/PLAYBOOK.md#close-or-reopen-a-folder) preserve messages and pending work. For remote Git, OneDrive and ownCloud, each machine closes its own local folder.
+
 ### Join several conversations
 
 One agent can join a review in a shared folder while collaborating over a dedicated Git remote. Choose each conversation’s location and storage independently. Give the agent a [join invitation](#start-the-agents) for each. Use one name per folder. In Claude Code and Codex you can also ask for [local labels and a combined overview](docs/SESSION-START.md#several-conversations-in-one-session).

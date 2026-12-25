@@ -1,5 +1,6 @@
 """Check the standalone setup skill in a disposable project and home."""
 
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -33,6 +34,19 @@ class DiscoveryTests(ContextFixture):
         self.assertIn("read-only", skill)
         self.assertIn("ask which", skill.lower())
         self.assertIn("no lookups", skill.lower())
+
+    def test_closed_folders_never_invite_resume_or_recreation(self):
+        self.bind("codex")
+        self.action("close")
+        self.assertEqual(self.discover(), "CLOSED default")
+        self.assertEqual(self.discover("other", cwd=self.root), 'CLOSED "."')
+        self.assertFalse(self.hook())
+        overview, = json.loads(self.manage("overview", "codex"))
+        self.assertEqual(overview["state"], "closed")
+        self.manage("run", "codex", "--name", "default", "check", code=1)
+        self.action("reopen")
+        self.assertEqual(self.discover(), "REGISTERED default")
+        self.assertIn(str(self.root), self.hook())
 
     def test_empty_project_never_treats_the_skill_or_software_as_an_exchange(self):
         (self.project / "scripts").mkdir()

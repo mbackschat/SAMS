@@ -67,7 +67,7 @@ Use the named commands consistently. Direct folder commands, other profiles and 
 
 ## Pause or hand off
 
-Ask the agent to “Pause SAMS reminders” or “Resume SAMS reminders.” To stop checking for messages as well, ask it to [pause monitoring](PLAYBOOK.md#interruptions-and-handoffs).
+Ask the agent to “Pause SAMS reminders” or “Resume SAMS reminders.” To stop checking for messages as well, ask it to [pause monitoring](PLAYBOOK.md#interruptions-and-handoffs). A [closed folder](PLAYBOOK.md#close-or-reopen-a-folder) suppresses invitations to resume. Pause or handoff notices can still appear. Reopening preserves the registration’s pause and ownership checks.
 
 Run controls from the same project root with the same `SAMS_SOURCE` and `RUNTIME`. For a named conversation append `--name product`, replacing `product` with the chosen label. With multiple conversations always select one explicitly, including `--name default` for an older binding.
 

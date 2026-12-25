@@ -8,7 +8,7 @@ import subprocess
 from mailbox_entries import entry_id, lines, parse
 from mailbox_retirement import archived
 from mailbox_send import publication
-from mailbox_store import (Busy, Store, configuration, digest, empty_boundary, imported_boundary,
+from mailbox_store import (Busy, Closed, Store, configuration, digest, empty_boundary, imported_boundary,
                            lock, read, require, safe, verified_prefix)
 from mailbox_wire import publications
 from watch_inbox import watcher_status
@@ -152,6 +152,9 @@ def audit(root, who, *, writers_locked=False):
             print("OK\tSYNC_FOLDER\tMembership checked. Transfer untested.")
     except Busy:
         print("WARN\tBUSY\tRetry after the current local operation finishes.")
+        return 1
+    except Closed as error:
+        print("FAIL", "CLOSED", error, sep="\t")
         return 1
     except ERRORS as error:
         if isinstance(error, PermissionError):

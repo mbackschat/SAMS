@@ -98,6 +98,15 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 class UpgradeTests(UpgradeFolder):
 
+    def test_closed_folder_cannot_be_upgraded_or_reactivated(self):
+        self.cli("close", "--self", "a")
+        before = self.snapshot()
+        self.assertIn("closed", self.run_upgrade(error=True).lower())
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(software.checkout(self.folder), self.old)
+        self.cli("reopen", "--self", "a")
+        self.assertIn("VERIFIED", self.run_upgrade())
+
     def test_upgrades_once_offline_preserving_unread_pending_attachments_and_pauses(self):
         attachment = self.base / "file.bin"
         attachment.write_bytes(b"\x00\xff")

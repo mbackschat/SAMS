@@ -9,6 +9,21 @@ import stat
 import sys
 
 
+def closed(folder):
+    # Discovery is a hint. Only the trusted CLI validates the enclosed configuration.
+    config = folder / "state/exchange/config.json"
+    if config.resolve() != config:
+        raise ValueError
+    try:
+        if not stat.S_ISREG(config.lstat().st_mode):
+            raise ValueError
+        prefix = b'{"closed":'
+        with config.open("rb", buffering=0) as stream:
+            return stream.read(len(prefix)) == prefix
+    except FileNotFoundError:
+        return False
+
+
 def registrations(runtime):
     if runtime == "other":
         return
@@ -33,6 +48,8 @@ def registrations(runtime):
             status = "PAUSED"
         elif not session or item["session"] != session:
             status = "HANDOFF"
+        elif closed(Path(item["root"])):
+            status = "CLOSED " + name
         else:
             status = "REGISTERED " + name
         yield Path(item["root"]), status
@@ -75,7 +92,8 @@ def discover(runtime):
     matches = [status for _, status in known]
     for folder in local_folders(project):
         if folder not in registered:
-            matches.append("CANDIDATE (storage unknown) " + json.dumps(str(folder.relative_to(project))))
+            status = "CLOSED " if closed(folder) else "CANDIDATE (storage unknown) "
+            matches.append(status + json.dumps(str(folder.relative_to(project))))
     return sorted(matches)
 
 

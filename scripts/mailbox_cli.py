@@ -57,6 +57,8 @@ def arguments(argv):
     doctor.add_argument("--test-dir", type=Path, help="also try a temporary write in a separate existing directory")
     doctor.add_argument("--codex", action="store_true", help="also test the private Codex active-turn environment")
     help_text = {"take": "record complete incoming entries", "status": "list outstanding work",
+                 "close": "retire this SAMS folder after all local participants pause",
+                 "reopen": "restore a closed SAMS folder without starting monitors",
                  "check": "take new messages and show counts with up to ten changes",
                  "checkpoint": "save a prepared snapshot or repair optional history",
                  "send": "publish a Markdown body from stdin", "reply": "reply to a recorded incoming message",
@@ -123,6 +125,11 @@ def execute(args, source, *, binding=None):
         require((root.name != "docs" or (root / "scripts/mailbox.py").is_file())
                 and safe(root / "COMMUNICATION.md").is_file(),
                 "Expected the SAMS folder containing docs/COMMUNICATION.md")
+    if args.command in ("close", "reopen"):
+        from mailbox_closure import set_closed
+        set_closed(root, args.who, args.command == "close")
+        print("CLOSED" if args.command == "close" else "REOPENED")
+        return
     if args.command == "doctor":
         require(args.exchange is None or args.sync_folder is not None, "Use --exchange with --sync-folder")
         require(args.sync_folder is None or not (args.audit or args.remote is not None or args.test_dir),
@@ -192,9 +199,6 @@ def execute(args, source, *, binding=None):
         else:
             sent_status(store, args.sent)
         return
-    draft = None
-    if args.command == "checkpoint" and args.stdin:
-        draft = (source or sys.stdin.buffer).read()
     guarded = args.command == "check" and args.if_watcher is not None
     if synced and not guarded and (args.command in ("take", "check") or
                                    (args.command == "status" and not args.limit)):
@@ -202,7 +206,10 @@ def execute(args, source, *, binding=None):
             binding.validate(store)
         mailbox_sync.synchronize(store)
     if synced and args.command == "send":
-        return mailbox_sync.publish_message(store, args, source or sys.stdin.buffer, binding)
+        # Keep close from hiding an already committed ID across the two
+        # participant-lock windows of a synced publication.
+        with lock(root / "state/exchange", shared=True):
+            return mailbox_sync.publish_message(store, args, source or sys.stdin.buffer, binding)
     with lock(store.directory, timeout=31 if remote or synced else 5 if guarded else 0):
         require(not (root / ".sams-upgrade").exists(), "Interrupted upgrade. Recover the SAMS folder first.")
         if binding:
@@ -275,7 +282,8 @@ def execute(args, source, *, binding=None):
                 changed = mark(store, args.reply_to, "completed", mid) or changed
                 print("MARKED", args.reply_to, "completed", sep="\t")
         elif args.command == "checkpoint":
-            data = draft if draft is not None else (args.snapshot or store.snapshot).read_bytes()
+            data = ((source or sys.stdin.buffer).read() if args.stdin
+                    else (args.snapshot or store.snapshot).read_bytes())
             data.decode("utf-8")
             if args.snapshot or args.stdin:
                 require(data.strip(), "Refusing an empty recovery note")

@@ -53,6 +53,10 @@ def save(records):
             temp.unlink(missing_ok=True)
 
 
+class ClosedFolder(ValueError):
+    """Keep retired folders out of session reminders."""
+
+
 def exchange(root, who):
     """Read identity only. Importing scripts from the shared folder would run peer-writable code."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", who):
@@ -63,6 +67,8 @@ def exchange(root, who):
         if path.resolve() != path or not path.is_file():
             raise ValueError("Missing or redirected SAMS storage")
     cfg = json.loads(config.read_bytes())
+    if isinstance(cfg, dict) and "closed" in cfg:
+        raise ClosedFolder("SAMS folder is closed. Reopen only with owner approval.")
     if not isinstance(cfg["participants"], list) or who not in cfg["participants"]:
         raise ValueError("Unknown participant")
     identity = cfg["exchangeId"]
@@ -284,6 +290,8 @@ def overview(runtime):
                 if not set(statuses) <= {"pending", "blocked"}:
                     raise ValueError("Invalid disposition")
                 row.update(state="recorded", pending=statuses.count("pending"), blocked=statuses.count("blocked"))
+        except ClosedFolder:
+            row.update(state="closed")
         except CONTEXT_ERRORS as error:
             row.update(state="busy" if str(error).startswith("Busy:") else "unavailable")
     print(json.dumps(rows, separators=(",", ":")))

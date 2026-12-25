@@ -29,7 +29,7 @@ Each recipient has one logical inbox. Each sender owns its own log in that inbox
 | `inboxes/<recipient>/MESSAGE_LOG.md` | The original two participants in an exchange created as a pair keep these indexes even after others join. |
 | `inboxes/<recipient>/<sender>/MESSAGE_LOG.md` | All other routes use sender-specific indexes. Only the named sender publishes to this index. |
 | Each inbox's message and attachment files | Published by its sender; read-only to its receiver |
-| `state/exchange/config.json` | Format, participants and storage choice managed by `init` and `add` |
+| `state/exchange/config.json` | Format, participants and storage choice. [Closing](PLAYBOOK.md#close-or-reopen-a-folder) replaces this file atomically with a checked copy of its original bytes. Only `reopen` restores them. |
 | `state/exchange/transport.git/` | Local Git storage for [remote delivery](REMOTE.md). Only SAMS manages its refs. |
 | `state/exchange/history.git/` | Optional bare repository bound to this exchange. Never use the SAMS software repository or a project repository as mailbox history. |
 | `state/<SELF_ID>.json` | Your intake boundaries, pending and blocked work and unfinished sends, written by SAMS |
@@ -41,7 +41,7 @@ Each recipient has one logical inbox. Each sender owns its own log in that inbox
 | `.sams-upgrade/` | In-progress software replacement. Use [upgrade recovery](PLAYBOOK.md#update-an-existing-conversation) if interrupted. |
 | `state/<SELF_ID>.md` | Your recovery snapshot, or the processing ledger in a legacy exchange |
 | `material/<SELF_ID>/` | [Exchange material](#exchange-material) and its index, written only by you |
-| [scripts/](../scripts/) | Shared CLI, watcher, runtime adapter and tests |
+| [scripts/](../scripts/) | Shared CLI, watcher and runtime adapters |
 
 Use [owner-authorized setup](PLAYBOOK.md#2-create-or-join) once for a fresh root. Run the examples below from that root with the supplied IDs. Preserve existing files. Never hand-edit CLI-managed records. Repeating setup accepts the same roster in any order. Use [the addition procedure](PLAYBOOK.md#add-a-participant-later) for new IDs. Removing or renaming an ID requires a separate exchange. If configuration, an established log or a processing record disappears, stop affected operations and reconcile the damage before continuing.
 

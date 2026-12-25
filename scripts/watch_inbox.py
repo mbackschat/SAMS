@@ -352,9 +352,10 @@ def watcher_lock(root, args, binding=None):
     require(directory.resolve() == directory, "Unexpected watcher lock link")
     directory.mkdir(exist_ok=True)
     with lock(directory):
+        # A close may have won the race since the initial lookup.
+        store.refresh()
         if store.cfg["storage"] == "sync":
             from mailbox_sync_io import sync_folder
-            store.refresh()
             sync_folder(store.cfg)
         require(not live_record(root / ".sams-maintenance"), "SAMS maintenance in progress. Retry after the upgrade.")
         require(not (root / ".sams-upgrade").exists(), "Interrupted upgrade. Recover before starting a watcher.")
@@ -634,6 +635,8 @@ def claude_wait(root, args):
     folder.mkdir(exist_ok=True)
     waiter = dict(session=owner, generation=record["generation"], pid=os.getpid())
     with lock(folder), ExitStack() as tasks:
+        store.refresh()
+        require(live_record(watcher) == record, "Claude watcher stopped or changed")
         # Older detectors can survive an upgrade. Their waiters must retain
         # the previous route until a new detector binds the process and replica.
         channel = claude_relay() if args.claude_wait_auto and record.get("sessionEnd") and relay_path(store) else None
