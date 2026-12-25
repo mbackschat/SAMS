@@ -46,7 +46,9 @@ def notice(data):
 
 
 def listen(server, proof):
-    # One connection per conversation. Block without a timer when all are idle.
+    # A replacement monitor in the same Claude process cannot release the old
+    # detector on SessionEnd. Return one instance ID to both jobs at startup.
+    instance = uuid.uuid4().bytes
     with selectors.DefaultSelector() as events:
         events.register(server, selectors.EVENT_READ)
         while True:
@@ -74,11 +76,12 @@ def listen(server, proof):
                         return
                     if not ready and line == proof + b"\n":
                         events.modify(conn, selectors.EVENT_READ, (reader, True))
+                        conn.sendall(instance)
                     elif ready:
                         print(notice(line), flush=True)
+                        conn.sendall(b"+")
                     else:
                         raise ValueError
-                    conn.sendall(b"+")
                 except (OSError, ValueError, RecursionError):
                     events.unregister(conn)
                     reader.close()

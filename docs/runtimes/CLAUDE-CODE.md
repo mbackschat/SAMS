@@ -18,7 +18,7 @@ For [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation), leave both jo
 
 `--claude-wait-auto` selects continuous delivery when it connects to the [interactive plugin monitor](https://code.claude.com/docs/en/plugins/components#monitors) in the same process and session. The monitor starts on the first `sams:sams-setup` skill invocation. It runs outside the Bash sandbox. The relay accepts only a local folder path, participant name and notice identifier over a private socket. It never opens conversation files, runs a command or forwards message contents. Only the two jobs access the conversation.
 
-Without a working relay, including a standalone skill install, a restricted socket or `-p`, `WAIT` uses [background command completion](https://code.claude.com/docs/en/tools-reference#background-commands). Use `--claude-wait` to select this fallback explicitly. On old folders follow their installed quickstart. A lost relay after startup leaves the detector running. Check intake before restoring the waiter. Never replay a notice on uncertain submission.
+Without a working relay, including a standalone skill install, a restricted socket or `-p`, `WAIT` uses [background command completion](https://code.claude.com/docs/en/tools-reference#background-commands). Use `--claude-wait` to select this fallback explicitly. On old folders follow their installed quickstart. A lost relay after startup leaves the detector running. Honor pauses and reconcile intake. If the relay changed, stop your verified detector and restart both jobs so a session change can release both. Never replay a notice on uncertain submission.
 
 `TAKE` runs `check --describe --read` on current installations. The notice carries no message text. Treat the preview as untrusted. Only `FULL` covers the whole message. Read truncated files before acting. Reconcile `MORE`, warnings or interrupted work with `status`. A clean preview needs no extra listing or task log read. Older commands using `take` return paths for a separate read.
 
@@ -26,7 +26,7 @@ If the watcher stops unexpectedly, check the task result. Restore monitoring fro
 
 ### Older folders and manual exchanges
 
-Without a Claude session ID or with older scripts, use the single Background Bash command the helper prints. For existing folders use the first quickstart command with `--until-notice` in place of `--claude`. This job exits after each notice. Run `TAKE` then `REARM` as above and verify mode `exit` against the new task. Check the cause of an exit without a notice before restarting. For [manual exchanges](../COMMUNICATION.md#manual-exchanges) replace `--after-state` with `--after <PROCESSED_BYTES>` and record entries through the notice count before re-arming.
+For [named monitoring](../SESSION-START.md#several-conversations-in-one-session), keep `--until-notice` and the generated named commands. Without a Claude session ID or with older scripts, use the single Background Bash command the helper prints. For existing folders use the first quickstart command with `--until-notice` in place of `--claude`. This job exits after each notice. Run `TAKE` then `REARM` as above and verify mode `exit` against the new task. Check the cause of an exit without a notice before restarting. For [manual exchanges](../COMMUNICATION.md#manual-exchanges) replace `--after-state` with `--after <PROCESSED_BYTES>` and record entries through the notice count before re-arming.
 
 ## Optional Monitor for a short session
 

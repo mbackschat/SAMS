@@ -286,7 +286,7 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 | Storage overhead | One folder | Folder + local history | Folder per agent + remote | Folder per agent + synced files | One volume + optional history | Volume per agent + remote |
 | Remote synchronization | ❌ | ❌ | ✅ Automatic | ⚙️ Desktop client | ❌ | ✅ Automatic |
 
-On macOS, file changes trigger an immediate shared-folder scan. [Remote Git](docs/REMOTE.md#day-to-day-operation) checks more often during active conversations. Codex can read a watcher’s delivery without a second fetch. The first message after a long pause can still wait for the next idle check.
+On macOS, file changes trigger an immediate shared-folder scan. [Remote Git](docs/REMOTE.md#day-to-day-operation) checks more often during active conversations. Codex and continuous Claude sessions can read a watcher’s delivery without a second fetch. The first message after a long pause can still wait for the next idle check.
 
 </details>
 
@@ -443,7 +443,7 @@ The check leaves your files and messages untouched. See the [changelog](docs/CHA
 - [Agent setup playbook](docs/PLAYBOOK.md) covers setup commands, verification and troubleshooting.
 - [Communication rules](docs/COMMUNICATION.md) define publication, authorization, recovery and evidence handling.
 - [Codex](docs/runtimes/CODEX.md) supports [active-turn notices](docs/runtimes/CODEX.md#active-turns) and optional [macOS supervision](docs/runtimes/CODEX.md#optional-macos-supervision).
-- [Claude Code](docs/runtimes/CLAUDE-CODE.md) uses continuous plugin notices where available. A completed notification job means the fallback needs re-arming.
+- [Claude Code](docs/runtimes/CLAUDE-CODE.md) uses continuous plugin notices where available. Re-arm the one-shot fallback only after a verified `INBOX_CHANGED` notice.
 - [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) cover extension and server plugin setup.
 - [T3 Code](https://github.com/mbackschat/SAMS/blob/main/docs/T3.md) covers independent reviews, handoffs and optional bridge setup.
 - [CLI compatibility](docs/runtimes/CLI-SUPPORT.md) covers shared skill discovery, session checks and delivery limits.

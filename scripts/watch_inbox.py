@@ -446,10 +446,10 @@ def register_watcher(store, args):
     with ExitStack() as jobs:
         if args.claude and record["claudeProcess"]:
             from mailbox_notices import claude_relay
-            args.claude_events = claude_relay()
-            if args.claude_events:
+            relay = claude_relay()
+            if relay:
+                args.claude_events, record["relay"] = relay
                 jobs.enter_context(args.claude_events)
-                record["sessionEnd"] = True
         jobs.enter_context(locked_record(store.directory / "watcher.json", record))
         yield
 
@@ -639,9 +639,13 @@ def claude_wait(root, args):
         require(live_record(watcher) == record, "Claude watcher stopped or changed")
         # Older detectors can survive an upgrade. Their waiters must retain
         # the previous route until a new detector binds the process and replica.
-        channel = claude_relay() if args.claude_wait_auto and record.get("sessionEnd") and relay_path(store) else None
-        if channel:
+        relay = claude_relay() if args.claude_wait_auto and record.get("relay") and relay_path(store) else None
+        channel = None
+        if relay:
+            channel, instance = relay
             tasks.enter_context(channel)
+            require(instance == record["relay"],
+                    "Claude relay changed. Honor pauses, verify ownership and restart both jobs after intake.")
             waiter["continuous"] = True
 
             def deliver(counts):

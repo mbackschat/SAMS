@@ -139,7 +139,7 @@ class ClaudeDelivery(Exchange):
         (cfg / "settings.json").write_text(json.dumps(dict(
             permissions=dict(allow=[f"Bash({server.watch})", f"Bash({server.wait})",
                                     f"Bash({server.check} *)", f"Skill({SKILL})"]))))
-        port = server.server_port
+        port = self.port = server.server_port
         self.env = dict(HOME=str(home), CLAUDE_CONFIG_DIR=str(cfg), TMPDIR=str(home), PWD=str(self.root),
                         PATH=os.defpath + ":/opt/homebrew/bin:/usr/local/bin", SHELL="/bin/bash",
                         TERM="xterm-256color", LANG="en_US.UTF-8", GIT_ALLOW_PROTOCOL="", GIT_CONFIG_GLOBAL=os.devnull,
@@ -214,6 +214,31 @@ class ClaudeDelivery(Exchange):
         return json.loads(subprocess.check_output([sys.executable, "-B", "scripts/mailbox.py", "status",
                                                  "--self", "b", "--watcher", "--notices"],
                                                 cwd=self.root, env=self.env, timeout=5))
+
+    def test_interactive_resume_releases_jobs_from_the_previous_session(self):
+        self.until(lambda: "waiterPid" in self.status(), "notification route")
+        previous = self.status()
+        self.assertEqual(previous["waiterMode"], "continuous")
+        target = str(uuid.uuid4())
+        env = self.env.copy()
+        env.pop("CLAUDE_CODE_SESSION_ID")
+        env.pop("CLAUDE_PID")
+        # Create a real, unrelated session in the same disposable project so
+        # /resume can switch to it without a session picker or user history.
+        seed = subprocess.run([SANDBOX, "-p", isolate(self.port), shutil.which("claude"),
+                               "--session-id", target, "--model", "claude-sonnet-4-6", "--setting-sources", "user",
+                               "-p", "Synthetic resume target"], cwd=self.root, env=env, stdin=subprocess.DEVNULL,
+                              text=True, capture_output=True, timeout=30)
+        self.assertEqual(seed.returncode, 0, seed.stderr)
+        self.assertIn("READY", seed.stdout)
+        os.write(self.master, f"/resume {target}".encode())
+        time.sleep(0.3)
+        os.write(self.master, b"\r")
+        self.until(lambda: not (owner_alive(previous["waiterPid"]) or owner_alive(previous["pid"])),
+                   "old Background Bash jobs stopped on /resume")
+        self.assertIsNone(self.cli.poll(), "Claude exited instead of switching sessions")
+        self.assertEqual(self.status()["state"], "stopped")
+        self.assertTrue(self.events.empty())
 
     def test_two_idle_wakes_without_rearming(self):
         self.until(lambda: "waiterPid" in self.status(), "notification route")

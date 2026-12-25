@@ -198,8 +198,9 @@ class ClaudeWatcherTests(Exchange):
             while True:
                 if job.poll() is not None:
                     self.fail(job.communicate(timeout=1))
-                channel = mailbox_notices.claude_relay()
-                if channel:
+                relay = mailbox_notices.claude_relay()
+                if relay:
+                    channel, _ = relay
                     channel.close()
                     return job
                 self.assertLess(time.monotonic(), deadline)
@@ -294,6 +295,30 @@ class ClaudeWatcherTests(Exchange):
         self.send("Recover")
         self.assert_notice_exit(self.launch("--claude-wait-auto"))
 
+    def test_replacement_relay_cannot_attach_to_a_detector_from_the_previous_relay(self):
+        first = self.relay()
+        watcher, waiter = self.launch("--claude"), self.launch("--claude-wait-auto")
+        self.wait_for_status(watcher, waiter)
+        self.stop(first)
+        self.assertNotEqual(waiter.wait(5), 0)
+        second = self.relay()
+        orphan = self.launch("--claude-wait-auto")
+        out, err = orphan.communicate(timeout=5)
+        self.assertNotEqual(orphan.returncode, 0)
+        self.assertIn("both", err)
+        self.assertNotIn("TAKE", out)
+        self.wait_for_status(watcher)
+        self.stop(watcher)
+        detector, waiter = self.launch("--claude"), self.launch("--claude-wait-auto")
+        self.wait_for_status(detector, waiter)
+        self.assertEqual(self.status()["waiterMode"], "continuous")
+        data = dict(hook_event_name="SessionEnd", reason="resume", session_id=self.env["CLAUDE_CODE_SESSION_ID"])
+        subprocess.run([sys.executable, "-ISB", str(RELAY), "--end"], cwd=self.root, env=self.env,
+                       input=json.dumps(data), text=True, check=True, timeout=3)
+        for job in (second, detector, waiter):
+            self.assertEqual(job.wait(5), 0)
+        self.assertEqual(self.status()["state"], "stopped")
+
     def test_unsupported_plugin_path_uses_one_shot_before_first_notice(self):
         self.relay()
         self.root = self.root.rename(self.root.with_name("A <test> path"))
@@ -325,7 +350,8 @@ class ClaudeWatcherTests(Exchange):
                 self.assertEqual(foreign.recv(1), b"")
             for fields in (["PRIVATE"], ["/dir\nextra", "b", "0" * 32 + "." + "a" * 16],
                            ["/dir", "b", "invalid"], ["/dir", "bad role", "0" * 32 + "." + "a" * 16]):
-                with mailbox_notices.claude_relay() as channel:
+                channel, _ = mailbox_notices.claude_relay()
+                with channel:
                     channel.sendall(json.dumps(fields).encode() + b"\n")
                     self.assertEqual(channel.recv(1), b"")
             self.assertFalse(select.select([relay.stdout], [], [], 0.1)[0])

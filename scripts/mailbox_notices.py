@@ -125,7 +125,7 @@ def claude_process():
 
 
 def claude_relay():
-    """Try the plugin before taking responsibility for any notice."""
+    """Return a connected socket and monitor instance ID before accepting notices."""
     key = claude_key()
     if not key:
         return None
@@ -139,8 +139,14 @@ def claude_relay():
             channel.settimeout(2)
             channel.connect(str(endpoint))
             channel.sendall(key[32:].encode() + b"\n")
-            if channel.recv(1) == b"+":
-                return channel
+            instance = b""
+            while len(instance) < 16:
+                data = channel.recv(16 - len(instance))
+                if not data:
+                    break
+                instance += data
+            if len(instance) == 16:
+                return channel, instance.hex()
     except OSError:
         pass
     if channel:

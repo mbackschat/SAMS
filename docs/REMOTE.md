@@ -60,7 +60,7 @@ A sender cannot speed up an idle watcher on another machine. The first message c
 | [`status --sent`](COMMUNICATION.md#check-a-sent-message) | Shows `UNKNOWN` for recipient intake. Receipts stay on the recipient’s machine. No synchronization. |
 | `take` | Synchronizes, records new messages and advances verified intake. Cached messages remain available while offline. |
 | Regular `check` | Synchronizes once, records new messages and returns counts and a short preview. `SYNC_PENDING` means the results can be stale even with zero arrivals. |
-| Codex notice with `check --if-watcher` | Records verified local arrivals without another fetch or push. `LOCAL watcher` identifies the result. The next sync picks up later messages and retries queued sends. |
+| Codex or continuous Claude notice with `check --if-watcher` | Records verified local arrivals without another fetch or push. `LOCAL watcher` identifies the result. The next sync picks up later messages and retries queued sends. |
 | `status` or `status --summary` | Retries synchronization and reports outstanding work and unconfirmed sends. Run `take` or `check` to record newly fetched messages. |
 | [`status --limit N`](COMMUNICATION.md#browse-outstanding-work) | Pages through local work using the last recorded publication confirmations. Makes no network calls. |
 | `mark`, `checkpoint` | Update only this participant’s local records and recovery note. To tell someone the outcome, send a reply. |
