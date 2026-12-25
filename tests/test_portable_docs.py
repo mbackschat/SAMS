@@ -11,7 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 class PortableGuideTests(unittest.TestCase):
     def test_feedback_has_one_decision_and_evidence_link_per_report(self):
         source = (ROOT / "docs/FEEDBACK.md").read_text()
-        header, _, reports = source.partition("## Release assessment")
+        header, separator, reports = source.partition("## New reports")
+        self.assertTrue(separator)
+        self.assertNotIn("## Release assessment", source)
+        self.assertIn("https://github.com/mbackschat/SAMS/blob/v1.19.0/docs/FEEDBACK.md#release-assessment", source)
         decisions = []
         for line in header.splitlines():
             if not re.match(r"^\| [A-Z]\d+", line):
@@ -20,7 +23,15 @@ class PortableGuideTests(unittest.TestCase):
             self.assertIn(status, ("Delivered", "Practice", "Verify", "Open", "Deferred"))
             self.assertRegex(decision, r"\[[^]]+\]\([^)]+\)")
             decisions.extend(ids.split(", "))
-        entries = re.findall(r"^(?:\*\*|\| )([A-Z]\d+)\b", reports, re.M)
+        # The v1.19.0 reports have contiguous IDs. Source downloads have no Git history.
+        last_id = {"A": 8, "C": 8, "D": 8, "F": 4, "G": 7, "M": 15,
+                   "N": 7, "P": 11, "R": 13, "S": 16, "T": 11}
+        entries = [f"{group}{n}" for group, end in last_id.items() for n in range(1, end + 1)]
+        for line in reports.splitlines():
+            if line.startswith("- "):
+                match = re.match(r"^- \*\*([A-Z][1-9]\d*)\*\* \S", line)
+                self.assertIsNotNone(match, line)
+                entries.append(match[1])
         self.assertEqual(len(entries), len(set(entries)))
         self.assertCountEqual(decisions, entries)
 
