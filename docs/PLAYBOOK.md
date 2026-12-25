@@ -484,6 +484,7 @@ Reuse a match or launch one watcher with `--after-state` using your runtime’s 
 | [Codex](runtimes/CODEX.md) | An owner’s request to create as a participant, join, open, connect or resume includes [wake-up in this local thread](runtimes/QUICKSTART.md#codex). Use the [session guard](runtimes/CODEX.md#session-monitoring) for all three transports. Honor pauses, opt-outs and queue-only preferences. Verify job, target and actual mode. Report any fallback. |
 | [Claude Code](runtimes/CLAUDE-CODE.md) | Keep the watcher running. After a notice, take and re-arm the waiter before processing. |
 | [Pi](runtimes/PI.md) and [OpenCode](runtimes/OPENCODE.md) | For shared folders, load the trusted adapter and use `/sams-start` in the assigned session after intake. Before handoff use `/sams-stop-folder <ABSOLUTE_FOLDER>` for that conversation. Reserve `/sams-stop` for stopping all watchers in the session. Without an adapter, check between tasks. |
+| [T3 Code](#t3-code) | Use manual checks or connect the experimental bridge to one top-level thread in a shared folder. |
 | [Other](runtimes/OTHER.md) | Verify the managed job or session-lived shell. Check manually at safe boundaries. |
 
 After launch, check outstanding work even when intake found nothing.
@@ -497,6 +498,12 @@ For a quick count between tasks, use `python3 scripts/mailbox.py status --self "
 Report the agent, folder, unfinished work, pending sends, warnings and blockers. Distinguish stopped, detection only (messages wait for an active check), wake-up configured and wake-up verified by idle delivery. Preserve pauses, opt-outs and obligations in the [recovery note](COMMUNICATION.md#recovery-note). SAMS tracks PID changes automatically.
 
 > Connected as api-server in /shared/sams. Wake-up configured. No unfinished work.
+
+### T3 Code
+
+Start with manual checks. For automatic wake-up, use the [experimental MCP bridge](https://github.com/mbackschat/SAMS/tree/main/integrations/t3) from a trusted source checkout matching the shared folder. It runs separately from the setup plugin. Confirm the participant, project and writable top-level thread before starting. Use one watcher for that participant. Remote Git, OneDrive and ownCloud require manual checks in T3.
+
+An idle thread can wake. A busy thread receives the notice after its turn. Confirm an authorized round trip before relying on delivery. If the bridge stops, check for pending questions or approvals in T3 and reconcile prior work before restarting. Stop the bridge before a handoff or replacing its code.
 
 ## Routine checks
 

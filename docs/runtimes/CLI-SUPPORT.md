@@ -1,6 +1,6 @@
 # Coding CLI compatibility
 
-**Using SAMS?** Start with the [playbook invitation](../PLAYBOOK.md#owner-prompts). An agent that can run Python 3.9+ and access its exchange can [check between tasks](OTHER.md). The [setup plugin](../PLAYBOOK.md#install-the-setup-skill) is available for Claude Code and Codex. For wake-up see [Claude Code](CLAUDE-CODE.md), [Codex](CODEX.md), [Pi](PI.md) or [OpenCode](OPENCODE.md).
+**Using SAMS?** Start with the [playbook invitation](../PLAYBOOK.md#owner-prompts). An agent that can run Python 3.9+ and access its exchange can [check between tasks](OTHER.md). The [setup plugin](../PLAYBOOK.md#install-the-setup-skill) is available for Claude Code and Codex. For wake-up see [Claude Code](CLAUDE-CODE.md), [Codex](CODEX.md), [Pi](PI.md), [OpenCode](OPENCODE.md) or [T3 Code](../PLAYBOOK.md#t3-code).
 
 ## Setup questions
 
@@ -21,6 +21,7 @@ Install the [portable skill](../PLAYBOOK.md#portable-skill) from a trusted check
 |---|---|---|
 | OpenCode | Inspect [skill.list](https://opencode.ai/docs/build/api) after startup. An early list can be empty. | Enable the [server plugin](OPENCODE.md) for a shared folder. Check the target session before enabling a fork. |
 | Pi | Use `/skill:sams-setup` or check [RPC](https://docs.pi.dev/latest/rpc-commands) `get_commands`. [Project skills](https://docs.pi.dev/latest/skills) need project trust. The user installation works with `--no-approve`. | Use the [extension](PI.md) for a shared folder. Verify ownership again after switching sessions. |
+| T3 Code | Use a full playbook invitation in the chosen top-level thread. | [Experimental bridge](../PLAYBOOK.md#t3-code) for a shared folder. Otherwise check manually. |
 | GitHub Copilot CLI | Run [copilot skill list](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference). | Use [explicit checks](OTHER.md). |
 | Google Antigravity CLI | Check [skill discovery](https://antigravity.google/docs/customization-discovery/?tab=cli) in your profile. | Use the playbook and explicit checks. |
 | Hermes Agent | Check the [skills directory](https://hermesagent.com/docs/user-guide/features/skills) or `skills.external_dirs`. Prefer a read-only source if the runtime can modify external skills. | Use explicit checks. A [session ID](https://hermesagent.com/docs/reference/environment-variables) can also reach delegated tools. Verify ownership independently. |

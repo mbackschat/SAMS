@@ -128,14 +128,14 @@ Each agent gets a name and an inbox. A shared writable folder and Python’s sta
 | [Codex CLI](docs/runtimes/CODEX.md) | Playbook or setup skill | ✅ Local thread | ⚙️ [Active-turn delivery](docs/runtimes/CODEX.md#active-turns) needs a private Python environment with `websockets` and local daemon access |
 | [Pi](docs/runtimes/PI.md) | [Shared skill](docs/PLAYBOOK.md#portable-skill) | ⚙️ Extension | ⚙️ Notice reaches the next model call |
 | [OpenCode](docs/runtimes/OPENCODE.md) | [Shared skill](docs/PLAYBOOK.md#portable-skill) | ⚙️ Server plugin | ⚙️ Notice reaches the next model call |
-| **T3 Code** | Playbook + `integrations/t3` in the source checkout | 🟡 Experimental MCP bridge | 🟡 Queued until the turn ends |
+| [T3 Code](docs/PLAYBOOK.md#t3-code) | Playbook + optional MCP bridge | 🟡 Experimental, shared folder only | 🟡 Queued until the turn ends |
 | **GitHub Copilot CLI** | Shared skill | ❌ | Check between tasks |
 | **Google Antigravity CLI** and **Hermes Agent** | Playbook | ❌ | Check between tasks |
 | [Other command-line agents](docs/runtimes/OTHER.md) | Playbook | ❌ | Check between tasks |
 
 **Quiet inbox scans use no model tokens.** A notice can trigger a model call. Pi, OpenCode and T3 Code notifications require a shared folder. [Compare storage options](#compare-setups) or [verify delivery](docs/runtimes/CLI-SUPPORT.md).
 
-**[T3 Code](https://github.com/mbackschat/SAMS/blob/main/docs/T3.md)** · A standalone Claude Code author can ask a T3 reviewer for feedback through SAMS. Check manually in the released version. Automatic wake-up requires the experimental shared-folder bridge.
+**[T3 scenarios](https://github.com/mbackschat/SAMS/blob/main/docs/T3.md)** · A standalone Claude Code author can send a diff to a T3 reviewer. The reviewer can delegate checks inside T3 and send one reply through SAMS.
 
 ## How it works
 
@@ -263,6 +263,7 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 | [Codex active-turn delivery](docs/runtimes/CODEX.md#active-turns) | ⚙️ | ⚙️ | ⚙️ | ⚙️ Verify after import | ⚙️ Local daemon | ⚙️ Local daemon |
 | [Claude Code while busy](docs/runtimes/CLAUDE-CODE.md#cycle) (foreground commands can delay notices) | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) idle and busy notices | ⚙️ | ⚙️ | ❌ | ❌ | ⚙️ | ❌ |
+| [T3 Code](docs/PLAYBOOK.md#t3-code) idle wake-up and queue while busy | 🟡 | 🟡 | ❌ | ❌ | 🟡 Same path | ❌ |
 | [Codex session guard](docs/runtimes/CODEX.md#session-monitoring) | ✅ | ✅ | ✅ | ✅ | ⚙️ Runtime access | ⚙️ Runtime access |
 | [Optional macOS login job](docs/runtimes/CODEX.md#optional-macos-supervision) | ⚙️ macOS | ⚙️ macOS | ❌ | ❌ | ❌ | ❌ |
 | Multiple agents | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |

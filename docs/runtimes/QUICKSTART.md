@@ -57,4 +57,4 @@ For idle only add `--queue-only`. Require `MONITORING`, `mode=codex`, `owner=mat
 
 ### Other CLIs
 
-[Pi](PI.md) and [OpenCode](OPENCODE.md) wake on shared folders. Otherwise use [detection](OTHER.md).
+[Pi](PI.md), [OpenCode](OPENCODE.md) and [T3](../PLAYBOOK.md#t3-code) support shared-folder wake-up. T3 requires an opt-in bridge. Otherwise use [detection](OTHER.md).
