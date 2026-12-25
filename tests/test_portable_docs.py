@@ -28,6 +28,13 @@ class PortableGuideTests(unittest.TestCase):
                 self.assertEqual(len(matches), 1)
                 self.assertEqual(len(matches[0]), len(rows[0]))
 
+    def test_comparison_starts_collapsed_and_keeps_setup_advice_visible(self):
+        comparison = self.sections["Compare setups"].strip()
+        self.assertRegex(comparison, r"^<details>\s*<summary>[^<]+</summary>\n\n")
+        self.assertTrue(comparison.endswith("\n\n</details>"))
+        self.assertIn("\n\n| Feature |", comparison)
+        self.assertIn("Shared folder", self.sections["When to use each setup"])
+
     def test_t3_bridge_is_optional_and_shared_folder_only(self):
         support = self.sections["Supported coding agents"]
         self.assertIn("https://github.com/mbackschat/SAMS/blob/main/docs/T3.md", support)

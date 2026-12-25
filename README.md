@@ -257,6 +257,9 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 
 ## Compare setups
 
+<details>
+<summary>Compare delivery, monitoring and storage across all six setups</summary>
+
 ✅ Supported · ⚙️ Requires setup · 🟡 Limited · ❌ Unavailable · — Not required
 
 [Notifications](#supported-coding-agents) start after local delivery. Remote Git, OneDrive and ownCloud must sync first. In containers, the watcher needs access to the agent runtime.
@@ -284,6 +287,8 @@ For a one-off handoff, a shared Markdown note may be enough. SAMS is useful when
 | Remote synchronization | ❌ | ❌ | ✅ Automatic | ⚙️ Desktop client | ❌ | ✅ Automatic |
 
 On macOS, file changes trigger an immediate shared-folder scan. [Remote Git](docs/REMOTE.md#day-to-day-operation) checks more often during active conversations. Codex can read a watcher’s delivery without a second fetch. The first message after a long pause can still wait for the next idle check.
+
+</details>
 
 ### When to use each setup
 
