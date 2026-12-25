@@ -39,8 +39,8 @@ Pipe the full [note](../COMMUNICATION.md#recovery-note) to `python3 scripts/mail
 Launch separate Background Bash jobs.
 
 ```sh
-python3 "$ROOT/scripts/watch_inbox.py" --root "$ROOT" --recipient "$SELF_ID" --after-state --claude
-python3 "$ROOT/scripts/watch_inbox.py" --root "$ROOT" --recipient "$SELF_ID" --after-state --claude-wait-auto
+python3 "$ROOT/scripts/watch_inbox.py" --recipient "$SELF_ID" --claude
+python3 "$ROOT/scripts/watch_inbox.py" --recipient "$SELF_ID" --claude-wait-auto
 ```
 
 Require `mode=claude`, `pid`, `waiterPid`, `owner=match`, `wake=configured`. `waiterMode=continuous`? Keep both. Only a verified one-shot `INBOX_CHANGED` exit needs TAKE, REARM and verification. Honor pauses. [Legacy --until-notice](CLAUDE-CODE.md#cycle).

@@ -230,12 +230,12 @@ python3 -ISB "$SKILL/scripts/setup.py" create "$HOME/sams-review" author reviewe
 
 Pass the full local conversation path as `SYNC_FOLDER` and the [provider-relative path](SYNC.md#prepare-the-synced-folder) as `--share`. For example, use `--owncloud /cloud/Team/Review --share Team/Review`. The creator’s helper can create missing subfolders below the confirmed existing provider folder. Skip separate path probes and directory creation.
 
-For a first replica join, use `join` instead of `create`, put your assigned name first and append `--exchange "$SAMS_EXCHANGE" --ref "$SAMS_REF"` from the owner’s invitation. Verify the invitation and permissions first. Choose `--monitor` for the actual runtime. `MONITOR_PENDING` confirms only the new folder and roster. Check monitoring before reporting readiness or relaying invitations.
+For a first replica join, use `join` instead of `create`, put your assigned name first and append `--exchange "$SAMS_EXCHANGE" --ref "$SAMS_REF"` from the owner’s invitation. Verify the invitation and permissions first. Choose `--monitor` for the actual runtime. `MONITOR_PENDING` confirms only folder setup. For a monitored replica creator, copy the roster, `Exchange` token and revision from each invitation. Check monitoring before reporting readiness or relaying invitations.
 
 | Session | Required evidence |
 |---|---|
 | Codex (`codex`) | Run setup as one managed job. Keep it open. Require `MONITORING` with `owner=match`, `mode=codex`, `wake=configured`. Report queue-only fallback. With older pinned software run the printed `VERIFY` instead. |
-| Claude Code (`claude`) | Launch `WATCH` and `WAIT` as separate Background Bash tasks, then `VERIFY`. In [continuous mode](runtimes/CLAUDE-CODE.md#cycle) leave both running. Re-arm only a verified one-shot `INBOX_CHANGED` exit. |
+| Claude Code (`claude`) | Launch `WATCH` and `WAIT` as separate Background Bash tasks, then `VERIFY`. In [continuous mode](runtimes/CLAUDE-CODE.md#cycle) leave both running. A verified one-shot `INBOX_CHANGED` exit supplies `TAKE` and `REARM`. Run them in order and verify. |
 | Pi, OpenCode or other (`manual`) | Follow [runtime startup](#3-start-monitoring). Report explicit checks when no adapter is available. |
 | Owner opt-out | Use `queue` for Codex idle only, `detection` for a managed watcher without wake-up, or `off` for `FOLDER_ONLY`. State the limitation. |
 

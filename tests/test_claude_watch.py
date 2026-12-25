@@ -30,8 +30,11 @@ class ClaudeWatcherTests(Exchange):
     def command(self, mode):
         return [sys.executable, "-IB", str(WATCHER), "--root", str(self.root), "--recipient", "b", "--after-state", mode]
 
-    def launch(self, mode):
-        job = subprocess.Popen(self.command(mode), env=self.env, cwd=self.root, stdin=subprocess.DEVNULL,
+    def launch(self, mode, *, saved_default=False):
+        command = self.command(mode)
+        if saved_default:
+            command.remove("--after-state")
+        job = subprocess.Popen(command, env=self.env, cwd=self.root, stdin=subprocess.DEVNULL,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(self.stop, job)
         return job
@@ -110,6 +113,22 @@ class ClaudeWatcherTests(Exchange):
         self.assertIn(key, intake())
         self.assertIn("NEW\t0\nPENDING\t13", intake())
         self.wait_for_status(collector, self.launch("--claude-wait"))
+
+    def test_claude_jobs_use_the_saved_boundary_and_reject_manual_offsets(self):
+        self.send("Already handled")
+        self.action("check")
+        for flag in ("--claude", "--claude-wait-auto"):
+            command = self.command(flag)
+            command.remove("--after-state")
+            invalid = subprocess.run([*command, "--after", "0"], cwd=self.root, env=self.env,
+                                     text=True, capture_output=True, timeout=3)
+            self.assertEqual(invalid.returncode, 2)
+        watcher = self.launch("--claude", saved_default=True)
+        waiter = self.launch("--claude-wait-auto", saved_default=True)
+        self.wait_for_status(watcher, waiter)
+        self.send("New")
+        self.assert_notice_exit(waiter)
+        self.assertIn("NEW\t1", self.action("check"))
 
     def test_collector_survives_waiter_exit_and_delivers_handoff_arrival(self):
         collector = self.launch("--claude")

@@ -604,7 +604,7 @@ def watcher_status(store, *, generation=None, notices=None):
 
 
 def claude_intake(root, recipient):
-    """Keep the cached setup command and the waiter's recovery command identical."""
+    """Provide the intake command when the one-shot notification actually arrives."""
     return shlex.join(["python3", str(root / "scripts/mailbox.py"), "check", "--self", recipient, "--describe", "--read"])
 
 
@@ -709,7 +709,7 @@ def main(argv=None, *, binding=None):
     delivery.add_argument("--codex-auto", action="store_true", help="Prefer active delivery using the private SAMS Codex environment, otherwise queue")
     delivery.add_argument("--codex-active", action="store_true", help="Notify the current local Codex turn or use the idle queue")
     delivery.add_argument("--notice-json", action="store_true", help="Stream notices to a local runtime bridge over stdio")
-    delivery.add_argument("--claude", action="store_true", help="Keep scanning across Claude task exits")
+    delivery.add_argument("--claude", action="store_true", help="Keep scanning from recorded intake across Claude task exits")
     delivery.add_argument("--claude-wait", action="store_true", help="Wake Claude once for the persistent watcher's next batch")
     delivery.add_argument("--claude-wait-auto", action="store_true", help="Use the session plugin monitor or fall back to a single wake")
     parser.add_argument("--runtime", choices=[*SHARED_ADAPTERS, "codex"])
@@ -718,9 +718,10 @@ def main(argv=None, *, binding=None):
     args = parser.parse_args(argv)
     args.claude_wait = args.claude_wait or args.claude_wait_auto
     if args.claude or args.claude_wait:
-        if (not os.environ.get("CLAUDE_CODE_SESSION_ID") or not args.after_state or args.until_notice
+        if (not os.environ.get("CLAUDE_CODE_SESSION_ID") or args.after is not None or args.until_notice
                 or args.once or binding or args.interval or args.announce_start):
-            parser.error("Claude monitoring needs CLAUDE_CODE_SESSION_ID and --after-state")
+            parser.error("Claude monitoring needs CLAUDE_CODE_SESSION_ID and always uses --after-state")
+        args.after_state = True
     if args.session_wake is not None and (not args.session_wake or args.runtime != "codex"
                                           or args.owner_pid != os.getppid() or args.once):
         parser.error("Expected a managed Codex watcher")

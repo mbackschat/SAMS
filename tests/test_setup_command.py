@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import select
+import shlex
 import shutil
 import signal
 import subprocess
@@ -32,9 +33,12 @@ class SetupCommandTests(unittest.TestCase):
         self.assertEqual(expected, {p for p in software.FILES if p.startswith("scripts/")})
         shutil.copytree(SKILL / "scripts", self.market / "plugins/sams/skills/sams-setup/scripts")
         for name in software.ADDITIONS:
-            (self.market / name).unlink()
+            path = self.market / name
+            data = path.read_bytes()
+            path.unlink()
             result = subprocess.run([sys.executable, "-ISB", "scripts/pin_setup.py", "--check"],
                                     cwd=self.market, env=self.env, text=True, capture_output=True)
+            path.write_bytes(data)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Incomplete current software", result.stderr)
 
@@ -185,12 +189,12 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertIn("FOLDER_ONLY", self.setup_command("create", "local", "a", "b"))
 
     def test_default_codex_creator_and_replica_join_run_until_stopped(self):
-        self.codex_pair(saved=False)
+        self.codex_pair(saved=False, flag="--onedrive")
 
     def test_saved_account_supports_the_same_supervised_codex_pair(self):
-        self.codex_pair(saved=True)
+        self.codex_pair(saved=True, flag="--owncloud")
 
-    def codex_pair(self, *, saved):
+    def codex_pair(self, *, saved, flag):
         self.env.update(CODEX_THREAD_ID=str(uuid.uuid4()), PATH=str(self.home))
         fake = self.home / "codex"
         fake.write_text('#!/bin/sh\necho --resume\n')
@@ -200,9 +204,9 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         sync = provider / "Team" / "review"
         if saved:
             self.roots("owncloud/work", provider)
-        location = ["--owncloud", "@work" if saved else sync, "--share", "Team/review"]
+        location = [flag, "@work" if saved else sync, "--share", "Team/review"]
         invitation = []
-        for action, who, peer in (("create", "reviewer", "author"), ("join", "author", "reviewer")):
+        for action, who, peer in (("create", "provider", "consumer"), ("join", "consumer", "provider")):
             self.env["CODEX_THREAD_ID"] = str(uuid.uuid4())
             folder = self.root / who
             command = [sys.executable, "-ISB", self.helper, action, folder, who, peer, *location, *invitation]
@@ -221,7 +225,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                         self.assertIn("full local path", invite)
                         self.assertIn("Team/review", invite)
                         self.assertNotIn(str(provider), invite)
-                        invitation = ["--exchange", result.split()[-1], "--ref", invite.split("SAMS at ")[1].split()[0].rstrip(".")]
+                        token = invite.split("Exchange ")[1].split()[0].rstrip(".")
+                        invitation = ["--exchange", token, "--ref", invite.split("SAMS at ")[1].split()[0].rstrip(".")]
                     hint = line()
                     for detail in ("wait until idle", "Active setup", "docs/runtimes/CODEX.md#active-turns"):
                         self.assertIn(detail, hint)
@@ -246,11 +251,56 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertIn("--claude\n", result)
         self.assertIn("WAIT\t", result)
         self.assertIn("--claude-wait-auto", result)
-        self.assertIn("WAIT exit 0", result)
-        self.assertIn("check --self reviewer --describe --read", result)
+        self.assertNotIn("TAKE\t", result)
         self.assertIn("VERIFY\t", result)
         self.assertNotIn("MONITORING\t", result)
         self.assertLessEqual(len(result.encode()), 1024)
+
+    def test_claude_setup_keeps_explicit_boundaries_and_intake_for_older_waiters(self):
+        self.env["CLAUDE_CODE_SESSION_ID"] = str(uuid.uuid4())
+        watcher = self.market / "scripts/watch_inbox.py"
+        watcher.write_bytes(watcher.read_bytes().replace(b"--claude-wait-auto", b"--unsupported"))
+        pins = json.loads(self.pins.read_bytes())
+        pins[0]["sha256"] = software.digest(software.checkout(self.market))
+        self.pins.write_text(json.dumps(pins))
+        result = self.setup_command("create", "local", "reviewer", "author", monitor="claude")
+        for expected in ("--after-state --claude\n", "--after-state --claude-wait\n", "WAIT exit 0",
+                         "TAKE\t", "check --self reviewer --describe --read"):
+            self.assertIn(expected, result)
+
+    def test_claude_replica_creators_print_compact_runnable_commands_and_complete_invitations(self):
+        self.env["CLAUDE_CODE_SESSION_ID"] = str(uuid.uuid4())
+        self.env["PATH"] = os.environ["PATH"]
+        for mode in ("onedrive", "owncloud", "remote"):
+            with self.subTest(mode=mode):
+                share = self.root / mode
+                if mode == "remote":
+                    subprocess.run(["git", "init", "-q", "--bare", str(share)], check=True)
+                    args = ["--remote", share]
+                else:
+                    share.mkdir()
+                    args = ["--" + mode, share / "Team/my sync", "--share", "Team/my sync"]
+                folder = self.root / ("SAMS " + mode)
+                out = self.setup_command("create", folder, "provider", "consumer", *args, monitor="claude")
+                self.assertLessEqual(len(out.encode()), 1024, out)
+                _, invite, *jobs = out.splitlines()
+                self.assertIn("consumer provider", invite)
+                self.assertIn("Exchange ", invite)
+                self.assertIn("SAMS at " + json.loads(self.pins.read_bytes())[0]["commit"], invite)
+                for phrase in ("includes doctor", "no extra checks", "Never initialize", "Honor pauses",
+                               "Verify monitoring", "other conversations", "No sends"):
+                    self.assertIn(phrase, invite)
+                if mode != "remote":
+                    self.assertIn("full local path", invite)
+                    self.assertNotIn(str(share), invite)
+                commands = dict(line.split("\t", 1) for line in jobs)
+                for label, script, flag in (("WATCH", "watch_inbox", "--claude"),
+                                            ("WAIT", "watch_inbox", "--claude-wait-auto"),
+                                            ("VERIFY", "mailbox", "--watcher")):
+                    words = shlex.split(commands[label])
+                    self.assertEqual(words[:2], ["python3", str(folder / "scripts" / (script + ".py"))])
+                    self.assertIn("provider", words)
+                    self.assertEqual(words[-1], flag)
 
     def test_one_call_without_git_installs_only_the_verified_runtime_and_prints_invites(self):
         (self.market / "tests").mkdir()

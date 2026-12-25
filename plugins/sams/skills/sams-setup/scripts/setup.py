@@ -191,8 +191,8 @@ def invitation(args, root, peer, commit, token):
                 "Verify monitoring. Honor pauses. Leave other conversations unchanged.")
     if args.sync:
         provider = "OneDrive" if args.onedrive else "ownCloud"
-        access = "Select Always Keep on This Device." if args.onedrive else "Keep files offline."
-        access += " Ask for the full local path if unknown. Never guess or create it."
+        access = "Always Keep on This Device." if args.onedrive else "Keep offline."
+        access += " Ask for unknown full local path. Never guess."
         target = f"through {provider} in {args.share}"
         guide = "docs/SYNC.md"
     else:
@@ -200,11 +200,10 @@ def invitation(args, root, peer, commit, token):
         target = f"via {args.remote}"
         guide = "docs/PLAYBOOK.md"
     roster = " ".join(sorted([args.self_id, *args.peers]))
-    return (f"Join SAMS {target} as {peer}. {access} Read only the listed sams-setup skill. "
-            "No searches, listings or probes. Run its join once (includes doctor and roster verification, no extra checks). "
-            f"Expected roster {roster}. Exchange {token}. Use github.com/mbackschat/SAMS at {commit}. "
-            f"Without the skill follow pinned {guide}. Use a new local SAMS folder outside cloud storage. "
-            "Never initialize. Honor pauses. Verify monitoring. Leave other conversations unchanged. Wait for my task before sending.")
+    return (f"Join SAMS {target} as {peer}. {access} Roster {roster}. Exchange {token}. "
+            f"Pin github.com/mbackschat/SAMS at {commit}. Only sams-setup join (includes doctor, no extra checks). "
+            f"No skill? {guide}. New local folder outside cloud. Never initialize. Honor pauses. "
+            "Verify monitoring. No sends or changes to other conversations.")
 
 
 def monitor(args, root):
@@ -227,16 +226,19 @@ def monitor(args, root):
         import watch_inbox
         watcher = Path(watch[0]).read_bytes()
         if os.environ.get("CLAUDE_CODE_SESSION_ID") and b"--claude-wait" in watcher:
-            print("WATCH", shlex.join(["python3", *watch, "--claude"]), sep="\t")
             waiter = "--claude-wait-auto" if b"--claude-wait-auto" in watcher else "--claude-wait"
+            if waiter == "--claude-wait-auto":
+                watch.remove("--after-state")
+            print("WATCH", shlex.join(["python3", *watch, "--claude"]), sep="\t")
             print("WAIT", shlex.join(["python3", *watch, waiter]), sep="\t")
-            print("One-shot WAIT exit 0 with INBOX_CHANGED only: honor pauses, TAKE, restart WAIT and VERIFY.")
-            if hasattr(watch_inbox, "claude_intake"):
-                intake = watch_inbox.claude_intake(root, args.self_id)
-            else:
+            # Current waiters provide TAKE and REARM only when a one-shot
+            # notice arrives. Older releases still need their startup recipe.
+            if waiter == "--claude-wait":
+                print("One-shot WAIT exit 0 with INBOX_CHANGED only: honor pauses, TAKE, restart WAIT and VERIFY.")
                 describe = ["--describe"] if b"--describe" in watcher else []
-                intake = shlex.join([*mailbox, "take", "--self", args.self_id, *describe])
-            print("TAKE", intake, sep="\t")
+                intake = (watch_inbox.claude_intake(root, args.self_id) if hasattr(watch_inbox, "claude_intake")
+                          else shlex.join([*mailbox, "take", "--self", args.self_id, *describe]))
+                print("TAKE", intake, sep="\t")
         else:
             print("WATCH", shlex.join(["python3", *watch, "--until-notice"]), sep="\t")
         print("VERIFY", shlex.join(verify), sep="\t")
@@ -315,7 +317,11 @@ def main():
         stage(stage_dir, files)
         ready = prepare(args, root, stage_dir)
     phase = "FOLDER_ONLY" if args.monitor == "off" else "MONITOR_PENDING"
-    print(phase + ready.removeprefix("READY"))
+    header = ready.removeprefix("READY")
+    if args.monitor != "off" and args.action == "create" and (args.sync or args.remote):
+        # Every invitation already contains the full roster and exchange token.
+        header = "\t" + ready.split("\t")[-2]
+    print(phase + header)
     if args.action == "create":
         for peer in args.peers:
             print(invitation(args, root, peer, commit, ready.split("\t")[-1]))

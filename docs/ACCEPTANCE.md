@@ -45,7 +45,7 @@ From the checkout run `python3 -B tests/acceptance.py "$ROOT"` with the disposab
 
 ### Check guided sync setup
 
-Start with an existing provider folder and a missing conversation subfolder. Choose Integration and a sync provider. Require separate inputs for the provider folder and the suggested subfolder. Supply a custom subfolder. Give the invitation to a fresh session with a different provider path. It should ask for the missing local path before running any join command. Count discovery and permissions separately. For Codex require one skill read at most and one monitored setup call per participant. Reject cache searches, source reads, path probes, separate directory creation, guessed paths and retries. Verify both jobs independently.
+Start with an existing provider folder and a missing conversation subfolder. Choose Integration and a sync provider. Require separate inputs for the provider folder and the suggested subfolder. Supply a custom subfolder. Give the invitation to a fresh session with a different provider path. It should ask for the missing local path before running any join command. Count discovery and permissions separately. For Codex require one skill read at most and one monitored setup call per participant. Reject cache searches, source reads, path probes, separate directory creation, guessed paths and retries. Verify both jobs independently. Measure the complete output for monitored creators separately from the opt-out. [Setup tests](../tests/test_setup_command.py) cover both sync providers, Claude’s runnable commands and Codex’s queue-only hint within 1 KiB for a two-person example. Keep the full invitation and paths intact.
 
 ### Check the confirmed setup budget
 

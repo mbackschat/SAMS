@@ -7,7 +7,7 @@ For [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation), leave both jo
 ## Cycle
 
 1. For a new conversation run the setup helper once with `--monitor claude`. For an existing folder, follow [startup](QUICKSTART.md#start). Honor pauses. Check `status --self "$SELF_ID" --watcher` and match any running tasks to this session before reusing them.
-2. Launch the printed `WATCH` and `WAIT` commands as **separate** Background Bash tasks. For an existing folder use the [quickstart commands](QUICKSTART.md#claude-code). Keep both running. Run `VERIFY` or `status --self "$SELF_ID" --watcher`. Require `mode=claude`, `owner=match`, `wake=configured` and both `pid` and `waiterPid`. Resolve unclear ownership first. Never copy PIDs into recovery notes.
+2. Launch the printed `WATCH` and `WAIT` commands as **separate** Background Bash tasks. Current Claude jobs always resume from recorded intake. For an existing folder use the [quickstart commands](QUICKSTART.md#claude-code). Keep both running. Run `VERIFY` or `status --self "$SELF_ID" --watcher`. Require `mode=claude`, `owner=match`, `wake=configured` and both `pid` and `waiterPid`. Resolve unclear ownership first. Never copy PIDs into recovery notes.
 3. Check `waiterMode` in that same response. Follow the row below. A task completion alone gives no reason to take messages.
 4. On pause or handoff, stop only your two verified tasks. Confirm `stopped`. Never send a message merely to confirm monitoring. A foreground build may delay attention, so use Background Bash for long builds and [check at safe boundaries](../PLAYBOOK.md#routine-checks).
 
