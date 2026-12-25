@@ -99,6 +99,25 @@ class SyncTests(unittest.TestCase):
         for file in self.cloud["bob"].iterdir():
             self.assertNotIn(bytes(self.base), file.read_bytes())
 
+    def test_move_cannot_hide_a_message_id_while_publication_is_in_progress(self):
+        import mailbox_sync
+        synchronize = mailbox_sync.synchronize
+        target = self.base / "moved"
+        move = ("alice", "rebind", "--sync-folder", target, "--apply")
+
+        def finish_sync(store):
+            self.cloud["alice"] = self.cloud["alice"].rename(target)
+            self.action(*move, code=1)
+            return synchronize(store)
+
+        with patch.object(mailbox_sync, "synchronize", side_effect=finish_sync):
+            mid = self.send()
+        self.assertIn("REBOUND", self.action(*move))
+        self.action("alice", "status")
+        self.mirror("alice", "bob")
+        self.assertIn(mid, self.action("bob", "check"))
+        self.assertIn("NEW\t0", self.action("bob", "check"))
+
     def test_move_preserves_queued_final_reply_and_rolls_back_without_reinitializing(self):
         mid = self.send()
         self.mirror("alice", "bob")

@@ -479,7 +479,9 @@ def rebind(store, args):
 
     root = store.root
     folder = args.sync_folder.expanduser().absolute()
-    with lock(root), lock(store.directory), ExitStack() as locks:
+    # A synced send releases the writer lock between local commit and
+    # transport confirmation. Its folder binding must span both phases.
+    with lock(root), lock(root / "state/exchange"), lock(store.directory), ExitStack() as locks:
         store.load(recover=False)
         require(not (root / ".sams-upgrade").exists() and not live_record(root / ".sams-maintenance")
                 and "adding" not in store.cfg and not store.outgoing, "Finish interrupted work before moving")

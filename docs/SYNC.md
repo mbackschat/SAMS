@@ -50,7 +50,7 @@ Use the current local SAMS folder. For older software, [update before moving](PL
 3. Require `VERIFIED` and confirm the destination with the owner. Repeat the command with `--apply`. It rechecks the folder, writer, membership, local evidence and known transport records. Only the local replica’s location changes. No messages are imported or sent. A second visible copy at the original location blocks the switch.
 4. Require `REBOUND`, run `doctor` and `doctor --audit` for the same ID, restore any named binding, then [resume monitoring](PLAYBOOK.md#resume-monitoring) when authorized. Verify both directions before relying on delivery.
 
-If blocked, preserve both locations. A local check cannot distinguish an unavailable volume from a retired location or prove other machines have switched. Check the client and coordinate with the other owners. To reverse a move, stop affected participants, restore the complete current folder to its former location once, restore any mapping and repeat verification and rebinding. Never resume a stale copy.
+If blocked, preserve both locations. If a send is still running, wait for its message ID before retrying the move. A local check cannot distinguish an unavailable volume from a retired location or prove other machines have switched. Check the client and coordinate with the other owners. To reverse a move, stop affected participants, restore the complete current folder to its former location once, restore any mapping and repeat verification and rebinding. Never resume a stale copy.
 
 ## Prepare the synced folder
 
