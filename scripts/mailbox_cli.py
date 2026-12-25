@@ -252,12 +252,12 @@ def execute(args, source, *, binding=None):
         if args.command == "take":
             changed = take(store, describe=args.describe)
         elif args.command == "check":
-            changed, arrivals = check(store, pending, idle=idle, preview_bytes=args.read,
-                                      from_watcher=(remote or synced) and guarded, extra_bytes=extra_bytes,
-                                      describe=args.describe)
+            changed, arrivals, blocked = check(store, pending, idle=idle, preview_bytes=args.read,
+                                               from_watcher=(remote or synced) and guarded, extra_bytes=extra_bytes,
+                                               describe=args.describe)
             if guarded and token:
                 from mailbox_notices import remember
-                remember(store.directory, args.if_watcher, arrivals=arrivals)
+                remember(store.directory, args.if_watcher, arrivals=arrivals, blocked=blocked)
         elif args.command == "status" and args.summary:
             summary(store, pending)
         elif args.command == "status":

@@ -258,7 +258,7 @@ def check(store, pending, *, idle=False, preview_bytes=None, from_watcher=False,
         shown += 1
     if changes > shown:
         print("MORE", changes - shown, sep="\t")
-    return changed, arrivals
+    return changed, arrivals, changes - arrivals
 
 
 def mark(store, key, status, ref):

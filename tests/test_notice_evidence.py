@@ -106,6 +106,40 @@ class NoticeTests(Exchange):
             self.assertIn("NEW\t2", self.action("check", "--if-watcher", token))
             self.assertNotIn("wakeEvidence", self.status())
 
+    def test_notice_reports_new_blockage_without_counting_earlier_problems(self):
+        with self.watcher():
+            token = self.dispatch()
+            mid = self.log.read_bytes().split(b" | ")[1].decode()
+            (self.log.parent / (mid + ".md")).unlink()
+            self.assertIn("CHANGE\tBLOCKED", self.action("check", "--if-watcher", token))
+            blocked = self.status()["wakeEvidence"]
+            self.assertEqual((blocked["stage"], blocked["new"], blocked["blocked"]), ("blocked", 0, 1))
+            late = self.dispatch()
+            self.action("check")
+            self.assertIn("BLOCKED\t1", self.action("check", "--if-watcher", late))
+            self.assertEqual(self.status()["wakeEvidence"]["stage"], "empty")
+
+    def test_conflict_in_one_batch_cannot_verify_a_notice(self):
+        with self.watcher():
+            token = self.dispatch()
+            line = self.log.read_bytes()
+            self.log.write_bytes(line + line.replace(b"PRIVATE SUBJECT", b"conflict"))
+            output = self.action("check", "--read", "--if-watcher", token)
+            self.assertIn("BLOCKED\t1", output)
+            self.assertNotIn("PRIVATE", output)
+            self.assertEqual(self.status()["wakeEvidence"]["stage"], "blocked")
+
+    def test_notice_counts_faults_beyond_the_visible_preview(self):
+        with self.watcher():
+            for _ in range(10):
+                token = self.dispatch()
+            with self.log.open("ab") as stream:
+                stream.write(b"- malformed entry\n- another\n")
+            self.assertIn("MORE\t2", self.action("check", "--if-watcher", token))
+            latest = self.status()["wakeEvidence"]
+            self.assertEqual((latest["stage"], latest["new"], latest["blocked"]), ("blocked", 10, 2))
+            self.assertNotIn("PRIVATE", json.dumps(latest))
+
     def test_return_order_and_duplicates_cannot_displace_a_newer_result(self):
         with self.watcher():
             guards = [self.dispatch() for _ in range(7)]

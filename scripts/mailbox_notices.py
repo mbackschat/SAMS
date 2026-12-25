@@ -55,12 +55,15 @@ def _read(path, generation):
                 and type(row["number"]) is int and 0 < row["number"] < 2**32
                 and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", row["at"]),
                 "Unexpected notice record")
-        require(row.get("route") in ROUTES if path.name == "notice-sent.json"
-                else type(row["new"]) is int and row["new"] >= 0, "Invalid notice event")
+        if path.name == "notice-sent.json":
+            require(row.get("route") in ROUTES, "Invalid notice route")
+        else:
+            require(all(type(n) is int and n >= 0 for n in (row["new"], row.get("blocked", 0))),
+                    "Invalid notice result")
     return rows
 
 
-def remember(directory, guard, *, route=None, arrivals=None):
+def remember(directory, guard, *, route=None, arrivals=None, blocked=0):
     """Keep independent single-writer lists because intake may beat adapter acceptance."""
     try:
         generation, token = split_guard(guard)
@@ -72,7 +75,7 @@ def remember(directory, guard, *, route=None, arrivals=None):
         if any(row["id"] == key for row in rows):
             return
         now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        event = dict(route=route) if route else dict(new=arrivals)
+        event = dict(route=route) if route else dict(new=arrivals, blocked=blocked)
         rows.append(dict(id=key, number=int(token[:8], 16), at=now, **event))
         rows.sort(key=lambda row: row["number"], reverse=True)
         limit = LIMIT if route else LIMIT + 1
@@ -98,6 +101,8 @@ def history(directory, generation):
         match = returned.get(row["id"])
         if match:
             event.update(checkedAt=match["at"], new=match["new"], stage="verified" if match["new"] else "empty")
+            if match.get("blocked"):
+                event.update(stage="blocked", blocked=match["blocked"])
         results.append(event)
     return results
 

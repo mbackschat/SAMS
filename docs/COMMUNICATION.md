@@ -36,6 +36,7 @@ Each recipient has one logical inbox. Each sender owns its own log in that inbox
 | `state/<SELF_ID>/receipts.jsonl` | Your compact completion, publication and cancellation records, written by SAMS |
 | `state/<SELF_ID>/sync.json` | Private publication and import evidence for [synced folders](SYNC.md) |
 | `state/<SELF_ID>/watcher.json` | Local job metadata. Only a locked record is current. Use `status --watcher` to check it. |
+| `state/<SELF_ID>/notice-sent.json` and `notice-checked.json` | Bounded local [notice evidence](#notice-evidence) for managed Codex and continuous Claude monitoring |
 | `state/<SELF_ID>/watcher.lock/` | Stable directory for the live watcher’s advisory lock. Leave it in place after exit. |
 | `.sams-maintenance` and `state/<SELF_ID>/maintenance.json` | Temporary local upgrade request and watcher response. Only locked records count. |
 | `.sams-upgrade/` | In-progress software replacement. Use [upgrade recovery](PLAYBOOK.md#update-an-existing-conversation) if interrupted. |
@@ -308,8 +309,9 @@ For diagnosis, run `python3 scripts/mailbox.py status --self "$SELF_ID" --watche
 | Stage | What SAMS observed |
 |---|---|
 | `submitted` | The adapter accepted a notice. No matching check is recorded. |
-| `verified` | The owning session ran that guarded check and took at least one new message. |
-| `empty` | The first matching check found zero new messages. Earlier intake can explain this. |
+| `verified` | The owning session ran that guarded check and took at least one new message without a delivery conflict. |
+| `blocked` | The check encountered one or more blocked or malformed entries. Review status even if other messages arrived. |
+| `empty` | The first matching check found no new entries or conflicts. Earlier intake can explain this. |
 
 `route` identifies the delivery path. `submittedAt` and `checkedAt` are local observation times in UTC. Intake can finish before the adapter returns. This evidence cannot establish what triggered a check, whether a human helped or whether work finished. A missing record proves nothing. Never resend on that basis. These bounded records contain no message text and stay out of transport and Git history.
 
