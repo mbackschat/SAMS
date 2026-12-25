@@ -21,6 +21,19 @@ def pin(ref):
     return result
 
 
+def check_previous(pins):
+    """Keep folders installed between releases eligible for a verified upgrade."""
+    base = "refs/remotes/origin/main"
+    if subprocess.run(["git", "merge-base", "--is-ancestor", base, "HEAD"], cwd=ROOT,
+                      stderr=subprocess.DEVNULL).returncode:
+        return
+    path = (HERE / "software.json").relative_to(ROOT)
+    previous = json.loads(subprocess.check_output(["git", "show", f"{base}:{path}"], cwd=ROOT))
+    missing = [item["commit"] for item in previous if item not in pins]
+    if missing:
+        raise SystemExit("Missing published setup pins from origin/main: " + ", ".join(missing))
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--check"]:
         pins = json.loads((HERE / "software.json").read_bytes())
@@ -28,6 +41,7 @@ if __name__ == "__main__":
             raise SystemExit("Default pin differs from checkout. Refresh before distributing the skill.")
         if any(pin(item.get("tag", item["commit"])) != item for item in pins):
             raise SystemExit("Software pins differ from their trusted Git revisions.")
+        check_previous(pins)
         print("Verified setup pins and offline installation source")
         sys.exit(0)
     if not sys.argv[1:]:
