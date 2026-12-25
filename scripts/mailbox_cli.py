@@ -224,7 +224,7 @@ def execute(args, source, *, binding=None):
             if watcher["mode"] == "claude":
                 require(token and watcher["owner"] == "match" and watcher.get("waiterMode") == "continuous",
                         "Stale notice. Verify the owning Claude session before intake")
-            elif token or remote or synced:
+            elif watcher["mode"] == "codex" or token or remote or synced:
                 require(watcher["mode"] == "codex" and watcher["owner"] == "match",
                         "Stale notice. Verify the owning Codex thread before intake")
         if args.command == "check":

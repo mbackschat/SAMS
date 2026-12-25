@@ -47,7 +47,7 @@ For manual setup, run the role’s [sync check](../SYNC.md#create-or-join) on th
 | Operation | Access required in the running process |
 |---|---|
 | Local messaging | Read and write the SAMS folder. No extra directory grant if it is already writable. |
-| Remote Git notice with `--if-watcher` | Read and write the SAMS folder. This check uses local Git and needs no network. Stop on a stale notice and [verify ownership](#session-changes). |
+| Notice with `--if-watcher` | Only the owning Codex thread may run it, including alerts queued before an upgrade. It needs read and write access to the local SAMS folder. Remote Git checks use local Git without network access. Stop on a stale notice and [verify ownership](#session-changes). |
 | Git sync and publication | Also reach the host with noninteractive Git credentials. Reading refs requires read access. Joining or publishing requires write access to the relevant branch. |
 | [Synced folder](../SYNC.md) | Give the agent and watcher read and write access to the local SAMS folder and dedicated synced directory. Use a separate `--add-dir` for each one outside the workspace. The desktop client handles replication. |
 | Extra test folder | Write the dedicated test folder only for the process running the test. Ordinary Git messaging never needs this folder. |

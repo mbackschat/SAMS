@@ -97,6 +97,15 @@ class NoticeTests(Exchange):
             self.assertEqual(len(self.status("--notices")["notices"]), 4)
             self.assertNotIn("PRIVATE", json.dumps(self.status("--notices")))
 
+    def test_pre_upgrade_codex_alert_still_requires_its_original_thread(self):
+        with self.watcher():
+            self.dispatch()
+            with patch.dict(os.environ, CODEX_THREAD_ID=str(uuid.uuid4())):
+                self.action("check", "--if-watcher", self.generation, code=1)
+                self.assertIn("owning Codex thread", self.err)
+            self.assertIn("NEW\t1", self.action("check", "--if-watcher", self.generation))
+            self.assertEqual(self.status()["wakeEvidence"]["stage"], "submitted")
+
     def test_uncertain_submission_and_diagnostics_failure_never_resubmit(self):
         with self.watcher():
             self.dispatch(error=True)
