@@ -23,4 +23,4 @@ python3 -IB integrations/t3/watch.py "$FOLDER" "$SELF_ID" "$PROJECT_ID" "$THREAD
 
 ## Test coverage
 
-[Adapter tests](../../tests/test_t3.py) exercise a simulated peer. The [isolated trial](../../tests/t3/live.py) uses a real T3 server, local OAuth and a deterministic ACP agent. It exercises idle wake-up, busy queues, a second thread offline recovery and pending approvals. The test proxy is restricted to that disposable environment. Run the [acceptance checks](../../docs/runtimes/CLI-SUPPORT.md#evidence-required-for-each-cli) with your own provider and proxy before trusting unattended operation.
+[Adapter tests](../../tests/test_t3.py) exercise a simulated peer. The [isolated trial](../../tests/t3/live.py) uses a real T3 server, local OAuth and a deterministic ACP agent. It exercises idle wake-up, busy queues, thread isolation, offline recovery and pending approvals. The test proxy is restricted to that disposable environment. Run the [acceptance checks](../../docs/runtimes/CLI-SUPPORT.md#evidence-required-for-each-cli) with your own provider and proxy before trusting unattended operation.
