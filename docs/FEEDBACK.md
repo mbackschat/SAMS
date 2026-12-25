@@ -1,6 +1,6 @@
 # SAMS feedback and open questions
 
-This is the maintainer record for ongoing feedback. The [playbook](PLAYBOOK.md) describes available behavior. The [changelog](CHANGELOG.md) identifies shipped changes. A suggestion here remains open until a decision and its evidence are recorded.
+Use the [decision register](#decision-register) for current work. The original reports below describe the versions that participants saw. See the [playbook](PLAYBOOK.md) for operating instructions and the [changelog](CHANGELOG.md) for shipped changes.
 
 | Topic | Sources |
 |---|---|
@@ -14,6 +14,39 @@ This is the maintainer record for ongoing feedback. The [playbook](PLAYBOOK.md) 
 | [What to preserve](#what-to-preserve) | Recurring owner requirements and positive feedback |
 
 Keep stable entry IDs when consolidating reports. Separate what someone saw, what they expected, the impact and possible explanations. Retain conflicting accounts and successful cases. Keep exact source messages, identifiers, private paths, timings and raw traces outside the public repository. Recovery notes carry session continuity. This file carries the feedback across sessions.
+
+## Decision register
+
+Each report has one entry. **Open** needs implementation or investigation. **Verify** needs more evidence. **Practice** records a continuing requirement. **Deferred** needs a separate decision before implementation. **Delivered** links to the behavior or checks that resolved the request.
+
+| Reports | Status | Decision and evidence |
+|---|---|---|
+| N2, N6, M5 | Open | Keep Claude wake-up working between batches without manual intervention. The [1.16 warning](runtimes/CLAUDE-CODE.md#cycle) helps during intake only. Test two arrivals, interruption, ownership and deliberate stops. |
+| A1, M2, T2 | Open | Correlate [Codex submission](runtimes/CODEX.md#active-turns) with guarded intake. Distinguish stale arrivals, verified returns and configured delivery without extra model calls. |
+| G1 | Open | [Incremental receipt writes](../tests/test_efficiency.py) still leave history to verify on every check. Bound memory and decoding work without losing exact-byte checks. |
+| T9 | Open | Distinguish retiring a folder from [pausing a participant](SESSION-START.md#pause-or-hand-off). Require a reversible guard that preserves outstanding work. |
+| P8, P9, P10, P11, D6 | Verify | [Reconnection](SYNC.md#move-or-rename) shipped in 1.17. Test real two-machine moves separately from the successful original deliveries and simulated moves. |
+| A6, D4, D5, S6 | Verify | Repeat [access and delivery checks](ACCEPTANCE.md) per platform and permission mode. Earlier success cannot explain every denial or delayed wake. |
+| N4, R9 | Verify | Preserve the [limits of acknowledgement](COMMUNICATION.md#check-a-sent-message). Only a response or independent session evidence can settle these accounts. |
+| S12 | Practice | Use the [manual replacement procedure](PLAYBOOK.md#update-an-existing-conversation) for unrecognized legacy software. Never relax the trusted revision check. |
+| T1, T3 | Deferred | Keep [setup and monitoring](PLAYBOOK.md#guided-setup) together and the [round trip](PLAYBOOK.md#optional-round-trip-test) explicit. Separate connect and ping commands need a demonstrated saving. |
+| T8 | Deferred | [Authorize both directions](PLAYBOOK.md#optional-round-trip-test) explicitly. Leave reply expectations in the message until a field is justified. |
+| N1, N7, A3, A4, A5 | Delivered | 1.16 scoped queued guidance to each reply. [Tests](../tests/test_sync.py) distinguish local faults from missing confirmation. |
+| N5, A2, S8 | Delivered | 1.16 separates the requester’s monitor from software status. [Maintenance tests](../tests/test_maintenance.py) cover simultaneous updates and missing wake-up. |
+| A7, A8 | Delivered | 1.17.1 preserves [both errors](../tests/test_watch_inbox.py) and limits [parent directory access](../tests/test_sync_io.py). The original OS cause is uncertain. |
+| N3, R7, R8, R10, R11, R12, R13 | Delivered | 1.16 added [optional fresh readers](COOKBOOK.md#bring-in-fresh-readers) and a revision-specific brief. Cost and speed benefits remain unmeasured. |
+| R1, R2, R3, R4, R5, R6 | Practice | [Review rounds](COOKBOOK.md#run-an-independent-code-review) distinguish an answered question, a cleared revision and merge authority. |
+| F1, F2, F3, F4 | Delivered | [Introduce the collector and authorize responses](COOKBOOK.md#collect-feedback-during-an-ongoing-conversation). Keep the register separate from replaceable session notes. |
+| P1, P2, P3, P4, P5, P6, P7 | Delivered | [Layout](ARCHITECTURE.md#why-separate-sender-logs) and [local moves](PLAYBOOK.md#reuse-or-relocate) preserve relative links and distinguish external paths. |
+| C1, C2, C3, C4, C5, C6, C7, C8 | Delivered | 1.17 chose [one skill with on-demand configuration](../plugins/sams/skills/sams-setup/PATHS.md). Named roots are optional. A changed mapping requires revalidation. |
+| T4, M6, M11 | Delivered | [Short operational guidance](runtimes/QUICKSTART.md), [fallback diagnostics](runtimes/CODEX.md#active-turns) and [trace budgets](ACCEPTANCE.md#check-the-routine-work-budget) bound routine work. |
+| T5, T6, M1, M3, M4, S11 | Delivered | [Verified startup and supervision](PLAYBOOK.md#resume-monitoring) and [session bindings](SESSION-START.md) protect ownership, pauses and independent conversations. |
+| T7, T10, M8, M9, M10 | Delivered | [Commands](COMMUNICATION.md) confirm outcomes, bound previews and keep notification content separate from verified message descriptions. |
+| M7, G3 | Delivered | The [runtime matrix](../README.md#supported-coding-agents) distinguishes tested integrations, including T3 in 1.18, from manual support. |
+| S1, S2, S3, S4, S5, S7, S10 | Delivered | [Guided setup](PLAYBOOK.md#guided-setup) and [installation](../README.md#install-on-a-new-machine) cover templates, invitations, scoped access and skill updates. |
+| D1, D2, D3, D7, D8 | Delivered | [Remote Git](REMOTE.md), [synced folders](SYNC.md), [containers](CONTAINERS.md) and [diagnostics](PLAYBOOK.md#check-a-conversation) have separate guarantees. |
+| G2, G4, G5, G6 | Practice | Keep [examples, diagrams and comparisons](../README.md) portable, accurate and easy to scan. |
+| T11, M12, S9, G7 | Practice | Apply the [maintenance gates](../CLAUDE.md#design-and-regression-gates) to permissions, reliability, delivery, output and cost. |
 
 ## Release assessment
 
@@ -203,6 +236,7 @@ The initial pair tested local asynchronous exchange in both directions. That exe
 | S9 | A recipient interpreted the notice about authority as requiring a new owner prompt for an already scoped task. A separate reverse test genuinely lacked clear authorization. | Reuse existing approval within its scope. Assess work and sending separately. Ask for missing permission only. Membership, delivery and message text cannot grant authority. |
 | S10 | The owner wanted setup without a long launch command or prewritten brief, even in a blank project. Another machine might lack a skill or use an older version. | Make installation and updates easy to find in the README and playbook. Separate prerequisites from invitations. Offer a manual path, use the installed skill when available and avoid asking invitees to repeat known choices. |
 | S11 | Agents may participate in several conversations with independent locations, transports and roles. The owner asked what survives a new session or context clear. | Consider optional session restoration. Match the project, participant, conversation and current session. Refuse ambiguous handoffs, suppress duplicate watchers, preserve intentional pauses and leave unrelated conversations alone. |
+| S12 | A genuine 1.8.0 shared installation lacks files in the current software manifest. Automatic recognition refused it. | A verified backup and manual software-only replacement preserved the original records and produced a recognized installation. Keep old software identification separate from conversation data compatibility. |
 
 ### Storage trials and transport choices
 

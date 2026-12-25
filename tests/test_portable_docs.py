@@ -9,6 +9,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PortableGuideTests(unittest.TestCase):
+    def test_feedback_has_one_decision_and_evidence_link_per_report(self):
+        source = (ROOT / "docs/FEEDBACK.md").read_text()
+        header, _, reports = source.partition("## Release assessment")
+        decisions = []
+        for line in header.splitlines():
+            if not re.match(r"^\| [A-Z]\d+", line):
+                continue
+            ids, status, decision = (field.strip() for field in line.strip("|").split("|"))
+            self.assertIn(status, ("Delivered", "Practice", "Verify", "Open", "Deferred"))
+            self.assertRegex(decision, r"\[[^]]+\]\([^)]+\)")
+            decisions.extend(ids.split(", "))
+        entries = re.findall(r"^(?:\*\*|\| )([A-Z]\d+)\b", reports, re.M)
+        self.assertEqual(len(entries), len(set(entries)))
+        self.assertCountEqual(decisions, entries)
+
     @classmethod
     def setUpClass(cls):
         cls.sections = dict(re.findall(r"^#{2,3} ([^\n]+)\n(.*?)(?=^#{2,3} |\Z)",
