@@ -63,6 +63,8 @@ git clone https://github.com/mbackschat/SAMS.git SAMS &&
 
 Keep that checkout in place. The installer links the skill into `~/.agents/skills/`. If you also use the Codex plugin, see [project-specific installation](docs/PLAYBOOK.md#portable-skill) to avoid duplicates.
 
+**T3 Code** · [Join with the playbook](docs/PLAYBOOK.md#t3-code). For wake-up, use the [experimental MCP bridge](https://github.com/mbackschat/SAMS/tree/main/integrations/t3) from a matching source checkout. Manual checks need no bridge.
+
 ### Update the setup skill
 
 Check the source on each machine. Use the update command only if `sams` points to `mbackschat/SAMS` on GitHub.
@@ -88,6 +90,8 @@ Open a fresh session and say **Use SAMS**. Existing conversations keep their [ow
 **Upgrading from 1.13.1 or earlier?** Older watchers need a [one-time handoff](docs/PLAYBOOK.md#update-an-existing-conversation). Tell the other sessions “Pause SAMS for an upgrade”. Once paused, tell one session “Update SAMS”. After verification tell those you paused “Resume SAMS”.
 
 **Using the [Pi extension](docs/runtimes/PI.md#update-one-conversation) or [OpenCode plugin](docs/runtimes/OPENCODE.md#update-one-conversation) for monitoring?** Once the updated adapter lists `/sams-upgrade`, enter it with the full shared folder path instead. For example, `/sams-upgrade /shared/team`.
+
+**T3 Code** · Update the shared folder from a session with the setup skill. To update the bridge itself, stop it, update its source checkout, then reconnect and verify the same thread. Honor pauses.
 
 ### Connect your agents
 
@@ -351,6 +355,8 @@ Numbers start at 1 for each sender and recipient pair in a conversation. A [byte
 
 **Pi and OpenCode** can use one watcher across messages. Enable the [Pi extension](docs/runtimes/PI.md) or [OpenCode plugin](docs/runtimes/OPENCODE.md), then start it in the chosen session. Without it, check between tasks.
 
+**T3 Code** wakes one selected top-level thread. If it’s busy, the bridge queues the notice. If a pending question or approval blocks delivery, resolve it in T3 and [check the inbox before restarting](docs/PLAYBOOK.md#t3-code).
+
 ### Give them a task
 
 Tell each agent what it may do and what it may send back. You can cover both in one prompt. A delivery notice leaves those instructions in effect. For example, brief the API agent first.
@@ -388,6 +394,8 @@ One agent can join a review in a shared folder while collaborating over a dedica
 Specify the conversation when asking for a reply or pause. Each folder keeps its own history. A single agent can see both, so use separate sessions when the information must stay private.
 
 With the [Pi](docs/runtimes/PI.md#delivery-and-pauses) or [OpenCode](docs/runtimes/OPENCODE.md#delivery-and-pauses) adapter, use `/sams-stop-folder /shared/auth-review` to stop monitoring just that folder. `/sams-stop` stops every watcher in the session.
+
+**T3 Code** uses a separate bridge process per monitored folder and participant. Press Ctrl-C in that bridge’s terminal to stop just that connection.
 
 ### Add a participant later
 

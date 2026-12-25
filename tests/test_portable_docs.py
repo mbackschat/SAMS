@@ -43,6 +43,13 @@ class PortableGuideTests(unittest.TestCase):
         self.assertIn("runtimes/OTHER.md", guide)
         self.assertIn("shared folder", guide)
 
+    def test_readme_covers_t3_alongside_pi_and_opencode(self):
+        sections = re.split(r"^#{1,3} ", (ROOT / "README.md").read_text(), flags=re.M)
+        for section in sections:
+            if "OpenCode" in section and "Pi" in section:
+                with self.subTest(section=section.splitlines()[0]):
+                    self.assertIn("T3", section)
+
     def test_examples_do_not_point_to_an_operators_machine_or_trial(self):
         docs = ROOT / "docs"
         guides = [ROOT / "README.md", ROOT / "CLAUDE.md", *docs.glob("*.md"),
