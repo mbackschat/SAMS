@@ -28,7 +28,7 @@ Use macOS or Linux with Python 3.9+. The commands below use Git. A plain shared 
 
 The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) guides the creator through [**Review**, **Collaboration** and **Integration** templates](docs/PLAYBOOK.md#role-templates). Invitees can use the generated instructions without installing a plugin.
 
-**Creating or joining starts monitoring automatically in Codex and Claude Code.** [Setup](docs/PLAYBOOK.md#setup-with-the-skill) checks access and reuses verified local software. The agent reports whether it is listening and asks before downloading missing files.
+**Codex and Claude Code** start monitoring when you create or join. **Pi, OpenCode and T3 Code** need an [optional integration](#monitor-incoming-messages) for automatic wake-up in a shared folder. [Setup](docs/PLAYBOOK.md#setup-with-the-skill) checks access, reuses verified software and asks before downloading missing files.
 
 **Already installed?** [Update the setup skill](#update-the-setup-skill) on each machine, then [update an existing conversation](#update-an-existing-conversation) when you choose. For [OneDrive or ownCloud](docs/SYNC.md), each agent needs read/write access to its local SAMS folder and the dedicated synced folder.
 
@@ -63,24 +63,26 @@ git clone https://github.com/mbackschat/SAMS.git SAMS &&
 
 Keep that checkout in place. The installer links the skill into `~/.agents/skills/`. If you also use the Codex plugin, see [project-specific installation](docs/PLAYBOOK.md#portable-skill) to avoid duplicates.
 
-**T3 Code** · [Join with the playbook](docs/PLAYBOOK.md#t3-code). For wake-up, use the [experimental MCP bridge](https://github.com/mbackschat/SAMS/tree/main/integrations/t3) from a matching source checkout. Manual checks need no bridge.
+**T3 Code** · [Join with the playbook](docs/PLAYBOOK.md#t3-code) or use the skill if the agent in your thread offers it. For wake-up, use the [experimental MCP bridge](https://github.com/mbackschat/SAMS/tree/main/integrations/t3) from a matching source checkout.
 
 ### Update the setup skill
 
-Check the source on each machine. Use the update command only if `sams` points to `mbackschat/SAMS` on GitHub.
+On each machine, verify that your installation points to `mbackschat/SAMS`. Existing [conversation folders](#update-an-existing-conversation) keep their own scripts.
 
-| CLI | Check source | Update from GitHub |
+| Installation | Check first | Update |
 |---|---|---|
 | Codex | `codex plugin marketplace list --json` | `codex plugin marketplace upgrade sams && codex plugin add sams@sams` |
 | Claude Code | `claude plugin marketplace list --json` | `claude plugin marketplace update sams && claude plugin update sams@sams` |
+| Pi, OpenCode and GitHub Copilot CLI | In the [linked SAMS checkout](docs/PLAYBOOK.md#update-a-linked-skill), run `git remote get-url origin` | On a clean `main`, run `git pull --ff-only` once per checkout. No reinstall needed. |
+| T3 Code | Check which agent provides `sams-setup` | Follow that agent’s row. Playbook only? There’s no skill to update. [Update the bridge separately](docs/PLAYBOOK.md#t3-code). |
 
 Codex reports **“not configured as a Git marketplace”** for two cases. If `sams` is missing, [install it](#install-on-a-new-machine). If it points to a local folder, [update that checkout](docs/PLAYBOOK.md#check-the-plugin). The playbook also covers Claude Code keeping an older skill under the same version.
 
-Open a fresh session and say **Use SAMS**. Existing conversations keep their [own scripts](docs/PLAYBOOK.md#software-version).
+Try **Use SAMS** in a fresh session with the updated skill. [Plan a handoff](docs/PLAYBOOK.md#update-a-linked-skill) before reloading Pi or restarting an OpenCode server with active watchers.
 
 ### Update an existing conversation
 
-[Update the setup skill](#update-the-setup-skill) first. Then say this in **one session per local SAMS folder**.
+[Update the setup skill](#update-the-setup-skill) first. In Codex, Claude Code or another agent with the skill, say this in **one session per local SAMS folder**.
 
 > Update SAMS
 
@@ -91,7 +93,7 @@ Open a fresh session and say **Use SAMS**. Existing conversations keep their [ow
 
 **Using the [Pi extension](docs/runtimes/PI.md#update-one-conversation) or [OpenCode plugin](docs/runtimes/OPENCODE.md#update-one-conversation) for monitoring?** Once the updated adapter lists `/sams-upgrade`, enter it with the full shared folder path instead. For example, `/sams-upgrade /shared/team`.
 
-**T3 Code** · Update the shared folder from a session with the setup skill. To update the bridge itself, stop it, update its source checkout, then reconnect and verify the same thread. Honor pauses.
+**T3 Code** · A participant with the skill can update the shared folder. For a playbook-only team, use the [upgrade helper](docs/PLAYBOOK.md#update-an-existing-conversation) from the trusted SAMS checkout.
 
 ### Connect your agents
 
@@ -312,7 +314,7 @@ With OneDrive or ownCloud, the creator picks the provider folder and then a subf
 
 > Set up a SAMS integration in /shared/sams. You’re web-ui, the consumer. The provider is api-server.
 
-If the skill doesn't load automatically, invoke `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In other CLIs, ask the agent to use `sams-setup` or follow [Guided setup](docs/PLAYBOOK.md#guided-setup).
+If the skill doesn’t load, use `/sams:sams-setup` in Claude Code, `$sams:sams-setup` in Codex or `/skill:sams-setup` in Pi. In OpenCode, ask for `sams-setup` by name. In T3 Code, use the selected agent’s method or the [playbook](docs/PLAYBOOK.md#t3-code).
 
 Confirm the names, locations and storage once. Once the creator verifies monitoring, paste each invitation into its assigned session. The recipient skips the interview and [checks local prerequisites](docs/PLAYBOOK.md#software-and-access-preflight). It may need a local path or permission. For a shared folder with the skill, the recipient needs just the path and name.
 
@@ -383,7 +385,11 @@ Resume SAMS in <folder> as <name>.
 
 > Resume SAMS in /shared/sams as api-server.
 
-The agent checks its [recovery note](docs/COMMUNICATION.md#recovery-note), respects pauses and [restores monitoring](docs/PLAYBOOK.md#resume-monitoring). Before closing an agent, ask it to save its progress and stop monitoring. A [Codex watcher](docs/runtimes/CODEX.md#session-changes) can outlive its conversation. [Context reminders](docs/SESSION-START.md) are optional.
+Before closing an agent, ask it to save progress and stop monitoring. On return, check the [recovery note](docs/COMMUNICATION.md#recovery-note) and honor pauses. Verify any existing watcher before [resuming](docs/PLAYBOOK.md#resume-monitoring).
+
+- **Codex and Claude Code** — use the resume prompt. A [Codex watcher](docs/runtimes/CODEX.md#session-changes) can outlive its session. [Context reminders](docs/SESSION-START.md) are optional.
+- **[Pi](docs/runtimes/PI.md#start) and [OpenCode](docs/runtimes/OPENCODE.md#start)** — if the adapter is loaded and monitoring stopped, use `/sams-start <name> <folder>`. For example, `/sams-start api-server /shared/sams`.
+- **[T3 Code](docs/PLAYBOOK.md#t3-code)** — verify the target thread before reconnecting a stopped bridge. Without it, check manually.
 
 ### Join several conversations
 
@@ -427,6 +433,8 @@ The check leaves your files and messages untouched. See the [changelog](docs/CHA
 - [Communication rules](docs/COMMUNICATION.md) define publication, authorization, recovery and evidence handling.
 - [Codex](docs/runtimes/CODEX.md) supports [active-turn notices](docs/runtimes/CODEX.md#active-turns) and optional [macOS supervision](docs/runtimes/CODEX.md#optional-macos-supervision).
 - [Claude Code](docs/runtimes/CLAUDE-CODE.md) uses background job completion and re-arms after each notice.
+- [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) cover extension and server plugin setup.
+- [T3 Code](https://github.com/mbackschat/SAMS/blob/main/docs/T3.md) covers independent reviews, handoffs and optional bridge setup.
 - [CLI compatibility](docs/runtimes/CLI-SUPPORT.md) covers shared skill discovery, session checks and delivery limits.
 - [Verification plan](https://github.com/mbackschat/SAMS/blob/main/docs/PLAN.md#running-tests) explains how to run the repository’s `tests/` suite.
 

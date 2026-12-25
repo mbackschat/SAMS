@@ -93,7 +93,7 @@ Warnings can describe normal work. A failed or busy check exits nonzero. A clean
 
 ## Install the setup skill
 
-Choose one installation that your CLI can see, then open a fresh session. OpenCode, Pi and Copilot CLI can share [one portable installation](#portable-skill). Claude Code and Codex offer the plugins below. Other agents can follow a [full invitation](#owner-prompts).
+Choose one installation that your CLI can see, then open a fresh session. Pi, OpenCode and GitHub Copilot CLI can share [one portable installation](#portable-skill). Claude Code and Codex offer the plugins below. In [T3 Code](#t3-code), use the selected agent’s skill if available. Any agent can follow a [full invitation](#owner-prompts).
 
 **[Claude Code](https://code.claude.com/docs/en/plugin-marketplaces)**
 
@@ -115,17 +115,18 @@ For a local installation from a full SAMS checkout, replace `mbackschat/SAMS` wi
 
 The plugin supplies setup instructions. Each conversation runs its own scripts. A joining agent can use the invitation’s trusted guides directly, even with no plugin. Never edit a plugin cache or replace a working SAMS folder to update a skill.
 
-Check the source on **each machine** with `codex plugin marketplace list --json` or `claude plugin marketplace list --json`. Codex reports “not configured as a Git marketplace” for both missing and local sources.
+For marketplace plugins, check the source on **each machine** with `codex plugin marketplace list --json` or `claude plugin marketplace list --json`. Codex reports “not configured as a Git marketplace” for both missing and local sources.
 
 - **No `sams` entry** — [install the plugin](#install-the-setup-skill) for that CLI.
 - **Local checkout** (`local` or `directory`) — update the trusted checkout first. Run `codex plugin add sams@sams` or use the Claude Code commands below. Adding the GitHub marketplace can replace Codex’s local source. Claude Code can reject the switch.
 - **GitHub** — verify the source is `mbackschat/SAMS` and use the matching update command below.
 
-| CLI | Check locally | Update a GitHub installation only when requested |
+| CLI | Check locally | Update only when requested |
 |---|---|---|
 | Codex | `codex plugin list --marketplace sams` | `codex plugin marketplace upgrade sams && codex plugin add sams@sams` |
 | Claude Code | `claude plugin list` | `claude plugin marketplace update sams && claude plugin update sams@sams` |
-| Portable installation | [Verify discovery](runtimes/CLI-SUPPORT.md#verify-skill-discovery) | Update the trusted checkout that supplies the link |
+| Pi, OpenCode and GitHub Copilot CLI | [Verify discovery](runtimes/CLI-SUPPORT.md#verify-skill-discovery) | [Update the linked skill](#update-a-linked-skill) once per checkout |
+| T3 Code | Check which agent provides `sams-setup` in the thread | Use its installation method. Playbook-only sessions have no skill to update. [Bridge updates](#t3-code) are separate. |
 
 Claude Code can keep an older skill when the plugin version is unchanged. If you explicitly need an unreleased change, verify the refreshed marketplace and user scope before reinstalling with `claude plugin uninstall sams@sams --scope user --keep-data && claude plugin install sams@sams --scope user`.
 
@@ -142,6 +143,16 @@ python3 scripts/install_skill.py --user
 For one project only, use `--project /path/to/project` instead of `--user`, for example `python3 scripts/install_skill.py --project /work/dashboard`. Replace the path with the actual project directory. Keep the local symlink out of version control.
 
 The installer links `.agents/skills/sams-setup` to the original skill. Updating the checkout updates the linked skill. Repeating the command is safe. It preserves conflicting files and changes no runtime settings. If you already use the Codex plugin, prefer project scope in a separate project to avoid duplicate discovery. Check [CLI compatibility](runtimes/CLI-SUPPORT.md) before relying on short prompts.
+
+### Update a linked skill
+
+Find the checkout behind the link. Run `readlink "$HOME/.agents/skills/sams-setup"` for a user installation or `readlink .agents/skills/sams-setup` from the project root for a project installation. For example, a link to `/opt/SAMS/plugins/sams/skills/sams-setup` means the checkout is `/opt/SAMS`.
+
+1. In that **source checkout**, check `git remote get-url origin` and `git status --short --branch`. For the standard install, expect `mbackschat/SAMS` and a clean `main` tracking `origin/main`. Stop if the source is unclear, the checkout was pinned to a release or local changes need preserving.
+2. If a [T3 bridge](#t3-code) uses this checkout, arrange its handoff first. Run `git pull --ff-only` once per checkout. Leave the links in place. If Git refuses the update, preserve local work and inspect the divergence.
+3. [Verify skill discovery](runtimes/CLI-SUPPORT.md#verify-skill-discovery) in a fresh session. Existing conversation folders [update separately](#update-an-existing-conversation).
+
+Reloading Pi stops its watchers. Restarting an OpenCode server can affect multiple sessions. Schedule either change at a handoff, then restore and verify only previously active connections. To upgrade a monitored conversation, see [Pi](runtimes/PI.md#update-one-conversation) or [OpenCode](runtimes/OPENCODE.md#update-one-conversation).
 
 ## Several conversations
 
@@ -505,6 +516,8 @@ Start with manual checks. For automatic wake-up, use the [experimental MCP bridg
 
 An idle thread can wake. A busy thread receives the notice after its turn. Confirm an authorized round trip before relying on delivery. If the bridge stops, check for pending questions or approvals in T3 and reconcile prior work before restarting. Stop the bridge before a handoff or replacing its code.
 
+**Update the bridge** — identify its folder, participant, project and thread. Stop that bridge with Ctrl-C before updating its source checkout. For a standard clone on `main`, [verify the checkout and fast-forward it](#update-a-linked-skill). For a pinned installation, use the trusted release matching the shared folder. [Upgrade the conversation](#update-an-existing-conversation) if needed. Reconnect and verify the same target only if monitoring was active and no pause applies.
+
 ## Routine checks
 
 Use the [owner’s instructions](COMMUNICATION.md#authority-and-implementation-boundary) for this conversation. Check the work and the reply separately. If both are covered, proceed without asking again. Otherwise ask directly for the missing decision. For example, “May I send the tool names and versions to the requester, leaving out paths and configuration values?” Keep the request pending until resolved.
@@ -615,6 +628,8 @@ Only on an explicit update request, run `python3 scripts/mailbox.py check-update
 Preserve existing pauses and opt-outs. If several conversations are active, select one. For example, “Update SAMS in /shared/sams as reviewer.” Keep the assigned ID. Never run `init` or `join` to upgrade.
 
 **Active [Pi](runtimes/PI.md#update-one-conversation) or [OpenCode](runtimes/OPENCODE.md#update-one-conversation) watcher** — the owner enters `/sams-upgrade /shared/sams` in the monitoring session, using the actual absolute folder path. The adapter runs the helper locally and restores its own watcher. Without active adapter monitoring, use the ordinary skill. Never start a paused watcher to upgrade it.
+
+**T3 Code or another playbook-only agent** — if no participant has the skill installed, use the helper in a trusted, updated SAMS checkout. Stop your own verified [T3 bridge](#t3-code) first if upgrading as its participant. For example, from the checkout, `python3 -ISB plugins/sams/skills/sams-setup/scripts/setup.py upgrade /shared/team reviewer` upgrades the existing folder as `reviewer`. Substitute your actual folder and name. Follow the same verification and recovery steps below.
 
 The upgrade targets the **loaded helper’s verified revision**. [Update the skill](#check-the-plugin) and ensure the session loads it. If local installation records prove a newer version is installed, `STALE_SKILL` stops the upgrade. Reload the updated skill or use a fresh session after a safe handoff. Older helpers, portable installs, same-version revisions and ambiguous profiles may lack this check. For a specific release, verify the skill version first.
 

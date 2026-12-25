@@ -9,19 +9,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PortableGuideTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.sections = dict(re.findall(r"^#{2,3} ([^\n]+)\n(.*?)(?=^#{2,3} |\Z)",
+                                       (ROOT / "README.md").read_text(), re.M | re.S))
+
     def test_readme_separates_notification_modes_and_setup_requirements(self):
-        readme = (ROOT / "README.md").read_text()
-
-        def section(heading):
-            return readme.split("## " + heading + "\n", 1)[1].split("\n## ", 1)[0]
-
         for heading in ("Supported coding agents", "Compare setups"):
-            legend = section(heading).split("\n|", 1)[0]
+            legend = self.sections[heading].split("\n|", 1)[0]
             with self.subTest(heading=heading):
                 self.assertIn("⚙️ Requires setup", legend)
                 self.assertIn("🟡 Limited", legend)
-                self.assertNotIn("🟡 Optional", section(heading))
-        rows = [line.split("|")[1:-1] for line in section("Compare setups").splitlines() if line.startswith("|")]
+                self.assertNotIn("🟡 Optional", self.sections[heading])
+        rows = [line.split("|")[1:-1] for line in self.sections["Compare setups"].splitlines() if line.startswith("|")]
         for mode in ("idle wake-up", "active-turn"):
             with self.subTest(mode=mode):
                 matches = [row for row in rows if "Codex" in row[0] and mode in row[0].lower()]
@@ -29,7 +29,7 @@ class PortableGuideTests(unittest.TestCase):
                 self.assertEqual(len(matches[0]), len(rows[0]))
 
     def test_t3_bridge_is_optional_and_shared_folder_only(self):
-        support = (ROOT / "README.md").read_text().split("## Supported coding agents\n")[1].split("\n## ")[0]
+        support = self.sections["Supported coding agents"]
         self.assertIn("https://github.com/mbackschat/SAMS/blob/main/docs/T3.md", support)
         guide = (ROOT / "docs/T3.md").read_text()
         self.assertIn("../integrations/t3/README.md", guide)
@@ -43,12 +43,26 @@ class PortableGuideTests(unittest.TestCase):
         self.assertIn("runtimes/OTHER.md", guide)
         self.assertIn("shared folder", guide)
 
-    def test_readme_covers_t3_alongside_pi_and_opencode(self):
-        sections = re.split(r"^#{1,3} ", (ROOT / "README.md").read_text(), flags=re.M)
-        for section in sections:
-            if "OpenCode" in section and "Pi" in section:
-                with self.subTest(section=section.splitlines()[0]):
-                    self.assertIn("T3", section)
+    def test_readme_covers_each_runtime_at_every_setup_and_monitoring_step(self):
+        for heading in ("Install on a new machine", "Update the setup skill",
+                        "Update an existing conversation", "Supported coding agents",
+                        "Compare setups", "Start the agents", "Monitor incoming messages",
+                        "Resume after a restart", "Join several conversations", "Guides"):
+            for name in ("Codex", "Claude Code", "Pi", "OpenCode", "T3"):
+                with self.subTest(heading=heading, runtime=name):
+                    self.assertRegex(self.sections[heading], rf"\b{name}\b")
+
+    def test_skill_updates_cover_marketplaces_linked_skills_and_playbook_only(self):
+        updates = self.sections["Update the setup skill"]
+        for command in ("codex plugin marketplace upgrade sams", "claude plugin marketplace update sams",
+                        "git pull --ff-only"):
+            with self.subTest(command=command):
+                self.assertIn(command, updates)
+        self.assertIn("GitHub Copilot CLI", updates)
+        t3 = next(row for row in updates.splitlines() if row.startswith("| T3 Code"))
+        self.assertIn("no skill to update", t3.lower())
+        self.assertIn("bridge", t3.lower())
+        self.assertNotIn("/sams-upgrade", updates)
 
     def test_examples_do_not_point_to_an_operators_machine_or_trial(self):
         docs = ROOT / "docs"
