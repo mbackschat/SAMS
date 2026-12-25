@@ -1,4 +1,4 @@
-"""Opt-in OpenCode server test with disposable sessions and a loopback model."""
+"""GitHub-hosted OpenCode server test with disposable sessions and a loopback model."""
 
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,8 +21,10 @@ from urllib import request, error, parse
 
 if __package__:
     from . import adapter_upgrade
+    from .hosted_runtime import hosted
 else:
     import adapter_upgrade
+    from hosted_runtime import hosted
 
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -61,7 +63,7 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(b"data: [DONE]\n\n")
 
 
-@unittest.skipUnless(os.environ.get("SAMS_TEST_OPENCODE"), "requires OpenCode CLI")
+@unittest.skipUnless(hosted("opencode"), "requires isolated OpenCode job on GitHub Actions")
 class OpenCodeDelivery(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -97,8 +99,7 @@ class OpenCodeDelivery(unittest.TestCase):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             self.port = sock.getsockname()[1]
-        binary = os.environ["SAMS_TEST_OPENCODE"]
-        self.process = subprocess.Popen([binary, "serve", "--hostname", "127.0.0.1", "--port", str(self.port)],
+        self.process = subprocess.Popen(["opencode", "serve", "--hostname", "127.0.0.1", "--port", str(self.port)],
                                         cwd=project, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.addCleanup(self.stop)
         with selectors.DefaultSelector() as selector:

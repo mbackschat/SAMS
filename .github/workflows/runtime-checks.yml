@@ -1,0 +1,54 @@
+name: Hosted runtime checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, verify/runtime-policy, verify/t3-bridge]
+    tags: ['v*']
+    paths:
+      - '.github/workflows/runtime-checks.yml'
+      - 'integrations/**'
+      - 'plugins/sams/**'
+      - 'scripts/**'
+      - 'tests/hosted*'
+      - 'tests/test_runtime_policy.py'
+      - 'tests/test_pi.py'
+      - 'tests/test_opencode.py'
+      - 'tests/adapter_upgrade.py'
+permissions: {}
+jobs:
+  delivery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [pi, opencode]
+    env:
+      SAMS_HOSTED_RUNTIME: ${{ matrix.runtime }}
+    steps:
+      - name: Fetch public source without credentials
+        run: |
+          git init -q
+          git remote add origin https://github.com/mbackschat/SAMS.git
+          git fetch -q --depth=1 --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach "$GITHUB_SHA"
+      - name: Verify the Linux runtime
+        run: |
+          case "$SAMS_HOSTED_RUNTIME" in
+            pi)
+              curl -fsSL --retry 2 -o runtime.tgz https://github.com/earendil-works/pi/releases/download/v1.10.0/pi-linux-x64.tar.gz
+              echo '9d3ab63c88f9974b74526b206592f50b2ef6e5858a5016d174a0234b28a6bd82  runtime.tgz' | sha256sum -c
+              ;;
+            opencode)
+              curl -fsSL --retry 2 -o runtime.tgz https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-2.5.1.tgz
+              echo '534346e687d5b1c327a19a036acf4d51f67ee9d0dcdba4e6d72841069711d8b8a8b5e2f3cb87722a3c585454c58d2d148a7aa228b9f48897db0f31b85d438d8e  runtime.tgz' | sha512sum -c
+              ;;
+            *) exit 1 ;;
+          esac
+      - name: Test in a disposable container with loopback only
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          docker build --network none -q -f tests/hosted.Dockerfile -t sams-runtime .
+          docker run --rm --init --network none --read-only --tmpfs /tmp:exec,size=1g,mode=1777 \
+            --cap-drop ALL --security-opt=no-new-privileges --pids-limit 256 --memory 3g \
+            -e RUNNER_ENVIRONMENT -e SAMS_HOSTED_RUNTIME sams-runtime
