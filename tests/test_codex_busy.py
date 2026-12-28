@@ -6,6 +6,7 @@ from pathlib import Path
 import queue
 import re
 import runpy
+import select
 import shlex
 import shutil
 import signal
@@ -63,7 +64,8 @@ class Model(BaseHTTPRequestHandler):
         if not self.server.build_seconds or any(item["type"] == "function_call_output" for item in request["input"]):
             item = dict(type="message", role="assistant", id="msg1", content=[dict(type="output_text", text="done")])
         else:
-            args = dict(cmd=f"nice -n 10 sleep {self.server.build_seconds}", yield_time_ms=30000)
+            command = getattr(self.server, "command", f"nice -n 10 sleep {self.server.build_seconds}")
+            args = dict(cmd=command, login=False, yield_time_ms=30000)
             item = dict(type="function_call", name="exec_command", call_id="build", arguments=json.dumps(args))
         event("response.output_item.done", item=item)
         event("response.completed", response=dict(id="resp1", usage=dict(input_tokens=2, output_tokens=1, total_tokens=3)))
@@ -155,6 +157,43 @@ wire_api = "responses"
         reply = self.receive(lambda event: event.get("id") == number)
         self.assertNotIn("error", reply)
         return reply["result"]
+
+    def test_foreground_startup_distinguishes_codex_sandboxes_without_approval(self):
+        # A watcher launched separately can write even while the next tool call cannot.
+        folder = self.root / "shared review"
+        (folder / "docs").mkdir(parents=True)
+        (folder / "docs/COMMUNICATION.md").touch()
+        mailbox = [sys.executable, "-IB", str(SCRIPTS / "mailbox.py"), "--root", str(folder)]
+        subprocess.check_output([*mailbox, "init", "--participants", "blue", "green"], env=self.env)
+        self.server.command = shlex.join([*mailbox, "status", "--self", "green", "--watcher", "--check-access"])
+
+        def result():
+            items = expected_request(self.server.requests, 12, "foreground startup check")
+            output, = [item["output"] for item in items if item["type"] == "function_call_output"]
+            return output
+
+        before = (folder / "state/green.json").read_bytes()
+        command = [sys.executable, "-IB", SCRIPTS / "codex_watch.py", "session",
+                   "--root", folder, "--self", "green", "--queue-only"]
+        with subprocess.Popen(command, env=self.env, stdout=subprocess.PIPE) as watcher:
+            try:
+                self.assertTrue(select.select([watcher.stdout], [], [], 10)[0], "watcher startup timed out")
+                self.assertIn(b"MONITORING", watcher.stdout.readline())
+                self.server.ready.set()
+                denied = result()
+                self.assertIn("FAIL\tSAMS_FOLDER", denied)
+                self.assertIn("--add-dir", denied)
+                self.assertEqual(self.completed_turn(), self.turn)
+            finally:
+                watcher.terminate()
+                watcher.wait(timeout=6)
+        started = self.rpc(20, "thread/start", cwd=str(self.root), sandbox="workspace-write", approvalPolicy="never")
+        turn = self.rpc(21, "turn/start", threadId=started["thread"]["id"],
+                        input=[dict(type="text", text="verify normal foreground access")])
+        expected_request(self.server.requests, 8, "new foreground session")
+        self.assertIn('"stateWrite": "ok"', result())
+        self.assertEqual(self.completed_turn(), turn["turn"]["id"])
+        self.assertEqual((folder / "state/green.json").read_bytes(), before)
 
     def watch(self, *delivery):
         return subprocess.check_output([sys.executable, "-I", "-B", str(SCRIPTS / "watch_inbox.py"),
@@ -513,7 +552,6 @@ wire_api = "responses"
         self.assertIn("NEW\t0", self.mailbox("check", "--self", "green"))
 
     def test_session_queues_once_across_senders_until_intake(self):
-        import select
         command = [sys.executable, "-IB", str(SCRIPTS / "codex_watch.py"), "session",
                    "--root", self.root, "--self", "green", "--queue-only"]
         with subprocess.Popen(command, cwd=self.root, env=self.env, stdout=subprocess.PIPE, bufsize=0) as job:

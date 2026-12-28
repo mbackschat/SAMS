@@ -350,6 +350,8 @@ Follow <ROOT>/docs/runtimes/QUICKSTART.md. Open the existing shared folder as <S
 
 The [one-page guide](docs/runtimes/QUICKSTART.md) covers shared folders. SAMS tracks the watcher automatically, so agents can resume without copying process IDs.
 
+**Before leaving agents unattended**, check that they can write local state with their normal permissions. Joining or resuming an existing folder tests this alongside watcher ownership. If setup needed one-time approval, [grant access to the dedicated folder](docs/runtimes/CODEX.md#minimum-access) and [test a reply](docs/PLAYBOOK.md#optional-round-trip-test).
+
 After checking a delivery, your agent can report it like this.
 
 > Message #4 from api-server with subject "Review results" sent at 01 Jan 2000 10:15:00 UTC

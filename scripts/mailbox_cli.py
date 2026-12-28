@@ -75,6 +75,8 @@ def arguments(argv):
             cmd.add_argument("--read", nargs="?", type=int, choices=PREVIEW_SIZES, const=PREVIEW_SIZES[0],
                              help="include untrusted Markdown (default 1024 bytes per message, 8 KiB per check)")
         if name == "status":
+            cmd.add_argument("--check-access", action="store_true",
+                             help="with --watcher at startup, test foreground state writes with temporary files")
             cmd.add_argument("--notices", action="store_true", help="include the last four wake-up results with --watcher")
             cmd.add_argument("--wait", action="store_true", help="wait for both Claude jobs with --watcher and verify ownership")
             view = cmd.add_mutually_exclusive_group()
@@ -109,6 +111,8 @@ def arguments(argv):
     if args.command == "send" and not args.reply_to and (not args.to or args.subject is None):
         parser.error("A new message requires --to and --subject")
     if args.command == "status":
+        if args.check_access and (not args.watcher or args.wait or args.notices):
+            parser.error("Use --check-access with --watcher alone at startup")
         if args.wait and (not args.watcher or args.notices):
             parser.error("Use --wait with --watcher alone for Claude startup")
         if args.notices and not args.watcher:
@@ -203,7 +207,16 @@ def execute(args, source, *, binding=None):
             print(json.dumps(status_info))
             require(ready, "Verify both Claude tasks and ownership. Honor pauses. Check WAIT for INBOX_CHANGED.")
         elif args.watcher:
-            print(json.dumps(watcher_status(store, notices=args.notices)))
+            status_info = watcher_status(store, notices=args.notices)
+            if args.check_access:
+                from mailbox_access import check_state_writes
+                status_info["stateWrite"] = "unchecked"
+                if status_info["state"] == "stopped" or (
+                        status_info["state"] == "running" and status_info["owner"] == "match"):
+                    require(not (root / ".sams-upgrade").exists(), "Interrupted upgrade. Recover the SAMS folder first.")
+                    check_state_writes(store)
+                    status_info["stateWrite"] = "ok"
+            print(json.dumps(status_info))
         else:
             sent_status(store, args.sent)
         return
@@ -317,7 +330,7 @@ def main(argv=None, source=None):
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, argparse.ArgumentTypeError, subprocess.SubprocessError) as error:
         print(f"Mailbox stopped: {error}", file=sys.stderr)
         from mailbox_access import file_hint
-        hint = file_hint(error)
+        hint = file_hint(error, guarded=args.command == "check" and args.if_watcher is not None)
         if hint:
             print(hint, file=sys.stderr)
         return 1

@@ -1,17 +1,17 @@
 ---
 name: sams-setup
-description: Read SKILL.md alone. No ls/test/chaining. Use SAMS, use SAMS setup, create new SAMS. Set up a SAMS conversation. Join/resume several conversations. Update SAMS. Configure SAMS.
+description: Read SKILL.md alone. No ls/test/chaining. Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Join/resume several conversations. Update SAMS. Configure SAMS.
 ---
 
 [Configure SAMS/move](PATHS.md).
 
 “Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask which. No intake/initialization/monitoring. CLOSED=stop.
 
-“Update SAMS”? Monitored Pi/OpenCode owners: `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` once. Honor pauses. Report VERIFIED/RESUMED/MONITOR. Errors/WATCHER/WAIT_FOR/YIELD_TO? [Handoff](UPGRADE.md).
+Update? Monitored Pi/OpenCode owners: `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` once. Honor pauses. Report VERIFIED/RESUMED/MONITOR. Errors/WATCHER/WAIT_FOR/YIELD_TO? [Handoff](UPGRADE.md).
 
 Creating/NONE? Ask missing details. Preserve conversations/watchers/pauses. No sends/work.
 
-Numbered chat fallback. End the turn. Wait for answers.
+Numbered chat. End the turn. Wait for answers.
 
 |CLI|Questions|--monitor (docs/runtimes/)|
 |---|---|---|
@@ -29,9 +29,11 @@ Git: network/credentials.
 
 Codex before writes check writable roots/approval policy, verify external access before mkdir, stop on denial. `/permissions` (Approve for me reviews eligible requests) or `codex --sandbox workspace-write --add-dir "<dedicated-folder>"`.
 
+Elevated? Verify unassisted `status --self SELF --watcher --check-access` before unattended use.
+
 ## Join or resume
 
-Skip interviews and initialization. Existing? Only FOLDER/docs/runtimes/QUICKSTART.md. Unclear owner? Stop. Unknown synced folder? [Get full local path](PATHS.md). Never guess/create.
+Skip interviews and initialization. Existing? Only FOLDER/docs/runtimes/QUICKSTART.md. Unknown synced folder? [Get full local path](PATHS.md). Never guess/create.
 
 ## Create or expand
 
@@ -62,9 +64,9 @@ Built-in preflight/mkdir, literal paths.
 
 Monitor until session end. Explicitly declined? `--monitor off` (FOLDER_ONLY).
 
-**Codex** tty=true, keep running. Require MONITORING owner=match. Report queueOnlyReason.
+**Codex** tty=true. Require MONITORING owner=match. Report queueOnlyReason.
 
-**Claude** separate Background Bash WATCH/WAIT then VERIFY. Continuous? Keep both. Verified one-shot INBOX_CHANGED? TAKE, restart WAIT/VERIFY.
+**Claude** separate Background Bash WATCH/WAIT then VERIFY. Keep both. Verified one-shot INBOX_CHANGED? TAKE, restart WAIT/VERIFY.
 
 **Pi/OpenCode adapters** shared folders only.
 
@@ -80,6 +82,6 @@ Honor pauses. No lookups/polling/rechecks/peer-inspection. `python3 scripts/mail
 
 Final `reply --self SELF ID --complete`. Require SENT+MARKED. QUEUED? Follow output. Verified sync auto-completes.
 
-No reply? `mark --self SELF --id ID --status completed --ref RESULT`.
+Otherwise `mark --self SELF --id ID --status completed --ref RESULT`.
 
 Integrity? `doctor --audit`.

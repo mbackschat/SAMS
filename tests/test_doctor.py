@@ -43,6 +43,52 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(contents(self.base), before)
         self.assertFalse((self.root / "state").exists())
 
+    def test_startup_checks_local_state_and_receipt_writes_only_on_request(self):
+        self.cli("init", "--participants", "alice", "bob")
+        before = contents(self.base)
+        startup = ("status", "--self", "alice", "--watcher")
+        with patch("mailbox_access.write_probe", side_effect=AssertionError):
+            self.assertEqual(json.loads(self.cli(*startup)), {"state": "stopped"})
+            self.cli("doctor", "--self", "alice", "--audit")
+            self.cli("check", "--self", "alice")
+        with patch.object(Transport, "network", side_effect=AssertionError):
+            self.assertEqual(json.loads(self.cli(*startup, "--check-access")),
+                             {"state": "stopped", "stateWrite": "ok"})
+        self.assertEqual(contents(self.base), before)
+        for parent in (self.root / "state", self.root / "state/alice"):
+            def restrict(directory):
+                if directory == parent:
+                    raise PermissionError(errno.EACCES, "denied")
+            with self.subTest(path=parent), patch("mailbox_access.write_probe", side_effect=restrict):
+                text = self.cli(*startup, "--check-access", code=1)
+                self.assertIn(str(parent), text)
+                self.assertIn("FAIL\tSAMS_FOLDER", text)
+                restart, = [line.split("\t")[1] for line in text.splitlines() if line.startswith("RESTART")]
+                self.assertEqual(shlex.split(restart), ["codex", "--sandbox", "workspace-write",
+                                                       "--add-dir", str(self.root)])
+                self.assertNotIn('"stateWrite": "ok"', text)
+                self.assertEqual(contents(self.base), before)
+
+    def test_startup_never_probes_another_owner_or_an_unbound_id(self):
+        self.cli("init", "--participants", "alice", "bob")
+        startup = ("status", "--watcher", "--check-access", "--self")
+        with patch("mailbox_access.write_probe", side_effect=AssertionError):
+            self.cli(*startup, "other", code=1)
+            for other in ({"state": "busy"}, {"state": "maintenance", "owner": "match"},
+                          {"state": "running", "owner": "unknown"}, {"state": "running", "owner": "different"}):
+                with self.subTest(other=other), patch("mailbox_cli.watcher_status", return_value=other):
+                    self.assertEqual(json.loads(self.cli(*startup, "alice"))["stateWrite"], "unchecked")
+
+    def test_startup_rejects_receipt_links_without_touching_the_target(self):
+        self.cli("init", "--participants", "alice", "bob")
+        receipts = self.root / "state/alice/receipts.jsonl"
+        receipts.unlink()
+        receipts.symlink_to(self.root / "state/bob/receipts.jsonl")
+        before = contents(self.root)
+        text = self.cli("status", "--self", "alice", "--watcher", "--check-access", code=1)
+        self.assertIn("Unexpected link", text)
+        self.assertEqual(contents(self.root), before)
+
     def fresh_folder(self, name):
         self.root = self.base / name
         (self.root / "docs").mkdir(parents=True)

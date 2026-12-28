@@ -217,6 +217,8 @@ class SetupSkillTests(unittest.TestCase):
                      "before preparing the SAMS folder", "stop on denial"):
             self.assertIn(term, section)
         self.assertIn("verify external access before mkdir", skill)
+        self.assertIn("unattended", skill)
+        self.assertIn("--check-access", skill)
 
     def test_codex_setup_grants_folders_only_on_a_fresh_workspace_write_launch(self):
         root = Path(__file__).resolve().parents[1]

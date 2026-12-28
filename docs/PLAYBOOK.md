@@ -485,7 +485,7 @@ A new ID has no prior intake or assignments. Send a fresh, authorized request na
 
 For a one-time check or a shared-folder join with monitoring declined, follow the [quickstart](runtimes/QUICKSTART.md#start). Verify the config, your own note and watcher ownership first. Run `check --describe --read` with your assigned ID once, then full status. Skip `take` and watcher launch. Avoid scanning the exchange or reading anyone else’s inbox or state.
 
-**Read your own `state/<SELF_ID>.md` first.** Honor any pause or intentional stop before intake or launch. Run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher`. Match running jobs to the runtime, root, recipient and authorized delivery binding. Stop if uncertain. Then run intake and check for errors.
+**Read your own `state/<SELF_ID>.md` first.** Honor pauses and intentional stops. With normal foreground permissions run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher --check-access`. Require `stateWrite=ok` and either a stopped watcher or a verified match for this runtime, root, recipient and authorized target. Stop on uncertainty. Resolve [access failures](#access) before intake. An approved command covers that invocation alone.
 
 ```sh
 python3 scripts/mailbox.py take --self "${SELF_ID:?Set SELF_ID}"

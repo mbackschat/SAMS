@@ -16,9 +16,12 @@ def denied(error):
     return isinstance(error, PermissionError) or getattr(error, "errno", None) == errno.EROFS
 
 
-def file_hint(error):
+def file_hint(error, *, guarded=False):
     if denied(error):
-        return f"Check folder access in this session with mailbox.py doctor. See {GUIDE}."
+        hint = f"Check folder access in this session with mailbox.py doctor. See {GUIDE}."
+        if guarded:
+            hint += " Report this check separately from prior work. After recovery keep the same guard and reconcile IDs."
+        return hint
     return ""
 
 
@@ -29,6 +32,26 @@ def write_probe(directory):
         handle.write(b"SAMS")
         handle.flush()
         os.fsync(handle.fileno())
+
+
+def check_state_writes(store):
+    """Test foreground intake and settlement paths without taking or settling anything."""
+    # Empty intake never replaces state. A watcher can also run with a different
+    # sandbox grant from the agent that will later handle the notice (A9, A10).
+    path = store.path.parent
+    try:
+        write_probe(path)
+        path = store.directory
+        write_probe(path)
+        path = safe(store.receipts)
+        # Settlement appends to an existing file. Never create a missing ledger.
+        with path.open("r+b"):
+            pass
+    except OSError as error:
+        failure("SAMS_FOLDER", path, error.strerror or str(error))
+        if isinstance(error, PermissionError):
+            access_hints([store.root])
+        raise ValueError(f"Foreground state writes unverified. Check access before intake. See {GUIDE}.") from error
 
 
 def failure(label, *details):

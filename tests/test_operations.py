@@ -97,8 +97,14 @@ class OperationTests(unittest.TestCase):
         self.assertIn("unmonitored shared join", startup)
         self.assertLess(startup.index("[Work](#work)"), startup.index("take --self"))
         self.assertIn("then step 4", startup)
+        startup_command, = re.findall(r"`(python3 scripts/mailbox.py [^`]+--check-access)`", startup)
+        self.assertIn("--watcher", startup_command)
+        result = subprocess.check_output(["sh", "-eu", "-c", startup_command], cwd=self.root, text=True,
+                                         env=dict(os.environ, SELF_ID="blue"), timeout=5)
+        self.assertEqual(json.loads(result), {"state": "stopped", "stateWrite": "ok"})
         work = guide.split("## Work")[1].split("## Monitor")[0]
         self.assertIn("No startup probes", work)
+        self.assertNotIn("--check-access", work)
         self.assertIn('check --self "$SELF_ID" --describe --read', work)
         commands = re.findall(r"`(python3 scripts/mailbox.py [^`]+)`", guide)
 

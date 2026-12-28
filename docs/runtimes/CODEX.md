@@ -90,6 +90,12 @@ SAMS folder and its configured remote. Report watcher ownership and wake status.
 
 ### Verify unattended delivery
 
+On join or resume, run the [startup check](QUICKSTART.md#start) with **normal foreground permissions**. Adding `--check-access` to watcher status tests temporary writes in both local state directories and opens the existing receipt file for update without changing it. It skips busy, unverified and differently owned watchers. Plain `status --watcher` stays read-only. An empty inbox can succeed without writing any state.
+
+`stateWrite=ok` applies to that process and those paths. Delivery, reply publication and future access still need verification. If setup needed elevated approval, report that dependency before the owner leaves. Resolve [folder access](#start-with-folder-access) for unattended use. A timeout does not identify which layer denied access.
+
+If a later guarded check fails, report that arrival separately from prior work. Keep its guard, restore access and reconcile the same IDs before replying. Never repeat a send on the strength of a failed check.
+
 Use the [round-trip test](../PLAYBOOK.md#optional-round-trip-test) with the intended permissions. Leave the receiving session idle. Confirm that a notice reaches the correct thread, the agent can read and reply, and the next intake finds no duplicates. Repeat after returning to idle. Record human prompts separately from automatic reviews.
 
 Check the agent and watcher independently. A persistent local Codex watcher on remote Git or a synced folder prints a guarded check that reports `LOCAL watcher`. A one-shot watcher prints an ordinary check, which can report `SYNC_PENDING` when offline. For synced folders follow [import confirmation](../SYNC.md#delivery-and-recovery). On remote Git an agent without network access can queue a reply. Even after the watcher publishes it, the original request remains open until the agent [confirms the identical reply](../REMOTE.md#day-to-day-operation).

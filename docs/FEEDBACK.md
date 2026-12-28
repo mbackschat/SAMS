@@ -8,7 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
-| A9, A10 | Open | SAMS-1. Flag [reported access failures](#new-reports) at join or resume. Distinguish a running watcher from [unattended intake and replies](runtimes/CODEX.md#verify-unattended-delivery) in the agent’s normal execution context. |
+| A9, A10 | Delivered | SAMS-1. [Startup](runtimes/QUICKSTART.md#start) tests foreground state writes alongside watcher ownership. [Denial and recovery tests](../tests/test_unattended.py) distinguish a blocked arrival from an earlier assignment. [Verify delivery separately](runtimes/CODEX.md#verify-unattended-delivery). |
 | R14, R15, S17 | Open | SAMS-2. Include an owner-approved [review brief](COOKBOOK.md#run-an-independent-code-review) for [pending and future requests](#new-reports) in one invitation. Preserve the [authority boundary](COMMUNICATION.md#authority-and-implementation-boundary). |
 | M16 | Open | SAMS-3. Support a graceful, owner-confirmed [Codex handoff](runtimes/CODEX.md#session-changes) when the [previous chat is unavailable](#new-reports). Preserve pauses, one active owner and unread work. |
 | M17 | Open | SAMS-5. Investigate the [desktop wake-up warning](https://github.com/mbackschat/SAMS/issues/2) independently of a session change or denied intake. |
