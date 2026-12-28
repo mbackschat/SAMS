@@ -10,6 +10,8 @@ Skip `docs/archive/` in file discovery, searches, indexing and context gathering
 
 Apply all three criteria to every change. Before merging, exercise the user path and its failure path. Reject regressions even when the final state looks correct.
 
+**Portability rule for every agent.** Always launch `python3` by name on the current process's `PATH`. Never hardcode, cache or emit an absolute path to Python or another machine-specific tool. This covers child processes, hooks, adapters, notices, installers, examples and recovery commands. Keep machine-specific settings local and exchange references relative. Never ship a Python installation or put an environment in a conversation. Check compatibility at startup and in `doctor`. Test with a changed `PATH` and a removed interpreter.
+
 | Principle | Required behavior | Evidence |
 |---|---|---|
 | Simple | A short prompt works. Ask only for missing choices. Keep transport details, setup and recovery mechanics in shared scripts. Preserve working defaults and the manual fallback. | [Prompt and installation tests](tests/test_setup_skill.py), [discovery](tests/test_setup_discovery.py) |
