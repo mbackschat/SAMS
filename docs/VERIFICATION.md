@@ -12,6 +12,8 @@ nice -n 10 python3 -B -m unittest discover -s tests -t . -v
 
 For one module, run `nice -n 10 python3 -B -m unittest tests.test_mailbox`. See [runtime checks](#additional-coding-clis) for optional integrations and [live acceptance](ACCEPTANCE.md) for two real sessions.
 
+The [guide checks](../tests/test_portable_docs.py) read the [task board](../backlog/) directly in both local and hosted tests. They check that each open report points to an active task and that finished tasks have moved to `backlog/completed/`. No Backlog.md installation is needed for testing.
+
 ### Runtime trust and isolation
 
 | What runs | Where to test |

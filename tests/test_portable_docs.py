@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class PortableGuideTests(unittest.TestCase):
     def test_completed_tasks_are_off_the_active_board(self):
+        self.assertTrue((ROOT / "backlog/config.yml").is_file(), "Missing maintenance board")
         for folder, completed in (("tasks", False), ("completed", True)):
             for path in (ROOT / "backlog" / folder).glob("*.md"):
                 with self.subTest(task=path.name):

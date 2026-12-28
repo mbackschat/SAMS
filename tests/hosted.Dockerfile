@@ -4,6 +4,7 @@ COPY README.md LICENSE CLAUDE.md ./
 COPY .github/workflows .github/workflows
 COPY .agents/plugins .agents/plugins
 COPY .claude-plugin .claude-plugin
+COPY backlog backlog
 COPY scripts scripts
 COPY docs docs
 COPY plugins/sams plugins/sams
