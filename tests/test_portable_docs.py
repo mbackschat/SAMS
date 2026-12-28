@@ -9,6 +9,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PortableGuideTests(unittest.TestCase):
+    def test_completed_tasks_are_off_the_active_board(self):
+        for folder, completed in (("tasks", False), ("completed", True)):
+            for path in (ROOT / "backlog" / folder).glob("*.md"):
+                with self.subTest(task=path.name):
+                    metadata = path.read_text(encoding="utf-8").split("\n---\n", 1)[0].splitlines()
+                    self.assertEqual("status: Done" in metadata, completed,
+                                     "Move finished tasks with backlog task archive, or reopen a restored task")
+
     def test_feedback_has_one_decision_and_evidence_link_per_report(self):
         source = (ROOT / "docs/FEEDBACK.md").read_text()
         header, separator, reports = source.partition("## New reports")
@@ -22,6 +30,11 @@ class PortableGuideTests(unittest.TestCase):
             ids, status, decision = (field.strip() for field in line.strip("|").split("|"))
             self.assertIn(status, ("Delivered", "Practice", "Verify", "Open", "Deferred"))
             self.assertRegex(decision, r"\[[^]]+\]\([^)]+\)")
+            if status == "Open":
+                task = re.search(r"\bSAMS-[1-9]\d*\b", decision)
+                self.assertIsNotNone(task, f"{ids} needs a work item")
+                matches = list((ROOT / "backlog/tasks").glob(task[0].lower() + " - *.md"))
+                self.assertEqual(len(matches), 1, f"{ids} needs an active task for {task[0]}")
             decisions.extend(ids.split(", "))
         # The v1.19.0 reports have contiguous IDs. Source downloads have no Git history.
         last_id = {"A": 8, "C": 8, "D": 8, "F": 4, "G": 7, "M": 15,

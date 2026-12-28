@@ -447,7 +447,8 @@ The check leaves your files and messages untouched. See the [changelog](docs/CHA
 - [Pi](docs/runtimes/PI.md) and [OpenCode](docs/runtimes/OPENCODE.md) cover extension and server plugin setup.
 - [T3 Code](https://github.com/mbackschat/SAMS/blob/main/docs/T3.md) covers independent reviews, handoffs and optional bridge setup.
 - [CLI compatibility](docs/runtimes/CLI-SUPPORT.md) covers shared skill discovery, session checks and delivery limits.
-- [Verification plan](https://github.com/mbackschat/SAMS/blob/main/docs/PLAN.md#running-tests) explains how to run the repository’s `tests/` suite.
+- The [work item guide](https://github.com/mbackschat/SAMS/blob/main/CLAUDE.md#work-items) explains how to find open and completed maintenance tasks.
+- [Verification guide](https://github.com/mbackschat/SAMS/blob/main/docs/VERIFICATION.md#running-tests) explains how to run the repository’s `tests/` suite.
 
 ## License
 

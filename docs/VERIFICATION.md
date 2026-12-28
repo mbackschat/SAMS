@@ -1,4 +1,6 @@
-# SAMS verification plan
+# SAMS verification guide
+
+Use this guide to reproduce the project’s checks. Find current [work items](../CLAUDE.md#work-items) in [Backlog.md](../backlog/).
 
 ## Running tests
 
@@ -24,11 +26,11 @@ The [hosted runtime checks](../.github/workflows/runtime-checks.yml) run full Py
 
 The [T3 exercise](../tests/t3/live.py) uses a real server with a deterministic ACP agent and a local proxy. Check two idle deliveries, queueing while busy, recovery after a stop, a quiet control thread and an unanswered pending approval. This leaves real model providers and third-party proxies for separate acceptance.
 
-## Maintenance release tasks
+## Maintenance regression checks
 
-- [x] [Upgrade a shared folder from one session](../tests/test_maintenance.py). Verify that every active watcher pauses between scans, keeps its owner and resumes automatically. Test simultaneous requests, stalled and replaced watchers, rollback, crash recovery, queued arrivals and the [transition from older watchers](../tests/test_upgrade.py).
-- [x] [Detect a stale setup skill](../tests/test_stale_skill.py) before replacing any files. Check current and older local installations without requesting network access.
-- [x] [Explain Codex queue-only fallback at startup](../tests/test_codex_watch.py). Preserve explicit notification choices and show how to restore active delivery.
+- [Upgrade a shared folder from one session](../tests/test_maintenance.py). Verify that every active watcher pauses between scans, keeps its owner and resumes automatically. Test simultaneous requests, stalled and replaced watchers, rollback, crash recovery, queued arrivals and the [transition from older watchers](../tests/test_upgrade.py).
+- [Detect a stale setup skill](../tests/test_stale_skill.py) before replacing any files. Check current and older local installations without requesting network access.
+- [Explain Codex queue-only fallback at startup](../tests/test_codex_watch.py). Preserve explicit notification choices and show how to restore active delivery.
 
 For each release verify the full suite, runtime integrations, upgrades from earlier revisions and the published installation files.
 

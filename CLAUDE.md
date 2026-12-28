@@ -13,12 +13,22 @@ Apply all three criteria to every change. Before merging, exercise the user path
 | Principle | Required behavior | Evidence |
 |---|---|---|
 | Simple | A short prompt works. Ask only for missing choices. Keep transport details, setup and recovery mechanics in shared scripts. Preserve working defaults and the manual fallback. | [Prompt and installation tests](tests/test_setup_skill.py), [discovery](tests/test_setup_discovery.py) |
-| Reliable | Validate identity, authority, folder isolation and exact bytes before effects. Refuse ambiguous ownership. Preserve IDs and recoverable state across interruption. Report only the delivery stage proved. | [Invariants](#invariants-to-test), [fault and concurrency tests](docs/PLAN.md), [live acceptance](docs/ACCEPTANCE.md) |
+| Reliable | Validate identity, authority, folder isolation and exact bytes before effects. Refuse ambiguous ownership. Preserve IDs and recoverable state across interruption. Report only the delivery stage proved. | [Invariants](#invariants-to-test), [fault and concurrency tests](docs/VERIFICATION.md), [live acceptance](docs/ACCEPTANCE.md) |
 | Efficient | Minimize both model context and tool calls. Keep idle monitoring outside the model. Bound outputs and reads, reuse verified local files, and avoid repeat probes. Count work hidden inside command chains. | [Messaging budgets](tests/test_efficiency.py), [confirmed setup traces](docs/ACCEPTANCE.md#check-the-confirmed-setup-budget) |
 
 For a confirmed two-person setup with local software, allow one skill load and one setup command. Keep it running for Codex. Skip extra probes, downloads, playbook reads and redundant checks. Creation as a participant and joining require a live, verified watcher before readiness. Test the default [idle creator](tests/test_codex_busy.py) separately from explicit opt-out traces. Limit guidance to 4 KiB and setup output to 1 KiB. Measure discovery, questions, approvals and monitoring separately. Compare actual token use on equivalent runtime/model traces. Keep the trace gate strict and report missing or failing live evidence. Never trade away an authorization, durability or integrity check to save a call.
 
 For routine work run the [operation trace checks](docs/ACCEPTANCE.md#check-the-routine-work-budget). With guidance already loaded, require zero extra lookups, one check for empty intake and two commands for a short authorized final reply. Test queued replies separately. Preserve watcher verification, pause checks and recovery on exceptions.
+
+## Work items
+
+Use [Backlog.md](https://github.com/MrLesk/Backlog.md) for [maintenance tasks](backlog/) (`brew install backlog-md`). Change work items only through the `backlog` CLI. Running SAMS requires no tracker.
+
+- Find open and in-progress work with `backlog task list --plain`, then read one item with `backlog task ID --plain`. Use `--ready` to pick new work only. It hides in-progress tasks.
+- Record each actionable finding with acceptance criteria and its [feedback IDs](docs/FEEDBACK.md) or public issue link. Group release work by milestone. Check dependencies before starting, since direct edits allow blocked transitions.
+- Start with `backlog task edit ID -s "In Progress"`. Use `--append-notes` for evidence, uncertainties and the next action before a handoff. Keep private details outside Git.
+- Verify each criterion before `--check-ac N`. Finish with `backlog task edit ID -s Done --final-summary "…"` and immediately run `backlog task archive ID`. Commit the fix and the move to `backlog/completed/` together. Never use `--force`. Archiving unfinished work means dropping it.
+- Find finished work with `backlog task list --completed --plain`. To reopen it, run `backlog task restore ID` followed by `backlog task edit ID -s "In Progress" --uncheck-ac N` for the affected criteria. Restore alone keeps the task marked Done.
 
 ## Commits
 
@@ -72,7 +82,7 @@ Keep “Use SAMS” sufficient for [read-only discovery](plugins/sams/skills/sam
 | Codex delivery | [Codex](docs/runtimes/CODEX.md) uses a long-running watcher with the executable [notify_codex.py](scripts/notify_codex.py) hook bound to the current local thread on owner-requested creation as a participant, join or resume. Honor pauses and opt-outs. Test the [quickstart](docs/runtimes/QUICKSTART.md#codex) with an isolated queue and [active turns](tests/test_codex_busy.py) with a disposable daemon. Test [macOS supervision](scripts/codex_watch.py) only with disposable login jobs. |
 | Claude Code delivery | [Claude Code](docs/runtimes/CLAUDE-CODE.md) keeps a detector and a [notification waiter](tests/test_claude_watch.py). The [plugin relay](plugins/sams/monitors/relay.py) runs outside the Bash sandbox. Keep it independent of exchange files, scripts and credentials. Verify [two idle arrivals](tests/test_claude_busy.py), session changes and the older one-shot fallback. |
 | Other runtimes | [Pi](docs/runtimes/PI.md), [OpenCode](docs/runtimes/OPENCODE.md) and [T3 Code](docs/T3.md) have optional [shared-folder adapters](integrations/). Verify real runtimes through the [hosted workflow](.github/workflows/runtime-checks.yml). Keep [explicit checks](docs/runtimes/OTHER.md) available everywhere. |
-| Verification coverage | The [verification plan](docs/PLAN.md) maps the mailbox guarantees to regression tests. |
+| Verification coverage | The [verification guide](docs/VERIFICATION.md) maps the mailbox guarantees to regression tests. |
 
 ## Invariants to test
 
@@ -88,7 +98,7 @@ Keep “Use SAMS” sufficient for [read-only discovery](plugins/sams/skills/sam
 
 ## Verification
 
-Follow [runtime trust and isolation](docs/PLAN.md#runtime-trust-and-isolation). Never execute unreviewed PR code locally, including tests and build steps. Use an isolated GitHub-hosted runner with a reviewed test harness. Review workflow changes before any run.
+Follow [runtime trust and isolation](docs/VERIFICATION.md#runtime-trust-and-isolation). Never execute unreviewed PR code locally, including tests and build steps. Use an isolated GitHub-hosted runner with a reviewed test harness. Review workflow changes before any run.
 
 Local maintenance tests may use **Codex CLI and Claude Code** only if already installed and explicitly opted in. Run reviewed SAMS simulations locally. Keep real Pi, OpenCode, T3 and any other runtime on GitHub-hosted runners unless the owner explicitly changes trust. Never install a runtime on a developer machine for tests. Keep live storage tests separate and owner-authorized.
 

@@ -1,6 +1,6 @@
 # SAMS feedback
 
-Use this register for current decisions. See the [playbook](PLAYBOOK.md) for operating instructions and the [changelog](CHANGELOG.md) for shipped changes.
+Use this register for reports and decisions. Track fixes, acceptance criteria and handoffs in [Backlog.md](../CLAUDE.md#work-items). See the [playbook](PLAYBOOK.md) for operating instructions and the [changelog](CHANGELOG.md) for shipped changes.
 
 ## Decision register
 
@@ -8,9 +8,10 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
-| A9, A10 | Open | Flag [reported access failures](#new-reports) at join or resume. Distinguish a running watcher from [unattended intake and replies](runtimes/CODEX.md#verify-unattended-delivery) in the agent’s normal execution context. |
-| R14, R15, S17 | Open | Assess one invitation with an owner-approved [review brief](COOKBOOK.md#run-an-independent-code-review) for [pending and future requests](#new-reports). Preserve the [authority boundary](COMMUNICATION.md#authority-and-implementation-boundary). |
-| M16 | Open | Assess a graceful, owner-confirmed [Codex handoff](runtimes/CODEX.md#session-changes) when the [previous chat is unavailable](#new-reports). Preserve pauses, one active owner and unread work. |
+| A9, A10 | Open | SAMS-1. Flag [reported access failures](#new-reports) at join or resume. Distinguish a running watcher from [unattended intake and replies](runtimes/CODEX.md#verify-unattended-delivery) in the agent’s normal execution context. |
+| R14, R15, S17 | Open | SAMS-2. Include an owner-approved [review brief](COOKBOOK.md#run-an-independent-code-review) for [pending and future requests](#new-reports) in one invitation. Preserve the [authority boundary](COMMUNICATION.md#authority-and-implementation-boundary). |
+| M16 | Open | SAMS-3. Support a graceful, owner-confirmed [Codex handoff](runtimes/CODEX.md#session-changes) when the [previous chat is unavailable](#new-reports). Preserve pauses, one active owner and unread work. |
+| M17 | Open | SAMS-5. Investigate the [desktop wake-up warning](https://github.com/mbackschat/SAMS/issues/2) independently of a session change or denied intake. |
 | M14 | Verify | Measure [preview overhead](EFFICIENCY.md) before changing any fields. Preserve exact content, useful paths for incomplete previews and unambiguous routing. |
 | P8, P9, P10, P11, D6 | Verify | [Reconnection](SYNC.md#move-or-rename) shipped in 1.17. Test real two-machine moves separately from the successful original deliveries and simulated moves. |
 | A6, D4, D5, S6 | Verify | Repeat [access and delivery checks](ACCEPTANCE.md) per platform and permission mode. Earlier success cannot explain every denial or delayed wake. |
@@ -47,7 +48,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 Add one bullet per observation using `- **ID** Observation`. Use a group letter and its next unused number. Record what happened, what was expected and the impact. Distinguish evidence from possible explanations. Keep conflicting accounts and successful cases. Leave raw messages, private identifiers, paths, timings and traces outside the repository.
 
-Give each ID one decision above with a link to the evidence. Use **Open** and link to [new reports](#new-reports) while investigating. Retain every ID when grouping related decisions.
+Give each ID one decision above with a link to the evidence. For **Open** decisions, include the [active task](../backlog/) ID and link to the report. Retain every ID when grouping related decisions.
 
 For historical context only, Git preserves the [original reports through v1.19.0](https://github.com/mbackschat/SAMS/blob/v1.19.0/docs/FEEDBACK.md#release-assessment).
 
@@ -57,3 +58,4 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **A10** After the owner assigned that review, the agent reported a blocked intake. The excerpt leaves the review outcome, reply status and identity of the affected arrival uncertain. A blocked check should be reported separately from work already taken.
 - **M16** In a third project after `/clear`, the replacement chat reported another monitor owner. The owner confirmed the previous session had ended and asked for repair. The final stop outcome is unknown. A simulated thread change reproduced the ownership refusal. After the original guard stopped, one replacement recovered the message once and rejected the old notice.
 - **S17** The owner expects a single pasted invitation to support unattended work within agreed limits. Surface missing access, task scope and permitted replies while the owner is available. Preserve monitoring-only participation and require explicit approval for scope changes.
+- **M17** A desktop user reported one successful wake-up despite a queue warning. The watcher had stopped by the time the agent attempted guarded intake. Manual recovery succeeded. The queue command’s exit code and the behavior of subsequent deliveries are unknown.
