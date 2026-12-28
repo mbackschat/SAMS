@@ -40,6 +40,7 @@ def codex_calls(events):
         require(kind in ("item.started", "item.updated", "item.completed"), "Unexpected Codex event: " + kind)
         item = event["item"]
         tool = item["type"]
+        require(tool != "error", "Codex reported a diagnostic. Check the original trace before comparing costs.")
         if tool in ("agent_message", "reasoning"):
             continue
         require(tool == "command_execution" or (tool == "tool_call" and item["tool"] == "exec"),
@@ -73,7 +74,10 @@ def claude_result(content):
     return "\n".join(block["text"] for block in content)
 
 
-def claude_calls(events):
+def claude_calls(events, final):
+    require(not final.get("permission_denials"), "Claude denied a tool. Check the blocked operation in the original trace.")
+    require(final["type"] == "result" and final["subtype"] == "success" and not final["is_error"],
+            "Claude turn did not complete successfully")
     calls = []
     pending = None
     injected = ""
@@ -116,9 +120,7 @@ def check_setup(lines, runtime, operation, skill, cwd):
         require(final["type"] == "turn.completed", "Codex turn did not complete")
         calls, injected = codex_calls(events)
     else:
-        require(final["type"] == "result" and final["subtype"] == "success" and not final["is_error"]
-                and not final.get("permission_denials"), "Claude turn did not complete successfully")
-        calls, injected = claude_calls(events)
+        calls, injected = claude_calls(events, final)
     require(1 <= len(calls) <= 2, "Expected one setup call with at most one skill read")
     skill = skill.resolve()
     raw_guide = skill.read_bytes()

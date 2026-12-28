@@ -70,9 +70,7 @@ def check_operation(lines, runtime, operation):
         answered = any(event["type"] == "item.completed" and event["item"]["type"] == "agent_message"
                        and event["item"]["text"].strip() for event in events)
     else:
-        require(final["type"] == "result" and final["subtype"] == "success" and not final["is_error"]
-                and not final.get("permission_denials"), "Claude turn did not complete successfully")
-        calls, _ = claude_calls(events)
+        calls, _ = claude_calls(events, final)
         answered = final.get("result", "").strip()
     expected = {"decision": 0, "empty": 1, "reply": 2}[operation]
     require(len(calls) == expected, f"Expected {expected} tool calls for {operation}")

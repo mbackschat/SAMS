@@ -125,3 +125,10 @@ class OperationTraceTests(Exchange):
             del events[2 if runtime == "claude" else 3]
             with self.assertRaises(ValueError):
                 check(runtime, "empty", events)
+
+    def test_claude_permission_denial_cannot_be_counted_as_an_unattended_reply(self):
+        events = list(trace("claude", self.arrival, self.reply))
+        events[-1]["permission_denials"] = [{"tool_name": "Bash", "tool_input": {"command": self.reply[0]}}]
+        with self.assertRaisesRegex(ValueError, "Claude denied a tool") as failure:
+            check("claude", "reply", events)
+        self.assertNotIn(self.mid, str(failure.exception))

@@ -96,6 +96,16 @@ class SetupTraceTests(unittest.TestCase):
         self.assertEqual(result["calls"], 1)
         self.assertIsNone(result["guidance_bytes"])
 
+    def test_denials_and_client_warnings_invalidate_otherwise_successful_traces(self):
+        events = list(self.claude(("Bash", {"command": self.command}, self.ready)))
+        events[-1]["permission_denials"] = [{"tool_name": "Bash"}]
+        with self.assertRaisesRegex(ValueError, "Claude denied a tool"):
+            self.check("claude", events)
+        events = list(self.codex((self.command, self.ready)))
+        events.insert(1, {"type": "item.completed", "item": {"type": "error", "severity": "warning"}})
+        with self.assertRaisesRegex(ValueError, "Codex reported a diagnostic"):
+            self.check("codex", events)
+
     def test_paused_upgrade_allows_one_call_and_no_reverification_or_state_inspection(self):
         command = self.command.split(" create ")[0] + " upgrade 'test dir' blue"
         result = "UPGRADED\t1.2.3\t" + "a" * 40 + "\nBACKUP\t/test/old\nVERIFIED\tsoftware and backup"

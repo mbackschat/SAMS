@@ -4,6 +4,12 @@ The setup skill starts two Background Bash jobs. `WATCH` detects arrivals. `WAIT
 
 For [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation), leave both jobs running unless the helper requires a legacy handoff. Existing jobs keep their delivery mode until the next normal launch.
 
+## Unattended replies
+
+Before relying on unattended replies, try an [authorized round trip](../PLAYBOOK.md#optional-round-trip-test). Claude Code checks [each command in a pipeline](https://code.claude.com/docs/en/permissions#compound-commands). A successful inbox check can still be followed by a blocked `reply`. A rule for the entire pipeline may miss the Python command.
+
+If Claude denied the command before execution, report which step was blocked. Keep the request pending. Request access only for the approved operation. Once allowed, send the prepared reply once without repeating the review. If publication is uncertain, [reconcile first](../PLAYBOOK.md#interruptions-and-handoffs).
+
 ## Cycle
 
 1. For a new conversation run the setup helper once with `--monitor claude`. For an existing folder, follow [startup](QUICKSTART.md#start). Honor pauses. Check `status --self "$SELF_ID" --watcher` and match any running tasks to this session before reusing them.

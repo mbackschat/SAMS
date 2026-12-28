@@ -78,6 +78,8 @@ Use the installed `SKILL.md` paths and repeat with the runtimes swapped. Simple 
 
 ### Check the routine work budget
 
+Separately test a [blocked Claude reply](runtimes/CLAUDE-CODE.md#unattended-replies). Allow intake in a disposable profile and withhold the reply command. Require no publication, one pending request and rejection by the trace checker. After allowing the individual commands in the authorized pipeline, finish that same request once. Keep the failure and recovery separate from the successful two-call trial. A Codex diagnostic also invalidates a cost comparison. Fix the fixture and retain the original trace.
+
 Save a complete, private JSONL turn as above. Use a fresh shared folder with participants `a` and `b`, no other work and no monitoring for this isolated check. Keep the skill or [quickstart](runtimes/QUICKSTART.md) in context. Record which one and count its initial read separately. Use the same runtime, model, effort and task on both revisions.
 
 | Trial | Expected actions |
