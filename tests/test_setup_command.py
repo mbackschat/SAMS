@@ -254,6 +254,20 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                 self.assertNotIn("MONITOR_REQUIRED", result)
                 self.assertIn("Verify monitoring unless", result)
 
+    def test_role_names_grant_no_work_and_do_not_override_an_owners_brief(self):
+        cloud = self.root / "cloud"
+        cloud.mkdir()
+        for mode, storage in (("local", []), ("synced", ["--owncloud", cloud / "review", "--share", "review"])):
+            with self.subTest(mode=mode):
+                result = self.setup_command("create", mode, "author", "reviewer", "observer", *storage)
+                _, review, observe = result.splitlines()
+                for name, invite in (("reviewer", review), ("observer", observe)):
+                    self.assertIn(f"as {name}.", invite)
+                    self.assertIn("Honor pauses", invite)
+                    self.assertIn("without my approval" if storage else "Only this conversation", invite)
+                    self.assertNotIn("No sends or changes", invite)
+                    self.assertNotIn("I authorize", invite)
+
     def test_claude_start_instructions_require_a_live_background_job(self):
         self.env["CLAUDE_CODE_SESSION_ID"] = str(uuid.uuid4())
         result = self.setup_command("create", "my folder", "reviewer", "author", monitor="claude")

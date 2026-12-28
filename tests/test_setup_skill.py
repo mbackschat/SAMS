@@ -77,6 +77,23 @@ class CodexJoinTests(Exchange):
 
 
 class SetupSkillTests(unittest.TestCase):
+    def test_owner_can_delegate_pending_and_future_work_in_one_invitation(self):
+        root = SCRIPTS.parent
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        create = skill.split("## Create or expand")[1].split("## Work")[0]
+        for term in ("monitoring only", "owner-approved", "sender", "replies", "matching invitation"):
+            self.assertIn(term, create)
+        quick = (root / "docs/runtimes/QUICKSTART.md").read_text()
+        for text in (skill.split("## Work")[1], quick):
+            self.assertIn("owner", text)
+            self.assertIn("pending", text)
+            self.assertIn("replies", text)
+        for name in ("README.md", "docs/PLAYBOOK.md", "docs/COOKBOOK.md"):
+            guide = (root / name).read_text()
+            with self.subTest(name=name):
+                self.assertIn("pending and future", guide)
+                self.assertIn("same thread", guide)
+
     def test_cloud_settings_are_optional_and_loaded_on_demand(self):
         root = Path(__file__).resolve().parents[1]
         skill = root / "plugins/sams/skills/sams-setup"

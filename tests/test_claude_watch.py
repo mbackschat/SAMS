@@ -270,6 +270,7 @@ class ClaudeWatcherTests(Exchange):
         self.assertTrue(select.select([relay.stdout], [], [], 6)[0], "No plugin notification")
         notice = relay.stdout.readline()
         self.assertTrue(notice.startswith("SAMS delivery for b."), notice)
+        self.assertIn("owner brief", notice)
         self.assertNotIn("PRIVATE", notice)
         command = shlex.split(notice[notice.index("python3 "):])
         self.assertEqual(command[:-1], ["python3", str(self.root / "scripts/mailbox.py"), "--root", str(self.root),

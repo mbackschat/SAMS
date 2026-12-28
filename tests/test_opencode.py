@@ -232,6 +232,7 @@ class OpenCodeDelivery(unittest.TestCase):
         self.assertEqual(str(messages).count("SAMS delivery"), count)
         self.assertIn("No new permission", str(messages))
         self.assertIn("existing owner approval", str(messages))
+        self.assertIn("owner brief", str(messages))
         self.assertNotIn("PRIVATE_", str(messages))
         check = messages[-1]["content"].splitlines()[-1]
         self.assertTrue(check.startswith("python3 "), check)

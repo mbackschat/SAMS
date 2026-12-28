@@ -119,6 +119,7 @@ class T3Delivery(unittest.TestCase):
             self.assertEqual(args["mode"], "queue")
             self.assertNotIn("PRIVATE", args["message"])
             self.assertIn("--if-watcher", args["message"])
+            self.assertIn("owner brief", args["message"])
         generation = messages[0]["message"].split("--if-watcher ")[1].strip()
         self.assertIn("PRIVATE_PAYLOAD", self.cli("check", "--self", "green", "--read", "--if-watcher", generation))
         proc.terminate()

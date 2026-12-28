@@ -186,13 +186,15 @@ def prepare(args, root, stage_dir):
 
 
 def invitation(args, root, peer, commit, token):
+    # The creator adds any approved brief when relaying the invitation. Keep
+    # project instructions out of the long-running monitor's arguments (S17).
     if not (args.sync or args.remote):
         return (f"Join SAMS in {root} as {peer}. No skill? docs/runtimes/QUICKSTART.md. "
                 "Verify monitoring unless declined. Honor pauses. Only this conversation.")
     if args.sync:
         provider = "OneDrive" if args.onedrive else "ownCloud"
         access = "Always Keep on This Device." if args.onedrive else "Keep offline."
-        access += " Ask for unknown full local path. Never guess."
+        access += " Ask if full local path unknown."
         target = f"through {provider} in {args.share}"
         guide = "docs/SYNC.md"
     else:
@@ -201,9 +203,9 @@ def invitation(args, root, peer, commit, token):
         guide = "docs/PLAYBOOK.md"
     roster = " ".join(sorted([args.self_id, *args.peers]))
     return (f"Join SAMS {target} as {peer}. {access} Roster {roster}. Exchange {token}. "
-            f"Pin github.com/mbackschat/SAMS at {commit}. Only sams-setup join (includes doctor, no extra checks). "
+            f"Pin github.com/mbackschat/SAMS at {commit}. sams-setup join (includes doctor, no extra checks). "
             f"No skill? {guide}. New local folder outside cloud. Never initialize. Honor pauses. "
-            "Verify monitoring unless declined. No sends or changes to other conversations.")
+            "Verify monitoring unless declined. No sends without my approval. Preserve other conversations.")
 
 
 def monitor(args, root):

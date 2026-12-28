@@ -189,7 +189,7 @@ Discovery alone never authorizes intake, monitoring or initialization. Unregiste
 
 **Joining across machines for the first time?** Use the owner-pasted invitation. Skip the interview. Run [software and access preflight](#software-and-access-preflight), then follow [Git](#remote-git-setup) or [synced folder](SYNC.md#create-or-join) instructions. Ask only to resolve a local ambiguity, missing permission or mismatch.
 
-**Starting fresh?** Treat “Use SAMS setup”, “Create new SAMS communication” and “Set up a SAMS conversation.” as creation requests. Accept minor spelling mistakes. Ask only for missing details. Start with names and storage. Wait for answers before searching for paths. Use the [CLI’s question tool](runtimes/CLI-SUPPORT.md#setup-questions) when available. Otherwise show numbered choices in chat and accept free text. Accept corrections in chat before writing and reconfirm only changed details. If cancelled, stop without changes. Skip questions about the work.
+**Starting fresh?** Treat “Use SAMS setup”, “Create new SAMS communication” and “Set up a SAMS conversation.” as creation requests. Accept minor spelling mistakes. Ask only for missing details. Start with names and storage. Wait for answers before searching for paths. Use the [CLI’s question tool](runtimes/CLI-SUPPORT.md#setup-questions) when available. Otherwise show numbered choices in chat and accept free text. Accept corrections in chat before writing and reconfirm only changed details. If cancelled, stop without changes. Offer an [optional brief](#delegate-work-in-an-invitation) at confirmation.
 
 1. If no names or template were supplied, offer all [role templates](#role-templates) with their example pairs and a custom names option. Ask “Which names fit your agents?” Suggest names for any missing participants and ask which one this session represents. Keep supplied [names](COMMUNICATION.md#parameters-and-location).
 2. If storage is undecided, ask “How should agents exchange messages?” Show all applicable options with descriptions in one question. Offer local Git history only on request.
@@ -200,7 +200,21 @@ Discovery alone never authorizes intake, monitoring or initialization. Unregiste
 3. Suggest a location for the chosen mode. For [remote Git](#remote-git-setup) ask for a dedicated messaging repository outside SAMS and project repositories. For [synced folders](SYNC.md) ask for the provider-relative folder. If missing, suggest `SAMS/<conversation>` without scanning existing conversations for a parent. Explain offline availability and any required access. Confirm creator, full roster, locations and storage together before writing. [Prepare a new folder](#prepare-a-new-folder) at the chosen location. If it is already initialized, stop and clarify. Preserve every other [conversation](#several-conversations), watcher, binding and pause. Follow the [setup steps](#1-check-the-sams-folder) for your own ID only.
 4. Run [software and access preflight](#software-and-access-preflight) before initializing. After verifying the roster and [starting monitoring](#3-start-monitoring) for your own ID, print one filled-in invitation per recipient in a separate copyable block. For shared folders use their path or mount and assigned name. For [remote Git](#separate-machines-or-isolated-containers) and [synced folders](SYNC.md#create-or-join) include the complete matching template, even for later additions. Adapt monitoring to the owner’s preference. The owner pastes invitations. Never send them yourself.
 
-For a one-time check use the [quickstart](runtimes/QUICKSTART.md#start) without launching a watcher. Report readiness and any blocker in plain language. Setup never authorizes project work or test messages.
+For a one-time check use the [quickstart](runtimes/QUICKSTART.md#start) without launching a watcher. Report readiness and any blocker in plain language. Setup alone never authorizes project work or test messages.
+
+### Delegate work in an invitation
+
+When confirming setup, offer **monitoring only** or **work within a brief**. Skip the question when the owner already chose. Default to monitoring if scope is missing. For delegation, confirm the requester, permitted work, which requests count and exactly what may be shared with whom. Keep templates limited to names.
+
+Append each approved brief to that person's invitation in the same copyable block. Keep it out of command arguments, exchange files and notices. Only the owner pastes the invitation directly into the intended session. For older templates replace any conflicting wait instruction.
+
+```text
+I authorize read-only review of pending and future requests from <sender> about <scope>. Reply to <sender> in the same thread with findings and evidence only. No edits or secrets.
+```
+
+> I authorize read-only review of pending and future requests from builder about export formatting. Reply to builder in the same thread with findings and evidence only. No edits or secrets.
+
+On join, honor pauses, verify ownership and access, and follow [startup](runtimes/QUICKSTART.md#start). For delegated work use the bounded `check --describe --read` for intake in place of `take`. After verifying monitoring and reconciling status, read any earlier pending requests from your own inbox. Check prior results and sent replies. Handle matching work now and again on delivery. Ask only about missing authority. If a new session lacks the brief, ask the owner to paste it again.
 
 ### Setup with the skill
 
@@ -313,7 +327,7 @@ Choose a short name for each agent. This is its participant ID. Use the [shared 
 | `<SELF_ID>` — the agent receiving this prompt | `web-ui` | `api-server` |
 | `<PARTICIPANTS>` — everyone, including this agent | `web-ui api-server` | `web-ui api-server` |
 
-Separate names with spaces. Remove the angle brackets when you fill in a prompt. For [Docker or Rancher](CONTAINERS.md), mount the persistent volume first. Authorize other delivery targets, project work and [test messages](#optional-round-trip-test) separately.
+Separate names with spaces. Remove the angle brackets when you fill in a prompt. For [Docker or Rancher](CONTAINERS.md), mount the persistent volume first. The owner can include [work and reply permission](#delegate-work-in-an-invitation) when pasting the invitation. Other delivery targets and [test messages](#optional-round-trip-test) need explicit approval.
 
 ### Shared folder
 
@@ -353,7 +367,7 @@ Use the same `<REMOTE_URL>` for everyone, for example `git@github.com:your-team/
 Follow <ROOT>/docs/PLAYBOOK.md and <ROOT>/docs/REMOTE.md.
 Create a remote exchange as <SELF_ID> with participants <PARTICIPANTS>.
 Use the empty private repository at <REMOTE_URL>.
-Start monitoring and report the exchange fingerprint. Print a complete invitation for each peer.
+Report the exchange fingerprint. Print a complete invitation for each peer.
 Start monitoring and report readiness.
 Wait for my task before sending anything.
 ```
@@ -367,7 +381,7 @@ Follow docs/PLAYBOOK.md and docs/REMOTE.md directly if the plugin is missing or 
 Skip the interview. Check the local SAMS folder and Git access with doctor.
 Join once using the invited roster (--participants), never initialize.
 Honor pauses. Start monitoring and report readiness.
-Leave other conversations unchanged. Wait for my task before sending anything.
+Leave other conversations unchanged. No work or replies without my approval.
 ```
 
 For an isolated container, append this instruction. For example, if the API agent’s persistent volume `sams-api-data` is mounted at `/sams`, use `sams-api-data` for `<VOLUME>` and `/sams` for `<ROOT>`.
@@ -486,6 +500,8 @@ A new ID has no prior intake or assignments. Send a fresh, authorized request na
 For a one-time check or a shared-folder join with monitoring declined, follow the [quickstart](runtimes/QUICKSTART.md#start). Verify the config, your own note and watcher ownership first. Run `check --describe --read` with your assigned ID once, then full status. Skip `take` and watcher launch. Avoid scanning the exchange or reading anyone else’s inbox or state.
 
 **Read your own `state/<SELF_ID>.md` first.** Honor pauses and intentional stops. With normal foreground permissions run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher --check-access`. Require `stateWrite=ok` and either a stopped watcher or a verified match for this runtime, root, recipient and authorized target. Stop on uncertainty. Resolve [access failures](#access) before intake. An approved command covers that invocation alone.
+
+For [delegated work](#delegate-work-in-an-invitation), run the [quickstart check](runtimes/QUICKSTART.md#work) once **instead of** the following `take` command.
 
 ```sh
 python3 scripts/mailbox.py take --self "${SELF_ID:?Set SELF_ID}"

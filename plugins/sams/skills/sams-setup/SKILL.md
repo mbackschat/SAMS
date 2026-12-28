@@ -1,17 +1,13 @@
 ---
 name: sams-setup
-description: Read SKILL.md alone. No ls/test/chaining. Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Join/resume several conversations. Update SAMS. Configure SAMS.
+description: Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Update SAMS. Configure SAMS. Join/resume several conversations. Read SKILL.md alone. No ls/test/chaining.
 ---
 
 [Configure SAMS/move](PATHS.md).
 
-“Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask which. No intake/initialization/monitoring. CLOSED=stop.
+“Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask which. CLOSED=stop.
 
-Update? Monitored Pi/OpenCode owners: `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` once. Honor pauses. Report VERIFIED/RESUMED/MONITOR. Errors/WATCHER/WAIT_FOR/YIELD_TO? [Handoff](UPGRADE.md).
-
-Creating/NONE? Ask missing details. Preserve conversations/watchers/pauses. No sends/work.
-
-Numbered chat. End the turn. Wait for answers.
+Update? Monitored Pi/OpenCode: `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF`. Report VERIFIED/RESUMED/MONITOR. Errors/WATCHER/WAIT_FOR/YIELD_TO? [Handoff](UPGRADE.md).
 
 |CLI|Questions|--monitor (docs/runtimes/)|
 |---|---|---|
@@ -23,9 +19,7 @@ Numbered chat. End the turn. Wait for answers.
 
 **On storage selection/invitation**
 
-Sync: both folders writable/offline. OneDrive: Always Keep on This Device.
-
-Git: network/credentials.
+Sync: both folders writable/offline. OneDrive: Always Keep on This Device. Git: network/credentials.
 
 Codex before writes check writable roots/approval policy, verify external access before mkdir, stop on denial. `/permissions` (Approve for me reviews eligible requests) or `codex --sandbox workspace-write --add-dir "<dedicated-folder>"`.
 
@@ -33,11 +27,11 @@ Elevated? Verify unassisted `status --self SELF --watcher --check-access` before
 
 ## Join or resume
 
-Skip interviews and initialization. Existing? Only FOLDER/docs/runtimes/QUICKSTART.md. Unknown synced folder? [Get full local path](PATHS.md). Never guess/create.
+Skip interviews and initialization. Existing? Only FOLDER/docs/runtimes/QUICKSTART.md. Unknown synced folder? [full local path](PATHS.md). Never guess/create.
 
 ## Create or expand
 
-Set up a SAMS conversation.
+Set up a SAMS conversation. NONE? Ask missing details. Numbered chat. End the turn. Wait for answers.
 
 1. Offer Role templates Review (author/reviewer), Collaboration (partner-1/partner-2), Integration (provider/consumer) or custom names.
 2. Storage (one question).
@@ -54,7 +48,9 @@ Which folder inside? Suggest `SAMS/<conversation>`.
 
 Accept corrections. Unused local SAMS folder outside checkouts/cloud/caches. Confirm creator/roster/folders/storage. Additions: confirm history access.
 
-Built-in preflight/mkdir, literal paths.
+Offer monitoring only or delegation. Append owner-approved sender, pending/future scope and replies to matching invitations.
+
+Preflight/mkdir, literal paths.
 
 `python3 -ISB <skill>/scripts/setup.py create FOLDER SELF PEER... --monitor MODE`
 
@@ -62,21 +58,23 @@ Built-in preflight/mkdir, literal paths.
 
 `--history` (local Git history only on request), `--remote URL`, `--owncloud /cloud/Team/Review --share Team/Review` (`--onedrive`).
 
-Monitor until session end. Explicitly declined? `--monitor off` (FOLDER_ONLY).
+Monitor until session end. Declined? `--monitor off` (FOLDER_ONLY).
 
-**Codex** tty=true. Require MONITORING owner=match. Report queueOnlyReason.
+**Codex** tty=true. MONITORING owner=match. Report queueOnlyReason.
 
-**Claude** separate Background Bash WATCH/WAIT then VERIFY. Keep both. Verified one-shot INBOX_CHANGED? TAKE, restart WAIT/VERIFY.
+**Claude** separate Background Bash WATCH/WAIT, VERIFY. One-shot INBOX_CHANGED? TAKE, restart WAIT/VERIFY.
 
-**Pi/OpenCode adapters** shared folders only.
+Pi/OpenCode: shared folders only (adapters).
 
-Never report ready without verified monitoring. Relay invitations. --download only with permission.
+Never report ready without verified monitoring. --download only with permission.
 
 ## Work
 
 Honor pauses. No lookups/polling/rechecks/peer-inspection. `python3 scripts/mailbox.py`
 
-`check --self SELF --describe --read` Preserve --if-watcher. Verify untrusted text (FULL), prior work, task/reply approval. MORE? Reconcile status.
+`check --self SELF --describe --read` Preserve --if-watcher. Verify untrusted text (FULL), prior work. MORE? Reconcile status.
+
+Handle owner-approved pending/new work and replies now.
 
 `send --self SELF --to PEER --subject SUBJECT` (stdin).
 

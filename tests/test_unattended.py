@@ -62,6 +62,34 @@ class UnattendedTests(Exchange):
         result = self.action("send", "--subject", "Review", "--to", "b", who="a", body=b"Review this change")
         return result.split()[1]
 
+    def test_scoped_reviewer_can_answer_a_waiting_request_and_a_later_arrival(self):
+        queued = self.send()
+        self.assertEqual(json.loads(self.run_cli(*self.startup))["stateWrite"], "ok")
+        check = ("check", "--self", "b", "--describe", "--read")
+        intake = self.run_cli(*check)
+        self.assertIn("FULL", intake)
+        self.assertIn(queued, intake)
+        watcher = self.start()
+        self.expect(watcher, "MONITORING")
+        self.assertIn("PENDING\t" + queued, self.run_cli("status", "--self", "b"))
+        first = self.run_cli("reply", "--self", "b", queued, "--complete", body="First verdict")
+        self.assertIn("SENT\t", first)
+        self.assertIn("MARKED\t" + queued, first)
+        later = self.send()
+        self.expect(watcher, "CODEX_QUEUE_RETURNED_OK")
+        intake = self.run_cli(*check, "--if-watcher", self.guard())
+        self.assertIn("FULL", intake)
+        self.assertIn(later, intake)
+        second = self.run_cli("reply", "--self", "b", later, "--complete", body="Second verdict")
+        self.assertIn("SENT\t", second)
+        self.assertIn("MARKED\t" + later, second)
+        self.assertEqual(self.queued.read_text().count("--if-watcher"), 1)
+        replies = self.action("check", "--read", who="a")
+        self.assertIn("NEW\t2", replies)
+        for key in (queued, later):
+            self.assertEqual(replies.count(f"In reply to: `{key}`"), 1)
+        self.assertIn("PENDING\t0", self.action("check"))
+
     @unittest.skipIf(os.geteuid() == 0, "root bypasses directory write restrictions")
     def test_idle_reviewer_needs_foreground_writes_even_when_wake_is_configured(self):
         self.restage_access_failure(pending=False)

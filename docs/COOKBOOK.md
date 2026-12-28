@@ -58,7 +58,9 @@ sequenceDiagram
     R->>A: Recheck the new revision
 ```
 
-**Brief the reviewer first.** In this example `builder` wrote the change and `checker` reviews it.
+**Brief the reviewer first.** In this example `builder` wrote the change and `checker` reviews it. For unattended review, [include the brief in the invitation](PLAYBOOK.md#delegate-work-in-an-invitation).
+
+> Join SAMS in /shared/retry-review as checker. I authorize read-only review of pending and future requests from builder about retry limits. Reply to builder in the same thread with the revision, findings and evidence only. No edits or secrets.
 
 ```text
 Review <AUTHOR>’s changes to <SCOPE> independently. Verify the exact revision. Try to disprove the main claim. Reply in the same SAMS thread with the revision checked, a verdict per question, supporting evidence, confidence and what you didn’t check. Leave the code unchanged. Recheck fixes when asked.

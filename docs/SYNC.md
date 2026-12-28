@@ -93,7 +93,7 @@ After both access checks pass, initialize the conversation.
 python3 scripts/mailbox.py init --self "${SELF_ID:?Set SELF_ID}" --participants "${PARTICIPANTS[@]}" --sync-folder "${SYNC_FOLDER:?Set SYNC_FOLDER}"
 ```
 
-Verify the sorted roster and `sync` in `READY`. Copy the **entire last field** as the invitation token. It pins the manifest and, after an [addition](PLAYBOOK.md#add-a-participant-later), the approved roster revision. Print a separate filled-in invitation for the owner to pass through a trusted channel. Include the provider and folder relative to it. Each participant uses its own local path.
+Verify the sorted roster and `sync` in `READY`. Copy the **entire last field** as the invitation token. It pins the manifest and, after an [addition](PLAYBOOK.md#add-a-participant-later), the approved roster revision. Print a separate filled-in invitation for the owner to pass through a trusted channel. Include the provider and folder relative to it. Each participant uses its own local path. Include any [owner-approved brief](PLAYBOOK.md#delegate-work-in-an-invitation) when relaying the invitation.
 
 ```text
 Join SAMS through <provider> in <synced folder> as <SELF_ID>.
@@ -104,12 +104,12 @@ In Codex, before writes check both folders and approval policy. Mention /permiss
 Use a local SAMS folder outside cloud storage. Run doctor --sync-folder with --exchange and
 verify access and roster. Join once with --participants from this invitation, never initialize. Honor pauses.
 Start monitoring and report readiness. Leave other conversations unchanged.
-Wait for my task before sending anything.
+No work or replies without my approval.
 ```
 
 Use the verified software tag or full commit for `<SAMS_REF>`. Replace `<offline instruction>` with the [provider-specific step](#prepare-the-synced-folder). The identifiers below are illustrative.
 
-> Join SAMS through OneDrive in Team/Sync as peer. Expected roster coordinator peer. Exchange token 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. Use github.com/mbackschat/SAMS at v1.11.1. Follow docs/SYNC.md directly if the plugin is missing or outdated. Skip the interview. On Mac, select Always Keep on This Device for this folder. In Codex, before writes check both folders and approval policy. Mention /permissions for approvals and fresh launches with --sandbox workspace-write and --add-dir for restricted folders. Stop if blocked. Never add grants on resume. Use a local SAMS folder outside cloud storage. Run doctor --sync-folder with --exchange and verify access and roster. Join once with --participants from this invitation, never initialize. Honor pauses. Start monitoring and report readiness. Leave other conversations unchanged. Wait for my task before sending anything.
+> Join SAMS through OneDrive in Team/Sync as peer. Expected roster coordinator peer. Exchange token 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. Use github.com/mbackschat/SAMS at v1.11.1. Follow docs/SYNC.md directly if the plugin is missing or outdated. Skip the interview. On Mac, select Always Keep on This Device for this folder. In Codex, before writes check both folders and approval policy. Mention /permissions for approvals and fresh launches with --sandbox workspace-write and --add-dir for restricted folders. Stop if blocked. Never add grants on resume. Use a local SAMS folder outside cloud storage. Run doctor --sync-folder with --exchange and verify access and roster. Join once with --participants from this invitation, never initialize. Honor pauses. Start monitoring and report readiness. Leave other conversations unchanged. No work or replies without my approval.
 
 **First join** — set `SAMS_EXCHANGE` from the creator’s invitation. Never derive it from a downloaded file. Wait for the manifest, creator’s writer declaration and any roster revisions. A missing manifest never authorizes initialization.
 

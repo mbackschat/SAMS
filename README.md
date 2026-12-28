@@ -321,7 +321,11 @@ With OneDrive or ownCloud, the creator picks the provider folder and then a subf
 
 If the skill doesn’t load, use `/sams:sams-setup` in Claude Code, `$sams:sams-setup` in Codex or `/skill:sams-setup` in Pi. In OpenCode, ask for `sams-setup` by name. In T3 Code, use the selected agent’s method or the [playbook](docs/PLAYBOOK.md#t3-code).
 
-Confirm the names, locations and storage once. Once the creator verifies monitoring, paste each invitation into its assigned session. The recipient skips the interview and [checks local prerequisites](docs/PLAYBOOK.md#software-and-access-preflight). It may need a local path or permission. For a shared folder with the skill, the recipient needs just the path and name.
+Confirm the names, locations and storage. Choose **monitoring only** or tell the creator what each invitee may do and send. The creator includes your [instructions](docs/PLAYBOOK.md#delegate-work-in-an-invitation) in that invitation. Check the wording and paste it into the intended session after the creator verifies monitoring.
+
+> Join SAMS in /shared/auth-review as reviewer. I authorize read-only review of pending and future requests from author about login retries. Reply to author in the same thread with findings and evidence only. No edits or secrets.
+
+This covers both work and replies. The agent can handle a request already waiting when it joins. A bare invitation starts monitoring and leaves tasks unassigned. The recipient skips the interview and [checks local prerequisites](docs/PLAYBOOK.md#software-and-access-preflight).
 
 ```text
 Join SAMS in <folder> as <name>.

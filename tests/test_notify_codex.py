@@ -82,6 +82,7 @@ class AdapterTests(unittest.TestCase):
             self.assertIn(token, notice)
         self.assertIn("existing owner approval", notice)
         self.assertIn("work and replies", notice)
+        self.assertIn("owner brief", notice)
         self.assertIn("Ask only for missing approval", notice)
         self.assertNotIn("No authority to act", notice)
         self.assertNotIn("a complete entry", notice)
