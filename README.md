@@ -400,6 +400,16 @@ Resume SAMS in <folder> as <name>.
 
 Before closing an agent, ask it to save progress and stop monitoring. On return, check the [recovery note](docs/COMMUNICATION.md#recovery-note) and honor pauses. Verify any existing watcher before [resuming](docs/PLAYBOOK.md#resume-monitoring).
 
+If Codex still sees a different owner after `/clear`, confirm the previous chat is retired before asking for a [handoff](docs/runtimes/CODEX.md#session-changes).
+
+```text
+The previous chat is retired. Move SAMS monitoring for <name> in <folder> to this chat. Honor pauses.
+```
+
+> The previous chat is retired. Move SAMS monitoring for reviewer in /shared/auth-review to this chat. Honor pauses.
+
+Paste the [work and reply brief](docs/PLAYBOOK.md#delegate-work-in-an-invitation) again if the new chat lacks it.
+
 - **Codex and Claude Code** — use the resume prompt. A [Codex watcher](docs/runtimes/CODEX.md#session-changes) can outlive its session. [Context reminders](docs/SESSION-START.md) are optional.
 - **[Pi](docs/runtimes/PI.md#start) and [OpenCode](docs/runtimes/OPENCODE.md#start)** — if the adapter is loaded and monitoring stopped, use `/sams-start <name> <folder>`. For example, `/sams-start api-server /shared/sams`.
 - **[T3 Code](docs/PLAYBOOK.md#t3-code)** — verify the target thread before reconnecting a stopped bridge. Without it, check manually.

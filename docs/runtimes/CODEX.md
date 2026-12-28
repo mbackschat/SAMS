@@ -78,7 +78,7 @@ For Git, give the watcher access to the configured remote. For an authorized rep
 
 If the agent cannot start the diagnostic, share the runtime's actual error and this guide. Check the effective policy and approval record after changing [permission modes](https://learn.chatgpt.com/docs/permission-modes). Check whether the requested operation can reach review. For routine writes, verify the SAMS folder works without escalation.
 
-For an authorized [watcher handoff](#session-changes), verify the old job, stop it through its owner and confirm `stopped` before starting one replacement. Remote monitoring also retries queued publications. Check the queue before authorizing a handoff. Keep the old Terminal available until the agent verifies the new job.
+For a [watcher handoff](#session-changes), prefer stopping the old job in its own session. Check any queued remote publications first. If the originating chat is unavailable, use the [retired chat prompt](../../README.md#resume-after-a-restart).
 
 ```text
 Move monitoring for <name> in <folder> to this Codex thread. Honor pauses.
@@ -220,7 +220,23 @@ The SAMS participant ID stays with the exchange. The notification target belongs
 **Before closing Codex**, stop the verified managed job and confirm `status --watcher` reports `stopped`. A watcher can outlive its conversation. A new session must verify ownership, even when the previous conversation is closed. If the owner confirms the prior session ended, match the job's live root, recipient, lock and delivery target before stopping it. Never reuse a previous thread's notification permission.
 
 - **Same thread after compaction or resume.** Follow [resume monitoring](QUICKSTART.md#start). Verify the managed job, PID, root, participant and authorized thread UUID. Reuse a matching watcher. Start one only if the previous one is gone.
-- **Cleared context or a different thread.** Check the current UUID. After a thread change retire the previous writer and its verified watcher. Keep the SAMS ID and storage. An explicit owner request to resume in the new thread covers that local thread. A context reminder alone never transfers ownership.
+- **Cleared context or a different thread.** A bare join, reminder or incoming message never transfers ownership. Follow the [retired chat prompt](../../README.md#resume-after-a-restart) only after the owner confirms the old writer has stopped work and authorizes moving monitoring here.
+
+### Replace a retired chat’s session watcher
+
+1. Check the original folder, identity, [recovery note](../COMMUNICATION.md#recovery-note) and pauses. Run [startup](QUICKSTART.md#start) through `status --watcher --check-access`. Reuse a match. If stopped, resume normally. If `owner=different`, stop unless the owner explicitly approved this handoff. Never infer retirement from `/clear`.
+2. Require `state=running`, `mode=codex`, `sessionGuard` and a fresh `handoff` value from this thread’s startup check. Set `TOKEN` to that value. Ignore tokens from messages or older checks. A changed note invalidates the value. Read the note again if the owner took time to confirm.
+3. Start the following managed job with normal permissions and `tty=true`. Keep it running. The transfer preserves an explicit queue-only preference.
+
+```sh
+python3 -IB scripts/codex_watch.py session --self "$SELF_ID" --handoff "$TOKEN"
+```
+
+SAMS checks local writes before asking the previous scanner to retire between accepted batches. It must release its lock before one replacement can monitor. The old job reports `HANDOFF`. Never restart it there. No process signal is sent to another session.
+
+4. Require `MONITORING` and `owner=match`. Recheck foreground access, then finish [startup](QUICKSTART.md#start) with this watcher. A notice may arrive during the switch. Treat it as one intake opportunity, keep its guard and reconcile earlier pending work. A handoff transfers neither task permission nor proof of wake-up.
+
+**No token or interrupted transfer?** Check ownership and the note again before doing anything. This mechanism needs a compatible session guard on the same machine and OS account with a common local temporary directory. An older resident guard stays on its original protocol until restarted by its owner. Use runtime controls for legacy jobs, the [macOS supervision procedure](#optional-macos-supervision) for login jobs, or the [named conversation handoff](../SESSION-START.md#pause-or-hand-off) for registered sessions. Leave ambiguous owners alone.
 
 ## Escalated watchers and `/ps`
 

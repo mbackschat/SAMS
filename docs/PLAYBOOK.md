@@ -612,6 +612,7 @@ For an intentional pause, record it in the recovery note, stop and verify your o
 | Network interruption | Preserve queued IDs. Follow [remote recovery](REMOTE.md#recover-after-interruption). Report pending synchronization separately from recorded work. |
 | Container or pod replacement | Stop the old writer and watcher. Reattach the same volume, restore credential access and verify the binding before resuming. |
 | Planned session replacement | Update the recovery note, stop the departing session’s verified watcher and hand off the ID. The replacement [resumes monitoring](#resume-monitoring). |
+| Previous Codex chat retired but its watcher still runs | Require direct owner confirmation. Follow the [session handoff](runtimes/CODEX.md#session-changes) for this participant only. Preserve pauses and reconcile pending work. |
 | Relocation | Stop all writers and watchers, [move the entire SAMS folder](#reuse-or-relocate) and update every prompt. Resume from the new root. |
 | Closure | [Close the folder](#close-or-reopen-a-folder) only on an explicit owner request. Preserve durable decisions, outstanding work and [release obligations](COMMUNICATION.md#exchange-material). |
 

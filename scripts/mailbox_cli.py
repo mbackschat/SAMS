@@ -207,7 +207,7 @@ def execute(args, source, *, binding=None):
             print(json.dumps(status_info))
             require(ready, "Verify both Claude tasks and ownership. Honor pauses. Check WAIT for INBOX_CHANGED.")
         elif args.watcher:
-            status_info = watcher_status(store, notices=args.notices)
+            status_info = watcher_status(store, notices=args.notices, handoff=args.check_access)
             if args.check_access:
                 from mailbox_access import check_state_writes
                 status_info["stateWrite"] = "unchecked"

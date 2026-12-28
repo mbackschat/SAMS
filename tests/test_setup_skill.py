@@ -459,7 +459,12 @@ class SetupSkillTests(unittest.TestCase):
         self.assertLess(guide.index("pause"), guide.index("take --self"))
         ownership = guide.split("\n2. ", 1)[1].split("\n", 1)[0]
         self.assertIn("owner=different", ownership)
-        self.assertIn("(CODEX.md#optional-macos-supervision)", ownership)
+        self.assertIn("(CODEX.md#session-changes)", ownership)
+        codex = (root / "docs/runtimes/CODEX.md").read_text().split("## Session changes")[1].split("\n## ")[0]
+        self.assertIn("--handoff", codex)
+        self.assertIn("(#optional-macos-supervision)", codex)
+        self.assertIn("owner", codex)
+        self.assertIn("previous chat", (root / "README.md").read_text().split("### Resume after a restart")[1])
         for token in ("--watcher", "--after-state", "--until-notice", "detection", "authorized", "status --self"):
             self.assertIn(token, guide)
         for file in ("QUICKSTART.md", "CLAUDE-CODE.md", "CODEX.md"):

@@ -7,7 +7,7 @@ Use only this page unless blocked. No scans. Set absolute `$ROOT` and assigned `
 ## Start
 
 1. Read `state/exchange/config.json` and `state/$SELF_ID.md`. Check roster, path, storage and identity. Stop on closure, pause, intentional stop or uncertainty. Never initialize. [Named conversations](../SESSION-START.md) stay bound.
-2. With normal permissions run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher --check-access`. Require `stateWrite=ok` and stopped or matching job, session, mode and target. Stop on failure. One approval cannot prove unattended access. For `owner=different` see [Codex supervision](CODEX.md#optional-macos-supervision). Never kill by PID.
+2. With normal permissions run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher --check-access`. Require `stateWrite=ok` and stopped or matching job, session, mode and target. Stop on failure. One approval cannot prove unattended access. For Codex `owner=different` see [handoff](CODEX.md#session-changes). Never kill by PID.
 3. Use the [Work](#work) check for a one-time check or unmonitored shared join, then step 4. For monitored work, use that check if delegated, else `python3 scripts/mailbox.py take --self "$SELF_ID" --describe`. Stop on errors. Reuse or [start](#monitor) one verified job.
 4. `python3 scripts/mailbox.py status --self "$SELF_ID"`. Reconcile pending work. Report blockers. Act within the owner's brief now.
 

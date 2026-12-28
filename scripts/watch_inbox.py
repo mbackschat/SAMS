@@ -350,8 +350,13 @@ def watcher_lock(root, args, binding=None):
     # so the participant lock remains available to take, status and remote sync.
     directory = store.directory / "watcher.lock"
     require(directory.resolve() == directory, "Unexpected watcher lock link")
-    directory.mkdir(exist_ok=True)
-    with lock(directory):
+    with ExitStack() as held:
+        if args.handoff is not None:
+            from codex_handoff import acquire
+            acquire(store, directory, args.handoff, held)
+        else:
+            directory.mkdir(exist_ok=True)
+            held.enter_context(lock(directory))
         # A close may have won the race since the initial lookup.
         store.refresh()
         if store.cfg["storage"] == "sync":
@@ -450,8 +455,13 @@ def register_watcher(store, args):
             if relay:
                 args.claude_events, record["relay"] = relay
                 jobs.enter_context(args.claude_events)
-        jobs.enter_context(locked_record(store.directory / "watcher.json", record))
-        yield
+        # A supervisor loaded before an upgrade can restart a newer scanner.
+        # Only send new events to a guard that explicitly understands them.
+        if args.session_control and not os.environ.get("CLAUDE_CODE_SESSION_ID"):
+            from codex_handoff import retiring
+            args.retire = retiring(store, record, jobs)
+        with locked_record(store.directory / "watcher.json", record):
+            yield
 
 
 @contextmanager
@@ -551,7 +561,7 @@ def maintenance_point(store, args, binding):
         raise ValueError("Watcher owner exited during maintenance")
 
 
-def watcher_status(store, *, generation=None, notices=None):
+def watcher_status(store, *, generation=None, notices=None, handoff=False):
     """Inspect only this SAMS folder's watcher, without taking messages or contacting a remote."""
     from mailbox_store import require
     record = live_record(store.directory / "watcher.json")
@@ -583,6 +593,11 @@ def watcher_status(store, *, generation=None, notices=None):
         result["supervised"] = True
     if record.get("sessionGuard"):
         result["sessionGuard"] = record["sessionGuard"]
+        if handoff and result["state"] == "running" and owner == "different":
+            from codex_handoff import offer
+            confirmation = offer(store, record)
+            if confirmation:
+                result["handoff"] = confirmation
     if mode == "claude":
         from mailbox_notices import claude_process
         if owner == "match" and record.get("claudeProcess") and record["claudeProcess"] != claude_process():
@@ -737,7 +752,9 @@ def main(argv=None, *, binding=None):
     delivery.add_argument("--claude-wait-auto", action="store_true", help="Use the session plugin monitor or fall back to a single wake")
     parser.add_argument("--runtime", choices=[*SHARED_ADAPTERS, "codex"])
     parser.add_argument("--session-wake", help=argparse.SUPPRESS)
-    parser.set_defaults(generation=None, queue_only_reason=None, instance=None, claude_events=None)
+    parser.add_argument("--session-control", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--handoff", help=argparse.SUPPRESS)
+    parser.set_defaults(generation=None, queue_only_reason=None, instance=None, claude_events=None, retire=None)
     args = parser.parse_args(argv)
     args.claude_wait = args.claude_wait or args.claude_wait_auto
     if args.claude or args.claude_wait:
@@ -748,6 +765,8 @@ def main(argv=None, *, binding=None):
     if args.session_wake is not None and (not args.session_wake or args.runtime != "codex"
                                           or args.owner_pid != os.getppid() or args.once):
         parser.error("Expected a managed Codex watcher")
+    if (args.handoff is not None and not args.session_control) or (args.session_control and not args.session_wake):
+        parser.error("Handoff requires a managed Codex watcher")
     if args.announce_start and (not args.after_state or args.once or args.notice_json):
         parser.error("--announce-start requires --after-state without --once or --notice-json")
     if args.notice_json or args.runtime:
@@ -884,6 +903,9 @@ def watch(root, args, hook, binding=None):
             if store:
                 if args.instance:
                     maintenance_point(store, args, binding)
+                if args.retire and args.retire():
+                    print(json.dumps(dict(event="handoff", generation=args.generation)), flush=True)
+                    return 0
                 if store.cfg["storage"] == "sync":
                     from mailbox_sync import watcher_sync
                     watcher_sync(store)

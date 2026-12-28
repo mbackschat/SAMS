@@ -8,10 +8,12 @@ import signal
 import stat
 import subprocess
 import sys
+import time
 import unittest
 import uuid
 
 from tests import SCRIPTS
+import codex_handoff
 from tests.test_mailbox import Exchange
 
 
@@ -33,9 +35,11 @@ class UnattendedTests(Exchange):
         self.assertEqual(result.returncode, code, (result.stdout, result.stderr))
         return result.stdout + result.stderr
 
-    def start(self, *args, env=None):
+    def start(self, *args, env=None, who="b", queue=True):
         command = [sys.executable, "-IB", SCRIPTS / "codex_watch.py", "session",
-                   "--root", self.root, "--self", "b", "--queue-only", *args]
+                   "--root", self.root, "--self", who, *args]
+        if queue:
+            command.append("--queue-only")
         job = subprocess.Popen(command, env=env or self.env, stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, bufsize=0)
         self.addCleanup(self.stop, job)
@@ -57,6 +61,216 @@ class UnattendedTests(Exchange):
     def guard(self):
         checks = [shlex.split(line) for line in self.queued.read_text().splitlines() if "--if-watcher" in line]
         return checks[-1][-1]
+
+    def replacement(self):
+        return dict(self.env, CODEX_THREAD_ID=str(uuid.uuid4()))
+
+    def offer(self, env):
+        status = json.loads(self.run_cli(*self.startup, env=env))
+        self.assertEqual((status["state"], status["owner"], status["stateWrite"]),
+                         ("running", "different", "unchecked"))
+        self.assertRegex(status.get("handoff", ""), "^[0-9a-f]{32}$")
+        return status["handoff"]
+
+    def refused(self, job):
+        out, err = job.communicate(timeout=10)
+        self.assertNotEqual(job.returncode, 0)
+        self.assertNotIn(b"MONITORING", out)
+        return (out + err).decode()
+
+    def test_confirmed_thread_change_retires_only_the_original_generation(self):
+        prior = self.send()
+        self.assertIn(prior, self.run_cli("take", "--self", "b"))
+        old = self.start()
+        self.expect(old, "MONITORING")
+        other = self.replacement()
+        self.assertNotIn("handoff", json.loads(self.run_cli(*self.startup)))
+        self.assertNotIn("handoff", json.loads(self.run_cli(*self.startup[:-1], env=other)))
+        self.assertIn("Busy", self.refused(self.start(env=other)))
+        offer = self.offer(other)
+        arrival = self.send()
+        self.expect(old, "CODEX_QUEUE_RETURNED_OK")
+        stale = self.guard()
+        before = self.record.read_bytes()
+        new = self.start("--handoff", offer, env=other)
+        self.expect(new, "CODEX_QUEUE_RETURNED_OK")
+        started = json.loads(self.expect(new, "MONITORING").split("\t")[1])
+        self.assertEqual((started["owner"], started["sessionGuard"]), ("match", new.pid))
+        self.assertEqual(old.wait(timeout=5), 0)
+        self.assertIn(b"HANDOFF", old.stdout.read())
+        self.assertEqual(self.record.read_bytes(), before)
+        self.assertIn("handoff", self.refused(self.start("--handoff", offer)).lower())
+        self.assertIn("Stale", self.run_cli("check", "--self", "b", "--if-watcher", stale, code=1))
+        self.assertEqual(self.record.read_bytes(), before)
+        self.assertNotEqual(stale, self.guard())
+        check = ("check", "--self", "b", "--if-watcher", self.guard(), "--read")
+        self.assertIn(arrival, self.run_cli(*check, env=other))
+        self.assertIn("NEW\t0", self.run_cli(*check, env=other))
+        summary = self.run_cli("status", "--self", "b", env=other)
+        for key in (prior, arrival):
+            self.assertEqual(summary.count("PENDING\t" + key), 1)
+        self.assertIsNone(new.poll())
+
+    def test_handoff_cannot_cross_new_thread_note_or_participant(self):
+        old = self.start()
+        self.expect(old, "MONITORING")
+        other = self.replacement()
+        offer = self.offer(other)
+        self.assertIn("handoff", self.refused(self.start("--handoff", offer, env=self.replacement())).lower())
+        self.assertIn("handoff", self.refused(self.start("--handoff", offer, env=self.env)).lower())
+        self.assertIn("handoff", self.refused(self.start("--handoff", offer, env=other, who="a")).lower())
+        self.assertFalse((self.root / "state/a/watcher.lock").exists())
+        self.run_cli("checkpoint", "--self", "b", "--stdin", body="Paused by owner.\n")
+        self.assertIn("handoff", self.refused(self.start("--handoff", offer, env=other)).lower())
+        self.assertEqual((self.root / "state/b.md").read_text(), "Paused by owner.\n")
+        self.assertEqual(json.loads(self.run_cli(*self.startup))["sessionGuard"], old.pid)
+        self.assertIsNone(old.poll())
+
+    def test_pre_upgrade_supervisor_cannot_negotiate_a_new_scanner_handoff(self):
+        # A guard loaded before an in-place upgrade can launch the updated scanner
+        # after a crash. It still understands only the earlier event protocol.
+        env = dict(self.env, MAILBOX_CODEX_THREAD_ID=self.env["CODEX_THREAD_ID"])
+        job = subprocess.Popen([sys.executable, "-IB", SCRIPTS / "watch_inbox.py",
+                                "--root", self.root, "--recipient", "b", "--after-state", "--notice-json",
+                                "--runtime", "codex", "--owner-pid", str(os.getpid()), "--session-wake", "queue-only"],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, env=env)
+        self.addCleanup(self.stop, job)
+        self.expect(job, '{"event": "ready"')
+        self.expect(job, '{"event":"heartbeat"')
+        status = json.loads(self.run_cli(*self.startup, env=self.replacement()))
+        self.assertEqual(status["owner"], "different")
+        self.assertNotIn("handoff", status)
+
+    def test_explicit_queue_only_survives_handoff_and_replacement_crash(self):
+        old = self.start()
+        self.expect(old, "MONITORING")
+        other = self.replacement()
+        new = self.start("--handoff", self.offer(other), env=other, queue=False)
+        status = json.loads(self.expect(new, "MONITORING").split("\t")[1])
+        self.assertEqual(status["queueOnlyReason"], "queue-only")
+        self.assertEqual(old.wait(timeout=5), 0)
+        os.kill(status["pid"], signal.SIGKILL)
+        restarted = json.loads(self.expect(new, "MONITORING").split("\t")[1])
+        self.assertNotEqual(status["pid"], restarted["pid"])
+        self.assertEqual(restarted["sessionGuard"], new.pid)
+        self.assertEqual(restarted["owner"], "match")
+
+    def test_handoffs_stay_local_to_the_selected_replica(self):
+        first = self.start()
+        self.expect(first, "MONITORING")
+        self.env.update(PATH=self.env["PATH"] + os.pathsep + os.environ["PATH"], GIT_ALLOW_PROTOCOL="file")
+        other = self.replacement()
+        original = self.root
+        first_offer = self.offer(other)
+        for storage in ("--sync-folder", "--remote"):
+            with self.subTest(storage=storage):
+                self.root = original.parent / ("copy" + storage)
+                (self.root / "docs").mkdir(parents=True)
+                (self.root / "docs/COMMUNICATION.md").touch()
+                transport = original.parent / ("transport" + storage)
+                if storage == "--remote":
+                    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", transport], check=True)
+                else:
+                    transport.mkdir()
+                self.run_cli("init", "--self", "b", "--participants", "a", "b", storage, str(transport))
+                before = (self.root / "state/exchange/config.json").read_bytes()
+                old = self.start()
+                self.expect(old, "MONITORING")
+                self.assertIn("handoff", self.refused(self.start("--handoff", first_offer, env=other)).lower())
+                new = self.start("--handoff", self.offer(other), env=other)
+                self.expect(new, "MONITORING")
+                self.assertEqual(old.wait(timeout=5), 0)
+                self.assertEqual(json.loads(self.run_cli(*self.startup, env=other))["sessionGuard"], new.pid)
+                self.assertEqual((self.root / "state/exchange/config.json").read_bytes(), before)
+        self.root = original
+        self.assertEqual(json.loads(self.run_cli(*self.startup))["sessionGuard"], first.pid)
+        self.assertEqual(self.offer(other), first_offer)
+
+    @unittest.skipIf(os.geteuid() == 0, "root bypasses directory write restrictions")
+    def test_denied_replacement_reports_the_folder_before_retiring_anyone(self):
+        old = self.start()
+        self.expect(old, "MONITORING")
+        other = self.replacement()
+        offer = self.offer(other)
+        state = self.root / "state"
+        mode = stat.S_IMODE(state.stat().st_mode)
+        try:
+            state.chmod(0o555)
+            denied = self.refused(self.start("--handoff", offer, env=other))
+            self.assertIn("FAIL\tSAMS_FOLDER", denied)
+            self.assertIn("RESTART", denied)
+        finally:
+            state.chmod(mode)
+        self.assertEqual(json.loads(self.run_cli(*self.startup))["sessionGuard"], old.pid)
+
+    def wait_for(self, path):
+        deadline = time.monotonic() + 6
+        while not path.exists():
+            self.assertLess(time.monotonic(), deadline, str(path))
+            time.sleep(.025)
+
+    def transfer_during_delivery(self):
+        home = self.root.parent
+        (home / "codex").write_text(f"""#!{sys.executable}
+import os, sys, time
+from pathlib import Path
+if "--help" in sys.argv:
+    print("--resume")
+else:
+    home = Path(os.environ["HOME"])
+    (home / "waiting").touch()
+    deadline = time.monotonic() + 15
+    while not (home / "release").exists():
+        assert time.monotonic() < deadline
+        time.sleep(.025)
+    with (home / "queued").open("a") as out:
+        print(*sys.argv[1:], sep="\\n", file=out)
+""")
+        old = self.start()
+        self.expect(old, "MONITORING")
+        first = self.send()
+        self.wait_for(home / "waiting")
+        target = self.replacement()
+        job = self.start("--handoff", self.offer(target), env=target)
+        request = codex_handoff.request_path(json.loads((self.root / "state/b/watcher.json").read_bytes()))
+        self.wait_for(request)
+        self.addCleanup((home / "release").touch)
+        return old, first, job, target, request
+
+    def test_competing_handoff_cannot_interrupt_a_dispatch_or_steal_the_replacement(self):
+        old, first, job, target, request = self.transfer_during_delivery()
+        competitor = self.replacement()
+        self.assertIn("Busy", self.refused(self.start("--handoff", self.offer(competitor), env=competitor)))
+        self.assertIsNone(old.poll())
+        second = self.send()
+        (self.root.parent / "release").touch()
+        self.expect(old, "CODEX_QUEUE_RETURNED_OK")
+        self.assertEqual(old.wait(timeout=8), 0)
+        self.expect(job, "CODEX_QUEUE_RETURNED_OK")
+        self.expect(job, "MONITORING")
+        self.assertFalse(request.exists())
+        self.assertEqual(json.loads(self.run_cli(*self.startup, env=target))["sessionGuard"], job.pid)
+        self.assertEqual(self.queued.read_text().count("--if-watcher"), 2)
+        check = ("check", "--self", "b", "--if-watcher", self.guard(), "--read")
+        batch = self.run_cli(*check, env=target)
+        for key in (first, second):
+            self.assertIn(key, batch)
+        self.assertIn("NEW\t2", batch)
+        self.assertIn("NEW\t0", self.run_cli(*check, env=target))
+
+    def test_interrupted_request_does_not_disarm_the_old_watcher(self):
+        old, first, job, target, request = self.transfer_during_delivery()
+        self.stop(job)
+        (self.root.parent / "release").touch()
+        self.expect(old, "CODEX_QUEUE_RETURNED_OK")
+        self.assertIn(first, self.run_cli("check", "--self", "b", "--if-watcher", self.guard()))
+        self.send()
+        self.expect(old, "CODEX_QUEUE_RETURNED_OK")
+        self.assertEqual(json.loads(self.run_cli(*self.startup))["sessionGuard"], old.pid)
+        new = self.start("--handoff", self.offer(target), env=target)
+        self.expect(new, "CODEX_QUEUE_RETURNED_OK")
+        self.expect(new, "MONITORING")
+        self.assertFalse(request.exists())
 
     def send(self):
         result = self.action("send", "--subject", "Review", "--to", "b", who="a", body=b"Review this change")

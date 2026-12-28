@@ -108,7 +108,7 @@ def submit(command, timeout=50):
         print(report, end="", flush=True)
 
 
-def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, session_hook=None):
+def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, session_hook=None, handoff=None):
     """Wait for local progress without invoking Codex or polling the model."""
     pending = {}
     launcher = os.getppid() if session_hook else None
@@ -116,17 +116,24 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
     while True:
         generation = None
         announced = False
+        retired = False
         store.refresh()
-        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as job:
+        launch = command if handoff is None else [*command, "--handoff", handoff]
+        with subprocess.Popen(launch, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as job:
             try:
                 for event in events(job.stdout, timeout):
                     if session_hook and os.getppid() != launcher:
                         return 0
                     if event["event"] == "ready":
+                        handoff = None
                         generation = event.get("generation")
                         if ready is not None:
                             ready.write_text(generation)
                             ready = None
+                    elif event["event"] == "handoff":
+                        require(session_hook and generation and event.get("generation") == generation,
+                                "Unverified handoff")
+                        retired = True
                     elif event["event"] == "arrival":
                         pending.update(event["counts"])
                         if session_hook:
@@ -160,12 +167,17 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
                     except subprocess.TimeoutExpired:
                         job.kill()
                         job.wait(timeout=5)
+        if retired:
+            require(code == 0, "Handoff interrupted. Verify the replacement in the new chat.")
+            print("HANDOFF\tRetired this watcher. Do not restart it in this chat.", flush=True)
+            return 0
         if code == 0 or (session_hook and os.getppid() != launcher):
             return 0
         # A previous prompt may still be queued. Never replay it on a blind restart.
         now = monotonic()
         repeated = restart_after is not None and (not session_hook or now < restart_after)
-        if repeated or code not in (-signal.SIGKILL, -signal.SIGSEGV, -signal.SIGABRT) or not covered(store, pending):
+        if (handoff is not None or repeated or code not in (-signal.SIGKILL, -signal.SIGSEGV, -signal.SIGABRT)
+                or not covered(store, pending)):
             print("Watcher stopped. Inspect the session before restarting.", file=sys.stderr)
             return 1
         restart_after = now + max(60, timeout * 2)
@@ -185,14 +197,18 @@ def session_preflight():
         raise ValueError("Check CODEX_THREAD_ID and codex queue --resume in this local session") from error
 
 
-def session(root, who, scripts, queue_only=False):
+def session(root, who, scripts, queue_only=False, *, handoff=None):
     store = Store(root, who, configuration(root))
+    if handoff is not None:
+        prior = watcher_status(store, handoff=True)
+        require(prior.get("handoff") == handoff, "Stale or unsupported handoff. Check ownership and pauses.")
+        queue_only = queue_only or prior.get("queueOnlyReason") == "queue-only"
     wake = "queue-only" if queue_only else environment_issue(private_python()) or "active"
     if wake not in ("queue-only", "active"):
         print(QUEUE_ONLY_HINT, file=sys.stderr, flush=True)
     command = [sys.executable, "-IB", str(scripts / "watch_inbox.py"), "--root", str(root),
                "--recipient", who, "--after-state", "--notice-json", "--runtime", "codex",
-               "--owner-pid", str(os.getpid()), "--session-wake", wake]
+               "--owner-pid", str(os.getpid()), "--session-control", "--session-wake", wake]
     hook = [private_python() if wake == "active" else sys.executable, "-IB", str(scripts / "notify_codex.py")]
     if wake == "active":
         hook.append("--active")
@@ -204,7 +220,7 @@ def session(root, who, scripts, queue_only=False):
 
     previous = signal.signal(signal.SIGTERM, stop)
     try:
-        return supervise(store, command, timeout=timeout, session_hook=hook)
+        return supervise(store, command, timeout=timeout, session_hook=hook, handoff=handoff)
     except KeyboardInterrupt:
         return 0
     finally:
@@ -274,6 +290,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("action", choices=("session", "start", "stop", "run"))
     parser.add_argument("--queue-only", action="store_true", help="Use idle delivery for this session")
+    parser.add_argument("--handoff", metavar="TOKEN", help="Replace a retired chat's session guard only with owner approval")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--self", dest="who", required=True, type=participant_id)
     parser.add_argument("--job", help=argparse.SUPPRESS)
@@ -286,7 +303,10 @@ def main():
         if args.previous or args.preview_bytes or args.ready or args.job:
             parser.error("Use separate login job options only for macOS supervision")
         session_preflight()
-        return session(args.root.resolve(strict=True), args.who, Path(__file__).resolve().parent, args.queue_only)
+        return session(args.root.resolve(strict=True), args.who, Path(__file__).resolve().parent, args.queue_only,
+                       handoff=args.handoff)
+    if args.handoff is not None:
+        parser.error("--handoff requires session")
     if args.queue_only:
         parser.error("--queue-only requires session")
     if args.previous is not None and args.action != "stop":
