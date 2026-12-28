@@ -8,6 +8,9 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| A9, A10 | Open | Flag [reported access failures](#new-reports) at join or resume. Distinguish a running watcher from [unattended intake and replies](runtimes/CODEX.md#verify-unattended-delivery) in the agent’s normal execution context. |
+| R14, R15, S17 | Open | Assess one invitation with an owner-approved [review brief](COOKBOOK.md#run-an-independent-code-review) for [pending and future requests](#new-reports). Preserve the [authority boundary](COMMUNICATION.md#authority-and-implementation-boundary). |
+| M16 | Open | Assess a graceful, owner-confirmed [Codex handoff](runtimes/CODEX.md#session-changes) when the [previous chat is unavailable](#new-reports). Preserve pauses, one active owner and unread work. |
 | M14 | Verify | Measure [preview overhead](EFFICIENCY.md) before changing any fields. Preserve exact content, useful paths for incomplete previews and unambiguous routing. |
 | P8, P9, P10, P11, D6 | Verify | [Reconnection](SYNC.md#move-or-rename) shipped in 1.17. Test real two-machine moves separately from the successful original deliveries and simulated moves. |
 | A6, D4, D5, S6 | Verify | Repeat [access and delivery checks](ACCEPTANCE.md) per platform and permission mode. Earlier success cannot explain every denial or delayed wake. |
@@ -47,3 +50,10 @@ Add one bullet per observation using `- **ID** Observation`. Use a group letter 
 Give each ID one decision above with a link to the evidence. Use **Open** and link to [new reports](#new-reports) while investigating. Retain every ID when grouping related decisions.
 
 For historical context only, Git preserves the [original reports through v1.19.0](https://github.com/mbackschat/SAMS/blob/v1.19.0/docs/FEEDBACK.md#release-assessment).
+
+- **A9** In one project a reviewer received a notice after verified monitoring. The agent reported automatic approval timeouts and a denied state write. Intake succeeded after owner intervention. In an isolated test with state writes denied, empty intake succeeded and a new arrival failed. The write probe caught the denial. Restoring access recovered the message once. The cause of the original timeouts remains unknown.
+- **R14** After the owner approved the inbox check, the reviewer asked for review and reply permission. The invitation covered joining and monitoring. The excerpt showed no standing review brief. The agent implied separate prompts were mandatory even though one owner instruction can cover both decisions.
+- **R15** In a second project the reviewer found a pending request on joining and waited for explicit assignment. An unattended workflow needs to cover requests already waiting when the reviewer joins.
+- **A10** After the owner assigned that review, the agent reported a blocked intake. The excerpt leaves the review outcome, reply status and identity of the affected arrival uncertain. A blocked check should be reported separately from work already taken.
+- **M16** In a third project after `/clear`, the replacement chat reported another monitor owner. The owner confirmed the previous session had ended and asked for repair. The final stop outcome is unknown. A simulated thread change reproduced the ownership refusal. After the original guard stopped, one replacement recovered the message once and rejected the old notice.
+- **S17** The owner expects a single pasted invitation to support unattended work within agreed limits. Surface missing access, task scope and permitted replies while the owner is available. Preserve monitoring-only participation and require explicit approval for scope changes.
