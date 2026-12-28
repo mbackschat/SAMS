@@ -2,6 +2,15 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.20.0 — 2026-12-28
+
+- [Delegate work when you invite an agent](https://github.com/mbackschat/SAMS/blob/v1.20.0/docs/PLAYBOOK.md#delegate-work-in-an-invitation). Name the requester, scope and permitted replies once. The agent can handle matching pending and future requests without asking again. A plain invitation still covers monitoring only.
+- [Check access before leaving agents unattended](https://github.com/mbackschat/SAMS/blob/v1.20.0/docs/runtimes/CODEX.md#verify-unattended-delivery). Startup tests whether the agent can write local state with its ordinary permissions, even when the inbox is empty or the watcher runs with different permissions.
+- [Move a Codex watcher after `/clear`](https://github.com/mbackschat/SAMS/blob/v1.20.0/README.md#resume-after-a-restart). Once you confirm the previous chat is retired, compatible session watchers can hand off monitoring without a PID or manual stop. The new chat still needs your work instructions.
+- A [Codex queue receipt](https://github.com/mbackschat/SAMS/blob/v1.20.0/docs/runtimes/CODEX.md#failures-and-duplicates) can accompany a warning about resuming the thread. SAMS keeps the matching local session watcher running in this case and distinguishes submission from verified intake.
+
+[Update the setup skill](https://github.com/mbackschat/SAMS/blob/v1.20.0/README.md#update-the-setup-skill) on each machine, then say **Update SAMS** once per shared folder or in each local copy. No exchange migration is required. Codex session watchers started before this release gain handoff support on their next launch.
+
 ## 1.19.0 — 2026-12-25
 
 - [Claude Code](https://github.com/mbackschat/SAMS/blob/v1.19.0/docs/runtimes/CLAUDE-CODE.md#cycle) keeps both background jobs running across alerts when the interactive plugin relay is available. Startup verifies both jobs together. The one-shot fallback remains available.
