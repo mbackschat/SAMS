@@ -105,6 +105,13 @@ class SetupSkillTests(unittest.TestCase):
             self.assertIn("Configure SAMS", path.read_text())
         self.assertIn("full path", (skill / "PATHS.md").read_text())
 
+    def test_python_recovery_is_on_demand_and_preserves_the_chat(self):
+        skill = SCRIPTS.parent / "plugins/sams/skills/sams-setup"
+        self.assertIn("Python recovery](PATHS.md)", (skill / "SKILL.md").read_text())
+        guide = (skill / "PATHS.md").read_text()
+        for term in ("Keep the chat open", "python3", "PATH", "doctor --self", "Never execute profiles on a notice"):
+            self.assertIn(term, guide)
+
     def test_routine_work_needs_no_reference_lookup(self):
         root = Path(__file__).resolve().parents[1]
         work = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text().split("## Work")[1]

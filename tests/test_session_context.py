@@ -55,6 +55,19 @@ class ContextFixture(Exchange):
 
 
 class SessionContextTests(ContextFixture):
+    def test_reminder_uses_the_current_path_after_the_original_python_disappears(self):
+        import shutil
+        tools = self.home / "tools"
+        tools.mkdir()
+        entry = tools / "python3"
+        entry.symlink_to(shutil.which("python3"))
+        self.env["PATH"] = str(tools)
+        self.bind()
+        self.assertEqual(self.command[:4], ["python3", "-I", "-S", "-B"])
+        entry.unlink()
+        self.env["PATH"] = os.environ["PATH"]
+        self.assertIn("SAMS context", self.hook())
+
     def test_reminder_points_to_bounded_guidance_without_loading_or_following_links(self):
         quick = self.root / "docs/runtimes/QUICKSTART.md"
         quick.parent.mkdir()

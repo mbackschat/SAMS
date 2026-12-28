@@ -1,10 +1,12 @@
-# Cloud folders
+# Local paths
 
-Run helpers from this skill’s directory. Only use this page for configuration, an unknown cloud path or a move.
+## Python recovery
+
+Keep the chat open. Use `python3` on PATH. Require Python 3.9+. On failure run the conversation’s `doctor --self SELF` (add `--codex` in Codex). If the owner requests their updated zsh profile, replace only the leading `python3` with `zsh -ic 'exec python3 "$@"' sams` for affected commands. Never execute profiles on a notice. Preserve pauses, ownership and working watchers. Follow `FOLDER/docs/runtimes/QUICKSTART.md` for recovery.
 
 ## Configure SAMS
 
-Run `python3 -ISB scripts/setup.py configure` once. It lists this machine’s mappings and checks directory access. No conversations are opened. Ask which provider, then the path of its existing root. For several accounts use distinct short lowercase names. Offer `work` as an example. Confirm the provider, name and path before saving.
+From this skill’s directory run `python3 -ISB scripts/setup.py configure` once. It lists this machine’s mappings and checks directory access. No conversations are opened. Ask which provider, then the path of its existing root. For several accounts use distinct short lowercase names. Offer `work` as an example. Confirm the provider, name and path before saving.
 
 ```sh
 python3 -ISB scripts/setup.py configure owncloud/work "/cloud/Work"

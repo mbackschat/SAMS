@@ -24,7 +24,9 @@ The cookbook shows how to [align two development machines](https://github.com/mb
 
 ## Install on a new machine
 
-Use macOS or Linux with Python 3.9+. The commands below use Git. A plain shared folder needs only Python once the SAMS files are in place.
+Use macOS or Linux with Python 3.9+ available as `python3` on the agent’s `PATH`. All conversations share it. The commands below use Git. A plain shared folder needs only Python once the SAMS files are in place.
+
+Changed Python? Keep the chat open and say **“Check SAMS and restore monitoring here. My shell PATH changed.”** See [Python recovery](docs/PLAYBOOK.md#python-recovery).
 
 The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) guides the creator through [**Review**, **Collaboration** and **Integration** templates](docs/PLAYBOOK.md#role-templates). Invitees can use the generated instructions without installing a plugin.
 

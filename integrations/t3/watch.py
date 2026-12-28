@@ -144,7 +144,7 @@ class T3:
 
 def monitor(args, t3):
     root = args.root.resolve(strict=True)
-    command = [sys.executable, "-IB", str(root / "scripts/watch_inbox.py"), "--root", str(root),
+    command = ["python3", "-IB", str(root / "scripts/watch_inbox.py"), "--root", str(root),
                "--recipient", args.recipient, "--after-state", "--notice-json", "--runtime", "t3"]
     env = dict(PATH=os.environ["PATH"], HOME=os.environ["HOME"], SAMS_SESSION_ID=args.thread)
     with child(command, env) as watcher:

@@ -136,6 +136,8 @@ class ConversationTests(ContextFixture):
         commands = [shlex.split(line.split("\t")[1]) for line in output.splitlines()
                     if line.startswith(("TAKE\t", "REARM\t"))]
         self.assertEqual(len(commands), 2)
+        for command in commands:
+            self.assertEqual(command[0], "python3")
         self.manage("suspend", "claude", "--name", "alpha")
         self.assertEqual(self.overview()["alpha"]["state"], "suspended")
         self.route("alpha", "check", code=1)

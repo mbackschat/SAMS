@@ -4,6 +4,7 @@ import errno
 import os
 import re
 import shlex
+import sys
 import tempfile
 from pathlib import Path
 
@@ -108,6 +109,7 @@ def diagnose(root, args):
     from mailbox_remote import Offline, Transport
     from mailbox_sync_io import bounded_probe, sync_folder
 
+    print("OK", "PYTHON", "python3 " + ".".join(map(str, sys.version_info[:3])), sep="\t")
     folder = None
     repo = None
     anchor = None

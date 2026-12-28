@@ -254,7 +254,7 @@ def monitor(args, root):
         watch.append("--codex-auto")
     elif args.monitor == "queue":
         watch.extend(["--notify", str(scripts / "notify_codex.py")])
-    os.execv(sys.executable, [sys.executable, "-IB", *watch])
+    os.execvp("python3", ["python3", "-IB", *watch])
 
 
 @contextmanager
@@ -300,6 +300,8 @@ def resolve_account(args, files):
 
 
 def main():
+    if sys.version_info < (3, 9):
+        raise ValueError("SAMS requires Python 3.9+ as python3 on PATH. See PATHS.md")
     if sys.argv[1:2] == ["configure"]:
         return configure(sys.argv[2:])
     args = arguments()

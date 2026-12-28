@@ -17,6 +17,11 @@ import tempfile
 from time import monotonic, sleep
 
 
+# The standalone scanner also loads through mailbox_store before any exchange write.
+if sys.version_info < (3, 9):
+    raise SystemExit("SAMS requires Python 3.9+ as python3 on PATH. See docs/PLAYBOOK.md#python-recovery")
+
+
 # Change this whenever a resident scanner, waiter or bridge cannot safely
 # continue across a software replacement. Older jobs use the manual handoff.
 MAINTENANCE_PROTOCOL = 1

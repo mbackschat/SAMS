@@ -136,7 +136,7 @@ def bind(args, records, current, session):
                 raise ValueError("Conversation folders must be separate")
         record.update(name=args.name or "default", generation=uuid.uuid4().hex)
         save([*records, record])
-    command = shlex.join([sys.executable, "-I", "-S", "-B", str(Path(__file__).resolve()),
+    command = shlex.join(["python3", "-I", "-S", "-B", str(Path(__file__).resolve()),
                           "hook", "--runtime", args.runtime])
     group = dict(matcher="^(" + "|".join(SOURCES) + ")$",
                  hooks=[dict(type="command", command=command, timeout=5)])
@@ -311,7 +311,7 @@ class BoundConversation:
             raise ValueError("Conversation identity changed")
 
     def command(self, action, *options):
-        return shlex.join([sys.executable, "-I", "-S", "-B", str(Path(__file__).resolve()), action,
+        return shlex.join(["python3", "-I", "-S", "-B", str(Path(__file__).resolve()), action,
                            "--runtime", self.item["runtime"], "--name", self.name,
                            "--generation", generation(self.item), *options])
 

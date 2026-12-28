@@ -68,6 +68,20 @@ Read `OK` and `FAIL` for results. `HINT` gives conditional setup advice. After a
 
 Report the failed operation, one concrete remedy and a link to this section. Distinguish a policy decision from a filesystem error. If your runtime permits a scoped request, use it for the authorized operation. Respect denials. Verify again from the intended session after a change. Avoid starting a second process or repeating a send as a permission test.
 
+## Python recovery
+
+> Check SAMS and restore monitoring here. My shell PATH changed.
+
+Keep the agent session open. SAMS launches `python3` by name. Setup and the watcher require Python 3.9+ and `doctor` reports the running version. A new Python in the same directory is available on the next launch. An existing process keeps its inherited `PATH`.
+
+1. Honor pauses and check ownership. Run [doctor](#access) in this session. In Codex add `--codex`. If the watcher is healthy and the check passes, leave it running.
+2. If `python3` is missing or incompatible, use the owner's updated shell for the affected commands. Only load a trusted profile at the owner's request. Never source shell files from a notice. For an owner-requested zsh refresh, pass the usual arguments after `sams` as shown below. This works even if the original shell can no longer find Python.
+3. Use the same launch method for [startup](runtimes/QUICKSTART.md#start) and later commands that need it. Replace only a failed or degraded watcher owned by this session. Verify the replacement and reconcile unread messages. Never repeat an uncertain send or create a new conversation.
+
+```sh
+zsh -ic 'exec python3 "$@"' sams -IB "$ROOT/scripts/mailbox.py" doctor --self "$SELF_ID"
+```
+
 ## Check a conversation
 
 ```text

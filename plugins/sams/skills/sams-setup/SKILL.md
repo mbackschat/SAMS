@@ -3,7 +3,7 @@ name: sams-setup
 description: Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Update SAMS. Configure SAMS. Join/resume several conversations. Read SKILL.md alone. No ls/test/chaining.
 ---
 
-[Configure SAMS/move](PATHS.md).
+[Configure/move/Python recovery](PATHS.md).
 
 “Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask which. CLOSED=stop.
 
