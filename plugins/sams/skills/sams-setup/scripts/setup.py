@@ -193,7 +193,7 @@ def invitation(args, root, peer, commit, token):
                 "Verify monitoring unless declined. Honor pauses. Only this conversation.")
     if args.sync:
         provider = "OneDrive" if args.onedrive else "ownCloud"
-        access = "Always Keep on This Device." if args.onedrive else "Keep offline."
+        access = "Always Keep on This Device." if args.onedrive else "Sync files for offline use."
         access += " Ask if full local path unknown."
         target = f"through {provider} in {args.share}"
         guide = "docs/SYNC.md"

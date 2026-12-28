@@ -63,7 +63,7 @@ Use one provider per directory. Everyone with access can read the entire history
 | Provider | On every machine |
 |---|---|
 | [OneDrive on Mac](https://support.microsoft.com/en-us/onedrive/save-disk-space-with-onedrive-files-on-demand-for-mac) | In Finder, right-click the conversation folder and choose **Always Keep on This Device**. A one-time download of existing files cannot ensure future arrivals are available. |
-| [ownCloud Desktop](https://doc.owncloud.com/desktop/6.0/using.html) | Include the folder in synchronization, keep its contents locally available and check for excluded files. A virtual file placeholder can appear before its contents arrive. |
+| [ownCloud Desktop](https://doc.owncloud.com/desktop/6.0/using.html) | Keep sync on and make the folder available offline so each new file downloads automatically. Check for excluded files. A virtual file placeholder can appear before its contents arrive. |
 
 Wait for synchronization to finish. Use the actual directory on each machine. Leave account-wide settings alone. Native Windows SAMS is unsupported. Third-party OneDrive clients on Linux need separate verification.
 
