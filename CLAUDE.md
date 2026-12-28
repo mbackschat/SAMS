@@ -29,6 +29,7 @@ Use [Backlog.md](https://github.com/MrLesk/Backlog.md) for [maintenance tasks](b
 - Start with `backlog task edit ID -s "In Progress"`. Use `--append-notes` for evidence, uncertainties and the next action before a handoff. Keep private details outside Git.
 - Verify each criterion before `--check-ac N`. Finish with `backlog task edit ID -s Done --final-summary "…"` and immediately run `backlog task archive ID`. Commit the fix and the move to `backlog/completed/` together. Never use `--force`. Archiving unfinished work means dropping it.
 - Find finished work with `backlog task list --completed --plain`. To reopen it, run `backlog task restore ID` followed by `backlog task edit ID -s "In Progress" --uncheck-ac N` for the affected criteria. Restore alone keeps the task marked Done.
+- After verifying a release and closing its last task, run `backlog milestone archive ID`. The active milestone count omits completed tasks moved off the board. Find past releases with `backlog milestone list --archived --plain`.
 
 ## Commits
 
