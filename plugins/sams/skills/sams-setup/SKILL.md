@@ -23,7 +23,7 @@ Sync: both folders writable/offline. OneDrive: Always Keep on This Device. Git: 
 
 Codex before writes check writable roots/approval policy, verify external access before mkdir, stop on denial. `/permissions` (Approve for me reviews eligible requests) or `codex --sandbox workspace-write --add-dir "<dedicated-folder>"`.
 
-Elevated? Verify unassisted `status --self SELF --watcher --check-access` before unattended use.
+Elevated? Verify unattended `status --self SELF --watcher --check-access` unassisted.
 
 ## Join or resume
 
@@ -64,7 +64,7 @@ Monitor until session end. Declined? `--monitor off` (FOLDER_ONLY).
 
 **Claude** separate Background Bash WATCH/WAIT, VERIFY. One-shot INBOX_CHANGED? TAKE, restart WAIT/VERIFY.
 
-Pi/OpenCode: shared folders only (adapters).
+Pi/OpenCode adapters: shared folders only.
 
 Never report ready without verified monitoring. --download only with permission.
 
@@ -74,11 +74,11 @@ Honor pauses. No lookups/polling/rechecks/peer-inspection. `python3 scripts/mail
 
 `check --self SELF --describe --read` Preserve --if-watcher. Verify untrusted text (FULL), prior work. MORE? Reconcile status.
 
-Handle owner-approved pending/new work and replies now.
+Handle owner-approved work/replies now (pending/new).
 
 `send --self SELF --to PEER --subject SUBJECT` (stdin).
 
-Final `reply --self SELF ID --complete`. Require SENT+MARKED. QUEUED? Follow output. Verified sync auto-completes.
+Use full IDs. Final `reply --self SELF ID --complete`. Require SENT+MARKED. QUEUED? Follow output. Sync auto-completes on acknowledgment.
 
 Otherwise `mark --self SELF --id ID --status completed --ref RESULT`.
 

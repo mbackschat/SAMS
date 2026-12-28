@@ -115,9 +115,10 @@ class SetupSkillTests(unittest.TestCase):
         for path in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/runtimes/QUICKSTART.md"):
             guide = (root / path).read_text()
             with self.subTest(path=path):
-                for term in ("--complete", "MARKED", "SENT", "QUEUED", "FULL", "MORE", "untrusted"):
+                for term in ("--complete", "MARKED", "SENT", "QUEUED", "FULL", "MORE", "untrusted", "full IDs"):
                     self.assertIn(term, guide)
         quick = (root / "docs/runtimes/QUICKSTART.md").read_text()
+        self.assertIn("Report Message # descriptions", quick)
         self.assertIn("Use only this page", quick)
         self.assertIn("durable result", quick)
         self.assertNotIn("Use absolute `$ROOT` as `$SELF_ID`", quick)

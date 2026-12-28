@@ -261,9 +261,14 @@ def check(store, pending, *, idle=False, preview_bytes=None, from_watcher=False,
     return changed, arrivals, changes - arrivals
 
 
-def mark(store, key, status, ref):
+def delivery(store, key):
     item = store.incoming.get(key) or store.done.get(("incoming", key))
-    require(item, "Unknown delivery")
+    require(item, "Unknown delivery. Use the full message ID from check or status. Message # is for display.")
+    return item
+
+
+def mark(store, key, status, ref):
+    item = delivery(store, key)
     updated = dict(item, status=status, ref=ref)
     updated.pop("completeOnImport", None)
     if item == updated:

@@ -7,7 +7,7 @@ import secrets
 import string
 import sys
 
-from mailbox_entries import ID, entry_id, lines, parse
+from mailbox_entries import ID, delivery, entry_id, lines, parse
 from mailbox_retirement import archived
 from mailbox_store import Store, atomic, digest, empty_boundary, read, require, safe, stream_log, verified_prefix
 
@@ -30,8 +30,8 @@ def resolve_reply(store, args):
         require(not args.thread, "--thread requires --reply-to")
         return None
     key = args.reply_to
-    item = store.incoming.get(key) or store.done.get(("incoming", key))
-    require(item and ID.fullmatch(key), "Take the original message before replying")
+    item = delivery(store, key)
+    require(ID.fullmatch(key), "Take the original message before replying")
     if args.complete:
         bound = item.get("finalReply")
         require(can_complete(store, key, item), "Only a pending request or its identical final reply can be completed")

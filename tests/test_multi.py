@@ -43,6 +43,25 @@ class MultiTests(Team):
             self.assertIn(f'Message #{number} from {sender} with subject "Request" sent at ', out)
         self.assertNotIn("Message #3", out)
 
+    def test_display_numbers_cannot_address_another_senders_request(self):
+        first = self.send("a")
+        second = self.send("c")
+        out = self.action("check", "--read", "--describe")
+        self.assertEqual(out.count("Message #1 from "), 2)
+        self.assertIn(first, out)
+        self.assertIn(second, out)
+        before = contents(self.root)
+        for args in (("reply", "1", "--complete"), ("mark", "--id", "#1", "--status", "completed")):
+            with self.subTest(command=args[0]):
+                self.action(*args, body=b"review", code=1)
+                self.assertIn("full message ID", self.err)
+                self.assertEqual(contents(self.root), before)
+        reply = self.action("reply", second, "--complete", body=b"review")
+        self.assertIn("MARKED\t" + second, reply)
+        self.assertIn(first, self.action("status"))
+        self.assertFalse(self.stream("b", "a").exists())
+        self.assertEqual(len(self.stream("b", "c").read_bytes().splitlines()), 1)
+
     def test_init_preserves_roster_and_routes_are_created_on_first_send(self):
         before = contents(self.root)
         self.assertFalse(any(path.parts[0] == "inboxes" for path in before))
