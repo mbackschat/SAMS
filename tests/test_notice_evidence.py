@@ -1,6 +1,6 @@
 """Verify the path from an accepted notice back to this watcher's guarded check."""
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
@@ -34,6 +34,47 @@ class NoticeTests(Exchange):
 
     def status(self, *args):
         return json.loads(self.action("status", "--watcher", *args))
+
+    def test_only_exact_local_queue_receipt_and_resume_warning_keep_the_guard(self):
+        self.record["sessionGuard"] = os.getpid()
+        self.action("send", "--subject", "request", "--to", "b", who="a", body=b"payload")
+        proof = f"Queued message {uuid.uuid4()} for thread {self.thread}.\n"
+        warning = (f"Warning: message was queued, but could not resume thread {self.thread}: "
+                   "start a local daemon or specify a server with --remote\n")
+        args = ["--exchange-id", self.record["exchange"], "--if-watcher", self.generation,
+                str(self.log), str(self.log.stat().st_size)]
+
+        def result(code=0, out=proof, err=warning):
+            output = io.StringIO()
+            diagnostics = io.StringIO()
+            response = subprocess.CompletedProcess([], code, out, err)
+            with patch.object(subprocess, "run", return_value=response) as queue, \
+                    redirect_stdout(output), redirect_stderr(diagnostics):
+                adapter_code = notify_codex.main(args)
+            queue.assert_called_once()
+            if adapter_code:
+                self.assertIn(err.strip(), diagnostics.getvalue())
+            return adapter_code, output.getvalue()
+
+        self.assertEqual(result()[0], 1)
+        with self.watcher():
+            other = str(uuid.uuid4())
+            for error in (dict(code=1), dict(out=""), dict(out=proof.replace(self.thread, other)),
+                          dict(err=warning.replace(self.thread, other)), dict(err=warning + "another warning\n"),
+                          dict(out=proof + "Warning\n"), dict(err="Warning: resume failed")):
+                with self.subTest(error=error):
+                    self.assertEqual(result(**error)[0], 1)
+            with patch.dict(os.environ, MAILBOX_CODEX_REMOTE="unix:///tmp/example.sock"):
+                self.assertEqual(result()[0], 1)
+            with patch.dict(os.environ, CODEX_THREAD_ID=other):
+                self.assertEqual(result()[0], 1)
+            self.assertNotIn("wakeEvidence", self.status())
+            code, output = result()
+            self.assertEqual(code, 0)
+            self.assertIn("CODEX_QUEUE_RESUME_UNCONFIRMED", output)
+            self.assertNotIn("RETURNED_OK", output)
+            sent = self.status()["wakeEvidence"]
+            self.assertEqual((sent["route"], sent["stage"], sent["resume"]), ("queue", "submitted", "unconfirmed"))
 
     def dispatch(self, *, before_reply=None, error=False):
         self.action("send", "--subject", "PRIVATE SUBJECT", "--to", "b", who="a", body=b"PRIVATE TEXT")

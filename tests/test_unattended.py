@@ -272,6 +272,32 @@ else:
         self.expect(new, "MONITORING")
         self.assertFalse(request.exists())
 
+    def test_queue_warning_keeps_one_session_without_retry_or_false_intake(self):
+        queue = self.root.parent / "codex"
+        queue.write_text(queue.read_text() + f"""
+if [ "$2" != "--help" ]; then
+    echo "Queued message {uuid.uuid4()} for thread $3."
+    echo "Warning: message was queued, but could not resume thread $3: start a local daemon or specify a server with --remote" >&2
+fi
+""")
+        job = self.start()
+        self.expect(job, "MONITORING")
+        for i in range(2):
+            before = self.record.read_bytes()
+            mid = self.send()
+            self.expect(job, "CODEX_QUEUE_RESUME_UNCONFIRMED")
+            if not i:
+                # Cross two local scan intervals without returning the guarded check.
+                self.assertFalse(select.select([job.stdout], [], [], 4.2)[0])
+            self.assertEqual(self.record.read_bytes(), before)
+            self.assertEqual(self.queued.read_text().count("--if-watcher"), i + 1)
+            info = json.loads(self.run_cli(*self.startup[:-1]))
+            self.assertEqual((info["sessionGuard"], info["wakeEvidence"]["stage"]), (job.pid, "submitted"))
+            self.assertEqual(info["wakeEvidence"]["resume"], "unconfirmed")
+            self.assertIn(mid, self.run_cli("check", "--self", "b", "--if-watcher", self.guard()))
+            event = json.loads(self.run_cli(*self.startup[:-1]))["wakeEvidence"]
+            self.assertEqual((event["stage"], event["new"]), ("verified", 1))
+
     def send(self):
         result = self.action("send", "--subject", "Review", "--to", "b", who="a", body=b"Review this change")
         return result.split()[1]

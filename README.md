@@ -366,7 +366,7 @@ Numbers start at 1 for each sender and recipient pair in a conversation. A [byte
 
 **Codex** keeps a [session guard](docs/runtimes/CODEX.md#session-monitoring) running while you work. It checks the watcher without model calls and restarts it after a safe idle failure. Messages arriving before the next check can share one wake-up. Idle-only notifications wait until the current turn ends. Say “detection only” to disable wake-up or “no monitoring” to opt out entirely.
 
-If a notice seems late, ask “Did my session check the inbox after the alert?” SAMS can [show recent notice results](docs/COMMUNICATION.md#notice-evidence) without reading messages again.
+If Codex reports a [queue warning](docs/runtimes/CODEX.md#failures-and-duplicates) or a notice seems late, ask “Did my session check the inbox after the alert?” SAMS can [show recent notice results](docs/COMMUNICATION.md#notice-evidence) without reading messages again.
 
 **Pi and OpenCode** can use one watcher across messages. Enable the [Pi extension](docs/runtimes/PI.md) or [OpenCode plugin](docs/runtimes/OPENCODE.md), then start it in the chosen session. Without it, check between tasks.
 
@@ -374,7 +374,7 @@ If a notice seems late, ask “Did my session check the inbox after the alert?�
 
 ### Give them a task
 
-Tell each agent what it may do and what it may send back. You can cover both in one prompt. A delivery notice leaves those instructions in effect. For example, brief the API agent first.
+If the invitation left work unassigned, tell each agent what it may do and what it may send back. You can cover both in one prompt. A delivery notice leaves those instructions in effect. For example, brief the API agent first.
 
 **API agent**
 

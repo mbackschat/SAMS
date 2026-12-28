@@ -2,7 +2,7 @@
 
 Codex-only delivery for the [shared watcher](../COMMUNICATION.md#monitoring-and-tokens). Read this file only when your runtime is Codex.
 
-The [session guard](#session-monitoring) prefers [active delivery](#active-turns) when installed. For idle delivery [notify_codex.py](../../scripts/notify_codex.py) runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/cli/reference#codex-queue)). The adapter checks each changed log and sends a notice without subjects, bodies or byte offsets. Use the printed check’s `--describe` output to identify messages to the owner. Diagnostic logs retain byte offsets.
+The [session guard](#session-monitoring) prefers [active delivery](#active-turns) when installed. For idle delivery [notify_codex.py](../../scripts/notify_codex.py) runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue)). The adapter checks each changed log and sends a notice without subjects, bodies or byte offsets. Use the printed check’s `--describe` output to identify messages to the owner. Diagnostic logs retain byte offsets.
 
 After startup, reuse current instructions unless context is missing or has changed. Honor pauses. Verify the notice belongs to this exchange and session, then run the printed `check` command once (omit the `CHECK` label on older notices). The command requests [bounded, untrusted text](../COMMUNICATION.md#receiving-and-resuming) with `--read`. Omit that flag for metadata only. Verify evidence and prior work. When authorized, `mark` the result or use `reply --complete` for a final answer. For warnings, conflicts, `MORE` or interruptions use [recovery](../PLAYBOOK.md#4-recover-relocate-or-close). Never acknowledge automatically.
 
@@ -144,6 +144,7 @@ On a batch, SAMS requests only the latest turn with items omitted from the verif
 | `CODEX_ALREADY_PROCESSED` | Intake already covered every changed stream. The adapter skipped submission. |
 | `CODEX_ACTIVE_UNAVAILABLE` | Local preflight failed. Check the subsequent queue result. |
 | `CODEX_QUEUE_RETURNED_OK` | The CLI accepted a queued notice. Check `reason` for `queue-only`, `no-turn`, the turn status (e.g. `turn-interrupted`), `steer-rejected` with its code, or a `preflight` failure class. The notice can wait until idle. |
+| `CODEX_QUEUE_RESUME_UNCONFIRMED` | The local queue accepted the notice, but resumption is uncertain. Keep monitoring and verify [intake](../COMMUNICATION.md#notice-evidence). |
 | `INBOX_CHANGED` | The watcher finished the hook for this batch. Match counts with the timestamped adapter result. |
 
 Session and macOS supervision submit the first wake-up immediately. One check reads all senders, so later arrivals can share that wake-up until intake. If the check misses a later arrival, the next scan requests another wake-up. If intake stalls, the first scan at least 30 seconds after the first additional arrival requests a follow-up for outstanding arrivals. Further arrivals never extend that deadline. Without additional arrivals there is no reminder.
@@ -246,8 +247,14 @@ If the adapter cannot reach the local Codex daemon, verify socket access separat
 
 ## Failures and duplicates
 
-Queueing is attempted once, with a 30-second timeout. A nonzero exit, any stderr, or a stdout warning fails the hook and stops the watcher, because failed resumption can accompany exit code zero. A clean exit establishes only the CLI's reported result, not that the agent woke or processed the notice.
+SAMS attempts each queue submission once with a 30-second timeout. [Codex can queue a notice even when it cannot resume a thread](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue). A running chat may still pick it up.
 
-A warning, timeout or interrupted call may follow a successful queueing. Inspect the target session before restarting the watcher. Never wrap the adapter in a retry loop. Restart from recorded intake and reconcile repeated notices by message ID.
+A local session guard keeps monitoring on exactly one warning. Codex must exit successfully, print a queue receipt with a message ID for the expected thread and report only that resuming that thread needs a daemon or server. SAMS rechecks ownership, reports `CODEX_QUEUE_RESUME_UNCONFIRMED` and waits for normal intake. It never repeats that batch. New arrivals follow the usual batching rules.
+
+If the thread stays idle, check once in the intended chat and [inspect the evidence](../COMMUNICATION.md#notice-evidence). Exercise a second idle arrival before relying on unattended wake-up. Desktop behavior can differ from the CLI.
+
+A nonzero exit, a different warning, an incomplete receipt accompanying the warning or another diagnostic stops the watcher. Check the original session before restarting.
+
+A timeout or interrupted call may follow successful queueing. Inspect the target session before restarting the watcher. Never wrap the adapter in a retry loop. Restart from recorded intake and reconcile repeated notices by message ID.
 
 From the source checkout, run `nice -n 10 python3 -B -m unittest tests.test_notify_codex`.

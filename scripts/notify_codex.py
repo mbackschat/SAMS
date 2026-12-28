@@ -170,6 +170,32 @@ def notice_target(args):
     return path, path
 
 
+def queued_without_resume(result, thread, root, who, args):
+    """Recognize the complete local queue receipt even if the separate resume step failed."""
+    # M17/M18: a loaded thread can consume the queued notice despite this
+    # warning. Retiring its guard immediately makes that real intake stale.
+    warning = (f"Warning: message was queued, but could not resume thread {thread}: "
+               "start a local daemon or specify a server with --remote")
+    if (result.returncode or not args.exchange_id or not args.if_watcher or args.context_check
+            or result.stderr.strip() != warning):
+        return False
+    receipt = re.fullmatch(r"Queued message ([0-9a-f-]{36}) for thread " + re.escape(thread) + r"\.",
+                           result.stdout.strip())
+    if not receipt:
+        return False
+    from mailbox_store import Store, configuration
+    from watch_inbox import watcher_status
+    try:
+        if str(uuid.UUID(receipt[1])) != receipt[1] or active_target() != thread:
+            return False
+        store = Store(root, who, configuration(root))
+        status = watcher_status(store, generation=args.if_watcher)
+        return (store.exchange_id == args.exchange_id and status.get("mode") == "codex"
+                and status.get("owner") == "match" and bool(status.get("sessionGuard")))
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+        return False
+
+
 def main(argv=None, *, connection=None, preview_bytes=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--context-check", help=argparse.SUPPRESS)
@@ -234,10 +260,11 @@ def main(argv=None, *, connection=None, preview_bytes=None):
     else:
         notice += f"follow {protocol} and reconcile your processing record before acting."
 
-    def report(event, reason=None):
+    def report(event, reason=None, *, unconfirmed=False):
         if initialized and args.if_watcher:
             from mailbox_notices import remember
-            remember(root / "state" / inbox.name, guard, route="active" if reason is None else "queue")
+            remember(root / "state" / inbox.name, guard, route="active" if reason is None else "queue",
+                     resume_unconfirmed=unconfirmed)
         stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
         detail = f"\treason={reason}" if reason else ""
         print(f"{event}\t{stamp}\t{args.counts}{detail}\tintake unconfirmed", flush=True)
@@ -263,10 +290,13 @@ def main(argv=None, *, connection=None, preview_bytes=None):
     except (OSError, subprocess.SubprocessError) as error:
         print(f"Codex notice outcome uncertain: {error}. Inspect the target session before retrying.", file=sys.stderr)
         return 1
-    # CLI documentation permits a successful exit after failed resumption:
-    # https://learn.chatgpt.com/docs/cli/reference#codex-queue
+    # https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue
+    # Exit zero alone cannot distinguish submission from a successful resume.
     diagnostics = result.stderr.strip()
     if result.returncode or diagnostics or re.search(r"\bwarning\b", result.stdout, re.IGNORECASE):
+        if initialized and queued_without_resume(result, thread, root, inbox.name, args):
+            report("CODEX_QUEUE_RESUME_UNCONFIRMED", reason, unconfirmed=True)
+            return 0
         print("Codex queue reported an error or diagnostic; the notice may already be queued. Inspect the target session before retrying.", file=sys.stderr)
         if result.stdout.strip():
             print(result.stdout.strip(), file=sys.stderr)

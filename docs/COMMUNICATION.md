@@ -313,6 +313,8 @@ For diagnosis, run `python3 scripts/mailbox.py status --self "$SELF_ID" --watche
 | `blocked` | The check encountered one or more blocked or malformed entries. Review status even if other messages arrived. |
 | `empty` | The first matching check found no new entries or conflicts. Earlier intake can explain this. |
 
+For Codex, `resume=unconfirmed` records a [queue receipt with a resume warning](runtimes/CODEX.md#failures-and-duplicates). It stays visible after a matching check. Use `stage` to see whether intake occurred.
+
 `route` identifies the delivery path. `submittedAt` and `checkedAt` are local observation times in UTC. Intake can finish before the adapter returns. This evidence cannot establish what triggered a check, whether a human helped or whether work finished. A missing record proves nothing. Never resend on that basis. These bounded records contain no message text and stay out of transport and Git history.
 
 ### Startup order

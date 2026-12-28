@@ -58,13 +58,15 @@ def _read(path, generation):
                 "Unexpected notice record")
         if path.name == "notice-sent.json":
             require(row.get("route") in ROUTES, "Invalid notice route")
+            if "resume" in row:
+                require(row["resume"] == "unconfirmed" and row["route"] == "queue", "Invalid resume result")
         else:
             require(all(type(n) is int and n >= 0 for n in (row["new"], row.get("blocked", 0))),
                     "Invalid notice result")
     return rows
 
 
-def remember(directory, guard, *, route=None, arrivals=None, blocked=0):
+def remember(directory, guard, *, route=None, arrivals=None, blocked=0, resume_unconfirmed=False):
     """Keep independent single-writer lists because intake may beat adapter acceptance."""
     try:
         generation, token = split_guard(guard)
@@ -77,6 +79,8 @@ def remember(directory, guard, *, route=None, arrivals=None, blocked=0):
             return
         now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         event = dict(route=route) if route else dict(new=arrivals, blocked=blocked)
+        if resume_unconfirmed:
+            event["resume"] = "unconfirmed"
         number = int(token[:8], 16)
         rows.insert(0, dict(id=key, number=number, at=now, **event))
         if not route:
@@ -104,6 +108,8 @@ def history(directory, generation):
     results = []
     for row in issued:
         event = dict(id=row["id"], route=row["route"], submittedAt=row["at"], stage="submitted")
+        if "resume" in row:
+            event["resume"] = row["resume"]
         match = returned.get(row["id"])
         if match:
             event.update(checkedAt=match["at"], new=match["new"], stage="verified" if match["new"] else "empty")

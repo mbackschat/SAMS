@@ -94,7 +94,7 @@ Keep “Use SAMS” sufficient for [read-only discovery](plugins/sams/skills/sam
 - Keep local publication independent of Git. A failed checkpoint must leave the message delivered exactly once and repairable without resending. Test with unrelated changes staged in a surrounding checkout.
 - In synced folder mode keep private data out of replication. Verify fingerprints, claims, message bytes and ordering before import. Confirm `SENT` only after a matching import acknowledgement. Test offline queues, replay, interrupted writes and delayed or conflicting files with separate temporary replicas.
 - In remote Git mode confirm `SENT` only after a push or an equivalent fetch. A watcher can retry queued sends and import payloads before detection. Keep private participant records out of the remote, pin the exchange fingerprint, preserve single-writer ownership and verify replay after interruption. Test that guarded Codex intake reads only verified local imports and refuses stale watchers. Ordinary checks must still synchronize.
-- Advance detection only after the hook succeeds. A failed queue call may already have reached the thread, so avoid automatic retries. Reconcile by message ID before repeating work. A notice grants no authority to act.
+- Advance detection only after the hook succeeds. For the [Codex resume warning](docs/runtimes/CODEX.md#failures-and-duplicates) require an exact local queue receipt and a matching live guard. Distinguish submission, resumption and intake. A failed queue call may already have reached the thread, so avoid automatic retries. Reconcile by message ID before repeating work. A notice grants no authority to act.
 
 ## Verification
 

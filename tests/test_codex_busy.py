@@ -61,12 +61,20 @@ class Model(BaseHTTPRequestHandler):
             self.wfile.write(f"event: {kind}\ndata: {data}\n\n".encode())
 
         event("response.created", response={"id": "resp1"})
-        if not self.server.build_seconds or any(item["type"] == "function_call_output" for item in request["input"]):
-            item = dict(type="message", role="assistant", id="msg1", content=[dict(type="output_text", text="done")])
-        else:
+        if hasattr(self.server, "steps"):
+            # Test code supplies a command only after checking the preceding
+            # result. Never execute arbitrary text returned by a watcher.
+            step = self.server.steps.get(timeout=20)
+        elif self.server.build_seconds and not any(item["type"] == "function_call_output" for item in request["input"]):
             command = getattr(self.server, "command", f"nice -n 10 sleep {self.server.build_seconds}")
-            args = dict(cmd=command, login=False, yield_time_ms=30000)
-            item = dict(type="function_call", name="exec_command", call_id="build", arguments=json.dumps(args))
+            step = ("build", dict(cmd=command, login=False, yield_time_ms=30000))
+        else:
+            step = None
+        if step:
+            key, args = step
+            item = dict(type="function_call", name="exec_command", call_id=key, arguments=json.dumps(args))
+        else:
+            item = dict(type="message", role="assistant", id="msg1", content=[dict(type="output_text", text="done")])
         event("response.output_item.done", item=item)
         event("response.completed", response=dict(id="resp1", usage=dict(input_tokens=2, output_tokens=1, total_tokens=3)))
 
@@ -194,6 +202,105 @@ wire_api = "responses"
         self.assertIn('"stateWrite": "ok"', result())
         self.assertEqual(self.completed_turn(), turn["turn"]["id"])
         self.assertEqual((folder / "state/green.json").read_bytes(), before)
+
+    def test_workspace_session_handoff_keeps_two_idle_notices_checkable(self):
+        # A guard launched by the sandbox can receive a different queue result
+        # from a guard launched by the test runner (M18).
+        self.server.build_seconds = 0
+        self.server.ready.set()
+        self.assertEqual(self.completed_turn(), self.turn)
+        folder = self.root / "shared review"
+        (folder / "docs").mkdir(parents=True)
+        (folder / "docs/COMMUNICATION.md").touch()
+        scripts = folder / "scripts"
+        shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__"))
+        mailbox = [sys.executable, "-IB", str(scripts / "mailbox.py"), "--root", str(folder)]
+        log = folder / "guard.log"
+        self.server.steps = queue.Queue()
+        self.addCleanup(self.server.steps.put, None)
+
+        def cli(*args):
+            return subprocess.check_output([*mailbox, *args], input="PRIVATE_PAYLOAD", cwd=folder,
+                                           text=True, env=self.env, timeout=10)
+
+        def tool(key, command, *, managed=False):
+            step = dict(cmd=command, login=False, yield_time_ms=30000)
+            if managed:
+                step.update(tty=True, yield_time_ms=3500)
+            self.server.steps.put((key, step))
+            inputs = expected_request(self.server.requests, 15, key, log)
+            output, = [item["output"] for item in inputs if item.get("type") == "function_call_output"
+                       and item.get("call_id") == key]
+            return output
+
+        cli("init", "--participants", "blue", "green")
+        watch = [sys.executable, "-IB", str(scripts / "codex_watch.py"), "session",
+                 "--root", str(folder), "--self", "green", "--queue-only"]
+        with subprocess.Popen(watch, cwd=folder, env=self.env, stdout=subprocess.PIPE) as old:
+            try:
+                self.assertTrue(select.select([old.stdout], [], [], 10)[0])
+                self.assertIn(b"MONITORING", old.stdout.readline())
+                target = self.rpc(28, "thread/start", cwd=str(folder), sandbox="workspace-write",
+                                  approvalPolicy="never")["thread"]["id"]
+                self.assertNotEqual(target, self.thread)
+                self.env.update(CODEX_THREAD_ID=target, MAILBOX_CODEX_THREAD_ID=target)
+                self.rpc(40, "turn/start", threadId=target, input=[dict(type="text", text="transfer monitoring")])
+                expected_request(self.server.requests, 10, "authorized handoff")
+                probe = tool("startup", shlex.join([*mailbox, "status", "--self", "green", "--watcher", "--check-access"]))
+                info = json.loads(probe.splitlines()[-1])
+                self.assertEqual(info["owner"], "different")
+                checks = [f'test "${key}" = {shlex.quote(self.env[key])}'
+                          for key in ("HOME", "CODEX_HOME", "CODEX_THREAD_ID")]
+                launch = shlex.join([*watch, "--handoff", info["handoff"]])
+                output = tool("handoff", " && ".join([*checks, f"exec {launch} > guard.log 2>&1"]), managed=True)
+                self.server.steps.put(None)
+                self.completed_turn()
+                self.assertTrue(log.is_file(), output)
+                self.assertEqual(old.wait(timeout=8), 0, log.read_text())
+                self.assertIn(b"HANDOFF", old.stdout.read())
+            finally:
+                if old.poll() is None:
+                    old.terminate()
+                    old.wait(timeout=6)
+
+        self.assertIn("MONITORING", log.read_text())
+        status = json.loads(cli("status", "--self", "green", "--watcher", "--check-access"))
+        self.assertEqual((status["owner"], status["stateWrite"]), ("match", "ok"))
+        for i in range(2):
+            mid = cli("send", "--self", "blue", "--to", "green", "--subject", f"after handoff {i}").split()[1]
+            inputs = expected_request(self.server.requests, 20, "after handoff", log)
+            notices = [part["text"] for item in inputs if item.get("role") == "user"
+                       for part in item["content"] if "SAMS delivery" in part.get("text", "")]
+            self.assertEqual(len(notices), i + 1)
+            self.assertNotIn("PRIVATE_PAYLOAD", notices[-1])
+            self.assertEqual(json.loads(cli("status", "--self", "green", "--watcher"))["state"],
+                             "running", log.read_text())
+            check = shlex.split(notices[-1].splitlines()[-1])
+            self.assertEqual(check[:-1], ["python3", *mailbox[2:], "check", "--self", "green",
+                                          "--describe", "--read", "--if-watcher"])
+            self.assertRegex(check[-1], r"^[0-9a-f]{32}\.[0-9a-f]{16}$")
+            intake = tool(f"intake{i}", shlex.join(check))
+            self.assertIn(f"CHANGE\tNEW\tblue\t{mid}\t", intake)
+            self.assertIn("FULL", intake)
+            self.assertIn("PRIVATE_PAYLOAD", intake)
+            result = tool(f"reply{i}", "printf 'PONG\\n' | " + shlex.join(
+                ["python3", "scripts/mailbox.py", "reply", "--self", "green", mid, "--complete"]))
+            self.assertIn("SENT\t", result)
+            self.assertIn("MARKED\t" + mid, result)
+            self.server.steps.put(None)
+            completed = self.completed_turn()
+            turns = self.rpc(41 + i, "thread/turns/list", threadId=target, itemsView="notLoaded")["data"]
+            self.assertIn(completed, [turn["id"] for turn in turns])
+            reply = cli("check", "--self", "blue", "--read")
+            self.assertIn("NEW\t1", reply)
+            self.assertIn(f"In reply to: `{mid}`", reply)
+            self.assertIn("PONG", reply)
+            self.assertIn("NEW\t0\nPENDING\t0", cli("check", "--self", "green"))
+            after = json.loads(cli("status", "--self", "green", "--watcher"))
+            self.assertEqual(after["sessionGuard"], status["sessionGuard"])
+            self.assertEqual(after["wakeEvidence"]["stage"], "verified")
+        with self.assertRaises(queue.Empty):
+            self.server.requests.get(timeout=2.5)
 
     def watch(self, *delivery):
         return subprocess.check_output([sys.executable, "-I", "-B", str(SCRIPTS / "watch_inbox.py"),
