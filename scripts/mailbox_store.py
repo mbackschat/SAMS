@@ -257,7 +257,7 @@ def add_local(root, cfg, ids):
             atomic(path, data)
     if cfg["storage"] == "git":
         from mailbox_history import History
-        History(root).capture([Store(root, who, updated) for who in new], roster=updated)
+        History(root, setup=True).capture([Store(root, who, updated) for who in new], roster=updated)
     atomic(root / "state/exchange/config.json", encode(updated))
     marker.unlink()
     return updated

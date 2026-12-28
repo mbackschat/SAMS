@@ -8,6 +8,7 @@ SAMS follows [Semantic Versioning](https://semver.org/). A major release can bre
 - [Check access before leaving agents unattended](https://github.com/mbackschat/SAMS/blob/v1.20.0/docs/runtimes/CODEX.md#verify-unattended-delivery). Startup tests whether the agent can write local state with its ordinary permissions, even when the inbox is empty or the watcher runs with different permissions.
 - [Move a Codex watcher after `/clear`](https://github.com/mbackschat/SAMS/blob/v1.20.0/README.md#resume-after-a-restart). Once you confirm the previous chat is retired, compatible session watchers can hand off monitoring without a PID or manual stop. The new chat still needs your work instructions.
 - A [Codex queue receipt](https://github.com/mbackschat/SAMS/blob/v1.20.0/docs/runtimes/CODEX.md#failures-and-duplicates) can accompany a warning about resuming the thread. SAMS keeps the matching local session watcher running in this case and distinguishes submission from verified intake.
+- [Local Git history](https://github.com/mbackschat/SAMS/blob/v1.20.0/docs/COMMUNICATION.md#local-git-history) allows more time to record initial snapshots during setup and participant additions. The time limit for routine checkpoints stays the same.
 
 [Update the setup skill](https://github.com/mbackschat/SAMS/blob/v1.20.0/README.md#update-the-setup-skill) on each machine, then say **Update SAMS** once per shared folder or in each local copy. No exchange migration is required. Codex session watchers started before this release gain handoff support on their next launch.
 

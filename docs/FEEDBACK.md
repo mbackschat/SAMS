@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| G8 | Delivered | SAMS-10. [Local history setup](COMMUNICATION.md#local-git-history) allows more time for initial snapshots. [Tests](../tests/test_mailbox.py) simulate slow scans, timeout and adoption of the same exchange without slowing ordinary publication. |
 | R16 | Delivered | SAMS-9. Use [full message IDs for commands](runtimes/QUICKSTART.md#work) and describe the sender and number to people. The [two-sender test](../tests/test_multi.py) checks that neither request changes on a mistaken number. |
 | S18 | Delivered | SAMS-8. [ownCloud invitations](SYNC.md#prepare-the-synced-folder) ask recipients to sync files for offline use. The [setup test](../tests/test_setup_command.py) checks both providers and the complete output size. |
 | A11 | Delivered | SAMS-7. The [Claude guide](runtimes/CLAUDE-CODE.md#unattended-replies) distinguishes denied replies from failed intake. [Trace checks](../tests/test_operation_acceptance.py) reject a denied tool even if the turn appears successful. |
@@ -67,3 +68,4 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **A11** In a disposable Claude session, the inbox check succeeded and the reply pipeline was denied. A rule for the entire pipeline missed the Python command. The request remained pending. Allowing the individual commands in the test profile let the prepared reply finish once without repeating intake.
 - **S18** In a blind test a recipient read “Keep offline” as an instruction to disconnect. The agent understood the approved review and queued delivery but wanted clarification before relying on ongoing synchronization.
 - **R16** A blind test agent proposed replying to `1` when given a description of Message #1 without the full ID. SAMS rejects that argument, but the error suggested taking the message again. Different senders can each have a Message #1. With full IDs and the revised guidance another agent chose the correct one, left the other request pending and asked whether the watcher guard also applied to replies. It applies to checks.
+- **G8** Several initial Git snapshots exhausted the routine checkpoint deadline in a combined test run. The same cases passed in isolation. Simulating a slow scan reproduced the setup failure without sending a message. The specific cause of the original delay remains unknown.

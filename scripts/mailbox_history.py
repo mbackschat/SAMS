@@ -13,6 +13,7 @@ from mailbox_store import Store, atomic, encode, lock, read, require, safe
 
 
 TIMEOUT = 5
+SETUP_TIMEOUT = 30
 
 
 def owned_files(store):
@@ -74,8 +75,10 @@ def blob_id(data):
 
 
 class History(Repository):
-    def __init__(self, root):
-        super().__init__(root, "history.git", TIMEOUT)
+    def __init__(self, root, *, setup=False):
+        # Initial snapshots cover multiple writers before the roster is
+        # published. Routine checkpoints must yield quickly on failure (G8).
+        super().__init__(root, "history.git", SETUP_TIMEOUT if setup else TIMEOUT)
 
     def capture(self, stores, baseline=None, check=False, roster=None):
         identity = stores[0].exchange_id.encode()
@@ -111,7 +114,7 @@ def enable(root, config):
         for store in stores:
             locks.enter_context(lock(store.directory))
             store.load()
-        History(root).capture(stores, baseline=cfg)
+        History(root, setup=True).capture(stores, baseline=cfg)
         atomic(root / "state/exchange/config.json", encode(cfg))
     return cfg
 

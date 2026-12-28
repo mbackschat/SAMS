@@ -550,6 +550,52 @@ class HistoryTests(Exchange):
     def enable(self):
         self.call("init", "--participants", "a", "b", "--storage", "git")
 
+    def test_initial_work_does_not_consume_the_routine_checkpoint_budget(self):
+        import mailbox_history
+        owned_files = mailbox_history.owned_files
+
+        def slow_scan(store):
+            yield from owned_files(store)
+            clock.monotonic.return_value += 6
+
+        with patch("mailbox_git.time") as clock, patch("mailbox_history.time", clock), \
+                patch.object(mailbox_history, "owned_files", slow_scan):
+            clock.monotonic.return_value = 0
+            self.enable()
+            self.call("add", "--participants", "reviewer")
+            sent = self.action("send", "--subject", "Example", "--to", "b", body=b"ok", who="a")
+            self.assertIn("SENT", sent)
+            self.assertIn("HISTORY_PENDING\tGit deadline exceeded", self.err)
+        self.action("checkpoint", who="a")
+        self.assertEqual(self.history("rev-list", "--count", "HEAD"), b"3\n")
+        self.assertEqual(self.history("show", "HEAD:inboxes/b/MESSAGE_LOG.md"), self.log.read_bytes())
+
+    def test_expired_history_setup_can_adopt_the_same_folder_once(self):
+        import mailbox_history
+        create = mailbox_history.History.create
+
+        def slow_creation(history, identity):
+            create(history, identity)
+            clock.monotonic.return_value += 31
+
+        self.action("send", "--subject", "Existing", "--to", "b", body=b"keep", who="a")
+        self.action("take")
+        config = self.root / "state/exchange/config.json"
+        before = contents(self.root)
+        with patch("mailbox_git.time") as clock, patch("mailbox_history.time", clock), \
+                patch.object(mailbox_history.History, "create", slow_creation):
+            clock.monotonic.return_value = 0
+            self.call("init", "--participants", "a", "b", "--storage", "git", code=1)
+            self.assertIn("Git deadline exceeded", self.err)
+        for path, data in before.items():
+            self.assertEqual((self.root / path).read_bytes(), data, path)
+        self.enable()
+        self.enable()
+        original = json.loads(before[config.relative_to(self.root)])
+        self.assertEqual(json.loads(config.read_bytes()), dict(original, storage="git"))
+        self.assertEqual(self.history("rev-list", "--count", "HEAD"), b"1\n")
+        self.assertEqual(self.history("show", "HEAD:state/b.json"), before[self.record.relative_to(self.root)])
+
     def test_refuse_an_existing_unrelated_repository_at_initial_adoption(self):
         subprocess.run(["git", "init", "--bare", "-q", str(self.repo)], check=True)
         before = contents(self.repo)

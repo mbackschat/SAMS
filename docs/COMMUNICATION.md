@@ -268,7 +268,7 @@ If you already have a draft outside the exchange, set `DRAFT` to its path. Publi
 
 Use the [local history setup command](PLAYBOOK.md#shared-folder-setup) with the full roster. SAMS binds a dedicated bare repository at `state/exchange/history.git` to the exchange ID. It never falls back to the SAMS software repository or the surrounding checkout. The shared folder handles delivery and duplicate detection even when a checkpoint fails.
 
-The initial checkpoint covers the original participants. An addition records the expanded configuration and initial files of the new participants. Ordinary checkpoints capture only the writer’s changes. If setup is interrupted, repeat the same command with all writers idle. SAMS activates history only after recording the baseline. Switching back to plain local mode is unsupported.
+The initial checkpoint covers the original participants. An addition records the expanded configuration and initial files of the new participants. These operations allow 30 seconds for Git. Ordinary checkpoints capture only the writer’s changes and retain a five-second Git budget. If setup times out or is interrupted, repeat the same command with all writers idle. SAMS activates history only after recording the baseline. Switching back to plain local mode is unsupported.
 
 | Included in history | Excluded |
 |---|---|
