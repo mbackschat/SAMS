@@ -48,10 +48,12 @@ With `--after-state`, [local file events](../COMMUNICATION.md#monitoring-and-tok
 
 | Event | Recovery |
 |---|---|
-| `/clear` or interactive `/resume` | The [SessionEnd hook](https://code.claude.com/docs/en/hooks#sessionend) asks the matching plugin relay to release its connected jobs. `SESSION_ENDED` means stop. Without the relay, jobs can stay with the old session while Claude remains open. Check `/tasks` and ownership before [resuming](../../README.md#resume-after-a-restart). Never reuse a different owner. |
+| `/clear` or interactive `/resume` | The [session hooks](https://code.claude.com/docs/en/hooks#sessionend) release the old jobs and reconnect the plugin relay to the new chat. `SESSION_ENDED` means stop. [Start SAMS again](../../README.md#resume-after-a-restart) when wanted. Without the relay, check `/tasks` for surviving jobs and verify ownership first. |
 | Manual or automatic compaction | The conversation continues. Verify the existing watcher and read the recovery note if context is missing. |
 | `/exit` or Ctrl-C | When Claude offers a choice, select **Exit and stop tasks** to end the session. **Move to background and exit** can keep the session and its monitoring active. An interrupt that cancels a turn leaves the session open. |
 | Start a fresh process or use `--resume` | Check ownership even when resuming the same chat. Ignore old completion notices and confirm the handoff before taking over. |
+
+The [plugin monitor](https://code.claude.com/docs/en/plugins/manifest-reference#monitors) may run just once per CLI process, even if you invoke the skill again. On a chat switch, its old socket closes. The [start hook](https://code.claude.com/docs/en/hooks#sessionstart) has five seconds to bind a fresh session identity to that process. This starts no watcher and reads no messages. Without a matching event, the relay exits. Use the [fallback](#cycle) if unavailable.
 
 If Claude exits abruptly, the detector, waiter and plugin relay check the Claude process as well as their own connections. Idle checks use no model calls. A running synchronization can take longer to finish. Older jobs or clients without `CLAUDE_PID` may depend on launcher cleanup. After updating, the new checks apply when the plugin and monitoring jobs next start.
 

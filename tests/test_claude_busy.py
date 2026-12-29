@@ -21,6 +21,7 @@ import time
 import unittest
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import Mock
 
 from tests import SCRIPTS
 from tests.operation_acceptance import check_session
@@ -33,6 +34,7 @@ from watch_inbox import owner_alive
 PLUGIN = SCRIPTS.parent / "plugins/sams"
 PROMPT = "Use SAMS setup"
 SKILL = "sams:sams-setup"
+PERMIT = "sams:permit"
 SANDBOX = "/usr/bin/sandbox-exec"
 
 
@@ -50,12 +52,15 @@ class Model(BaseHTTPRequestHandler):
         previous = messages[-2]["content"] if len(messages) >= 3 else []
         prior = next((item for item in previous if isinstance(item, dict) and item.get("type") == "tool_use"), {})
         command = prior.get("input", {}).get("command")
-        if isinstance(last, list) and last and last[-1].get("text") == PROMPT:
+        prompt = last[-1].get("text") if isinstance(last, list) and last else None
+        if prompt in (PROMPT, "Start SAMS"):
             tool = ("Skill", {"skill": SKILL})
-        elif isinstance(last, list) and last and last[-1].get("text") == "Read watcher status":
+        elif prompt == "SAMS permit":
+            tool = ("Skill", {"skill": PERMIT})
+        elif prompt == "Read watcher status":
             tool = ("Bash", dict(command=self.server.verify, description="Check session ownership"))
-        elif isinstance(last, list) and last and last[-1].get("text") in ("pause", "resume"):
-            tool = ("Bash", dict(command=self.server.actions[last[-1]["text"]], description="Manage SAMS"))
+        elif prompt in ("pause", "resume"):
+            tool = ("Bash", dict(command=self.server.actions[prompt], description="Manage SAMS"))
         elif command in self.server.actions.values():
             notice = ("session", (command, "\n".join(item["content"] for item in last if item.get("type") == "tool_result")))
         elif "SAMS delivery for " in json.dumps(last):
@@ -69,7 +74,14 @@ class Model(BaseHTTPRequestHandler):
                     tool = ("Bash", dict(command=check.group(), description="Check the announced SAMS batch"))
             notice = (last, check.group() if check else None)
         elif prior.get("name") == "Skill":
-            tool = ("Bash", dict(command=self.server.setup, description="Create the disposable SAMS folder"))
+            if any(item.get("is_error") for item in last):
+                notice = ("Skill failed", last)
+            elif prior["input"]["skill"] == PERMIT:
+                tool = ("Bash", dict(command=self.server.actions["permit"], description="Save permission"))
+            elif hasattr(self.server, "setup_bytes"):
+                tool = ("Bash", dict(command=self.server.actions["start"], description="Start SAMS"))
+            else:
+                tool = ("Bash", dict(command=self.server.setup, description="Create the disposable SAMS folder"))
         elif command == self.server.setup:
             output = "\n".join(item["content"] for item in last if item.get("type") == "tool_result")
             commands = {"WATCH": self.server.watch, "WAIT": self.server.wait, "VERIFY": self.server.verify}
@@ -170,7 +182,8 @@ class ClaudeTerminal(Exchange):
         self.calls = server.calls = []
         server.continuous = self.continuous
         server.actions = {name: shlex.join(["python3", "-IB", str(self.root / "scripts/mailbox.py"),
-                                           name, "--self", "b"]) for name in ("pause", "resume")}
+                                           name, "--self", "b"]) for name in ("pause", "resume", "start")}
+        server.actions["permit"] = shlex.join(["python3", "-ISB", str(setup), "permit", str(self.root), "b"])
         server.setup = shlex.join(["python3", "-ISB", str(setup), "create", str(self.root), "b", "a", "--monitor", "claude"])
         watch = ["python3", str(self.root / "scripts/watch_inbox.py"), "--recipient", "b"]
         server.watch = shlex.join([*watch, "--claude"])
@@ -181,7 +194,7 @@ class ClaudeTerminal(Exchange):
                                    "check", "--self", "b", "--describe", "--read", "--if-watcher"])
         (cfg / "settings.json").write_text(json.dumps(dict(
             permissions=dict(allow=[f"Bash({server.setup})", f"Bash({server.watch})", f"Bash({server.wait})", f"Bash({server.verify})",
-                                    f"Bash({server.check} *)", f"Skill({SKILL})",
+                                    f"Bash({server.check} *)", f"Skill({SKILL})", f"Skill({PERMIT})",
                                     *(f"Bash({cmd})" for cmd in server.actions.values())]))))
         port = self.port = server.server_port
         self.env = dict(HOME=str(home), CLAUDE_CONFIG_DIR=str(cfg), TMPDIR=str(home), PWD=str(project),
@@ -237,8 +250,13 @@ class ClaudeTerminal(Exchange):
 
     def until(self, condition, phase):
         deadline = time.monotonic() + 12
-        while not condition():
-            if time.monotonic() > deadline or self.cli.poll() is not None:
+        while True:
+            # M46. The exit predicate and the early-exit check must see the
+            # same process snapshot, even when /exit skips the confirmation.
+            exited = self.cli.poll() is not None
+            if condition():
+                return
+            if time.monotonic() > deadline or exited:
                 self.fail(f"{phase}: Claude exit {self.cli.returncode}, terminal tail {bytes(self.terminal[-400:])!r}")
             self.pump()
 
@@ -291,8 +309,9 @@ class ClaudeTerminal(Exchange):
         self.assertGreaterEqual(sum(tasks[pid][1].startswith("python") for pid in jobs), 3 if self.continuous else 2)
         return jobs
 
-    def exit_cli(self, command):
-        jobs = self.jobs()
+    def exit_cli(self, command, *, jobs=None):
+        if jobs is None:
+            jobs = self.jobs()
         if command == "crash":
             self.cli.kill()
         else:
@@ -304,7 +323,7 @@ class ClaudeTerminal(Exchange):
                 os.write(self.master, b"/exit")
                 time.sleep(.3)
                 os.write(self.master, b"\r")
-            self.until(lambda: b"Exit and stop tasks" in self.terminal or self.cli.poll() is not None, "exit")
+            self.until(lambda: b"Exit and stop tasks" in self.terminal or self.cli.returncode is not None, "exit")
             if self.cli.poll() is None:
                 os.write(self.master, b"\r")
         # macOS can block even a dying foreground job on an undrained terminal.
@@ -313,6 +332,21 @@ class ClaudeTerminal(Exchange):
             self.pump()
         self.assertEqual(self.cli.poll(), -signal.SIGKILL if command == "crash" else 0)
         assert_released(self, self.status, jobs)
+
+
+class ClaudeExitRace(unittest.TestCase):
+    def test_exit_observed_on_first_poll_satisfies_wait_before_cleanup(self):
+        terminal = ClaudeTerminal()
+        terminal.terminal = bytearray()
+        terminal.cli = Mock(returncode=None)
+
+        def finish():
+            terminal.cli.returncode = 0
+            return 0
+
+        terminal.cli.poll.side_effect = finish
+        terminal.until(lambda: terminal.cli.returncode is not None, "exit")
+        terminal.cli.poll.assert_called_once_with()
 
 
 class ClaudeFallback(ClaudeTerminal):
@@ -341,16 +375,49 @@ class ClaudeFallback(ClaudeTerminal):
 
 
 class ClaudeDelivery(ClaudeTerminal):
+    def command_result(self, prompt):
+        self.pump()
+        os.write(self.master, prompt.encode())
+        time.sleep(.3)
+        os.write(self.master, b"\r")
+        self.until(lambda: not self.events.empty(), prompt)
+        kind, output = self.events.get_nowait()
+        self.assertEqual(kind, "session", output)
+        return output
+
+    def test_owner_permit_survives_a_real_clear_and_new_monitor(self):
+        self.assertIn("PERMITTED\tb", self.command_result("SAMS permit")[1])
+        initial = self.status()
+        jobs = [initial["pid"], initial["waiterPid"]]
+        os.write(self.master, b"/clear")
+        time.sleep(.3)
+        os.write(self.master, b"\r")
+        self.until(lambda: self.status()["state"] == "stopped", "release before replacing the monitor")
+        assert_released(self, self.status, jobs)
+        self.assertIsNone(self.cli.poll())
+        key = self.action("send", "--to", "b", "--subject", "New review", who="a", body=b"Review").split("\t")[1]
+        result = self.command_result("Start SAMS")[1]
+        self.assertIn("OWNER_PERMIT\tfrom=a\t", result)
+        self.assertIn(key, result)
+        current = json.loads(result.split("MONITORING\t")[1].splitlines()[0])
+        self.assertEqual((current["owner"], current["waiterMode"]), ("match", "continuous"))
+        self.assertEqual(current["pid"], self.status()["pid"])
+        self.assertEqual(self.calls, ["Skill", "Bash"] * 3)
+        key = self.action("send", "--to", "b", "--subject", "Second review", who="a", body=b"Review").split("\t")[1]
+        self.until(lambda: not self.events.empty(), "new session wake")
+        turn, check = self.events.get_nowait()
+        self.assertIsNotNone(check, turn)
+        self.until(lambda: not self.events.empty(), "new session intake")
+        output = "\n".join(item.get("content", "") for item in self.events.get_nowait())
+        self.assertIn("OWNER_PERMIT\tfrom=a\t", output)
+        self.assertIn(key, output)
+        self.assertIn("NEW\t1", output)
+        self.assertEqual(self.calls, ["Skill", "Bash"] * 3 + ["Bash"])
+        self.exit_cli("/exit")
+
     def test_one_tool_per_pause_and_resume_recovers_a_waiting_review(self):
         def action(name):
-            self.pump()
-            os.write(self.master, name.encode())
-            time.sleep(.3)
-            os.write(self.master, b"\r")
-            self.until(lambda: not self.events.empty(), name)
-            kind, output = self.events.get_nowait()
-            self.assertEqual(kind, "session", output)
-            command, result = output
+            command, result = self.command_result(name)
             self.assertLessEqual(len(result.encode()), 9216 if name == "resume" else 1024)
             # Interactive Claude can append its own token reminder to a Bash
             # result. Count it above and accept only that precise envelope.
@@ -403,6 +470,12 @@ class ClaudeDelivery(ClaudeTerminal):
         self.assertIsNone(self.cli.poll(), "Claude exited instead of switching sessions")
         self.assertEqual(self.status()["state"], "stopped")
         self.assertTrue(self.events.empty())
+        result = self.command_result("Start SAMS")[1]
+        self.assertIn("MONITORING\t", result)
+        current = json.loads(result.split("MONITORING\t")[1].splitlines()[0])
+        self.assertEqual((current["owner"], current["waiterMode"]), ("match", "continuous"))
+        self.assertNotEqual(current["pid"], previous["pid"])
+        self.exit_cli("/exit")
 
     def test_two_idle_wakes_without_rearming(self):
         self.until(lambda: "waiterPid" in self.status(), "notification route")
@@ -431,7 +504,8 @@ class ClaudeDelivery(ClaudeTerminal):
         proof = self.status()["notices"]
         self.assertEqual([(row["stage"], row["route"], row["new"]) for row in proof],
                          [("verified", "claude", 1)] * 2)
-        jobs = self.jobs()
+        jobs = [initial["pid"], initial["waiterPid"]]
+        relay = self.jobs() - set(jobs)
         os.write(self.master, b"/clear")
         time.sleep(0.3)
         os.write(self.master, b"\r")
@@ -446,3 +520,4 @@ class ClaudeDelivery(ClaudeTerminal):
         self.assertIn(b"Stale notice", stale.stderr)
         self.assertIn(mid, self.action("check"))
         self.assertTrue(self.events.empty(), "Unexpected delivery or task failure after /clear")
+        self.exit_cli("/exit", jobs=relay)

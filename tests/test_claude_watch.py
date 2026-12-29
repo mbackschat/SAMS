@@ -1,5 +1,6 @@
 """Exercise Claude detection across single-notice waiter exits."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -480,7 +481,7 @@ class ClaudeWatcherTests(Exchange):
             self.assertEqual((result.returncode, result.stdout), (0, ""))
             if identity != self.env["CLAUDE_CODE_SESSION_ID"]:
                 self.assertIsNone(relay.poll())
-        self.assertEqual(relay.wait(3), 0)
+        self.assertEqual(relay.wait(8), 0)
         out, err = waiter.communicate(timeout=5)
         self.assertEqual(waiter.returncode, 0, (out, err))
         self.assertIn("SESSION_ENDED", out)
@@ -490,6 +491,66 @@ class ClaudeWatcherTests(Exchange):
         with patch.dict(os.environ, self.env, clear=True):
             self.action("check", "--if-watcher", guard, code=1)
         self.assertIn(mid, self.action("check"))
+
+    def test_reset_acknowledges_each_hook_only_when_next_endpoint_accepts(self):
+        self.claude_owner()
+        self.relay()
+        with patch.dict(os.environ, self.env, clear=True):
+            old = mailbox_notices.claude_key()
+            os.environ["CLAUDE_CODE_SESSION_ID"] = str(uuid.uuid4())
+            new = mailbox_notices.claude_key()
+        bridge = hashlib.sha256(f"sams-claude-reset-v1:{self.env['CLAUDE_PID']}".encode()).hexdigest()
+
+        # Connect immediately on each acknowledgement, without a grace period.
+        for key, message in ((old, "end " + old[32:]), (bridge, new), (new, "managed " + new[32:])):
+            path = Path("/tmp").resolve() / ("sams-" + key[:32]) / "relay"
+            with socket.socket(socket.AF_UNIX) as conn:
+                conn.settimeout(2)
+                conn.connect(str(path))
+                conn.sendall(message.encode() + b"\n")
+                if key == new:
+                    self.assertEqual(len(conn.recv(16, socket.MSG_WAITALL)), 16)
+                else:
+                    self.assertEqual(conn.recv(1), b"+")
+                    self.assertFalse(path.exists())
+
+    def test_only_the_same_cli_can_bind_a_fresh_relay_after_session_end(self):
+        self.claude_owner()
+        relay = self.relay()
+        original = self.env.copy()
+        next_session = dict(original, CLAUDE_CODE_SESSION_ID=str(uuid.uuid4()))
+
+        def hook(event, option, env, **fields):
+            data = dict(hook_event_name=event, session_id=env["CLAUDE_CODE_SESSION_ID"], **fields)
+            job = subprocess.run([sys.executable, "-ISB", str(RELAY), option], input=json.dumps(data),
+                                 text=True, capture_output=True, timeout=3, cwd=self.root, env=env)
+            self.assertEqual((job.returncode, job.stdout, job.stderr), (0, "", ""))
+
+        def instance(env):
+            with patch.dict(os.environ, env, clear=True):
+                reply = mailbox_notices.claude_relay(managed=True)
+            if reply:
+                reply[0].close()
+                return reply[1]
+
+        first = instance(original)
+        self.assertTrue(first)
+        hook("SessionStart", "--start", next_session, source="clear")
+        self.assertIsNone(instance(next_session))
+        self.assertEqual(instance(original), first)
+        hook("SessionEnd", "--end", original, reason="clear")
+        self.assertIsNone(instance(original))
+        hook("SessionStart", "--start", dict(next_session, CLAUDE_PID=str(os.getpid())), source="clear")
+        hook("SessionStart", "--start", next_session, source="startup")
+        self.assertIsNone(instance(next_session))
+        hook("SessionStart", "--start", next_session, source="clear")
+        replacement = instance(next_session)
+        self.assertTrue(replacement)
+        self.assertNotEqual(first, replacement)
+        self.assertIsNone(instance(original))
+        self.assertIsNone(relay.poll())
+        self.assertEqual(self.status(), {"state": "stopped"})
+        self.assertFalse(select.select([relay.stdout], [], [], .1)[0])
 
     def test_accidental_plugin_loss_preserves_detection_and_leaves_no_false_wake(self):
         relay = self.relay()
@@ -524,8 +585,9 @@ class ClaudeWatcherTests(Exchange):
         data = dict(hook_event_name="SessionEnd", reason="resume", session_id=self.env["CLAUDE_CODE_SESSION_ID"])
         subprocess.run([sys.executable, "-ISB", str(RELAY), "--end"], cwd=self.root, env=self.env,
                        input=json.dumps(data), text=True, check=True, timeout=3)
-        for job in (second, detector, waiter):
+        for job in (detector, waiter):
             self.assertEqual(job.wait(5), 0)
+        self.assertEqual(second.wait(8), 0)
         self.assertEqual(self.status()["state"], "stopped")
 
     def test_unsupported_plugin_path_uses_one_shot_before_first_notice(self):
@@ -544,8 +606,10 @@ class ClaudeWatcherTests(Exchange):
         self.assertEqual(monitor["when"], "on-skill-invoke:sams:sams-setup")
         manifest = json.loads((plugin / ".claude-plugin/plugin.json").read_bytes())
         hooks = json.loads((plugin / manifest["hooks"]).read_bytes())["hooks"]
-        self.assertEqual(list(hooks), ["SessionEnd"])
-        self.assertEqual(hooks["SessionEnd"][0]["matcher"], "clear|resume")
+        self.assertEqual(set(hooks), {"SessionEnd", "SessionStart"})
+        for event, flag in (("SessionEnd", "--end"), ("SessionStart", "--start")):
+            self.assertEqual(hooks[event][0]["matcher"], "clear|resume")
+            self.assertTrue(hooks[event][0]["hooks"][0]["command"].endswith(" " + flag))
         self.assertNotIn("hooks", json.loads((plugin / ".codex-plugin/plugin.json").read_bytes()))
 
     def test_relay_refuses_unbound_connections_and_non_metadata_events(self):

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import shlex
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,7 @@ import unittest
 from tests import SCRIPTS
 from tests.operation_acceptance import check_session
 from tests.terminal_exit import Terminal, assert_released
+from tests.test_setup_command import software
 from tests.test_codex_busy import Model
 from mailbox_version import VERSION
 
@@ -58,8 +60,10 @@ approval_policy = "never"
 sandbox_mode = "workspace-write"
 thread_unload_delay_secs = 5
 [features]
-plugins = false
+plugins = true
 remote_plugin = false
+[plugins."sams@sams"]
+enabled = true
 [model_providers.simulator]
 name = "simulator"
 base_url = "http://127.0.0.1:{model.server_port}/v1"
@@ -99,15 +103,21 @@ trust_level = "trusted"
             time.sleep(.05)
         return app
 
-    def result(self, cli):
+    def result(self, cli, *, verify_skills=False):
         end = time.monotonic() + 15
         while self.model.requests.qsize() < 2:
             cli.pump(.2)
             self.assertIsNone(cli.job.poll(), cli.tail())
             self.assertLess(time.monotonic(), end, cli.tail())
-        self.model.requests.get_nowait()
+        original = self.model.requests.get_nowait()
+        if verify_skills:
+            catalog = json.dumps([item for item in original if item.get("role") == "developer"])
+            for name in ("sams:permit", "sams:sams-setup"):
+                self.assertTrue(name in catalog, f"Missing installed skill {name}")
+        earlier = {item["call_id"] for item in original if item["type"] == "function_call_output"}
         tool = self.model.requests.get_nowait()
-        output, = [item["output"] for item in tool if item["type"] == "function_call_output"]
+        output, = [item["output"] for item in tool if item["type"] == "function_call_output"
+                   and item["call_id"] not in earlier]
         return output
 
     def start(self, who, embedded=False):
@@ -173,6 +183,45 @@ trust_level = "trusted"
         cli.pump(5)
         self.assertEqual(cli.job.wait(timeout=2), 0, cli.tail())
         assert_released(self, self.status, [started["pid"], started["sessionGuard"]], timeout=12)
+
+    def test_owner_permit_survives_a_real_clear_and_new_monitor(self):
+        cfg = Path(self.env["CODEX_HOME"])
+        market = cfg / ".tmp/marketplaces/sams"
+        helper = cfg / "plugins/cache/sams/sams" / VERSION / "skills/sams-setup/scripts/setup.py"
+        files = software.checkout(SCRIPTS.parent)
+        for name, payload in files.items():
+            path = market / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(payload)
+        helper.with_name("software.json").write_text(json.dumps([dict(commit="a" * 40, sha256=software.digest(files))]))
+        self.daemon()
+        cli, previous = self.start("green")
+        command = shlex.join(["python3", "-ISB", str(helper), "permit", str(self.root), "green"])
+        self.model.steps.put(("permit", dict(cmd=command, login=False)))
+        self.model.steps.put(None)
+        cli.enter("SAMS permit")
+        self.assertIn("PERMITTED\tgreen", self.result(cli, verify_skills=True))
+        cli.pump(.6)
+        cli.enter("/clear")
+        cli.pump(.6)
+        assert_released(self, self.status, previous, timeout=12)
+        self.assertIsNone(cli.job.poll())
+        key = self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "New review",
+                           body="Review").split("\t")[1]
+        self.model.steps.put(("restart", dict(cmd="python3 -IB scripts/mailbox.py start --self green",
+                                               login=False, tty=True, yield_time_ms=10000)))
+        self.model.steps.put(None)
+        cli.enter("Start SAMS")
+        result = self.result(cli, verify_skills=True)
+        self.assertIn("OWNER_PERMIT\tfrom=blue\t", result)
+        self.assertIn(key, result)
+        current = json.loads(result.split("MONITORING\t")[1].splitlines()[0])
+        self.assertEqual((current["owner"], current["pid"]), ("match", self.status()["pid"]))
+        self.assertTrue(self.model.requests.empty())
+        cli.enter("/exit")
+        cli.pump(5)
+        self.assertEqual(cli.job.wait(timeout=2), 0, cli.tail())
+        assert_released(self, self.status, [current["pid"], current["sessionGuard"]], timeout=12)
 
     def exercise(self, command, *, embedded=False, companion=False):
         server = None if embedded else self.daemon()

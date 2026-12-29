@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| R22, M45, M46 | Delivered | SAMS-27. [Codex](../tests/test_codex_terminal.py) and [Claude](../tests/test_claude_busy.py) exercise explicit startup with a saved permit after an actual clear. [Relay tests](../tests/test_claude_watch.py) verify isolation and release. The Claude terminal checks the process result once per wait step before verifying shutdown. |
 | R21 | Delivered | SAMS-26. [Permit management](PLAYBOOK.md#remember-permission) reports `UPGRADE_REQUIRED` for older conversation software. [Tests](../tests/test_permit.py) check the saved scope before and after the folder gains support. |
 | M41 | Delivered | SAMS-23. [Operation budgets](ACCEPTANCE.md#check-the-routine-work-budget) count actual tool calls, commands and output. [Regression tests](../tests/test_operation_acceptance.py) reject hidden probes, missing evidence and incomplete replies. |
 | M44 | Delivered | SAMS-25. [Terminal cleanup](../tests/test_terminal_exit.py) drains output during shutdown even after an assertion fails. |
@@ -116,3 +117,6 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M44** An early test failure left the terminal unread during cleanup. A full buffer can stall shutdown and mask the original failure. Capture the real process result and check that no disposable job remains.
 - **M41** The owner wants one command per routine decision and evidence of what fresh agents actually do. Keep guidance reads, shell commands, result size, permission interventions and voluntary lookups visible. Distinguish scripted client checks from autonomous judgment.
 - **R21** Updating the skill alone could make a saved permit look effective in an older conversation. Tell the owner when its intake still needs an upgrade. Preserve the decision across the upgrade.
+- **R22** A fresh reviewer can exercise judgment without old chat history. Only a client reset also checks the actual CLI’s ownership transition, installed helper and ability to recover the decision. Test both.
+- **M45** Claude invoked the setup skill again after a clear without launching another plugin monitor. Release the old watcher and waiter. Let the same CLI bind its relay to the new session, require a fresh start and verify a later arrival reaches it without manual polling.
+- **M46** An exit between two process checks could turn a successful Claude shutdown into a failed test before it verified that all workers had stopped.

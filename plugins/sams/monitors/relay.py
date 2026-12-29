@@ -4,6 +4,7 @@ The monitor runs outside the Bash sandbox. Never import from or read an
 exchange here. Only the matching waiter handles its private SAMS folder.
 """
 
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -25,7 +26,15 @@ def endpoint():
     if not 0 < pid <= 2**31 - 1:
         raise ValueError
     key = hashlib.sha256(f"sams-claude-v1:{session}:{pid}".encode()).hexdigest()
-    return Path("/tmp").resolve() / ("sams-" + key[:32]) / "relay", key[32:].encode(), pid
+    return key, pid
+
+
+def address(key):
+    return Path("/tmp").resolve() / ("sams-" + key[:32]) / "relay"
+
+
+def transition(owner):
+    return address(hashlib.sha256(f"sams-claude-reset-v1:{owner}".encode()).hexdigest())
 
 
 def notice(data):
@@ -91,14 +100,16 @@ def listen(server, proof, owner):
                     if len(line) > 4096 or not line.endswith(b"\n"):
                         raise ValueError
                     if line == b"end " + proof + b"\n":
-                        # Relay loss alone is recoverable while Claude remains alive.
+                        # Every job belongs to the ending chat. The new session
+                        # must request monitoring even in the same folder.
                         for item in events.get_map().values():
                             if item.data and item.data[1]:
                                 try:
                                     item.fileobj.sendall(b"!")
                                 except OSError:
                                     pass
-                        return
+                        reader.close()
+                        return conn
                     if not ready and line in (proof + b"\n", b"managed " + proof + b"\n"):
                         events.modify(conn, selectors.EVENT_READ, (reader, True))
                         conn.sendall(instance)
@@ -122,32 +133,71 @@ def listen(server, proof, owner):
                     conn.close()
 
 
-def run():
-    address, proof, owner = endpoint()
-    if sys.argv[1:] == ["--end"]:
-        event = json.loads(sys.stdin.buffer.read(16384))
-        if (event.get("hook_event_name") == "SessionEnd" and event.get("reason") in ("clear", "resume")
-                and event.get("session_id") == os.environ["CLAUDE_CODE_SESSION_ID"]):
-            folder = address.parent.lstat()
-            if (not stat.S_ISDIR(folder.st_mode) or folder.st_uid != os.geteuid()
-                    or stat.S_IMODE(folder.st_mode) != 0o700 or not stat.S_ISSOCK(address.lstat().st_mode)):
-                return
-            with socket.socket(socket.AF_UNIX) as conn:
-                conn.settimeout(0.5)
-                conn.connect(str(address))
-                conn.sendall(b"end " + proof + b"\n")
-                conn.recv(1)
+def hook(option, key, owner):
+    event = json.loads(sys.stdin.buffer.read(16384))
+    if not isinstance(event, dict) or event.get("session_id") != os.environ["CLAUDE_CODE_SESSION_ID"]:
         return
-    os.umask(0o077)
-    address.parent.mkdir(mode=0o700)
+    if option == "--end" and event.get("hook_event_name") == "SessionEnd" and event.get("reason") in ("clear", "resume"):
+        path, frame = address(key), b"end " + key[32:].encode()
+    elif option == "--start" and event.get("hook_event_name") == "SessionStart" and event.get("source") in ("clear", "resume"):
+        path, frame = transition(owner), key.encode()
+    else:
+        return
+    folder = path.parent.lstat()
+    if (not stat.S_ISDIR(folder.st_mode) or folder.st_uid != os.geteuid()
+            or stat.S_IMODE(folder.st_mode) != 0o700 or not stat.S_ISSOCK(path.lstat().st_mode)):
+        return
+    with socket.socket(socket.AF_UNIX) as conn:
+        conn.settimeout(0.5)
+        conn.connect(str(path))
+        conn.sendall(frame + b"\n")
+        conn.recv(1)
+
+
+@contextmanager
+def listener(path, previous):
+    path.parent.mkdir(mode=0o700)
     try:
         with socket.socket(socket.AF_UNIX) as server:
-            server.bind(str(address))
+            server.bind(str(path))
             server.listen()
-            listen(server, proof, owner)
+            # The next hook or foreground start can run as soon as the
+            # previous hook returns. Signal readiness only after listen().
+            if previous is not None:
+                with previous:
+                    previous.sendall(b"+")
+            yield server
     finally:
-        address.unlink(missing_ok=True)
-        address.parent.rmdir()
+        path.unlink(missing_ok=True)
+        path.parent.rmdir()
+
+
+def run():
+    key, owner = endpoint()
+    if sys.argv[1:]:
+        if sys.argv[1:] in (["--end"], ["--start"]):
+            hook(sys.argv[1], key, owner)
+        return
+    os.umask(0o077)
+    start = None
+    while True:
+        with listener(address(key), start) as server:
+            end = listen(server, key[32:].encode(), owner)
+            if end is None:
+                return
+        # M45. Claude can invoke the skill again without relaunching the
+        # monitor after /clear. Accept the new session fingerprint only
+        # during this brief gap, with the old listener and jobs released.
+        with listener(transition(owner), end) as server:
+            server.settimeout(5)
+            start, _ = server.accept()
+            with start.makefile("rb") as reader:
+                start.settimeout(.5)
+                frame = reader.readline(66)
+                if not re.fullmatch(rb"[0-9a-f]{64}\n", frame) or frame[:-1] == key.encode():
+                    start.close()
+                    return
+                key = frame[:-1].decode("ascii")
 
 
 if __name__ == "__main__":
