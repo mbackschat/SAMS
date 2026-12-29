@@ -14,17 +14,10 @@ python3 scripts/watch_inbox.py --recipient "${SELF_ID:?Set SELF_ID}" --after-sta
 
 ## Session-lived shell
 
-Without managed background jobs, a session-lived interactive shell can own the watcher. A short-lived launcher is not a suitable `--owner-pid`:
+Without managed background jobs, use a dedicated terminal in the SAMS folder. Keep the watcher in the foreground.
 
 ```sh
-python3 scripts/watch_inbox.py --recipient "${SELF_ID:?Set SELF_ID}" --after-state --owner-pid "$$" &
-inbox_watcher_pid=$!
+python3 scripts/watch_inbox.py --recipient "${SELF_ID:?Set SELF_ID}" --after-state --owner-pid "$$"
 ```
 
-It stops when the owner process disappears, checked once per polling cycle; ending an agent turn may leave it alive. Stop it before ending the session if its shell remains:
-
-```sh
-kill "$inbox_watcher_pid"
-```
-
-No daemon or automatic restart is installed.
+The watcher checks its owning shell once per polling cycle. Closing the agent can leave that shell open. For a [verified pause](../PLAYBOOK.md#interruptions-and-handoffs), press Ctrl-C in the watcher terminal and confirm the command ended. In an initialized folder, verify `status --watcher` reports `stopped`. No daemon or automatic restart is installed.

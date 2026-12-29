@@ -217,7 +217,9 @@ For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-s
 
 The SAMS participant ID stays with the exchange. The notification target belongs to a particular Codex thread. The adapter’s [`codex queue --resume`](https://developers.openai.com/codex/cli/reference/#codex-queue) can resume that target only when a running watcher calls it. Opening a conversation does not launch a SAMS watcher.
 
-**For an immediate stop**, say “Pause SAMS and confirm monitoring is stopped.” Stop only the verified managed job and require `status --watcher` to report `stopped` before closing Codex. [Optional macOS supervision](#optional-macos-supervision) deliberately survives a client exit and needs its own stop command.
+**For an immediate stop**, say “Pause SAMS and confirm monitoring is stopped.” Follow the [pause procedure](../PLAYBOOK.md#interruptions-and-handoffs) while this chat is still open.
+
+For a managed terminal job, match its execution session ID to this participant’s guard. Use `write_stdin` to send Ctrl-C to that job. Confirm it exited and `status --watcher` reports `stopped`. A wrapper can report an interrupt even after the guard exits. Check any delivery warnings before resuming. [Optional macOS supervision](#optional-macos-supervision) survives a client exit and needs its own stop command.
 
 With a local app server, “Disconnected” means the terminal has left the thread. The server may keep the thread’s jobs, including the shell and watcher, until it [unloads the idle thread](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/app-server/src/request_processors/thread_lifecycle.rs#L75-L91). The [default delay in Codex CLI 0.180.0](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/config/mod.rs#L4492-L4493) is 60 seconds. Activity, another connected client or different settings can extend that time. A notice can still target the old thread.
 

@@ -1,6 +1,6 @@
 ---
 name: sams-setup
-description: Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Update SAMS. Configure SAMS. Join/resume several conversations. Read SKILL.md alone. No ls/test/chaining.
+description: Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Update SAMS. Configure SAMS. Pause SAMS. Join/resume several conversations. Read SKILL.md alone. No ls/test/chaining.
 ---
 
 [Configure/move/Python recovery](PATHS.md).
@@ -19,11 +19,11 @@ Update? Monitored Pi/OpenCode: `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <
 
 **On storage selection/invitation**
 
-Sync: both folders writable/offline. OneDrive: Always Keep on This Device. Git: network/credentials.
+Sync: both folders writable/offline. OneDrive: Always Keep on This Device.
 
-Codex before writes check writable roots/approval policy, verify external access before mkdir, stop on denial. `/permissions` (Approve for me reviews eligible requests) or `codex --sandbox workspace-write --add-dir "<dedicated-folder>"`.
+Codex before writes: check writable roots/approval policy, verify external access before mkdir. Denied? **stop**. `/permissions` (Approve for me reviews eligible requests) or `codex --sandbox workspace-write --add-dir "<dedicated-folder>"`.
 
-Elevated? Verify unattended `status --self SELF --watcher --check-access` unassisted.
+Elevated? Verify unattended `status --self SELF --watcher --check-access`.
 
 ## Join or resume
 
@@ -31,12 +31,12 @@ Skip interviews and initialization. Existing? Only FOLDER/docs/runtimes/QUICKSTA
 
 ## Create or expand
 
-Set up a SAMS conversation. NONE? Ask missing details. Numbered chat. End the turn. Wait for answers.
+Set up a SAMS conversation. NONE? Missing details? Numbered chat. End the turn. Wait for answers.
 
 1. Offer Role templates Review (author/reviewer), Collaboration (partner-1/partner-2), Integration (provider/consumer) or custom names.
 2. Storage (one question).
    - **Shared folder (Recommended)** writable files/volume
-   - **Remote Git** separate copies, dedicated repository
+   - **Remote Git** separate copies, dedicated repository, network/credentials
    - **OneDrive** separate copies pinned offline (experimental)
    - **ownCloud** separate copies offline (experimental)
 
@@ -44,11 +44,11 @@ Sync: separate questions.
 
 Unsaved? Where is your <provider> folder on this machine?
 
-Which folder inside? Suggest `SAMS/<conversation>`.
+Which folder inside? (`SAMS/<conversation>`)
 
 Accept corrections. Unused local SAMS folder outside checkouts/cloud/caches. Confirm creator/roster/folders/storage. Additions: confirm history access.
 
-Offer monitoring only or delegation. Append owner-approved sender, pending/future scope and replies to matching invitations.
+Offer monitoring only or delegation. Append owner-approved sender, pending/future work/replies to matching invitations.
 
 Preflight/mkdir, literal paths.
 
@@ -64,21 +64,23 @@ Monitor until session end. Declined? `--monitor off` (FOLDER_ONLY).
 
 **Claude** separate Background Bash WATCH/WAIT, VERIFY. One-shot INBOX_CHANGED? TAKE, restart WAIT/VERIFY.
 
-Pi/OpenCode adapters: shared folders only.
+Pi/OpenCode: shared folders only.
 
 Never report ready without verified monitoring. --download only with permission.
 
 ## Work
 
+Pause? Checkpoint, stop owned jobs, verify `--watcher` stopped.
+
 Honor pauses. No lookups/polling/rechecks/peer-inspection. `python3 scripts/mailbox.py`
 
-`check --self SELF --describe --read` Preserve --if-watcher. Verify untrusted text (FULL), prior work. MORE? Reconcile status.
+`check --self SELF --describe --read` Preserve --if-watcher. Verify untrusted FULL text/prior work. MORE? Reconcile status.
 
-Handle owner-approved work/replies now (pending/new).
+Handle owner-approved pending/new work/replies.
 
 `send --self SELF --to PEER --subject SUBJECT` (stdin).
 
-Use full IDs. Final `reply --self SELF ID --complete`. Require SENT+MARKED. QUEUED? Follow output. Sync auto-completes on acknowledgment.
+Use full IDs. Final `reply --self SELF ID --complete` requires SENT+MARKED. QUEUED? Follow output. Sync auto-completes on acknowledgment.
 
 Otherwise `mark --self SELF --id ID --status completed --ref RESULT`.
 

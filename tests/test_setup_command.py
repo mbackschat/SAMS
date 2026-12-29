@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import select
 import shlex
 import shutil
@@ -366,6 +367,23 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertEqual(cfg["participants"], ["author", "reviewer"])
         self.assertIn("existing", self.setup_command("create", folder, "c", "d", ok=False).lower())
         self.assertEqual(cfg, json.loads((folder / "state/exchange/config.json").read_bytes()))
+
+    def test_pause_guidance_links_work_in_the_installed_folder_without_a_checkout(self):
+        folder = self.root / "shared review"
+        self.setup_command("create", folder, "author", "reviewer")
+        for guide, heading in (("README.md", "Pause or close"), ("docs/PLAYBOOK.md", "Interruptions and handoffs")):
+            path = folder / guide
+            section = path.read_text().split(f"### {heading}\n")[1].split("\n### ")[0]
+            for link in re.findall(r"\]\(([^)]+)\)", section):
+                if "://" in link:
+                    continue
+                with self.subTest(guide=guide, link=link):
+                    name, _, anchor = link.partition("#")
+                    target = path.parent / name if name else path
+                    self.assertTrue(target.is_file(), link)
+                    if anchor:
+                        titles = re.findall(r"^#+ (.+)$", target.read_text(), re.M)
+                        self.assertIn(anchor, [re.sub(r"[^\w -]", "", t.lower()).replace(" ", "-") for t in titles])
 
     def test_no_download_without_consent_or_execution_of_tampered_files(self):
         folder = self.root / "cold"

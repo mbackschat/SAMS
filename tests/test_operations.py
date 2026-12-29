@@ -9,10 +9,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 from tests import SCRIPTS
 from tests.acceptance import review_trace, verify
+from tests.terminal_exit import Terminal, assert_released
 
 
 class TraceTests(unittest.TestCase):
@@ -66,6 +68,39 @@ class OperationTests(unittest.TestCase):
     def cli(self, *args, body=""):
         return subprocess.check_output([sys.executable, "-B", str(self.root / "scripts/mailbox.py"), *args],
                                        input=body, text=True, timeout=5)
+
+    def test_playbook_pause_check_verifies_only_the_selected_watcher_without_intake(self):
+        guide = (SCRIPTS.parent / "docs/PLAYBOOK.md").read_text()
+        pause = guide.split("### Interruptions and handoffs")[1].split("\n### ")[0]
+        command, = re.findall(r'`(python3 scripts/mailbox.py status --self "\$SELF_ID" --watcher)`', pause)
+        env = dict(PATH=os.environ["PATH"], HOME=str(self.root), SELF_ID="blue")
+
+        def verify_pause():
+            return json.loads(subprocess.check_output(["sh", "-eu", "-c", command], cwd=self.root, env=env, timeout=5))
+
+        def start(who):
+            terminal = Terminal(self, ["python3", "-IB", "scripts/watch_inbox.py", "--recipient", who,
+                                       "--after-state", "--announce-start"], self.root, env)
+            deadline = time.monotonic() + 6
+            while b"MONITORING" not in terminal.output:
+                terminal.pump(.1)
+                self.assertIsNone(terminal.job.poll(), terminal.tail())
+                self.assertLess(time.monotonic(), deadline, terminal.tail())
+            return terminal
+
+        blue, green = start("blue"), start("green")
+        self.assertEqual(verify_pause()["pid"], blue.job.pid)
+        mid = self.cli("send", "--self", "green", "--to", "blue", "--subject", "Wait", body="Pending").split("\t")[1]
+        self.cli("checkpoint", "--self", "blue", "--stdin", body="Paused by owner.\n")
+        blue.control_c()
+        blue.pump(4)
+        self.assertEqual(blue.job.wait(timeout=2), 0)
+        assert_released(self, verify_pause, [blue.job.pid])
+        self.assertEqual(json.loads(self.cli("status", "--self", "green", "--watcher"))["pid"], green.job.pid)
+        self.assertEqual((self.root / "state/blue.md").read_text(), "Paused by owner.\n")
+        self.cli("checkpoint", "--self", "blue", "--stdin", body="Resumed by owner.\n")
+        self.assertIn(mid, self.cli("check", "--self", "blue"))
+        self.assertIn("NEW\t0", self.cli("check", "--self", "blue"))
 
     def test_skill_commands_complete_an_exchange_without_help_lookups(self):
         source = Path(__file__).resolve().parents[1]

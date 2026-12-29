@@ -94,10 +94,31 @@ class PortableGuideTests(unittest.TestCase):
         for heading in ("Install on a new machine", "Update the setup skill",
                         "Update an existing conversation", "Supported coding agents",
                         "Compare setups", "Start the agents", "Monitor incoming messages",
-                        "Resume after a restart", "Join several conversations", "Guides"):
+                        "Pause or close", "Resume after a restart", "Join several conversations", "Guides"):
             for name in ("Codex", "Claude Code", "Pi", "OpenCode", "T3"):
                 with self.subTest(heading=heading, runtime=name):
                     self.assertRegex(self.sections[heading], rf"\b{name}\b")
+
+    def test_verified_pause_is_copyable_before_exit_or_clear(self):
+        prompt = "Pause SAMS and confirm monitoring is stopped."
+        readme = self.sections["Pause or close"]
+        playbook = (ROOT / "docs/PLAYBOOK.md").read_text().split("### Interruptions and handoffs")[1].split("\n### ")[0]
+        for guide in (readme, playbook):
+            self.assertIn(f"```text\n{prompt}\n```", guide)
+            for term in ("/clear", "folder", "`stopped`", "resume"):
+                self.assertIn(term, guide)
+        for guide in ("runtimes/CODEX", "runtimes/CLAUDE-CODE", "runtimes/QUICKSTART", "SESSION-START", "COMMUNICATION"):
+            self.assertIn(prompt, (ROOT / f"docs/{guide}.md").read_text(), guide)
+        for guide, control in (("CODEX", "write_stdin"), ("CLAUDE-CODE", "TaskStop")):
+            section = (ROOT / f"docs/runtimes/{guide}.md").read_text().split("## Session changes")[1].split("\n## ")[0]
+            self.assertIn(control, section)
+            self.assertIn("`stopped`", section)
+        self.assertIn("/sams-stop-folder", readme)
+        self.assertIn("Ctrl-C", readme)
+        skill = (ROOT / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        self.assertIn("Pause SAMS", skill.split("---", 2)[1])
+        self.assertIn("--watcher", skill.split("## Work")[1])
+        self.assertNotIn('kill "$inbox_watcher_pid"', (ROOT / "docs/runtimes/OTHER.md").read_text())
 
     def test_skill_updates_cover_marketplaces_linked_skills_and_playbook_only(self):
         updates = self.sections["Update the setup skill"]

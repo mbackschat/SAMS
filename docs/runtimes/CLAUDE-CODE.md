@@ -42,6 +42,8 @@ Monitor delivers each `INBOX_CHANGED` line while the same watcher keeps running.
 
 ## Session changes
 
+Before leaving or clearing a chat, say “Pause SAMS and confirm monitoring is stopped.” Follow the [pause procedure](../PLAYBOOK.md#interruptions-and-handoffs). Use `TaskStop` with this participant’s verified `WAIT` and `WATCH` task IDs, or stop them in `/tasks`. Confirm both tasks ended and `status --watcher` reports `stopped`. Leave the plugin relay available to other conversations.
+
 With `--after-state`, [local file events](../COMMUNICATION.md#monitoring-and-tokens) wake the watcher on macOS. Shared folders and [synced folders](../SYNC.md) have a two-second fallback and [remote Git](../REMOTE.md#day-to-day-operation) adjusts its polling delay to activity. Verify both jobs after a clear or interruption.
 
 | Event | Recovery |

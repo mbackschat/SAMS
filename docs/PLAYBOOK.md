@@ -619,7 +619,22 @@ Use the [resume prompt](../README.md#resume-after-a-restart) after a handoff, re
 
 ### Interruptions and handoffs
 
-For an intentional pause, record it in the recovery note, stop and verify your own watcher and [pause any context reminder](SESSION-START.md#pause-or-hand-off). Leave intake and monitoring stopped until the owner explicitly resumes. On a change of sessions, check for surviving jobs before transferring the binding.
+For an immediate stop before `/exit`, `/clear` or a handoff, send this in the owning session.
+
+```text
+Pause SAMS and confirm monitoring is stopped.
+```
+
+If the agent uses several conversations, name the folder. For example, “Pause SAMS in /shared/team and confirm monitoring is stopped.”
+
+1. Stop intake. Verify the folder, participant and job ownership. Save pending work and the pause in the [recovery note](COMMUNICATION.md#recovery-note). [Pause any reminder](SESSION-START.md#pause-or-hand-off) for this conversation only.
+2. Stop only this participant’s verified jobs. Leave shared services and other conversations alone. If a control needs the owner’s input, give the exact step and wait before confirming.
+   - [Codex](runtimes/CODEX.md#session-changes) — stop the session guard or its [macOS login job](runtimes/CODEX.md#optional-macos-supervision).
+   - [Claude Code](runtimes/CLAUDE-CODE.md#session-changes) — stop both background tasks or the temporary Monitor.
+   - [Pi](runtimes/PI.md#delivery-and-pauses) and [OpenCode](runtimes/OPENCODE.md#delivery-and-pauses) — use `/sams-stop-folder` with the full folder path.
+   - [T3 bridge](#t3-code) or [foreground watcher](runtimes/OTHER.md#session-lived-shell) — press Ctrl-C in its own terminal.
+3. Confirm the jobs ended and run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher` in the SAMS folder. Require `stopped`. On `busy`, `running`, uncertain ownership or a failed check, report the blocker. Never infer a stop from a disconnect or a quiet inbox.
+4. Report the verified pause. Ignore late notices and leave intake and monitoring stopped until the owner explicitly resumes. Check for surviving jobs before transferring the binding.
 
 | Situation | Action |
 |---|---|

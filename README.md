@@ -394,6 +394,22 @@ Agents can [read short messages](docs/PLAYBOOK.md#routine-checks) in one command
 
 To try messaging without changing code, use the [round-trip test](docs/PLAYBOOK.md#optional-round-trip-test).
 
+### Pause or close
+
+For an immediate, verified stop in [Codex](docs/runtimes/CODEX.md#session-changes) or [Claude Code](docs/runtimes/CLAUDE-CODE.md#session-changes), send this before `/exit`, `/clear` or a handoff.
+
+```text
+Pause SAMS and confirm monitoring is stopped.
+```
+
+If the agent uses several conversations, name the folder. For example, “Pause SAMS in /shared/team and confirm monitoring is stopped.”
+
+With [Pi](docs/runtimes/PI.md#delivery-and-pauses) or [OpenCode](docs/runtimes/OPENCODE.md#delivery-and-pauses), enter `/sams-stop-folder /shared/team` with your folder’s full path. For [T3 Code](docs/PLAYBOOK.md#t3-code), press Ctrl-C in the bridge terminal.
+
+Wait for confirmation that your participant’s monitoring jobs have ended and the watcher reports `stopped`. Closing a terminal alone can leave a watcher running. A [pause](docs/PLAYBOOK.md#interruptions-and-handoffs) preserves messages and pending work until you explicitly resume.
+
+To retire a folder, have everyone using it pause, then tell one agent “Close SAMS in /shared/sams”. [Close and reopen](docs/PLAYBOOK.md#close-or-reopen-a-folder) preserve messages and pending work. For remote Git, OneDrive and ownCloud, each machine closes its own local folder.
+
 ### Resume after a restart
 
 Messages and unfinished work stay in the folder. After a restart or `/clear`, make sure the previous session has stopped using that name. Reuse the [playbook invitation](#start-the-agents) or, with the skill installed, use the short prompt.
@@ -404,7 +420,7 @@ Resume SAMS in <folder> as <name>.
 
 > Resume SAMS in /shared/sams as api-server.
 
-Before closing an agent, ask it to save progress and stop monitoring. On return, check the [recovery note](docs/COMMUNICATION.md#recovery-note) and honor pauses. Verify any existing watcher before [resuming](docs/PLAYBOOK.md#resume-monitoring).
+Check the [recovery note](docs/COMMUNICATION.md#recovery-note) and honor [pauses](#pause-or-close). Verify any existing watcher before [resuming](docs/PLAYBOOK.md#resume-monitoring).
 
 If Codex still sees a different owner after `/clear`, confirm the previous chat is retired before asking for a [handoff](docs/runtimes/CODEX.md#session-changes).
 
@@ -419,10 +435,6 @@ Paste the [work and reply brief](docs/PLAYBOOK.md#delegate-work-in-an-invitation
 - **Codex and Claude Code** — use the resume prompt. A [Codex watcher](docs/runtimes/CODEX.md#session-changes) can outlive its session. [Context reminders](docs/SESSION-START.md) are optional.
 - **[Pi](docs/runtimes/PI.md#start) and [OpenCode](docs/runtimes/OPENCODE.md#start)** — if the adapter is loaded and monitoring stopped, use `/sams-start <name> <folder>`. For example, `/sams-start api-server /shared/sams`.
 - **[T3 Code](docs/PLAYBOOK.md#t3-code)** — verify the target thread before reconnecting a stopped bridge. Without it, check manually.
-
-### Pause or close
-
-“Pause SAMS” stops monitoring for your participant. To retire a folder, have everyone using it pause, then tell one agent “Close SAMS in /shared/sams”. [Close and reopen](docs/PLAYBOOK.md#close-or-reopen-a-folder) preserve messages and pending work. For remote Git, OneDrive and ownCloud, each machine closes its own local folder.
 
 ### Join several conversations
 
