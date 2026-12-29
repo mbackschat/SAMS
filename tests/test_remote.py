@@ -16,6 +16,7 @@ import unittest
 from unittest.mock import patch
 
 from tests import SCRIPTS
+from tests.python_tools import bare_path
 from tests.replica_watcher import idle_without_stdlib
 import mailbox_cli
 import mailbox_send
@@ -362,14 +363,23 @@ class RemoteTests(unittest.TestCase):
         args = ["--root", str(root), "--recipient", "bob", "--after-state",
                 "--notify", str(Path(notify_codex.__file__))]
         notices = []
+        queue = self.base / "codex"
+        queue.write_text('#!/bin/sh\nprintf "%s\\0" "$@" >> "$HOME/queued"\n')
+        queue.chmod(0o700)
+        env = dict(HOME=str(self.base), PATH=bare_path(self.base),
+                   CODEX_THREAD_ID=thread, MAILBOX_CODEX_THREAD_ID=thread)
 
         def deliver(command, *extra):
-            with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "", "")) as queue:
-                self.assertEqual(notify_codex.main([*command[1:], *extra]), 0)
-                notice = queue.call_args.args[0]
-                text = notice[notice.index("--message") + 1]
-                self.assertNotIn("Synthetic body", text)
-                check = shlex.split(text.splitlines()[-1])[2:]
+            # Run the complete adapter command. Only the Codex queue is simulated.
+            result = subprocess.run([*command, *extra], env=env, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result)
+            queued = self.base / "queued"
+            notice = queued.read_text().split("\0")
+            queued.unlink()
+            self.assertEqual(notice[:4], ["queue", "--thread", thread, "--message"])
+            self.assertEqual(notice[5:], ["--resume", ""])
+            self.assertNotIn("Synthetic body", notice[4])
+            check = shlex.split(notice[4].splitlines()[-1])[2:]
             self.assertEqual(check[:7], ["--root", str(root), "check", "--self", "bob", "--describe", "--read"])
             self.assertEqual(check[-2], "--if-watcher")
             self.assertRegex(check[-1], r"^[0-9a-f]{32}\.[0-9a-f]{16}$")
