@@ -2,6 +2,15 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.21.0 — 2026-12-29
+
+- All agents use `python3` on their current `PATH`. Compatible Python upgrades in place need no chat restart. [Python recovery](https://github.com/mbackschat/SAMS/blob/v1.21.0/docs/PLAYBOOK.md#python-recovery) covers changes to shell settings.
+- The SAMS plugin includes a [reviewed WebSocket client](https://github.com/mbackschat/SAMS/blob/v1.21.0/plugins/sams/vendor/README.md) for busy Codex CLI turns. It connects to the local Codex daemon and needs Python 3.11+. Conversations share the client without a separate Python environment or package installation.
+- [Codex monitoring](https://github.com/mbackschat/SAMS/blob/v1.21.0/docs/runtimes/CODEX.md#active-turns) reports idle-only delivery and its reason. Automatic monitoring retries active delivery on the next arrival after a repair. Messaging and idle wake-up still work with Python 3.9+.
+- Remote Git, OneDrive and ownCloud watchers can import their first message after the previous Python installation disappears.
+
+[Update the setup skill](https://github.com/mbackschat/SAMS/blob/v1.21.0/README.md#update-the-setup-skill) on each machine, then say **Update SAMS** once per shared folder or in each local copy. Start with a Codex session if present. Older Codex and replica watchers need a [one-time restart](https://github.com/mbackschat/SAMS/blob/v1.21.0/docs/PLAYBOOK.md#update-an-existing-conversation) by their owning sessions. Existing conversations keep their history, pending work and intentional pauses.
+
 ## 1.20.0 — 2026-12-28
 
 - [Delegate work when you invite an agent](https://github.com/mbackschat/SAMS/blob/v1.20.0/docs/PLAYBOOK.md#delegate-work-in-an-invitation). Name the requester, scope and permitted replies once. The agent can handle matching pending and future requests without asking again. A plain invitation still covers monitoring only.
