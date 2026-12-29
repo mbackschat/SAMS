@@ -8,8 +8,8 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
-| M19, M20, M22, M27 | Open | SAMS-11. [Active delivery](runtimes/CODEX.md#active-turns) needs the current Python, an explicit idle-only status and safe handling of a missing executable after startup. |
-| M21, M23, M24 | Open | SAMS-12. Apply the [portability rule](../CLAUDE.md#design-and-regression-gates) across all agent entry points. |
+| M19, M20, M22, M27, M29, M30 | Delivered | SAMS-11. [Codex delivery](runtimes/CODEX.md#active-turns) checks the client, reports idle-only fallback and retries only a missing executable before launch. [Watcher tests](../tests/test_unattended.py) cover replacement, loss and recovery. |
+| M21, M23, M24 | Delivered | SAMS-12. [Portable launches](../tests/test_python_path.py) use the current PATH for all agents. [Shell recovery](PLAYBOOK.md#python-recovery) keeps the chat open after a profile change. |
 | M25 | Delivered | SAMS-13. Git and synced-folder watchers load the timestamp parser once at startup. [Replica tests](../tests/replica_watcher.py) remove the old library from the search path before the first arrival and verify one import. |
 | M26 | Open | SAMS-14. Verify [upgrade compatibility](../tests/test_maintenance.py) with jobs retaining old interpreter paths or deferred imports. |
 | M28 | Delivered | SAMS-15. The plugin supplies a [reviewed client](../plugins/sams/vendor/README.md) with [offline checks](../tests/test_codex_client.py). Only Codex CLI active delivery loads the client. |
@@ -84,3 +84,5 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M26** Older Codex guards can retain their launch commands after replacing the scripts. A successful maintenance handshake alone cannot prove that the new Python lookup is active.
 - **M27** An older ambient WebSocket package can mask a working SAMS client. A watcher starting idle-only can miss a repair, and a client import failure after startup can leave an inaccurate active status. Honor explicit opt-outs and never repeat uncertain submissions.
 - **M28** A fresh Codex setup should require no technical dependency choice, global installation or per-conversation copy. Reviewers need the client’s purpose, scope, provenance, screening results and remaining limits.
+- **M29** With unread work and an unavailable daemon, session and standalone startup announced active delivery after queueing the notice. Startup and the next status must agree about the same watcher.
+- **M30** An explicit idle-only standalone watcher bypassed the Python replacement grace period by launching the adapter through its shebang. An unavailable executable stopped the watcher before submission. Preserve explicit opt-outs through interpreter replacement.

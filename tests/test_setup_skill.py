@@ -11,6 +11,7 @@ from pathlib import Path
 import unittest
 
 from tests import SCRIPTS
+from tests.python_tools import NO_CLIENT, bare_path
 from tests.test_mailbox import Exchange
 
 
@@ -41,7 +42,7 @@ class CodexJoinTests(Exchange):
         fake.chmod(0o755)
         record = self.root / "queue-args"
         thread = "01234567-89ab-4cde-8012-3456789abcde"
-        env = dict(SELF_ID="b", HOME=str(self.root), PATH=os.pathsep.join((str(self.root), str(Path(sys.executable).parent), os.defpath)),
+        env = dict(SELF_ID="b", HOME=str(self.root), PATH=bare_path(self.root) + os.pathsep + os.defpath,
                    MAILBOX_CODEX_THREAD_ID="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
                    MAILBOX_CODEX_REMOTE="unix:///tmp/stale.sock", MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV="OLD_TOKEN")
 
@@ -54,9 +55,9 @@ class CodexJoinTests(Exchange):
         result = poll()
         self.assertEqual(result.returncode, 0, result)
         self.assertIn("CODEX_QUEUE_ONLY", result.stderr)
-        self.assertIn("reason=missing-python", result.stderr)
+        self.assertIn("reason=" + NO_CLIENT, result.stderr)
         self.assertIn("Notices wait until idle. Active setup in docs/runtimes/CODEX.md#active-turns", result.stderr)
-        self.assertIn("reason=queue-only", result.stdout)
+        self.assertIn("reason=" + NO_CLIENT, result.stdout)
         self.assertTrue(record.exists(), "Codex printed a notice but never queued it")
         args = record.read_text().splitlines()
         self.assertEqual(args[:4], ["queue", "--thread", thread, "--message"])

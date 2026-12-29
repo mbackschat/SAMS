@@ -296,9 +296,25 @@ def stream_notice(counts):
     raise RuntimeError("Notice acceptance uncertain. Inspect the target session before restarting")
 
 
+def launch_process(start, command, **options):
+    """Bridge a brief package-manager relink only when the child never started."""
+    for attempt in range(7):
+        try:
+            return start(command, **options)
+        except FileNotFoundError as error:
+            if command[0] != "python3":
+                raise
+            if attempt == 6:
+                raise RuntimeError("Restore python3 on PATH. The job did not start. See docs/PLAYBOOK.md#python-recovery") from error
+            if not attempt:
+                print("PYTHON_WAIT\tpython3 unavailable. Waiting up to three seconds for PATH recovery.",
+                      file=sys.stderr, flush=True)
+            sleep(0.5)
+
+
 def run_hook(hook, *arguments):
     command = [hook] if isinstance(hook, str) else hook
-    subprocess.run([*command, *arguments], check=True)
+    launch_process(subprocess.run, [*command, *arguments], check=True)
 
 
 def notify(log, complete_bytes, hook=None):
@@ -410,8 +426,7 @@ def register_watcher(store, args):
     elif args.notice_json:
         mode = args.runtime
     elif args.notify:
-        builtin = Path(__file__).resolve().with_name("notify_codex.py")
-        mode = "codex" if args.notify.resolve() == builtin else "hook"
+        mode = "codex" if args.codex_hook else "hook"
     record = dict(exchange=store.exchange_id, recipient=store.who, pid=os.getpid(),
                   mode=mode, session=session_key(store, mode, launching=True))
     if (MAINTENANCE_PROTOCOL and args.after_state and not args.until_notice and not args.interval
@@ -592,8 +607,10 @@ def watcher_status(store, *, generation=None, notices=None, handoff=False):
         result["state"] = "maintenance"
     if record.get("activeTurn"):
         result["activeTurn"] = True
-    elif record.get("queueOnlyReason"):
-        result["queueOnlyReason"] = record["queueOnlyReason"]
+        result["delivery"] = "active-and-idle"
+    elif mode == "codex":
+        result["queueOnlyReason"] = record.get("queueOnlyReason", "queue-only")
+        result["delivery"] = "idle-only"
     if record.get("supervised"):
         result["supervised"] = True
     if record.get("sessionGuard"):
@@ -618,6 +635,15 @@ def watcher_status(store, *, generation=None, notices=None, handoff=False):
         rows = history(store.directory, record["generation"])
         if rows:
             result["wakeEvidence"] = rows[0]
+            # A different minor can see different packages. Use the latest
+            # submission without starting an extra interpreter on every status.
+            if mode == "codex" and result.get("queueOnlyReason") != "queue-only":
+                if "queueOnlyReason" in rows[0]:
+                    result.pop("activeTurn", None)
+                    result.update(delivery="idle-only", queueOnlyReason=rows[0]["queueOnlyReason"])
+                elif rows[0]["route"] == "active" or rows[0].get("activeTurn"):
+                    result.pop("queueOnlyReason", None)
+                    result.update(delivery="active-and-idle", activeTurn=True)
         if notices:
             result["notices"] = rows
     return result
@@ -749,7 +775,7 @@ def main(argv=None, *, binding=None):
     parser.add_argument("--announce-start", action="store_true", help="Print the verified watcher status after the first scan")
     delivery = parser.add_mutually_exclusive_group()
     delivery.add_argument("--notify", type=Path, help="Executable receiving LOG BYTES or --streams INBOX COUNTS_JSON")
-    delivery.add_argument("--codex-auto", action="store_true", help="Prefer active delivery using the private SAMS Codex environment, otherwise queue")
+    delivery.add_argument("--codex-auto", action="store_true", help="Prefer active delivery when python3 can load the WebSocket client, otherwise queue")
     delivery.add_argument("--codex-active", action="store_true", help="Notify the current local Codex turn or use the idle queue")
     delivery.add_argument("--notice-json", action="store_true", help="Stream notices to a local runtime bridge over stdio")
     delivery.add_argument("--claude", action="store_true", help="Keep scanning from recorded intake across Claude task exits")
@@ -794,18 +820,16 @@ def main(argv=None, *, binding=None):
         parser.error("--interval must be finite and at least 30 seconds")
     if args.owner_pid <= 0:
         parser.error("--owner-pid must be positive")
-    python = sys.executable
+    builtin = Path(__file__).resolve().with_name("notify_codex.py")
     if args.codex_active or args.codex_auto:
         if args.until_notice or not args.after_state:
             parser.error("Codex delivery requires --after-state without --until-notice")
         try:
-            from notify_codex import QUEUE_ONLY_HINT, active_target, environment_issue, private_python
+            from notify_codex import QUEUE_ONLY_HINT, active_target, environment_issue
             active_target()
         except ValueError as error:
             parser.error(f"Cannot enable active Codex delivery: {error}")
-        if args.codex_auto:
-            python = private_python()
-        issue = environment_issue(python)
+        issue = environment_issue()
         if issue:
             if not args.codex_auto:
                 parser.error(f"Cannot enable active Codex delivery: {issue}. See docs/runtimes/CODEX.md#active-turns")
@@ -814,8 +838,11 @@ def main(argv=None, *, binding=None):
                   file=sys.stderr, flush=True)
         else:
             args.codex_active = True
-        args.notify = Path(__file__).resolve().with_name("notify_codex.py")
+        args.notify = builtin
     hook = str(args.notify.resolve()) if args.notify else None
+    args.codex_hook = hook == str(builtin)
+    if (args.codex_active or args.codex_auto) and not args.codex_hook:
+        parser.error("Expected the local Codex adapter")
     if hook and (not Path(hook).is_file() or not os.access(hook, os.X_OK)):
         parser.error("--notify must name an executable file")
     root = args.root.resolve()
@@ -828,8 +855,10 @@ def main(argv=None, *, binding=None):
                 print("SESSION_ENDED\tNo intake. Honor handoff.")
                 return 0
         with watcher_lock(root, args, binding):
-            if args.codex_active:
-                hook = [python, "-I", "-B", hook, "--active"]
+            if args.codex_hook:
+                hook = ["python3", "-ISB", hook]
+                if args.codex_active or args.codex_auto:
+                    hook.append("--active")
             if binding and hook:
                 hook = [hook] if isinstance(hook, str) else hook
                 hook.extend(["--context-check", binding.command("run", "check", "--describe", "--read")])
@@ -855,8 +884,7 @@ def watch(root, args, hook, binding=None):
             if store.cfg["storage"] in ("remote", "sync"):
                 from mailbox_entries import prepare_timestamp_parser
                 prepare_timestamp_parser()
-            if args.notify and args.notify.resolve() == Path(__file__).resolve().with_name("notify_codex.py"):
-                hook = [hook] if isinstance(hook, str) else hook
+            if args.codex_hook:
                 hook.extend(["--exchange-id", store.exchange_id])
                 if args.generation:
                     hook.extend(["--if-watcher", args.generation])
@@ -962,7 +990,7 @@ def watch(root, args, hook, binding=None):
                 if args.once or (args.until_notice and delivered is not None):
                     break
                 if announce_start:
-                    status = watcher_status(store)
+                    status = watcher_status(store, notices=False)
                     require(status["state"] == "running" and status["pid"] == os.getpid(),
                             "Could not verify watcher registration")
                     require(status["mode"] != "codex" or status["owner"] == "match",

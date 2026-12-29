@@ -13,6 +13,7 @@ from unittest.mock import patch
 import uuid
 
 from tests import SCRIPTS
+from tests.python_tools import NO_CLIENT, bare_path
 from tests.test_session_context import ContextFixture
 from tests.test_mailbox import contents
 
@@ -219,7 +220,7 @@ class ConversationTests(ContextFixture):
         for flag in ("--codex", "--codex-auto"):
             self.manage("watch", "codex", "--name", "alpha", flag, code=1)
         self.assertFalse(record.exists())
-        self.env.update(MAILBOX_CODEX_THREAD_ID=self.session, PATH=f"{self.home}:{Path(sys.executable).parent}:/usr/bin:/bin")
+        self.env.update(MAILBOX_CODEX_THREAD_ID=self.session, PATH=bare_path(self.home) + os.pathsep + os.defpath)
         command = [sys.executable, "-I", "-B", str(SCRIPTS / "sams_context.py"),
                    "watch", "--runtime", "codex", "--name", "alpha", "--codex-auto"]
         with subprocess.Popen(command, cwd=self.project, env=self.env, stdout=subprocess.PIPE,
@@ -241,7 +242,8 @@ class ConversationTests(ContextFixture):
                 self.assertNotIn("# ping", notice)
                 watcher = json.loads(self.manage("run", "codex", "--name", "alpha", "status", "--watcher")
                                      .splitlines()[-1])
-                self.assertEqual(watcher["queueOnlyReason"], "missing-python")
+                self.assertEqual(watcher["queueOnlyReason"], NO_CLIENT)
+                self.assertEqual(watcher["delivery"], "idle-only")
                 self.assertEqual(check[-5:-1], ["check", "--describe", "--read", "--if-watcher"])
                 result = subprocess.run(check, cwd=self.project, env=self.env, capture_output=True, timeout=5)
                 self.assertEqual(result.returncode, 0, result)

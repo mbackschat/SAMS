@@ -15,6 +15,7 @@ import unittest
 from unittest.mock import patch
 
 from tests import SCRIPTS
+from tests.python_tools import NO_CLIENT, bare_path, install_client
 import mailbox_cli
 from mailbox_remote import Offline, Transport
 from tests.test_mailbox import contents
@@ -295,10 +296,12 @@ class AccessTests(unittest.TestCase):
             self.assertIn("docs/runtimes/CODEX.md#active-turns", failure)
             self.assertNotIn("sensitive path", failure)
             run.assert_called_once()
-            self.assertEqual(run.call_args.args[0][:4], [str(self.base / ".local/share/sams/codex/bin/python"),
-                                                           "-I", "-B", "-c"])
+            self.assertEqual(run.call_args.args[0], ["python3", "-ISB", str(SCRIPTS / "notify_codex.py"), "--probe"])
             run.side_effect = None
             run.return_value.returncode = 0
+            run.return_value.stdout = b""
+            self.assertIn("python-failed", self.cli("doctor", "--self", "alice", "--codex", code=1))
+            run.return_value.stdout = b"CODEX_CLIENT_OK\n"
             self.assertIn("OK\tCODEX_ENV", self.cli("doctor", "--self", "alice", "--codex"))
         self.assertEqual(before, contents(self.base))
 
@@ -310,13 +313,29 @@ class AccessTests(unittest.TestCase):
                 result = self.cli("doctor", "--self", "alice", "--codex", code=1)
                 self.assertIn("FAIL\tCODEX_ENV\t" + reason, result)
 
-    def test_codex_probe_detects_an_empty_private_environment(self):
-        private = self.base / ".local/share/sams/codex"
-        subprocess.run([sys.executable, "-I", "-B", "-m", "venv", "--without-pip", str(private)],
-                       timeout=10, check=True)
-        with patch.dict(os.environ, HOME=str(self.base)):
-            self.assertIn("FAIL\tCODEX_ENV\twebsockets-import",
-                          self.cli("doctor", "--self", "alice", "--codex", code=1))
+    def test_codex_probe_ignores_project_and_legacy_packages_and_checks_the_profile(self):
+        old = self.base / ".local/share/sams/codex"
+        (old / "bin").mkdir(parents=True)
+        (old / "bin/python").symlink_to(self.base / "removed")
+        for parent in (self.base / "project", old / "lib/python3.12/site-packages"):
+            (parent / "websockets").mkdir(parents=True)
+            (parent / "websockets/__init__.py").write_text("raise SystemExit(99)\n")
+            (parent / "fractions.py").write_text("raise SystemExit(99)\n")
+            (parent / "unrelated.pth").write_text("import sys; sys.exit(99)\n")
+        env = dict(HOME=str(self.base), PATH=bare_path(self.base), PYTHONPATH=str(self.base / "project"))
+        probe = ("doctor", "--self", "alice", "--codex")
+        with patch.dict(os.environ, env, clear=True):
+            text = self.cli(*probe, code=1)
+            self.assertIn("FAIL\tCODEX_ENV\t" + NO_CLIENT, text)
+            self.assertIn("idle-only", text)
+            wheel = install_client(self.base / ".codex")
+            if sys.version_info >= (3, 11):
+                self.assertIn("OK\tCODEX_ENV", self.cli(*probe))
+            else:
+                self.assertIn("websockets-python", self.cli(*probe, code=1))
+            wheel.write_bytes(b"corrupt")
+            self.assertIn("websockets-integrity" if sys.version_info >= (3, 11) else "websockets-python",
+                          self.cli(*probe, code=1))
 
     def test_remote_probe_contacts_only_the_configured_remote_and_never_takes_or_pushes(self):
         url = str(self.base / "private.git")

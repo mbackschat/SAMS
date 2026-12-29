@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.python_tools import bare_path
 from tests.test_upgrade import UpgradeFolder, software
 from watch_inbox import live_record, locked_record
 
@@ -23,7 +24,7 @@ class MaintenanceTests(UpgradeFolder):
         codex.chmod(0o755)
         self.owners = {
             "a": dict(self.env, CLAUDE_CODE_SESSION_ID="author"),
-            "b": dict(self.env, PATH=str(self.base), CODEX_THREAD_ID="01234567-89ab-4cde-8012-3456789abcde"),
+            "b": dict(self.env, PATH=bare_path(self.base), CODEX_THREAD_ID="01234567-89ab-4cde-8012-3456789abcde"),
         }
 
     def status(self, who):

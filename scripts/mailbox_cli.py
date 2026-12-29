@@ -55,7 +55,7 @@ def arguments(argv):
     doctor.add_argument("--sync-folder", type=Path, help="check a fresh creator or joiner before synced setup")
     doctor.add_argument("--exchange", help="with --sync-folder, verify a join invitation without claiming the ID")
     doctor.add_argument("--test-dir", type=Path, help="also try a temporary write in a separate existing directory")
-    doctor.add_argument("--codex", action="store_true", help="also test the private Codex active-turn environment")
+    doctor.add_argument("--codex", action="store_true", help="also test the optional Codex WebSocket client with python3 on PATH")
     help_text = {"take": "record complete incoming entries", "status": "list outstanding work",
                  "close": "retire this SAMS folder after all local participants pause",
                  "reopen": "restore a closed SAMS folder without starting monitors",

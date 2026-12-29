@@ -20,18 +20,12 @@ import uuid
 QUEUE_ONLY_HINT = "Notices wait until idle. Active setup in docs/runtimes/CODEX.md#active-turns"
 
 
-def private_python():
-    return str(Path.home() / ".local/share/sams/codex/bin/python")
-
-
-def environment_issue(python):
-    """Test the hook's isolated interpreter even if the watcher runs with -S."""
-    import_error = 42
-    probe = ("try:\n    from websockets.sync.client import unix_connect\n"
-             f"except ImportError:\n    raise SystemExit({import_error})")
+def environment_issue(hook=None):
+    """Probe the exact PATH command used on delivery, including from isolated setup."""
+    from codex_client import CLIENT_ISSUES
     try:
-        result = subprocess.run([python, "-I", "-B", "-c", probe], timeout=5,
-                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        result = subprocess.run(["python3", "-ISB", str(hook or Path(__file__).resolve()), "--probe"], timeout=5,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except FileNotFoundError:
         return "missing-python"
     except PermissionError:
@@ -40,9 +34,9 @@ def environment_issue(python):
         return "timeout"
     except (OSError, subprocess.SubprocessError):
         return "python-failed"
-    if result.returncode == import_error:
-        return "websockets-import"
-    if result.returncode:
+    if 42 <= result.returncode < 42 + len(CLIENT_ISSUES):
+        return CLIENT_ISSUES[result.returncode - 42]
+    if result.returncode or result.stdout != b"CODEX_CLIENT_OK\n":
         return "python-failed"
     return None
 
@@ -71,13 +65,13 @@ def verified_socket(alias, directory):
 
 
 def connect_local():
-    from websockets.exceptions import InvalidMessage
-    from websockets.sync.client import unix_connect
+    from codex_client import websocket_api
+    unix_connect, InvalidMessage = websocket_api()
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     path = home / "app-server-control/app-server-control.sock"
     target = verified_socket(path, Path("/tmp").resolve() / f"codex-daemon-{os.geteuid()}")
     try:
-        return unix_connect(str(target), open_timeout=2, close_timeout=1, compression=None)
+        return unix_connect(str(target), open_timeout=2, close_timeout=1, compression=None, proxy=None, legacy=True)
     except InvalidMessage as error:
         raise ConnectionResetError("Daemon handshake interrupted") from error
 
@@ -134,6 +128,9 @@ def steer(thread, notice, connection=None, *, processed=None):
         # A dropped connection after send can mean the server accepted the notice.
         if submitted:
             raise RuntimeError("Codex steer outcome uncertain. Inspect the target session before retrying.") from error
+        from codex_client import ClientUnavailable
+        if isinstance(error, ClientUnavailable):
+            return str(error)
         print(f"CODEX_ACTIVE_UNAVAILABLE\t{type(error).__name__}\tusing idle queue", flush=True)
         return "preflight-" + type(error).__name__
 
@@ -264,9 +261,11 @@ def main(argv=None, *, connection=None, preview_bytes=None):
         if initialized and args.if_watcher:
             from mailbox_notices import remember
             remember(root / "state" / inbox.name, guard, route="active" if reason is None else "queue",
-                     resume_unconfirmed=unconfirmed)
+                     resume_unconfirmed=unconfirmed, reason=reason)
         stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
         detail = f"\treason={reason}" if reason else ""
+        if reason and reason.startswith("websockets-"):
+            detail += "\tdelivery=idle-only"
         print(f"{event}\t{stamp}\t{args.counts}{detail}\tintake unconfirmed", flush=True)
 
     try:
@@ -310,5 +309,13 @@ def main(argv=None, *, connection=None, preview_bytes=None):
 if __name__ == "__main__":
     sys.dont_write_bytecode = True
     if sys.flags.isolated:
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        sys.path.append(str(Path(__file__).resolve().parent))
+    if sys.argv[1:] == ["--probe"]:
+        from codex_client import CLIENT_ISSUES, ClientUnavailable, websocket_api
+        try:
+            websocket_api()
+        except ClientUnavailable as error:
+            sys.exit(42 + CLIENT_ISSUES.index(str(error)))
+        print("CODEX_CLIENT_OK")
+        sys.exit(0)
     sys.exit(main())

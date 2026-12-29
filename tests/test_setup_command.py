@@ -17,6 +17,8 @@ import uuid
 from unittest.mock import patch
 import zipfile
 
+from tests.python_tools import NO_CLIENT, bare_path, install_client
+
 SOURCE = Path(__file__).resolve().parents[1]
 SKILL = SOURCE / "plugins/sams/skills/sams-setup"
 
@@ -194,8 +196,16 @@ runpy.run_path(sys.argv[0], run_name="__main__")
     def test_saved_account_supports_the_same_supervised_codex_pair(self):
         self.codex_pair(saved=True, flag="--owncloud")
 
-    def codex_pair(self, *, saved, flag):
-        self.env.update(CODEX_THREAD_ID=str(uuid.uuid4()), PATH=str(self.home))
+    @unittest.skipIf(sys.version_info < (3, 11), "active-turn client requires Python 3.11+")
+    def test_two_monitored_folders_reuse_the_profile_client_offline(self):
+        wheel = install_client(self.home / ".codex")
+        self.codex_pair(saved=True, flag="--owncloud", active=True)
+        self.assertEqual(list(self.root.rglob("*.whl")), [wheel])
+        for participant in ("provider", "consumer"):
+            self.assertFalse(list((self.root / participant).rglob("pyvenv.cfg")))
+
+    def codex_pair(self, *, saved, flag, active=False):
+        self.env.update(CODEX_THREAD_ID=str(uuid.uuid4()), PATH=bare_path(self.home))
         fake = self.home / "codex"
         fake.write_text('#!/bin/sh\necho --resume\n')
         fake.chmod(0o755)
@@ -227,15 +237,21 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                         self.assertNotIn(str(provider), invite)
                         token = invite.split("Exchange ")[1].split()[0].rstrip(".")
                         invitation = ["--exchange", token, "--ref", invite.split("SAMS at ")[1].split()[0].rstrip(".")]
-                    hint = line()
-                    for detail in ("wait until idle", "Active setup", "docs/runtimes/CODEX.md#active-turns"):
-                        self.assertIn(detail, hint)
+                    hint = "" if active else line()
+                    if not active:
+                        for detail in ("wait until idle", "Active setup", "docs/runtimes/CODEX.md#active-turns"):
+                            self.assertIn(detail, hint)
                     announcement = line()
                     self.assertTrue(announcement.startswith("MONITORING\t"), announcement)
                     status = json.loads(announcement.split("\t")[1])
                     self.assertEqual((status["sessionGuard"], status["owner"], status["wake"]),
                                      (job.pid, "match", "configured"))
-                    self.assertEqual(status["queueOnlyReason"], "missing-python")
+                    if active:
+                        self.assertTrue(status["activeTurn"])
+                        self.assertEqual(status["delivery"], "active-and-idle")
+                    else:
+                        self.assertEqual(status["queueOnlyReason"], NO_CLIENT)
+                        self.assertEqual(status["delivery"], "idle-only")
                     output = "\n".join(filter(None, (result, invite, hint, announcement))) + "\n"
                     self.assertLessEqual(len(output.encode()), 1024)
                     self.assertIsNone(job.poll())

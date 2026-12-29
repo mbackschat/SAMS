@@ -60,13 +60,20 @@ def _read(path, generation):
             require(row.get("route") in ROUTES, "Invalid notice route")
             if "resume" in row:
                 require(row["resume"] == "unconfirmed" and row["route"] == "queue", "Invalid resume result")
+            if "queueOnlyReason" in row:
+                from codex_client import CLIENT_ISSUES
+                require(row["queueOnlyReason"] in (*CLIENT_ISSUES, "daemon-unavailable", "steer-rejected")
+                        and row["route"] == "queue", "Invalid client result")
+            if "activeTurn" in row:
+                require(row["activeTurn"] is True and "queueOnlyReason" not in row
+                        and row["route"] == "queue", "Invalid turn lookup")
         else:
             require(all(type(n) is int and n >= 0 for n in (row["new"], row.get("blocked", 0))),
                     "Invalid notice result")
     return rows
 
 
-def remember(directory, guard, *, route=None, arrivals=None, blocked=0, resume_unconfirmed=False):
+def remember(directory, guard, *, route=None, arrivals=None, blocked=0, resume_unconfirmed=False, reason=None):
     """Keep independent single-writer lists because intake may beat adapter acceptance."""
     try:
         generation, token = split_guard(guard)
@@ -81,6 +88,15 @@ def remember(directory, guard, *, route=None, arrivals=None, blocked=0, resume_u
         event = dict(route=route) if route else dict(new=arrivals, blocked=blocked)
         if resume_unconfirmed:
             event["resume"] = "unconfirmed"
+        if route == "queue" and reason:
+            if reason.startswith("websockets-"):
+                event["queueOnlyReason"] = reason
+            elif reason.startswith("preflight-"):
+                event["queueOnlyReason"] = "daemon-unavailable"
+            elif reason.startswith("steer-rejected:"):
+                event["queueOnlyReason"] = "steer-rejected"
+            elif reason == "no-turn" or reason.startswith("turn-"):
+                event["activeTurn"] = True
         number = int(token[:8], 16)
         rows.insert(0, dict(id=key, number=number, at=now, **event))
         if not route:
@@ -110,6 +126,10 @@ def history(directory, generation):
         event = dict(id=row["id"], route=row["route"], submittedAt=row["at"], stage="submitted")
         if "resume" in row:
             event["resume"] = row["resume"]
+        if "queueOnlyReason" in row:
+            event["queueOnlyReason"] = row["queueOnlyReason"]
+        if row.get("activeTurn"):
+            event["activeTurn"] = True
         match = returned.get(row["id"])
         if match:
             event.update(checkedAt=match["at"], new=match["new"], stage="verified" if match["new"] else "empty")

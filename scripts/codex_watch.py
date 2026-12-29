@@ -18,10 +18,11 @@ import uuid
 if __name__ == "__main__" and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from codex_client import websocket_api
 from mailbox_entries import PREVIEW_SIZES
 from mailbox_store import Store, configuration, covered, require, safe
-from notify_codex import QUEUE_ONLY_HINT, active_target, connect_local, environment_issue, main as notify, private_python
-from watch_inbox import participant_id, watcher_status
+from notify_codex import QUEUE_ONLY_HINT, active_target, connect_local, environment_issue, main as notify
+from watch_inbox import launch_process, participant_id, watcher_status
 
 
 def local_store(root, who):
@@ -91,7 +92,7 @@ def events(pipe, timeout):
 
 def submit(command, timeout=50):
     """Keep the adapter and its queue subprocess inside one cancellable job."""
-    with subprocess.Popen(command, start_new_session=True, stdout=subprocess.PIPE, text=True) as adapter:
+    with launch_process(subprocess.Popen, command, start_new_session=True, stdout=subprocess.PIPE, text=True) as adapter:
         try:
             report, _ = adapter.communicate(timeout=timeout)
         except (KeyboardInterrupt, subprocess.TimeoutExpired) as error:
@@ -119,7 +120,7 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
         retired = False
         store.refresh()
         launch = command if handoff is None else [*command, "--handoff", handoff]
-        with subprocess.Popen(launch, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as job:
+        with launch_process(subprocess.Popen, launch, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as job:
             try:
                 for event in events(job.stdout, timeout):
                     if session_hook and os.getppid() != launcher:
@@ -146,7 +147,7 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
                     else:
                         require(event["event"] == "heartbeat", "Unexpected watcher output")
                         if session_hook and not announced:
-                            status = watcher_status(store, generation=generation)
+                            status = watcher_status(store, generation=generation, notices=False)
                             require(status.get("sessionGuard") == os.getpid() and status["pid"] == job.pid
                                     and status["owner"] == "match" and status["mode"] == "codex",
                                     "Unverified session watcher")
@@ -203,14 +204,17 @@ def session(root, who, scripts, queue_only=False, *, handoff=None):
         prior = watcher_status(store, handoff=True)
         require(prior.get("handoff") == handoff, "Stale or unsupported handoff. Check ownership and pauses.")
         queue_only = queue_only or prior.get("queueOnlyReason") == "queue-only"
-    wake = "queue-only" if queue_only else environment_issue(private_python()) or "active"
+    # Setup imports this module before it moves the staged scripts into place.
+    adapter = str(scripts / "notify_codex.py")
+    wake = "queue-only" if queue_only else environment_issue(adapter) or "active"
     if wake not in ("queue-only", "active"):
         print(QUEUE_ONLY_HINT, file=sys.stderr, flush=True)
-    command = [sys.executable, "-IB", str(scripts / "watch_inbox.py"), "--root", str(root),
+    command = ["python3", "-IB", str(scripts / "watch_inbox.py"), "--root", str(root),
                "--recipient", who, "--after-state", "--notice-json", "--runtime", "codex",
                "--owner-pid", str(os.getpid()), "--session-control", "--session-wake", wake]
-    hook = [private_python() if wake == "active" else sys.executable, "-IB", str(scripts / "notify_codex.py")]
-    if wake == "active":
+    hook = ["python3", "-ISB", adapter]
+    # M27: a repaired plugin can become available on the next arrival.
+    if not queue_only:
         hook.append("--active")
     # A replica scan may wait for synchronization and a remote's idle interval.
     timeout = 120 if store.cfg["storage"] in ("remote", "sync") else 10
@@ -246,7 +250,7 @@ def confirm(store, name, ready, timeout=15):
         while monotonic() < deadline:
             generation = ready.read_text()
             if generation:
-                info = watcher_status(store, generation=generation)
+                info = watcher_status(store, generation=generation, notices=False)
                 require(info.get("supervised") and info.get("owner") == "match", "Unexpected watcher")
                 return info
             sleep(0.1)
@@ -257,10 +261,12 @@ def confirm(store, name, ready, timeout=15):
 
 
 def launch(store, name, *, preview_bytes=None):
-    from websockets.sync.client import unix_connect
+    websocket_api()
     require(watcher_status(store)["state"] == "stopped", "Resolve the current watcher before starting")
-    codex = shutil.which("codex")
-    require(codex and os.path.isabs(codex), "Missing Codex CLI")
+    for tool in ("codex", "python3"):
+        require(os.path.isabs(shutil.which(tool) or ""), f"Check {tool} on PATH")
+    # A login job starts in a different directory. Ignore relative search entries.
+    path = os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
     home = Path.home()
     folder = home / ".local/state/sams"
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -269,9 +275,9 @@ def launch(store, name, *, preview_bytes=None):
     log = folder / (name + ".log")
     require(not log.is_symlink(), "Unexpected log link")
     thread = active_target()
-    command = ["/usr/bin/env", "-i", f"HOME={home}", f"PATH={Path(codex).parent}:/usr/bin:/bin",
+    command = ["/usr/bin/env", "-i", f"HOME={home}", f"PATH={path}",
                f"CODEX_HOME={os.environ.get('CODEX_HOME') or home / '.codex'}", f"CODEX_THREAD_ID={thread}",
-               f"MAILBOX_CODEX_THREAD_ID={thread}", sys.executable, "-I", "-B", str(Path(__file__).resolve()),
+               f"MAILBOX_CODEX_THREAD_ID={thread}", "python3", "-ISB", str(Path(__file__).resolve()),
                "run", "--root", str(store.root), "--self", store.who, "--job", name]
     if preview_bytes is not None:
         command.extend(["--preview-bytes", str(preview_bytes)])
@@ -319,7 +325,8 @@ def main():
         require(args.job == name and args.ready and args.ready.parent == Path.home() / ".local/state/sams"
                 and safe(args.ready).is_file(), "Changed exchange, thread or startup path")
         active_target()
-        return supervise(store, [sys.executable, "-I", "-B", str(Path(__file__).with_name("watch_inbox.py")),
+        websocket_api()
+        return supervise(store, ["python3", "-I", "-B", str(Path(__file__).with_name("watch_inbox.py")),
                                  "--root", str(store.root), "--recipient", store.who, "--after-state",
                                  "--notice-json", "--runtime", "codex", "--owner-pid", str(os.getpid())],
                          ready=args.ready, preview_bytes=args.preview_bytes)
@@ -335,5 +342,5 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, RuntimeError, ValueError, ImportError, subprocess.SubprocessError) as error:
+    except (OSError, RuntimeError, ValueError, ImportError, TypeError, SyntaxError, subprocess.SubprocessError) as error:
         sys.exit(f"SAMS supervision failed: {error}")

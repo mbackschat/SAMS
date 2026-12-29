@@ -17,6 +17,7 @@ import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import patch
 
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -79,15 +80,39 @@ class Model(BaseHTTPRequestHandler):
         event("response.completed", response=dict(id="resp1", usage=dict(input_tokens=2, output_tokens=1, total_tokens=3)))
 
 
-@unittest.skipUnless(os.environ.get("SAMS_TEST_CODEX") == "1", "requires local Codex and websockets")
+@unittest.skipUnless(os.environ.get("SAMS_TEST_CODEX") == "1", "requires local Codex opt-in")
 class BusyTurn(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Exercise a real offline plugin installation. Do not rely on the developer's
+        # Python packages or read any CLI settings from the developer's profile.
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        root = Path(tmp.name).resolve()
+        profile = root / ".codex"
+        profile.mkdir()
+        market = root / "sams"
+        for folder in (".agents/plugins", "plugins/sams"):
+            shutil.copytree(SCRIPTS.parent / folder, market / folder, ignore=shutil.ignore_patterns("__pycache__"))
+        env = dict(PATH=os.environ["PATH"], HOME=str(root), CODEX_HOME=str(profile),
+                   GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="file", GIT_TERMINAL_PROMPT="0",
+                   HTTPS_PROXY="http://127.0.0.1:1", HTTP_PROXY="http://127.0.0.1:1")
+        for step in (["marketplace", "add", str(market)], ["add", "sams@sams"]):
+            subprocess.run(["codex", "plugin", *step], cwd=root, env=env, stdout=subprocess.DEVNULL,
+                           check=True, timeout=30)
+        cls.plugin, = (profile / "plugins/cache/sams/sams").iterdir()
+        with patch.dict(os.environ, env, clear=True):
+            api = runpy.run_path(str(SCRIPTS / "codex_client.py"))["websocket_api"]()
+        cls.unix_connect = staticmethod(api[0])
+
     def setUp(self):
-        from websockets.sync.client import unix_connect
         tmp = tempfile.TemporaryDirectory(dir="/private/tmp" if sys.platform == "darwin" else None)
         self.addCleanup(tmp.cleanup)
         self.root = root = Path(tmp.name).resolve()
         home = root / ".codex"
         home.mkdir()
+        self.installed = home / "plugins/cache/sams/sams" / self.plugin.name
+        shutil.copytree(self.plugin, self.installed)
         (root / "docs").mkdir()
         (root / "docs/COMMUNICATION.md").touch()
         self.env = dict(PATH=os.environ["PATH"], HOME=str(root), CODEX_HOME=str(home), GIT_ALLOW_PROTOCOL="file",
@@ -125,7 +150,7 @@ wire_api = "responses"
         deadline = time.monotonic() + 8
         while not alias.is_socket() and time.monotonic() < deadline:
             time.sleep(0.1)
-        self.client = unix_connect(str(alias.resolve(strict=True)), open_timeout=3, close_timeout=1)
+        self.client = self.unix_connect(str(alias.resolve(strict=True)), open_timeout=3, close_timeout=1, legacy=True)
         self.addCleanup(self.client.close)
         self.pending = []
         self.rpc(1, "initialize", clientInfo=dict(name="sams-test", version="1"), capabilities=dict(experimentalApi=True))
@@ -303,12 +328,12 @@ wire_api = "responses"
             self.server.requests.get(timeout=2.5)
 
     def watch(self, *delivery):
-        return subprocess.check_output([sys.executable, "-I", "-B", str(SCRIPTS / "watch_inbox.py"),
+        return subprocess.check_output(["python3", "-I", "-B", str(SCRIPTS / "watch_inbox.py"),
                                         "--root", str(self.root), "--recipient", "green", "--after-state", "--once", *delivery],
                                        cwd=self.root, env=self.env, text=True, timeout=12)
 
     def mailbox(self, *args, body="PRIVATE_PAYLOAD"):
-        return subprocess.check_output([sys.executable, "-B", str(SCRIPTS / "mailbox.py"), "--root", str(self.root), *args],
+        return subprocess.check_output(["python3", "-B", str(SCRIPTS / "mailbox.py"), "--root", str(self.root), *args],
                                        cwd=self.root, env=self.env, input=body, text=True, timeout=10)
 
     def start_build(self):
@@ -441,9 +466,7 @@ wire_api = "responses"
         new_directory = tempfile.TemporaryDirectory(dir=self.root.parent)
         self.addCleanup(new_directory.cleanup)
         folder = Path(new_directory.name) / "review team"
-        skill = SCRIPTS.parent / "plugins/sams/skills/sams-setup"
-        helper = self.root / "candidate-skill/scripts/setup.py"
-        shutil.copytree(skill, helper.parents[1], ignore=shutil.ignore_patterns("__pycache__"))
+        helper = self.installed / "skills/sams-setup/scripts/setup.py"
         software = runpy.run_path(str(helper.with_name("software.py")))
         files = software["checkout"](SCRIPTS.parent)
         market = Path(self.env["CODEX_HOME"]) / ".tmp/marketplaces/sams"
@@ -456,9 +479,6 @@ wire_api = "responses"
         pins[0]["sha256"] = software["digest"](files)
         pins_file.write_text(json.dumps(pins))
 
-        private = self.root / ".local/share/sams/codex"
-        private.parent.mkdir(parents=True)
-        private.symlink_to(sys.prefix, target_is_directory=True)
         environment = dict(self.env)
         environment.pop("MAILBOX_CODEX_THREAD_ID")
 
@@ -499,6 +519,8 @@ wire_api = "responses"
                                  ("running", watcher.pid, "match", "codex"))
                 self.assertGreater(status["pid"], 0)
                 self.assertNotEqual(status["pid"], watcher.pid)
+                self.assertEqual(status["delivery"], "active-and-idle")
+                self.assertFalse(list(folder.rglob("*.whl")))
 
                 sent = mailbox("send", "--self", "author", "--to", "reviewer", "--subject", "after creator startup")
                 mid = sent.split("\t")[1].strip()
@@ -531,7 +553,7 @@ wire_api = "responses"
         self.assertEqual(json.loads(mailbox("status", "--self", "reviewer", "--watcher")), {"state": "stopped"})
 
     def test_claude_upgrades_while_supervised_codex_is_idle_then_both_receive_once(self):
-        from tests import adapter_upgrade
+        install = runpy.run_path(str(Path(__file__).with_name("adapter_upgrade.py")))["install"]
 
         self.server.build_seconds = 0
         self.server.ready.set()
@@ -539,11 +561,8 @@ wire_api = "responses"
         work = tempfile.TemporaryDirectory(dir=self.root.parent)
         self.addCleanup(work.cleanup)
         folder = Path(work.name).resolve() / "shared folder"
-        helper = adapter_upgrade.install(folder).parent / "plugins/sams/skills/sams-setup/scripts/setup.py"
+        helper = install(folder).parent / "plugins/sams/skills/sams-setup/scripts/setup.py"
         scripts = folder / "scripts"
-        private = self.root / ".local/share/sams/codex"
-        private.parent.mkdir(parents=True)
-        private.symlink_to(sys.prefix, target_is_directory=True)
         claude = dict(HOME=str(self.root), PATH=os.defpath, CLAUDE_CODE_SESSION_ID="owner")
 
         def mailbox(*args):
@@ -597,9 +616,11 @@ wire_api = "responses"
         guide = (SCRIPTS.parent / "docs/runtimes/QUICKSTART.md").read_text()
         command, = re.findall(r"```sh\n(.*?)\n```", guide.split("### Codex\n")[1], re.S)
         shutil.copytree(SCRIPTS, self.root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
-        private = self.root / ".local/share/sams/codex"
-        private.parent.mkdir(parents=True)
-        private.symlink_to(sys.prefix, target_is_directory=True)
+        tools = self.root / "tools"
+        tools.mkdir()
+        entry = tools / "python3"
+        entry.symlink_to(shutil.which("python3"))
+        self.env["PATH"] = str(tools) + os.pathsep + self.env["PATH"]
         self.assertIn("OK\tCODEX_ENV", self.mailbox("doctor", "--self", "green", "--codex"))
         self.server.build_seconds = 0
         self.env.update(SELF_ID="green")
@@ -608,33 +629,72 @@ wire_api = "responses"
                               text=True, stdout=subprocess.PIPE) as watcher:
             def read_notices():
                 for line in watcher.stdout:
-                    if line.startswith(("CODEX_STEER_ACCEPTED", "CODEX_QUEUE_RETURNED_OK")):
+                    if line.startswith(("MONITORING", "CODEX_STEER_ACCEPTED", "CODEX_QUEUE_RETURNED_OK")):
                         notices.put(line)
             reader = threading.Thread(target=read_notices, daemon=True)
             reader.start()
             try:
+                initial = json.loads(notices.get(timeout=8).split("\t")[1])
+                self.assertEqual(initial["delivery"], "active-and-idle")
                 for i in range(5):
+                    if i == 2 and "SAMS_TEST_ALT_PATH" in os.environ:
+                        target = shutil.which("python3", path=os.environ["SAMS_TEST_ALT_PATH"])
+                        replacement = tools / "replacement"
+                        replacement.symlink_to(target)
+                        replacement.replace(entry)
+                        changed = subprocess.check_output(["python3", "-IB", "-c",
+                            "import sys; print(sys.version_info[:2])"], env=self.env, text=True).strip()
+                        self.assertNotEqual(changed, str(sys.version_info[:2]))
+                        print(f"Changed python3 from {sys.version_info[:2]} to {changed} in the same turn", flush=True)
                     self.mailbox("send", "--self", "blue", "--to", "green", "--subject", f"report {i}")
                     result = notices.get(timeout=8)
+                    self.assertIn("CODEX_STEER_ACCEPTED", result)
                     self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
+                self.assertEqual(self.rpc(4, "thread/queue/list", threadId=self.thread)["data"], [])
+                self.server.ready.set()
+                self.assertEqual(self.completed_turn(), self.turn)
+                self.assertIn("NEW\t0", self.mailbox("check", "--self", "green"))
+                turns = self.rpc(5, "thread/turns/list", threadId=self.thread, itemsView="notLoaded")["data"]
+                self.assertEqual([turn["id"] for turn in turns], [self.turn])
+                self.mailbox("send", "--self", "third", "--to", "green", "--subject", "after idle")
+                self.assertIn("reason=turn-completed", notices.get(timeout=10))
+                self.assertNotEqual(self.completed_turn(), self.turn)
+                self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
+                self.assertEqual(self.rpc(6, "thread/queue/list", threadId=self.thread)["data"], [])
+                final = json.loads(self.mailbox("status", "--self", "green", "--watcher"))
+                self.assertEqual((final["sessionGuard"], final["pid"]), (watcher.pid, initial["pid"]))
             finally:
                 watcher.terminate()
                 watcher.wait(timeout=5)
                 reader.join(timeout=3)
-        queued = self.rpc(4, "thread/queue/list", threadId=self.thread)["data"]
-        self.assertEqual(len(queued), 0, result)
-        self.assertIn("CODEX_STEER_ACCEPTED", result)
-        self.server.ready.set()
-        self.assertEqual(self.completed_turn(), self.turn)
-        self.assertIn("NEW\t0", self.mailbox("check", "--self", "green"))
-        turns = self.rpc(5, "thread/turns/list", threadId=self.thread, itemsView="notLoaded")["data"]
-        self.assertEqual([turn["id"] for turn in turns], [self.turn])
-        self.mailbox("send", "--self", "third", "--to", "green", "--subject", "after idle")
-        idle = self.watch("--codex-auto")
-        self.assertIn("reason=turn-completed", idle)
-        self.assertNotEqual(self.completed_turn(), self.turn)
-        self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
-        self.assertEqual(self.rpc(6, "thread/queue/list", threadId=self.thread)["data"], [])
+
+    def test_plugin_repair_after_start_reaches_the_same_busy_turn(self):
+        vendor = self.installed / "vendor"
+        missing = vendor.rename(self.root / "removed")
+        command = ["python3", "-IB", str(SCRIPTS / "codex_watch.py"), "session",
+                   "--root", self.root, "--self", "green"]
+        with subprocess.Popen(command, cwd=self.root, env=self.env, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, bufsize=0) as watcher:
+            try:
+                self.assertTrue(select.select([watcher.stdout], [], [], 10)[0])
+                startup = json.loads(watcher.stdout.readline().split(b"\t")[1])
+                self.assertEqual(startup["delivery"], "idle-only")
+                missing.rename(vendor)
+                self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "after repair")
+                self.assertTrue(select.select([watcher.stdout], [], [], 10)[0])
+                self.assertIn(b"CODEX_STEER_ACCEPTED", watcher.stdout.readline())
+                status = json.loads(self.mailbox("status", "--self", "green", "--watcher"))
+                self.assertEqual((status["pid"], status["sessionGuard"]), (startup["pid"], watcher.pid))
+                self.assertEqual(status["delivery"], "active-and-idle")
+                self.assertNotIn("queueOnlyReason", status)
+                self.assertEqual(self.rpc(4, "thread/queue/list", threadId=self.thread)["data"], [])
+                self.assertIn("NEW\t1", self.mailbox("check", "--self", "green"))
+                self.server.build_seconds = 0
+                self.server.ready.set()
+                self.assertEqual(self.completed_turn(), self.turn)
+            finally:
+                watcher.terminate()
+                watcher.wait(timeout=5)
 
     def test_delivery_before_and_during_a_command(self):
         def publish(sender):

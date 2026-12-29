@@ -13,6 +13,7 @@ import unittest
 import uuid
 
 from tests import SCRIPTS
+from tests.python_tools import bare_path, install_client
 import codex_handoff
 from tests.test_mailbox import Exchange
 
@@ -26,7 +27,7 @@ class UnattendedTests(Exchange):
         queue.write_text('#!/bin/sh\nif [ "$2" = "--help" ]; then echo --resume; '
                          'else printf "%s\\n" "$@" >> "$HOME/queued"; fi\n')
         queue.chmod(0o700)
-        self.env = dict(PATH=str(home), HOME=str(home), CODEX_THREAD_ID=str(uuid.uuid4()))
+        self.env = dict(PATH=bare_path(home), HOME=str(home), CODEX_THREAD_ID=str(uuid.uuid4()))
         self.startup = ("status", "--self", "b", "--watcher", "--check-access")
 
     def run_cli(self, *args, env=None, code=0, body=""):
@@ -42,6 +43,15 @@ class UnattendedTests(Exchange):
             command.append("--queue-only")
         job = subprocess.Popen(command, env=env or self.env, stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, bufsize=0)
+        self.addCleanup(self.stop, job)
+        return job
+
+    def standalone(self, *args):
+        job = subprocess.Popen(
+            [sys.executable, "-IB", SCRIPTS / "watch_inbox.py", "--root", self.root,
+             "--recipient", "b", "--after-state", "--announce-start", *args],
+            env=dict(self.env, MAILBOX_CODEX_THREAD_ID=self.env["CODEX_THREAD_ID"]),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         self.addCleanup(self.stop, job)
         return job
 
@@ -154,6 +164,152 @@ class UnattendedTests(Exchange):
         self.assertNotEqual(status["pid"], restarted["pid"])
         self.assertEqual(restarted["sessionGuard"], new.pid)
         self.assertEqual(restarted["owner"], "match")
+
+    def test_startup_with_unread_work_reports_actual_delivery_for_both_watchers(self):
+        install_client(self.root.parent / ".codex")
+        for standalone in (False, True):
+            with self.subTest(standalone=standalone):
+                mid = self.send()
+                job = self.standalone("--codex-auto") if standalone else self.start(queue=False)
+                if sys.version_info >= (3, 11):
+                    self.expect(job, "CODEX_ACTIVE_UNAVAILABLE")
+                self.expect(job, "CODEX_QUEUE_RETURNED_OK")
+                if standalone:
+                    self.expect(job, "INBOX_CHANGED")
+                first = json.loads(self.expect(job, "MONITORING").split("\t")[1])
+                status = json.loads(self.run_cli(*self.startup))
+                self.assertIn(mid, self.run_cli("check", "--self", "b", "--if-watcher", self.guard()))
+                self.stop(job)
+                self.assertEqual(first["delivery"], "idle-only")
+                self.assertEqual(first["queueOnlyReason"],
+                                 "daemon-unavailable" if sys.version_info >= (3, 11) else "websockets-python")
+                for key in ("pid", "delivery", "queueOnlyReason"):
+                    self.assertEqual(first[key], status[key])
+                self.assertIn("NEW\t0", self.run_cli("check", "--self", "b"))
+        self.assertEqual(self.queued.read_text().count("--message"), 2)
+
+    @unittest.skipIf(sys.version_info < (3, 11), "active-turn client requires Python 3.11+")
+    def test_running_guard_follows_python3_replacement_once_without_restarting(self):
+        home = self.root.parent
+        old = home / ".local/share/sams/codex"
+        install_client(home / ".codex")
+        (old / "bin").mkdir(parents=True)
+        previous = old / "bin/python"
+        previous.symlink_to(home / "bare tools/bin/python3")
+        tools = home / "upgrade"
+        tools.mkdir()
+        entry = tools / "python3"
+        version = home / "launched"
+        env = dict(self.env, PATH=str(tools) + os.pathsep + self.env["PATH"],
+                   NEXT_PATH=os.environ.get("SAMS_TEST_ALT_PATH", os.environ["PATH"]))
+        job = self.start(queue=False, env=env)
+        first = json.loads(self.expect(job, "MONITORING").split("\t")[1])
+        self.assertTrue(first["activeTurn"])
+        self.assertEqual(first["delivery"], "active-and-idle")
+        # A package manager moves the unversioned command to a new interpreter.
+        previous.unlink()
+        entry.write_text('#!/bin/sh\nexport PATH="$HOME:$NEXT_PATH"\npython3 --version >> "$HOME/launched"\nexec python3 "$@"\n')
+        entry.chmod(0o700)
+        expected = subprocess.check_output(["python3", "--version"], env=dict(env, PATH=env["NEXT_PATH"]), text=True)
+        mid = self.send()
+        # This fixture has no daemon. Only the CLI stand-in may accept a notice.
+        self.expect(job, "CODEX_ACTIVE_UNAVAILABLE")
+        self.expect(job, "CODEX_QUEUE_RETURNED_OK")
+        self.assertEqual(version.read_text(), expected)
+        self.assertEqual(self.queued.read_text().count("--message"), 1)
+        self.assertIn(mid, self.run_cli("check", "--self", "b", "--if-watcher", self.guard()))
+        self.assertIn("NEW\t0", self.run_cli("check", "--self", "b"))
+        status = json.loads(self.run_cli(*self.startup))
+        self.assertEqual((status["pid"], status["sessionGuard"]), (first["pid"], job.pid))
+
+    @unittest.skipIf(sys.version_info < (3, 11), "active-turn client requires Python 3.11+")
+    def test_live_client_failure_reports_idle_only_and_recovers_on_the_next_arrival(self):
+        client = install_client(self.root.parent / ".codex")
+        original = client.read_bytes()
+        job = self.start(queue=False)
+        first = json.loads(self.expect(job, "MONITORING").split("\t")[1])
+        self.assertTrue(first["activeTurn"])
+        for count, (source, reason) in enumerate((
+                (None, "websockets-import"), (b"damaged", "websockets-integrity"),
+                (original, "daemon-unavailable")), 1):
+            with self.subTest(reason=reason):
+                if source is None:
+                    client.unlink()
+                else:
+                    client.write_bytes(source)
+                mid = self.send()
+                if reason == "daemon-unavailable":
+                    self.expect(job, "CODEX_ACTIVE_UNAVAILABLE")
+                self.expect(job, "CODEX_QUEUE_RETURNED_OK")
+                self.assertEqual(self.queued.read_text().count("--message"), count)
+                status = json.loads(self.run_cli(*self.startup))
+                self.assertIn(mid, self.run_cli("check", "--self", "b", "--if-watcher", self.guard()))
+                self.assertEqual(status["pid"], first["pid"])
+                self.assertEqual(status["delivery"], "idle-only")
+                self.assertEqual(status.get("queueOnlyReason"), reason)
+                self.assertEqual(status["wakeEvidence"].get("queueOnlyReason"), reason)
+                self.assertEqual(status["wakeEvidence"]["route"], "queue")
+        self.assertIn("NEW\t0", self.run_cli("check", "--self", "b"))
+
+    @unittest.skipIf(sys.version_info < (3, 11), "active-turn client requires Python 3.11+")
+    def test_client_installed_after_start_is_used_unless_owner_opted_out(self):
+        for opted_out in (False, True):
+            with self.subTest(opted_out=opted_out):
+                job = self.start(queue=opted_out)
+                first = json.loads(self.expect(job, "MONITORING").split("\t")[1])
+                self.assertEqual(first["delivery"], "idle-only")
+                wheel = install_client(self.root.parent / ".codex")
+                mid = self.send()
+                if not opted_out:
+                    self.expect(job, "CODEX_ACTIVE_UNAVAILABLE")
+                self.expect(job, "CODEX_QUEUE_RETURNED_OK")
+                status = json.loads(self.run_cli(*self.startup))
+                self.assertEqual(status["queueOnlyReason"], "queue-only" if opted_out else "daemon-unavailable")
+                self.assertEqual(status["pid"], first["pid"])
+                self.assertIn(mid, self.run_cli("check", "--self", "b", "--if-watcher", self.guard()))
+                self.stop(job)
+                wheel.unlink()
+        self.assertEqual(self.queued.read_text().count("--message"), 2)
+
+    def test_explicit_idle_only_standalone_waits_for_python_before_submitting_once(self):
+        job = self.standalone("--notify", str(SCRIPTS / "notify_codex.py"))
+        first = json.loads(self.expect(job, "MONITORING").split("\t")[1])
+        self.assertEqual(first["queueOnlyReason"], "queue-only")
+        entry = self.root.parent / "bare tools/bin/python3"
+        entry.unlink()
+        mid = self.send()
+        self.assertTrue(select.select([job.stderr], [], [], 10)[0])
+        self.assertIn(b"PYTHON_WAIT", job.stderr.readline())
+        self.assertFalse(self.queued.exists())
+        entry.symlink_to(sys.executable)
+        self.expect(job, "CODEX_QUEUE_RETURNED_OK")
+        self.assertEqual(self.queued.read_text().count("--message"), 1)
+        self.assertIn(mid, self.run_cli("check", "--self", "b", "--if-watcher", self.guard()))
+
+    def test_temporary_python_gap_and_permanent_loss_before_submission(self):
+        job = self.start()
+        first = json.loads(self.expect(job, "MONITORING").split("\t")[1])
+        entry = self.root.parent / "bare tools/bin/python3"
+        entry.unlink()
+        mid = self.send()
+        self.assertTrue(select.select([job.stderr], [], [], 10)[0])
+        self.assertIn(b"PYTHON_WAIT", job.stderr.readline())
+        self.assertFalse(self.queued.exists())
+        entry.symlink_to(sys.executable)
+        self.expect(job, "CODEX_QUEUE_RETURNED_OK")
+        status = json.loads(self.run_cli(*self.startup))
+        self.assertEqual((status["pid"], status["sessionGuard"]), (first["pid"], job.pid))
+        self.assertIn(mid, self.run_cli("check", "--self", "b", "--if-watcher", self.guard()))
+        entry.unlink()
+        pending = self.send()
+        output, error = job.communicate(timeout=10)
+        self.assertNotEqual(job.returncode, 0)
+        self.assertIn(b"python3 on PATH", error)
+        self.assertNotIn(b"RETURNED_OK", output)
+        self.assertEqual(self.queued.read_text().count("--message"), 1)
+        entry.symlink_to(sys.executable)
+        self.assertIn(pending, self.run_cli("check", "--self", "b"))
+        self.assertIn("NEW\t0", self.run_cli("check", "--self", "b"))
 
     def test_handoffs_stay_local_to_the_selected_replica(self):
         first = self.start()

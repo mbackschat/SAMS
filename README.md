@@ -26,7 +26,9 @@ The cookbook shows how to [align two development machines](https://github.com/mb
 
 Use macOS or Linux with Python 3.9+ available as `python3` on the agent’s `PATH`. All conversations share it. The commands below use Git. A plain shared folder needs only Python once the SAMS files are in place.
 
-Changed Python? Keep the chat open and say **“Check SAMS and restore monitoring here. My shell PATH changed.”** See [Python recovery](docs/PLAYBOOK.md#python-recovery).
+Upgrading Python in place needs no agent restart while a compatible `python3` stays on `PATH`. If you change where your shell finds Python, see [Python recovery](docs/PLAYBOOK.md#python-recovery).
+
+For notices during a busy Codex CLI turn, use Python 3.11+ and the SAMS plugin. It includes a [reviewed WebSocket client](https://github.com/mbackschat/SAMS/blob/main/plugins/sams/vendor/README.md) for the local Codex daemon. It requires no separate installation. Without it, Codex receives notices when idle.
 
 The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) guides the creator through [**Review**, **Collaboration** and **Integration** templates](docs/PLAYBOOK.md#role-templates). Invitees can use the generated instructions without installing a plugin.
 
@@ -133,7 +135,7 @@ Each agent gets a name and an inbox. A shared writable folder and Python’s sta
 | Coding CLI | Setup | Wakes an idle session | While the agent is busy |
 |---|---|---|---|
 | [Claude Code](docs/runtimes/CLAUDE-CODE.md) | Playbook or setup skill | ✅ Continuous plugin notices or a background job per alert | 🟡 Foreground commands can delay the notice |
-| [Codex CLI](docs/runtimes/CODEX.md) | Playbook or setup skill | ✅ Local thread | ⚙️ [Active-turn delivery](docs/runtimes/CODEX.md#active-turns) needs a private Python environment with `websockets` and local daemon access |
+| [Codex CLI](docs/runtimes/CODEX.md) | Playbook or setup skill | ✅ Local thread | ⚙️ [Active-turn delivery](docs/runtimes/CODEX.md#active-turns) with Python 3.11+, the SAMS plugin and local daemon access |
 | [Pi](docs/runtimes/PI.md) | [Shared skill](docs/PLAYBOOK.md#portable-skill) | ⚙️ Extension | ⚙️ Notice reaches the next model call |
 | [OpenCode](docs/runtimes/OPENCODE.md) | [Shared skill](docs/PLAYBOOK.md#portable-skill) | ⚙️ Server plugin | ⚙️ Notice reaches the next model call |
 | [T3 Code](docs/PLAYBOOK.md#t3-code) | Playbook + optional MCP bridge | 🟡 Experimental, shared folder only | 🟡 Queued until the turn ends |

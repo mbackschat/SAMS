@@ -22,12 +22,17 @@ class PythonPathTests(unittest.TestCase):
             for path in folder.rglob("*"):
                 if path.suffix not in {".js", ".mjs", ".ts", ".py", ".md", ".json"}:
                     continue
-                if path.name in {"codex_watch.py", "notify_codex.py", "watch_inbox.py"}:
-                    continue
                 with self.subTest(path=path.relative_to(ROOT)):
-                    found = re.search(r"sys\.executable|/bin/python\b|\bpython3\.\d+\b|/opt/homebrew/|/Users/|/home/",
+                    found = re.search(r"sys\.executable|/bin/python(?:3(?:\.\d+)?)?\b|\bpython3\.\d+\b|/opt/homebrew/|/Users/|/home/",
                                       path.read_text())
                     self.assertIsNone(found)
+
+    def test_operator_guides_never_select_a_python_installation(self):
+        guides = [ROOT / "README.md", ROOT / "docs/PLAYBOOK.md", ROOT / "docs/ACCEPTANCE.md",
+                  ROOT / "docs/SESSION-START.md", *(ROOT / "docs/runtimes").glob("*.md")]
+        for guide in guides:
+            with self.subTest(path=guide.name):
+                self.assertNotRegex(guide.read_text(), r"/bin/python(?:3(?:\.\d+)?)?\b|--python 3\.\d+|\bpython3\.\d+\b")
 
     def test_old_python_stops_before_writing(self):
         code = ("import runpy, sys; sys.version_info = (3, 8, 20); "

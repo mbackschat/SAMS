@@ -195,7 +195,7 @@ def report_monitor(store, *, locked_stopped=False):
     from watch_inbox import watcher_status
     # During replacement we hold the free slot exclusively. A fresh lock
     # probe would report our own lock as another job starting.
-    status = {"state": "stopped"} if locked_stopped else watcher_status(store)
+    status = {"state": "stopped"} if locked_stopped else watcher_status(store, notices=False)
     fields = [status["state"]]
     if "mode" in status:
         fields.extend((status["mode"], status["owner"], status["wake"]))

@@ -220,13 +220,13 @@ def diagnose(root, args):
             else:
                 print("OK", "GIT_READ", "push untested", sep="\t")
     if args.codex:
-        from notify_codex import environment_issue, private_python
-        issue = environment_issue(private_python())
+        from notify_codex import environment_issue
+        issue = environment_issue()
         if issue:
             failed = True
-            failure("CODEX_ENV", issue, "See docs/runtimes/CODEX.md#active-turns")
+            failure("CODEX_ENV", issue, "Active delivery unavailable. Check idle-only fallback. See docs/runtimes/CODEX.md#active-turns")
         else:
-            print("OK", "CODEX_ENV", "private interpreter and websockets import only", sep="\t")
+            print("OK", "CODEX_ENV", "unix_connect callable, delivery untested", sep="\t")
     access_hints(blocked, synced=synced, network=repo is not None and not repo.url.startswith("/"))
     if failed:
         print(f"See {GUIDE} for the next step. Keep existing message IDs.")

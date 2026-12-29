@@ -370,7 +370,7 @@ def main():
             mode = command.add_mutually_exclusive_group()
             mode.add_argument("--until-notice", action="store_true")
             mode.add_argument("--codex", action="store_true", help="queue to the explicitly authorized current thread")
-            mode.add_argument("--codex-auto", action="store_true", help="prefer active notices with the private SAMS Codex environment")
+            mode.add_argument("--codex-auto", action="store_true", help="prefer active notices when python3 can load the WebSocket client")
             mode.add_argument("--codex-active", action="store_true", help="also target an active turn of this local thread")
         if name == "bind":
             command.add_argument("--root", required=True, type=Path)

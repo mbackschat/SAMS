@@ -43,7 +43,7 @@ For [Pi](runtimes/PI.md) and [OpenCode](runtimes/OPENCODE.md), use a disposable 
 
 For [synced folders](SYNC.md#verify-both-directions), use two distinct machines and test each provider separately. Exchange small synthetic attachments in both directions. Require import confirmation before reporting delivery and compare the received digests. Repeat after stopping the receiving watcher, pausing sync, restoring connectivity and resuming. Verify a fresh arrival needs no manual download. Count duplicate entries and notices separately. Check a third participant can join with the new token and existing participants retain their history.
 
-For [remote Git](REMOTE.md#day-to-day-operation), run a Codex watcher with Git access and a disposable agent session with write access to the SAMS folder but no network. Run the exact printed check. Expect `LOCAL watcher`, one arrival and no network request. Verify a replaced watcher’s old command fails before intake. Test an authorized reply separately, including [queued reply recovery](REMOTE.md#recover-after-interruption). Record approval requests separately from measured command times. Test both a private environment and a missing interpreter, checking `queueOnlyReason` on fallback.
+For [remote Git](REMOTE.md#day-to-day-operation), run a Codex watcher with Git access and a disposable agent session with write access to the SAMS folder but no network. Run the exact printed check. Expect `LOCAL watcher`, one arrival and no network request. Verify a replaced watcher’s old command fails before intake. Test an authorized reply separately, including [queued reply recovery](REMOTE.md#recover-after-interruption). Record approval requests separately from measured command times. Test with and without the optional WebSocket client, checking `delivery=idle-only` and `queueOnlyReason` on fallback.
 
 For [macOS Codex supervision](runtimes/CODEX.md#optional-macos-supervision), use a private profile and disposable daemon. Verify a watcher survives daemon replacement, delivers an offline arrival once and stays stopped after an uncertain submission. Remove the test job. Never replace a live user daemon.
 
@@ -132,17 +132,17 @@ Record the runtime, mode and test date. Keep raw transcripts outside the reposit
 
 ## Busy delivery
 
-Run this separately from idle acceptance. In the [active-turn environment](runtimes/CODEX.md#active-turns), exercise the installed Codex app server against a loopback model simulator in a disposable profile.
+Run this separately from idle acceptance. Use Python 3.11+ with the installed Codex CLI. The test installs the checkout’s plugin into a disposable profile and exercises the local app server against a loopback model simulator. Verify [active delivery](runtimes/CODEX.md#active-turns) without ambient Python packages.
 
 ```sh
-env SAMS_TEST_CODEX=1 nice -n 10 "$HOME/.local/share/sams/codex/bin/python" -I -B tests/test_codex_busy.py -v
+env SAMS_TEST_CODEX=1 nice -n 10 python3 -IB tests/test_codex_busy.py -v
 ```
 
 The tests cover arrivals before and during a command, plus a queued notice across interruption and a subsequent owner turn. Check the original turn, queued item, model input, payload exclusion and intake exactly once. The simulator cannot measure a live model’s reaction.
 
 Repeat with real agents. Start a long editing turn. Send before the build, then again during a yielded build with several waits. Record watcher result, first visible notice, first intake and turn end separately. Verify a later check is empty. Repeat with an interrupted wait and recover without repeating work. In queue-only Codex expect deferral. In Claude Code compare a foreground build with Background Bash and send a second message between waiter exit and re-arming. Never count an owner nudge as automatic delivery.
 
-For Codex with the private environment installed, run the quickstart watcher through five arrivals in one busy turn. Check after each arrival. Require five distinct intakes, no queued follow-up turns and a successful wake for the next idle arrival. The [daemon test](../tests/test_codex_busy.py) exercises this sequence with synthetic model responses.
+With the optional client available, run the quickstart watcher through five arrivals in one busy turn. Check after each arrival. Require five distinct intakes, no queued follow-up turns and a successful wake for the next idle arrival. To exercise a Python upgrade, set `SAMS_TEST_ALT_PATH` to a search path with a different supported `python3` minor version. The [daemon test](../tests/test_codex_busy.py) switches the disposable profile after the second arrival and verifies the same watcher and supervisor through idle delivery.
 
 ## One session in two conversations
 

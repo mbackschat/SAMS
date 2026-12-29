@@ -18,6 +18,8 @@ The agent needs a trusted copy of SAMS outside the shared folder and permission 
 
 Use the same user account and home directory for the agent and its hook.
 
+The generated command finds `python3` on the agent’s `PATH`. If an old hook names a specific interpreter, regenerate it below and replace only that SAMS entry with the owner’s approval.
+
 1. Verify the current project, runtime, assigned ID, original exchange folder and owner. Check the recovery note for a pause first. Locate a trusted, stable SAMS **software checkout outside the exchange**. Never configure a startup hook to run scripts from a shared mailbox or a plugin cache.
 2. From the project root, run the command below **inside the owning agent's shell tool**. Set `SAMS_SOURCE` to the trusted checkout, `ROOT` to the exchange, `SELF_ID` to the assigned participant and `RUNTIME` to `claude` or `codex`. For example, a Claude session in a dashboard project could use `SAMS_SOURCE=/opt/SAMS`, `ROOT=/shared/sams`, `SELF_ID=web-ui` and `RUNTIME=claude`. The script reads `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID` from the runtime. Never invent or export a session ID to bypass a missing value.
 

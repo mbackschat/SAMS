@@ -102,38 +102,35 @@ Check the agent and watcher independently. A persistent local Codex watcher on r
 
 ## Active turns
 
-The [quickstart](QUICKSTART.md#codex) uses the session guard for local threads, including Git and synced folder replicas. It checks the existing private interpreter below once at startup. When available, notices go to the active turn or wake the idle thread. If the check fails, the guard prints one line explaining that notices wait for idle and pointing to active setup. Wait for `MONITORING` to confirm startup and read its `queueOnlyReason` for the selected mode. An invalid target stops startup. No automatic installation or settings changes.
+The [session guard](QUICKSTART.md#codex) tries to notify the current local thread even while it works. Wait for `MONITORING`. With `delivery=idle-only`, notices wait for the turn to finish. A running watcher alone cannot prove delivery.
 
 **Tell Codex** “Check why SAMS in <folder> as <name> waits for idle. Leave monitoring and settings unchanged.”
 
 > Check why SAMS in /shared/auth-review as author waits for idle. Leave monitoring and settings unchanged.
 
-For an existing job, read `queueOnlyReason` in `status --watcher` if the startup output is unavailable. To retest, run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --codex` from the trusted SAMS folder. This adds a private interpreter and dependency check to the [usual access checks](../PLAYBOOK.md#access). `OK CODEX_ENV` leaves the daemon, thread and actual delivery untested.
+Active turns require Python 3.11+ on `PATH`, the [Codex plugin](../../README.md#install-on-a-new-machine) in this profile and access to the local Codex daemon. The plugin includes the [reviewed WebSocket client](https://github.com/mbackschat/SAMS/blob/main/plugins/sams/vendor/README.md). Only the Codex CLI adapter loads it, after checking the exact bytes. It connects over a local Unix socket. No package install, Python environment or network download is needed at setup. Messaging and idle wake-up work with Python 3.9+.
+
+Check `status --watcher` for `delivery` and `queueOnlyReason`. These reflect startup and the latest recorded notice for that watcher. For a fresh check run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --codex`. `OK CODEX_ENV` verifies a callable client. The daemon, thread and delivery still need a live test.
 
 | Reason | Next step |
 |---|---|
-| `missing-python` | Check whether the private environment exists. Set it up below if desired. |
-| `websockets-import` | Check the `websockets` installation in that environment. |
-| `permission-denied` | Check permission to run the private interpreter from this session. |
-| `timeout` or `python-failed` | Verify the interpreter starts normally and retest before changing monitoring. |
+| `websockets-import` or `websockets-incompatible` | Check the plugin in this Codex profile and the [conversation version](../../README.md#update-an-existing-conversation). |
+| `websockets-integrity` | Replace the plugin from a trusted source. Keep the integrity check enabled. |
+| `websockets-python` | Use Python 3.11+ for active turns or keep idle delivery. |
+| `missing-python`, `permission-denied`, `timeout` or `python-failed` | Check that this session can run `python3`. Follow [Python recovery](../PLAYBOOK.md#python-recovery). |
+| `daemon-unavailable` or `steer-rejected` | Check the local Codex daemon, thread and watcher output. |
+| `queue-only` | Preserve the owner’s preference. |
 
-A running watcher keeps its startup mode. After a fix, follow the [handoff procedure](#session-changes) and verify `activeTurn` on the replacement. If an active watcher falls back during a particular delivery, check that event’s reason in the watcher output.
+Automatic monitoring checks again on the next arrival after a repair. During a brief interpreter replacement SAMS allows up to three seconds for `python3` to reappear before a child starts. If monitoring exits, report the gap and [recover](#session-changes). Never retry a notice whose submission is uncertain.
 
-Honor pauses and opt-outs first. For an explicit queue-only preference, append `--queue-only` to the session guard. It reports `queueOnlyReason=queue-only` in the monitoring status. With the standalone watcher replace `--codex-auto` with `--notify scripts/notify_codex.py`. Preserve preferences across handoffs. Queue-only notices can accumulate during a long turn even if the agent checks messages manually. If a notice arrives after intake, compare message IDs and recorded intake to determine whether it covers work already handled. SAMS cannot safely retract a submitted notice that the owner may have edited.
+For explicit idle-only operation append `--queue-only` to the session guard. With a standalone watcher replace `--codex-auto` with `--notify scripts/notify_codex.py`. Preserve the choice across handoffs.
 
-Use a trusted private environment with Python 3.10+ and `websockets`. Create it once with owner approval if absent. Never overwrite an existing environment.
-
-```sh
-uv venv --python 3.12 "$HOME/.local/share/sams/codex"
-uv pip install --python "$HOME/.local/share/sams/codex/bin/python" 'websockets>=14,<17'
-```
-
-To require the dependency at startup, use the following command. Also use it for older SAMS folders with `--codex-active` but no `--codex-auto`. Keep the same ownership and sandbox checks. Verify `activeTurn=true` in `status --watcher` in addition to the usual fields. This records the selected mode. Check actual delivery from the job output.
+To require an active-capable client at standalone startup, use this command after the same ownership and sandbox checks. Check `activeTurn=true` and verify delivery from the job output.
 
 ```sh
 env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
   MAILBOX_CODEX_THREAD_ID="${CODEX_THREAD_ID:?Missing current thread}" \
-  "$HOME/.local/share/sams/codex/bin/python" -I -B scripts/watch_inbox.py --recipient "$SELF_ID" --after-state --codex-active
+  python3 -ISB scripts/watch_inbox.py --recipient "$SELF_ID" --after-state --codex-active
 ```
 
 On a batch, SAMS requests only the latest turn with items omitted from the verified local daemon. For an active turn it sends the same notice using [`turn/steer`](https://learn.chatgpt.com/docs/app-server#steer-an-active-turn) with the expected turn ID. It never requests cancellation. A blocking tool may still delay attention until it returns. Use bounded waits for long builds. On a pause, stop the watcher before leaving.
@@ -174,7 +171,7 @@ After [startup checks](QUICKSTART.md#start) and intake, run this once from the o
 ```sh
 env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
   MAILBOX_CODEX_THREAD_ID="${CODEX_THREAD_ID:?Missing current thread}" \
-  "$HOME/.local/share/sams/codex/bin/python" -I -B "$SAMS_SOURCE/scripts/codex_watch.py" start --root "$ROOT" --self "$SELF_ID"
+  python3 -ISB "$SAMS_SOURCE/scripts/codex_watch.py" start --root "$ROOT" --self "$SELF_ID"
 ```
 
 For a 2 KiB preview, append `--preview-bytes 2048` to `start`. The suggested command then includes `--read 2048` instead of the default 1 KiB `--read`. Notices still omit message text. This setting survives automatic watcher recovery. Record the preference in the handoff and pass it again on each new start. Omit it on stop.

@@ -140,6 +140,20 @@ class MonitorTests(unittest.TestCase):
             watch.notify(self.log, 8, "/chosen/notify-program")
         run.assert_called_once_with(["/chosen/notify-program", str(self.log), "8"], check=True)
 
+    def test_retry_only_when_python_could_not_start(self):
+        with patch.object(watch.subprocess, "run") as run, patch.object(watch, "sleep"):
+            run.side_effect = [FileNotFoundError(), None]
+            with redirect_stderr(io.StringIO()):
+                watch.run_hook(["python3", "-ISB", "hook"], "inbox", "8")
+            self.assertEqual(run.call_count, 2)
+            for command, error in ((["python3"], subprocess.CalledProcessError(1, ["python3"])),
+                                   (["python3"], PermissionError()), ("/custom-hook", FileNotFoundError())):
+                run.reset_mock()
+                run.side_effect = error
+                with self.subTest(command=command), self.assertRaises(type(error)):
+                    watch.run_hook(command, "inbox", "8")
+                run.assert_called_once()
+
     def test_dead_owner_stops_before_polling(self):
         with patch.object(watch, "owner_alive", return_value=False), patch.object(watch.Monitor, "poll") as poll:
             self.assertEqual(watch.main(["--root", self.directory.name, "--recipient", "project-one", "--owner-pid", "999999"]), 0)

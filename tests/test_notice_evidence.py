@@ -138,6 +138,23 @@ class NoticeTests(Exchange):
             self.assertEqual(len(self.status("--notices")["notices"]), 4)
             self.assertNotIn("PRIVATE", json.dumps(self.status("--notices")))
 
+    def test_repair_after_start_updates_status_on_successful_active_and_idle_lookups(self):
+        from mailbox_notices import new_guard, remember
+        self.record["queueOnlyReason"] = "websockets-import"
+        with self.watcher():
+            self.assertEqual(self.status()["delivery"], "idle-only")
+            for reason, expected in (("turn-completed", None), ("websockets-integrity", "websockets-integrity"),
+                                     (None, None), ("preflight-FileNotFoundError", "daemon-unavailable"),
+                                     ("steer-rejected:-32601", "steer-rejected"), ("no-turn", None)):
+                with self.subTest(reason=reason):
+                    route = "queue" if reason else "active"
+                    remember(self.folder, new_guard(self.folder, self.generation), route=route, reason=reason)
+                    status = self.status()
+                    self.assertEqual(status["delivery"], "idle-only" if expected else "active-and-idle")
+                    self.assertEqual(status.get("queueOnlyReason"), expected)
+                    self.assertEqual(status.get("activeTurn", False), expected is None)
+                    self.assertEqual(status["wakeEvidence"]["stage"], "submitted")
+
     def test_pre_upgrade_codex_alert_still_requires_its_original_thread(self):
         with self.watcher():
             self.dispatch()

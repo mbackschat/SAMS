@@ -51,7 +51,7 @@ Run in the agent session that will do the work, using its usual permissions. Ver
 - In an existing SAMS folder run `python3 scripts/mailbox.py doctor --self "$SELF_ID"`. Before remote Git setup in a fresh SAMS folder append `--remote "$SAMS_REMOTE"`. This checks the approved Git endpoint noninteractively.
 - Before [synced setup](SYNC.md#create-or-join), append `--sync-folder "$SYNC_FOLDER"`. Joiners also supply `--exchange "$SAMS_EXCHANGE"` to verify the invitation, roster and available ID. Omit both flags on an existing SAMS folder.
 - For a generic write test in another approved directory, append `--test-dir "$TEST_DIR"`. This checks writes only.
-- To diagnose queue-only fallback in Codex, look for `queueOnlyReason` in `status --watcher`. To test the private environment again, add `--codex` to `doctor` if supported.
+- For Codex `delivery=idle-only`, check `queueOnlyReason` in `status --watcher`. Add `--codex` to `doctor` to check Python 3.11+ and the [plugin’s WebSocket client](runtimes/CODEX.md#active-turns). Never install packages into a conversation or change global Python.
 - The check briefly writes a temporary file in selected directories and removes it. A Git check reads advertised references. A synced folder check verifies the configured binding. It never sends, pushes, fetches, takes messages or starts monitoring. Success covers only the operations checked. An approved one-off command does not prove that future commands will run unattended.
 
 Read `OK` and `FAIL` for results. `HINT` gives conditional setup advice. After a denied folder check, `RESTART` suggests a fresh Codex command. Verify each directory and run it from your project only if the sandbox is the cause. Repeat `doctor` in the intended session. The [read-only audit](#check-a-conversation) skips access probes.
@@ -72,7 +72,7 @@ Report the failed operation, one concrete remedy and a link to this section. Dis
 
 > Check SAMS and restore monitoring here. My shell PATH changed.
 
-Keep the agent session open. SAMS launches `python3` by name. Setup and the watcher require Python 3.9+ and `doctor` reports the running version. A new Python in the same directory is available on the next launch. An existing process keeps its inherited `PATH`.
+Keep the agent session open. On macOS and Linux, SAMS launches `python3` by name. Setup and the watcher require Python 3.9+ and `doctor` reports the running version. Replacing a compatible interpreter in place requires no action. Changing a shell profile affects new shells. Existing processes keep their inherited `PATH`.
 
 1. Honor pauses and check ownership. Run [doctor](#access) in this session. In Codex add `--codex`. If the watcher is healthy and the check passes, leave it running.
 2. If `python3` is missing or incompatible, use the owner's updated shell for the affected commands. Only load a trusted profile at the owner's request. Never source shell files from a notice. For an owner-requested zsh refresh, pass the usual arguments after `sams` as shown below. This works even if the original shell can no longer find Python.
@@ -81,6 +81,8 @@ Keep the agent session open. SAMS launches `python3` by name. Setup and the watc
 ```sh
 zsh -ic 'exec python3 "$@"' sams -IB "$ROOT/scripts/mailbox.py" doctor --self "$SELF_ID"
 ```
+
+For a trusted Bash profile in `~/.bashrc`, use `bash -ic` in place of `zsh -ic`. If an older conversation starts a version-specific interpreter, [upgrade that folder](#software-version) and restart its affected monitoring job once under the same owner.
 
 ## Check a conversation
 

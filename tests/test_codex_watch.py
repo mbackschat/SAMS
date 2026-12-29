@@ -19,6 +19,7 @@ import codex_watch
 import notify_codex
 import watch_inbox
 from tests.test_mailbox import Exchange
+from tests.python_tools import NO_CLIENT, bare_path
 
 
 class GuardTests(Exchange):
@@ -127,12 +128,11 @@ class GuardTests(Exchange):
             self.action("take")
             with patch.object(notify_codex.subprocess, "run") as queue:
                 queue.return_value = subprocess.CompletedProcess([], 0, "queued", "")
-                if isinstance(hook, str):
-                    hook = [hook]
-                self.assertEqual(notify_codex.main([*hook[1:], *args]), 0)
+                self.assertEqual(hook[:3], ["python3", "-ISB", str(Path(notify_codex.__file__).resolve())])
+                self.assertEqual(notify_codex.main([*hook[3:], *args]), 0)
                 queue.assert_not_called()
                 self.log.write_bytes(b"!" + self.log.read_bytes()[1:])
-                self.assertEqual(notify_codex.main([*hook[1:], *args]), 1)
+                self.assertEqual(notify_codex.main([*hook[3:], *args]), 1)
                 queue.assert_not_called()
         with patch.dict(os.environ, env, clear=True), patch.object(watch_inbox, "run_hook", side_effect=delayed_hook):
             self.assertEqual(watch_inbox.main(command), 0)
@@ -159,7 +159,7 @@ class GuardTests(Exchange):
         fake = self.root / "codex"
         fake.write_text('#!/bin/sh\nif [ "$2" = "--help" ]; then echo --resume; else printf "%s\\n" "$@" >> "$HOME/queued"; fi\n')
         fake.chmod(0o755)
-        env = dict(self.env, PATH=str(self.root) + os.pathsep + os.environ["PATH"],
+        env = dict(self.env, PATH=bare_path(self.root),
                    MAILBOX_CODEX_REMOTE="unix:///stale", MAILBOX_CODEX_THREAD_ID=str(uuid.uuid4()))
         scripts = Path(codex_watch.__file__).parent
         guide = (scripts.parent / "docs/runtimes/QUICKSTART.md").read_text()
@@ -179,7 +179,8 @@ class GuardTests(Exchange):
                     self.assertEqual(status, json.loads(self.action("status", "--watcher")))
                 self.assertEqual(status["owner"], "match")
                 self.assertEqual(status["sessionGuard"], job.pid)
-                self.assertEqual(status["queueOnlyReason"], "missing-python")
+                self.assertEqual(status["queueOnlyReason"], NO_CLIENT)
+                self.assertEqual(status["delivery"], "idle-only")
                 self.assertNotIn("activeTurn", status)
                 return status["pid"]
 
@@ -397,7 +398,7 @@ input()
             generation = uuid.uuid4().hex
             ready.write_text(generation)
             self.assertEqual(codex_watch.confirm(self.store, self.label, ready), running)
-            status.assert_called_once_with(self.store, generation=generation)
+            status.assert_called_once_with(self.store, generation=generation, notices=False)
             unload.assert_called_once()
 
     def test_stop_previous_can_target_only_the_same_exchange_and_known_thread(self):

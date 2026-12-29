@@ -339,8 +339,9 @@ class UpgradeTests(UpgradeFolder):
         codex = self.base / "codex"
         codex.write_text('#!/bin/sh\n[ "$2" = "--help" ] && echo --resume\n')
         codex.chmod(0o755)
+        from tests.python_tools import bare_path
         env = {"a": dict(self.env, CLAUDE_CODE_SESSION_ID="author"),
-               "b": dict(self.env, PATH=str(self.base), CODEX_THREAD_ID="01234567-89ab-4cde-8012-3456789abcde")}
+               "b": dict(self.env, PATH=bare_path(self.base), CODEX_THREAD_ID="01234567-89ab-4cde-8012-3456789abcde")}
 
         def stop(job):
             if job.poll() is None:

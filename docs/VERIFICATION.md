@@ -32,7 +32,8 @@ The [T3 exercise](../tests/t3/live.py) uses a real server with a deterministic A
 
 - [Upgrade a shared folder from one session](../tests/test_maintenance.py). Verify that every active watcher pauses between scans, keeps its owner and resumes automatically. Test simultaneous requests, stalled and replaced watchers, rollback, crash recovery, queued arrivals and the [transition from older watchers](../tests/test_upgrade.py).
 - [Detect a stale setup skill](../tests/test_stale_skill.py) before replacing any files. Check current and older local installations without requesting network access.
-- [Explain Codex queue-only fallback at startup](../tests/test_codex_watch.py). Preserve explicit notification choices and show how to restore active delivery.
+- [Check portable Python launches](../tests/test_python_path.py) on macOS and Linux. Run [live watcher replacement tests](../tests/test_unattended.py) with `SAMS_TEST_ALT_PATH` pointing to a search path containing a different compatible `python3`. Verify one submission, one intake and unchanged process IDs.
+- [Verify the Codex client](../tests/test_codex_client.py) offline against its [review record](../plugins/sams/vendor/README.md). Check a [missing or incompatible client](../tests/test_doctor.py), [idle-only fallback](../tests/test_codex_watch.py) and [automatic recovery](../tests/test_unattended.py). Preserve explicit opt-outs. Repeat the [busy-to-idle test](ACCEPTANCE.md#busy-delivery) with the installed Codex CLI only after opt-in.
 
 For each release verify the full suite, runtime integrations, upgrades from earlier revisions and the published installation files.
 
