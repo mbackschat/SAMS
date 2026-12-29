@@ -2,7 +2,7 @@
   "name": "sams",
   "version": "1.20.0",
   "author": { "name": "Martin Backschat" },
-  "description": "Set up SAMS conversations with custom names or Review, Collaboration and Integration role templates. Get an invitation to paste for each teammate.",
+  "description": "Set up SAMS conversations and invite teammates. Busy Codex threads receive notices through a local WebSocket. See vendor/README.md for the bundled client and verification.",
   "homepage": "https://github.com/mbackschat/SAMS",
   "license": "MIT",
   "skills": "./skills/",

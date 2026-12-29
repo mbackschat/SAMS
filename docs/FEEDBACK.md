@@ -12,7 +12,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 | M21, M23, M24 | Open | SAMS-12. Apply the [portability rule](../CLAUDE.md#design-and-regression-gates) across all agent entry points. |
 | M25 | Delivered | SAMS-13. Git and synced-folder watchers load the timestamp parser once at startup. [Replica tests](../tests/replica_watcher.py) remove the old library from the search path before the first arrival and verify one import. |
 | M26 | Open | SAMS-14. Verify [upgrade compatibility](../tests/test_maintenance.py) with jobs retaining old interpreter paths or deferred imports. |
-| M28 | Open | SAMS-15. Supply the [Codex client](runtimes/CODEX.md#active-turns) offline and document the security review in the plugin and guides. |
+| M28 | Delivered | SAMS-15. The plugin supplies a [reviewed client](../plugins/sams/vendor/README.md) with [offline checks](../tests/test_codex_client.py). Only Codex CLI active delivery loads the client. |
 | G8 | Delivered | SAMS-10. [Local history setup](COMMUNICATION.md#local-git-history) allows more time for initial snapshots. [Tests](../tests/test_mailbox.py) simulate slow scans, timeout and adoption of the same exchange without slowing ordinary publication. |
 | R16 | Delivered | SAMS-9. Use [full message IDs for commands](runtimes/QUICKSTART.md#work) and describe the sender and number to people. The [two-sender test](../tests/test_multi.py) checks that neither request changes on a mistaken number. |
 | S18 | Delivered | SAMS-8. [ownCloud invitations](SYNC.md#prepare-the-synced-folder) ask recipients to sync files for offline use. The [setup test](../tests/test_setup_command.py) checks both providers and the complete output size. |

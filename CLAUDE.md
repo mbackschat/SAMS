@@ -22,6 +22,8 @@ For a confirmed two-person setup with local software, allow one skill load and o
 
 For routine work run the [operation trace checks](docs/ACCEPTANCE.md#check-the-routine-work-budget). With guidance already loaded, require zero extra lookups, one check for empty intake and two commands for a short authorized final reply. Test queued replies separately. Preserve watcher verification, pause checks and recovery on exceptions.
 
+Keep the [reviewed WebSocket client](plugins/sams/vendor/README.md) in the shared plugin only. The Codex CLI adapter checks the pinned bytes before import. Review upstream provenance, advisories, license and local socket behavior before changing versions. Keep [offline checks](tests/test_codex_client.py) independent of ambient Python packages.
+
 ## Work items
 
 Use [Backlog.md](https://github.com/MrLesk/Backlog.md) for [maintenance tasks](backlog/) (`brew install backlog-md`). Change work items only through the `backlog` CLI. Running SAMS requires no tracker.
