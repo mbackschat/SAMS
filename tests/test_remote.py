@@ -92,6 +92,25 @@ class RemoteTests(unittest.TestCase):
                 wait.assert_called_once_with(expected)
                 sync.assert_called_once()
 
+    def test_claude_exit_during_offline_backoff_needs_no_more_git_requests(self):
+        elapsed = 0
+
+        def wait(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+
+        def alive(pid):
+            return elapsed == 0 if pid == os.getpid() else elapsed < 60
+
+        with patch.dict(os.environ, CLAUDE_PID=str(os.getpid()), CLAUDE_CODE_SESSION_ID="test"), \
+                patch.object(watch_inbox, "owner_alive", side_effect=alive), \
+                patch.object(watch_inbox, "sleep", side_effect=wait), \
+                patch("mailbox_remote.watcher_sync", return_value=True) as sync:
+            code = watch_inbox.main(["--root", str(self.base / "bob"), "--recipient", "bob", "--claude"])
+        self.assertEqual(code, 0)
+        self.assertLessEqual(elapsed, 3)
+        sync.assert_called_once()
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

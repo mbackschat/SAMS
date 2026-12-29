@@ -22,10 +22,10 @@ def endpoint():
     # Keep this wire convention aligned with scripts/mailbox_notices.py.
     session = str(uuid.UUID(os.environ["CLAUDE_CODE_SESSION_ID"]))
     pid = int(os.environ["CLAUDE_PID"])
-    if pid <= 0:
+    if not 0 < pid <= 2**31 - 1:
         raise ValueError
     key = hashlib.sha256(f"sams-claude-v1:{session}:{pid}".encode()).hexdigest()
-    return Path("/tmp").resolve() / ("sams-" + key[:32]) / "relay", key[32:].encode()
+    return Path("/tmp").resolve() / ("sams-" + key[:32]) / "relay", key[32:].encode(), pid
 
 
 def notice(data):
@@ -45,14 +45,21 @@ def notice(data):
             "Ask only for gaps. Keep both jobs running. " + check)
 
 
-def listen(server, proof):
+def listen(server, proof, owner):
     # A replacement monitor in the same Claude process cannot release the old
     # detector on SessionEnd. Return one instance ID to both jobs at startup.
     instance = uuid.uuid4().bytes
     with selectors.DefaultSelector() as events:
         events.register(server, selectors.EVENT_READ)
         while True:
-            for key, _ in events.select():
+            # M35. The shell can be reparented and no client need ever connect.
+            try:
+                os.kill(owner, 0)
+            except ProcessLookupError:
+                return
+            except PermissionError:
+                pass
+            for key, _ in events.select(timeout=2):
                 conn = key.fileobj
                 if conn is server:
                     client, _ = server.accept()
@@ -65,8 +72,7 @@ def listen(server, proof):
                     if len(line) > 4096 or not line.endswith(b"\n"):
                         raise ValueError
                     if line == b"end " + proof + b"\n":
-                        # Only an explicit SessionEnd releases a detector. A
-                        # crash instead leaves detection running for recovery.
+                        # Relay loss alone is recoverable while Claude remains alive.
                         for item in events.get_map().values():
                             if item.data and item.data[1]:
                                 try:
@@ -89,7 +95,7 @@ def listen(server, proof):
 
 
 def run():
-    address, proof = endpoint()
+    address, proof, owner = endpoint()
     if sys.argv[1:] == ["--end"]:
         event = json.loads(sys.stdin.buffer.read(16384))
         if (event.get("hook_event_name") == "SessionEnd" and event.get("reason") in ("clear", "resume")
@@ -110,7 +116,7 @@ def run():
         with socket.socket(socket.AF_UNIX) as server:
             server.bind(str(address))
             server.listen()
-            listen(server, proof)
+            listen(server, proof, owner)
     finally:
         address.unlink(missing_ok=True)
         address.parent.rmdir()

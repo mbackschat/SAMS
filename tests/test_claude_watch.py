@@ -249,7 +249,7 @@ class ClaudeWatcherTests(Exchange):
         self.assertIn("NEW\t1", self.action("check"))
 
     def relay(self):
-        self.env["CLAUDE_PID"] = str(os.getpid())
+        self.env.setdefault("CLAUDE_PID", str(os.getpid()))
         job = subprocess.Popen([sys.executable, "-ISB", str(RELAY)], env=self.env, cwd=self.root,
                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(self.stop, job)
@@ -265,6 +265,74 @@ class ClaudeWatcherTests(Exchange):
                     return job
                 self.assertLess(time.monotonic(), deadline)
                 time.sleep(0.05)
+
+    def claude_owner(self):
+        # This test process plays the shell, which can outlive the Claude CLI.
+        owner = subprocess.Popen(["python3", "-ISB", "-c", "import sys; sys.stdin.read()"],
+                                 stdin=subprocess.PIPE, env=self.env)
+        self.addCleanup(self.stop, owner)
+        self.env["CLAUDE_PID"] = str(owner.pid)
+        return owner
+
+    def test_idle_relay_releases_socket_when_claude_disappears_without_a_hook(self):
+        owner = self.claude_owner()
+        relay = self.relay()
+        with patch.dict(os.environ, self.env, clear=True):
+            folder = Path("/tmp") / ("sams-" + mailbox_notices.claude_process())
+        self.assertTrue((folder / "relay").is_socket())
+        owner.communicate(timeout=3)
+        self.assertEqual(relay.wait(timeout=5), 0)
+        self.assertFalse(folder.exists())
+
+    def test_jobs_release_on_claude_loss_even_when_shell_remains(self):
+        for plugin in (False, True):
+            with self.subTest(plugin=plugin):
+                owner = self.claude_owner()
+                relay = self.relay() if plugin else None
+                watcher, waiter = self.launch("--claude"), self.launch("--claude-wait-auto")
+                self.wait_for_status(watcher, waiter)
+                self.assertEqual(self.status()["waiterMode"], "continuous" if plugin else "once")
+                owner.communicate(timeout=3)
+                try:
+                    watcher.wait(timeout=5)
+                    waiter.wait(timeout=5)
+                    if relay:
+                        relay.wait(timeout=5)
+                    self.assertEqual(self.status(), {"state": "stopped"})
+                finally:
+                    for job in (watcher, waiter, relay):
+                        if job:
+                            self.stop(job)
+                mid = self.send("While the session was closed")
+                self.assertIn(mid, self.action("check"))
+
+    def test_owner_exit_leaves_the_other_session_and_unread_work_intact(self):
+        owner = self.claude_owner()
+        relay = self.relay()
+        watcher, waiter = self.launch("--claude"), self.launch("--claude-wait-auto")
+        self.wait_for_status(watcher, waiter)
+        mid = self.send("Unfinished")
+        self.next_check(relay)
+        previous = self.root
+        self.root = previous.parent / "other session"
+        self.root.mkdir()
+        (self.root / "COMMUNICATION.md").touch()
+        self.init()
+        self.env.update(CLAUDE_PID=str(os.getpid()), CLAUDE_CODE_SESSION_ID=str(uuid.uuid4()))
+        other = self.relay()
+        detector, wake = self.launch("--claude"), self.launch("--claude-wait-auto")
+        self.wait_for_status(detector, wake)
+        owner.communicate(timeout=3)
+        for job in watcher, waiter, relay:
+            job.wait(timeout=5)
+        self.wait_for_status(detector, wake)
+        active = self.send("Still working")
+        guard = self.next_check(other)
+        with patch.dict(os.environ, self.env, clear=True):
+            self.assertIn(active, self.action("check", "--if-watcher", guard))
+        self.root = previous
+        self.assertIn(mid, self.action("check"))
+        self.assertIn("NEW\t0", self.action("check"))
 
     def next_check(self, relay):
         self.assertTrue(select.select([relay.stdout], [], [], 6)[0], "No plugin notification")
@@ -305,7 +373,7 @@ class ClaudeWatcherTests(Exchange):
 
     def test_auto_fallback_uses_classic_waiter_if_relay_absent_or_for_another_process(self):
         relay = self.relay()
-        self.env["CLAUDE_PID"] = str(os.getpid() + 1)
+        self.env["CLAUDE_PID"] = str(relay.pid)
         watcher, waiter = self.launch("--claude"), self.launch("--claude-wait-auto")
         self.wait_for_status(watcher, waiter)
         self.assertEqual(self.status()["waiterMode"], "once")
@@ -474,7 +542,7 @@ class ClaudeWatcherTests(Exchange):
         self.env["CLAUDE_PID"] = str(os.getpid())
         collector = self.launch("--claude")
         self.wait_for_status(collector)
-        self.env["CLAUDE_PID"] = str(os.getpid() + 1)
+        self.env["CLAUDE_PID"] = str(collector.pid)
         self.assertEqual(self.status()["owner"], "different")
         waiter = self.launch("--claude-wait-auto")
         output = waiter.communicate(timeout=5)

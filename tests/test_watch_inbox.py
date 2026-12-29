@@ -159,6 +159,29 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(watch.main(["--root", self.directory.name, "--recipient", "project-one", "--owner-pid", "999999"]), 0)
         poll.assert_not_called()
 
+    def test_legacy_claude_wait_stops_without_a_notice_when_the_cli_exits(self):
+        seen = []
+
+        def alive(pid):
+            if pid == os.getpid():
+                seen.append(pid)
+                return len(seen) == 1
+            return True
+
+        with patch.dict(os.environ, CLAUDE_PID=str(os.getpid())), patch.object(watch, "owner_alive", alive), \
+                patch.object(watch, "sleep", side_effect=[None, AssertionError("Owner lost")]) as delay, \
+                redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()) as out:
+            code = watch.main(["--root", self.directory.name, "--recipient", "project-one", "--until-notice"])
+        self.assertEqual((code, out.getvalue()), (3, ""))
+        delay.assert_called_once_with(2)
+
+    def test_malformed_claude_pid_never_selects_a_process_group(self):
+        for pid in ("-1", "0", "999999999999", "unknown"):
+            with self.subTest(pid=pid), patch.dict(os.environ, CLAUDE_PID=pid), patch.object(os, "kill") as probe, \
+                    redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                watch.main(["--root", self.directory.name, "--recipient", "project-one", "--until-notice"])
+            probe.assert_not_called()
+
     def test_intervals_below_thirty_seconds_are_rejected(self):
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as result:
             watch.main(["--recipient", "project-one", "--interval", "1"])

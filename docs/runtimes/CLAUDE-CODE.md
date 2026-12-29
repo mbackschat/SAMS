@@ -46,9 +46,12 @@ With `--after-state`, [local file events](../COMMUNICATION.md#monitoring-and-tok
 
 | Event | Recovery |
 |---|---|
-| `/clear` or interactive `/resume` | The [SessionEnd hook](https://code.claude.com/docs/en/hooks#sessionend) asks the matching plugin relay to release its connected jobs. `SESSION_ENDED` means stop. Ignore old completion notices. Check `/tasks` for surviving jobs and verify ownership before [resuming](../../README.md#resume-after-a-restart). A fresh process may be needed for continuous delivery. |
+| `/clear` or interactive `/resume` | The [SessionEnd hook](https://code.claude.com/docs/en/hooks#sessionend) asks the matching plugin relay to release its connected jobs. `SESSION_ENDED` means stop. Without the relay, jobs can stay with the old session while Claude remains open. Check `/tasks` and ownership before [resuming](../../README.md#resume-after-a-restart). Never reuse a different owner. |
 | Manual or automatic compaction | The conversation continues. Verify the existing watcher and read the recovery note if context is missing. |
-| Exit, then `--resume`, or start a fresh process | Claude Code [cleans up background jobs on exit](https://code.claude.com/docs/en/interactive-mode#background-bash-commands). A session left running in the background can still own the role. Confirm the handoff before taking over. |
+| `/exit` or Ctrl-C | When Claude offers a choice, select **Exit and stop tasks** to end the session. **Move to background and exit** can keep the session and its monitoring active. An interrupt that cancels a turn leaves the session open. |
+| Start a fresh process or use `--resume` | Check ownership even when resuming the same chat. Ignore old completion notices and confirm the handoff before taking over. |
+
+If Claude exits abruptly, the detector, waiter and plugin relay check the Claude process as well as their own connections. Idle checks use no model calls. A running synchronization can take longer to finish. Older jobs or clients without `CLAUDE_PID` may depend on launcher cleanup. After updating, the new checks apply when the plugin and monitoring jobs next start.
 
 Follow [resume monitoring](QUICKSTART.md#start). Reuse a matching live watcher owned by this session. If it already exited, inspect its result and restore monitoring after intake. Resolve an uncertain owner or intentional stop first.
 

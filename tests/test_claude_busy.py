@@ -10,6 +10,7 @@ import re
 import select
 import shlex
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -22,6 +23,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from tests import SCRIPTS
+from tests.terminal_exit import assert_released, controlling_terminal
 from tests.test_mailbox import Exchange
 from tests.test_setup_command import software
 from watch_inbox import owner_alive
@@ -49,6 +51,8 @@ class Model(BaseHTTPRequestHandler):
         command = prior.get("input", {}).get("command")
         if isinstance(last, list) and last and last[-1].get("text") == PROMPT:
             tool = ("Skill", {"skill": SKILL})
+        elif isinstance(last, list) and last and last[-1].get("text") == "Read watcher status":
+            tool = ("Bash", dict(command=self.server.verify, description="Check session ownership"))
         elif "SAMS delivery for " in json.dumps(last):
             # Only the pre-approved test command can run. Never replay arbitrary model input.
             events = re.findall(r"<event>(SAMS delivery for b\b.*?)</event>",
@@ -119,15 +123,12 @@ def isolate(port):
             '(deny mach-lookup (global-name "com.apple.securityd"))')
 
 
-def controlling_terminal():
-    os.setsid()
-    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-
-
 @unittest.skipUnless(os.environ.get("SAMS_TEST_CLAUDE") == "1" and sys.platform == "darwin"
                      and os.access(SANDBOX, os.X_OK) and shutil.which("claude"),
                      "requires opt-in, installed Claude Code and macOS sandbox-exec")
-class ClaudeDelivery(Exchange):
+class ClaudeTerminal(Exchange):
+    continuous = True
+
     def setUp(self):
         profile = tempfile.TemporaryDirectory(dir="/private/tmp")
         self.addCleanup(profile.cleanup)
@@ -144,6 +145,8 @@ class ClaudeDelivery(Exchange):
         market = cfg / "plugins/marketplaces/sams"
         plugin = market / "plugins/sams"
         shutil.copytree(PLUGIN, plugin, ignore=shutil.ignore_patterns("__pycache__"))
+        if not self.continuous:
+            (plugin / "monitors/monitors.json").unlink()
         files = software.checkout(SCRIPTS.parent)
         for name, payload in files.items():
             path = market / name
@@ -167,7 +170,8 @@ class ClaudeDelivery(Exchange):
                                     f"Bash({server.check} *)", f"Skill({SKILL})"]))))
         port = self.port = server.server_port
         self.env = dict(HOME=str(home), CLAUDE_CONFIG_DIR=str(cfg), TMPDIR=str(home), PWD=str(project),
-                        PATH=os.defpath + ":/opt/homebrew/bin:/usr/local/bin", SHELL="/bin/bash",
+                        PATH=os.defpath + ":/opt/homebrew/bin:/usr/local/bin",
+                        SHELL="/bin/bash" if self.continuous else "/bin/zsh", ZDOTDIR=str(home),
                         TERM="xterm-256color", LANG="en_US.UTF-8", GIT_ALLOW_PROTOCOL="", GIT_CONFIG_GLOBAL=os.devnull,
                         GIT_CONFIG_NOSYSTEM="1", ANTHROPIC_AUTH_TOKEN="synthetic", ANTHROPIC_BASE_URL=f"http://127.0.0.1:{port}",
                         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1")
@@ -200,7 +204,7 @@ class ClaudeDelivery(Exchange):
         self.assertLessEqual(server.setup_bytes, 1024)
         status = json.loads(output.splitlines()[0])
         self.assertEqual((status["state"], status.get("owner"), status.get("waiterMode")),
-                         ("running", "match", "continuous"), output)
+                         ("running", "match", "continuous" if self.continuous else "once"), output)
         # This environment is only for the test's status and stale-command probes.
         # The real detector, waiter and guarded intake inherit identity from Claude.
         self.env.update(CLAUDE_CODE_SESSION_ID=session, CLAUDE_PID=str(self.cli.pid))
@@ -245,6 +249,83 @@ class ClaudeDelivery(Exchange):
         return json.loads(subprocess.check_output([sys.executable, "-B", "scripts/mailbox.py", "status",
                                                  "--self", "b", "--watcher", "--notices"],
                                                 cwd=self.root, env=self.env, timeout=5))
+
+    def jobs(self):
+        # Snapshot descendants before exit. Reparented shells won't appear under Claude afterward.
+        rows = subprocess.check_output(["ps", "-ax", "-o", "pid=,ppid=,ucomm="], text=True, timeout=5)
+        tasks = {}
+        for line in rows.splitlines():
+            pid, parent, name = line.split(maxsplit=2)
+            tasks[int(pid)] = (int(parent), name.lower())
+        children = {self.cli.pid}
+        while True:
+            found = {pid for pid, (parent, _) in tasks.items() if parent in children} - children
+            if not found:
+                break
+            children.update(found)
+        jobs = {pid for pid in children if tasks[pid][1].startswith(("python", "zsh", "bash", "sh"))}
+        status = self.status()
+        self.assertTrue({status["pid"], status["waiterPid"]} <= jobs)
+        self.assertGreaterEqual(sum(tasks[pid][1].startswith("python") for pid in jobs), 3 if self.continuous else 2)
+        return jobs
+
+    def exit_cli(self, command):
+        jobs = self.jobs()
+        if command == "crash":
+            self.cli.kill()
+        else:
+            if command == "Ctrl-C":
+                os.write(self.master, b"\x03")
+                time.sleep(.3)
+                os.write(self.master, b"\x03")
+            else:
+                os.write(self.master, b"/exit")
+                time.sleep(.3)
+                os.write(self.master, b"\r")
+            self.until(lambda: b"Exit and stop tasks" in self.terminal, "stop tasks dialog")
+            os.write(self.master, b"\r")
+        # macOS can block even a dying foreground job on an undrained terminal.
+        end = time.monotonic() + 6
+        while self.cli.poll() is None and time.monotonic() < end:
+            self.pump()
+        self.assertEqual(self.cli.poll(), -signal.SIGKILL if command == "crash" else 0)
+        assert_released(self, self.status, jobs)
+
+
+class ClaudeFallback(ClaudeTerminal):
+    continuous = False
+
+    def test_clear_does_not_transfer_a_fallback_watcher_and_exit_releases_it(self):
+        previous = self.status()
+        os.write(self.master, b"/clear")
+        time.sleep(.3)
+        os.write(self.master, b"\r")
+        end = time.monotonic() + 2
+        while time.monotonic() < end:
+            self.pump()
+        os.write(self.master, b"Read watcher status")
+        time.sleep(.3)
+        os.write(self.master, b"\r")
+        self.until(lambda: not self.events.empty(), "new session ownership")
+        kind, output = self.events.get_nowait()
+        self.assertEqual(kind, "verified", output)
+        now = json.loads(next(line for line in output.splitlines() if line.startswith('{"state"')))
+        self.assertEqual((now["pid"], now["owner"]), (previous["pid"], "different"))
+        self.exit_cli("/exit")
+
+    def test_process_loss_releases_fallback_jobs(self):
+        self.exit_cli("crash")
+
+
+class ClaudeDelivery(ClaudeTerminal):
+    def test_confirmed_exit(self):
+        self.exit_cli("/exit")
+
+    def test_confirmed_control_c(self):
+        self.exit_cli("Ctrl-C")
+
+    def test_process_loss_releases_plugin_jobs(self):
+        self.exit_cli("crash")
 
     def test_interactive_resume_releases_jobs_from_the_previous_session(self):
         self.until(lambda: "waiterPid" in self.status(), "notification route")
@@ -298,13 +379,14 @@ class ClaudeDelivery(Exchange):
         proof = self.status()["notices"]
         self.assertEqual([(row["stage"], row["route"], row["new"]) for row in proof],
                          [("verified", "claude", 1)] * 2)
+        jobs = self.jobs()
         os.write(self.master, b"/clear")
         time.sleep(0.3)
         os.write(self.master, b"\r")
         self.until(lambda: not (owner_alive(initial["waiterPid"]) or owner_alive(initial["pid"])),
                    "both old Background Bash jobs stopped after /clear")
         self.assertIsNone(self.cli.poll(), "Claude exited instead of clearing its context")
-        self.assertEqual(self.status()["state"], "stopped")
+        assert_released(self, self.status, jobs)
         mid = self.action("send", "--to", "b", "--subject", "After clear", who="a",
                           body=b"PRIVATE_PAYLOAD").split("\t")[1]
         stale = subprocess.run(shlex.split(check), env=self.env, cwd=self.root, capture_output=True, timeout=5)

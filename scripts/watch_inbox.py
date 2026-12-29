@@ -43,6 +43,21 @@ def poll_interval(storage, requested):
     return 2 if storage in ("local", "git", "sync") else 30
 
 
+def wait_for_interrupt(seconds, channel, claude_pid):
+    """Notice Claude loss during long idle delays without polling the transport more often."""
+    while seconds > 0:
+        delay = min(seconds, 2) if claude_pid else seconds
+        if channel:
+            if select.select([channel], [], [], delay)[0]:
+                return True
+        else:
+            sleep(delay)
+        if claude_pid and not owner_alive(claude_pid):
+            return True
+        seconds -= delay
+    return False
+
+
 class RemotePolling:
     """Keep fetching promptly around local publications and incoming messages."""
 
@@ -60,15 +75,9 @@ class RemotePolling:
         info = self.receipts.lstat()
         return info.st_ino, info.st_size, info.st_mtime_ns
 
-    def wait(self, *, received, offline, interrupt=None):
-        def wait_or_interrupt(seconds):
-            if interrupt:
-                return bool(select.select([interrupt], [], [], seconds)[0])
-            sleep(seconds)
-            return False
-
+    def wait(self, *, received, offline, interrupt=None, claude_pid=None):
         if offline:
-            wait_or_interrupt(self.idle_interval)
+            wait_for_interrupt(self.idle_interval, interrupt, claude_pid)
             return
         now = monotonic()
         if received:
@@ -82,7 +91,7 @@ class RemotePolling:
             delay = self.idle_interval
         deadline = now + delay
         while now < deadline:
-            if wait_or_interrupt(min(self.active_interval, deadline - now)):
+            if wait_for_interrupt(min(self.active_interval, deadline - now), interrupt, claude_pid):
                 return
             now = monotonic()
             signature = self.receipt_signature()
@@ -350,6 +359,11 @@ def owner_alive(pid):
     return True
 
 
+def owners_alive(args):
+    # M35. A Background Bash wrapper can survive the Claude process that started it.
+    return owner_alive(args.owner_pid) and (not args.claude_pid or owner_alive(args.claude_pid))
+
+
 def participant_id(value):
     """Accept one portable mailbox name, never a path or an inferred identity."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", value):
@@ -560,7 +574,7 @@ def maintenance_point(store, args, binding):
     heartbeat = 0
     ack = None
     with ExitStack() as acknowledgements:
-        while owner_alive(args.owner_pid):
+        while owners_alive(args):
             request = live_record(request_path)
             interrupted = os.path.lexists(root / ".sams-upgrade")
             if not interrupted and not request:
@@ -705,7 +719,7 @@ def claude_wait(root, args):
                     "Expected the current Claude session's watcher")
             if notice.exists() and json.loads(read(notice))["generation"] == record["generation"]:
                 break
-        require(monotonic() < deadline and owner_alive(args.owner_pid), "Start the Claude watcher first")
+        require(monotonic() < deadline and owners_alive(args), "Start the Claude watcher first")
         sleep(0.1)
     folder = store.directory / "claude-waiter.lock"
     require(folder.resolve() == folder, "Unexpected waiter lock link")
@@ -733,7 +747,7 @@ def claude_wait(root, args):
             wake = BatchedNotices(store, deliver)
         tasks.enter_context(locked_record(store.directory / "claude-waiter.json", waiter))
         previous = None
-        while owner_alive(args.owner_pid):
+        while owners_alive(args):
             with local_events([notice, watcher]) as events:
                 active = live_record(watcher) == record
                 if channel and select.select([channel], [], [], 0)[0]:
@@ -797,6 +811,14 @@ def main(argv=None, *, binding=None):
     parser.set_defaults(generation=None, queue_only_reason=None, instance=None, claude_events=None, retire=None)
     args = parser.parse_args(argv)
     args.claude_wait = args.claude_wait or args.claude_wait_auto
+    args.claude_pid = None
+    if (args.claude or args.claude_wait or args.until_notice) and "CLAUDE_PID" in os.environ:
+        try:
+            args.claude_pid = int(os.environ["CLAUDE_PID"])
+            if not 0 < args.claude_pid <= 2**31 - 1:
+                raise ValueError
+        except ValueError:
+            parser.error("Invalid CLAUDE_PID. Start monitoring from the owning Claude session.")
     if args.claude or args.claude_wait:
         if (not os.environ.get("CLAUDE_CODE_SESSION_ID") or args.after is not None or args.until_notice
                 or args.once or binding or args.interval or args.announce_start):
@@ -938,7 +960,7 @@ def watch(root, args, hook, binding=None):
 
             hook = signal_batch
             first_scan = True
-        while args.once or owner_alive(args.owner_pid):
+        while args.once or owners_alive(args):
             if args.claude_events and select.select([args.claude_events], [], [], 0)[0]:
                 try:
                     if args.claude_events.recv(1) == b"!":
@@ -1012,7 +1034,10 @@ def watch(root, args, hook, binding=None):
                 if args.notice_json:
                     print('{"event":"heartbeat"}', flush=True)
                 if remote_polling:
-                    remote_polling.wait(received=delivered is not None, offline=quiet, interrupt=args.claude_events)
+                    remote_polling.wait(received=delivered is not None, offline=quiet,
+                                        interrupt=args.claude_events, claude_pid=args.claude_pid)
+                elif args.claude_pid and interval > 2:
+                    wait_for_interrupt(interval, args.claude_events, args.claude_pid)
                 else:
                     wait_for_change(events, interval)
     except KeyboardInterrupt:

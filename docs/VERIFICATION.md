@@ -32,6 +32,8 @@ The [terminal tests](../tests/terminal_exit.py) check live process IDs and watch
 
 On macOS, with explicit opt-in, run `nice -n 10 env SAMS_TEST_CODEX=1 python3 -B -m unittest -v tests.test_codex_terminal`. The [interactive Codex tests](../tests/test_codex_terminal.py) use disposable profiles and a loopback model. Verify the shell, guard and scanner disappear on idle exit, Ctrl-C and thread unload after `/clear`. Require the new chat to reject the old owner and a second monitored thread to remain unaffected. The test shortens only the disposable server’s unload delay. Repeat with the default delay when checking timing.
 
+For [interactive Claude Code](../tests/test_claude_busy.py) on macOS, with explicit opt-in, run `nice -n 10 env SAMS_TEST_CLAUDE=1 python3 -B -m unittest -v tests.test_claude_busy`. Confirm **Exit and stop tasks**. Check the original shell and Python processes, the relay and the watcher lock before cleanup. Include abrupt process loss, `/clear` with and without the relay, interactive resume and two idle deliveries. [Owner-loss tests](../tests/test_claude_watch.py) keep the launcher alive and verify another session still receives messages.
+
 ## Maintenance regression checks
 
 - [Upgrade a shared folder from one session](../tests/test_maintenance.py). Verify that every active watcher pauses between scans, keeps its owner and resumes automatically. Test simultaneous requests, stalled and replaced watchers, rollback, crash recovery, queued arrivals and the [transition from older watchers](../tests/test_upgrade.py).
