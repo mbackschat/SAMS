@@ -36,10 +36,14 @@ class Terminal:
     def close(self):
         if self.job.poll() is None:
             self.job.terminate()
+            # M44. On an early test failure the foreground CLI can still be
+            # writing its exit screen. Waiting without a reader stalls a full PTY.
+            self.pump(5)
             try:
-                self.job.wait(timeout=5)
+                self.job.wait(timeout=.5)
             except subprocess.TimeoutExpired:
                 self.job.kill()
+                self.pump(2)
                 self.job.wait(timeout=3)
 
     def pump(self, seconds):
