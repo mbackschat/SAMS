@@ -14,6 +14,7 @@ import time
 import unittest
 
 from tests import SCRIPTS
+from tests.operation_acceptance import check_session
 from tests.terminal_exit import Terminal, assert_released
 from tests.test_codex_busy import Model
 from mailbox_version import VERSION
@@ -131,7 +132,14 @@ trust_level = "trusted"
         return cli, [shell, guard, live["pid"]]
 
     def test_one_unwrapped_tool_call_binds_ready_and_recovers_the_existing_review(self):
-        if os.environ.get("SAMS_TEST_ALT_PATH"):
+        self.start_with_review()
+
+    @unittest.skipUnless(os.environ.get("SAMS_TEST_ALT_PATH"), "requires an alternate Python search path")
+    def test_one_call_with_an_older_interpreter_first_on_path(self):
+        self.start_with_review(alternate=True)
+
+    def start_with_review(self, *, alternate=False):
+        if alternate:
             self.env["PATH"] = os.environ["SAMS_TEST_ALT_PATH"] + os.pathsep + self.env["PATH"]
         self.daemon()
         mid = self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "Review", body="x" * 2200).split("\t")[1]
@@ -143,7 +151,19 @@ trust_level = "trusted"
         self.assertIn("MONITORING\t", output)
         self.assertIn("FULL", output)
         self.assertIn(mid, output)
-        started = json.loads(output.split("MONITORING\t")[1].splitlines()[0])
+        wrapper, marker, rows = output.partition("Output:\n")
+        self.assertIn("running with session ID", wrapper)
+        self.assertTrue(marker)
+        if alternate:
+            # Apple's python3 launcher can print Xcode diagnostics in a sandbox.
+            # This is a portability trial, kept separate from the clean trace.
+            self.assertLessEqual(len(rows.encode()), 9216)
+            diagnostics, first, rest = rows.partition("NEW\t")
+            for line in diagnostics.splitlines():
+                self.assertRegex(line, r"^[-\d:. ]+xcodebuild\[\d+:\d+\] +(?:\[MT\] )?DVT")
+            rows = first + rest
+        started = check_session("codex", "start", command, rows, who="green", sender="blue",
+                                incoming=True, interactive=True)
         self.assertEqual((started["owner"], started["delivery"], started["stateWrite"]),
                          ("match", "active-and-idle", "ok"))
         self.assertEqual(self.status()["pid"], started["pid"])

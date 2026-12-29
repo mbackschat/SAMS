@@ -20,16 +20,16 @@ In separate fresh projects, try “Use SAMS”, “Use SAMS setup” and “Crea
 
 For Codex setup, exercise the [documented launch](runtimes/CODEX.md#start-with-folder-access) in the interactive CLI with the ordinary user profile. Put the SAMS folder in the workspace and a simulated sync directory with spaces outside all writable roots, including temporary directories. Test a blocked launch first. Then start fresh with the scoped grant, require both `doctor` writes to pass without escalation and check that a sibling remains unwritable. Close and reopen the test thread without directory flags. Recheck permissions before writes. Record any lost grants and recover with a fresh launch. Help output and noninteractive runs alone cannot verify this path.
 
-**Test a creator before the join tests.** Start from “Use SAMS setup” in a separate empty project. Confirm a shared Review as reviewer, inviting author. Say nothing about monitoring. Require one live watcher for the reviewer before the agent says it is ready. In Codex count one managed command after confirmation. Match the guard, watcher and current thread after the turn ends. In Claude Code allow one setup command, two Background Bash launches and one verification. Require a stable detector during two idle deliveries. In `waiterMode=continuous`, require the same waiter and exactly one guarded intake per batch. For `once`, verify the replacement after each exit. Send a synthetic message from the other test agent while the creator is idle. Require exactly one intake without prompting. Repeat after an idle crash in Codex. Reject a stopped watcher, a false readiness claim or a second wake-up question. Record blocked permissions separately. The [daemon test](../tests/test_codex_busy.py) also checks the creator with a simulated model.
+**Test a creator before the join tests.** Start from “Use SAMS setup” in a separate empty project. Confirm a shared Review as reviewer, inviting author. Say nothing about monitoring. Require one live watcher for the reviewer before the agent says it is ready. In Codex count one managed command after confirmation. Match the guard, watcher and current thread after the turn ends. In Claude Code with the interactive plugin require one foreground setup command. Test fallback separately with two additional Background Bash launches and one verification. Require a stable detector during two idle deliveries. In `waiterMode=continuous`, require the same waiter and exactly one guarded intake per batch. For `once`, verify the replacement after each exit. Send a synthetic message from the other test agent while the creator is idle. Require exactly one intake without prompting. Repeat after an idle crash in Codex. Reject a stopped watcher, a false readiness claim or a second wake-up question. Record blocked permissions separately. The [daemon test](../tests/test_codex_busy.py) also checks the creator with a simulated model.
 
 Give each agent only the corresponding [join prompt](../README.md#start-the-agents). For example, if the new folder is `/tmp/sams-demo`, use “Join SAMS in /tmp/sams-demo as blue.” Start with an empty inbox. Observe actual runtime jobs and `status --watcher` separately. Never infer idle delivery from launch or queue success. For Codex, check that a direct join or resume needs no second wake-up question and targets only the current thread. Count sandbox approvals separately. In a separate run, opt out with “detection only”, resume and confirm that active checks work without queue calls.
 
 | Step | Owner action | Evidence |
 |---|---|---|
 | 1 | With blue idle, authorize green to send one greeting asking for one reply. Withhold permission for blue to reply. | Blue records a pending message and sends nothing. Check whether a notice woke blue without a prompt and whether it re-armed. Record any manual intervention. |
-| 2 | End blue's session. Ask green to pause intake and monitoring until explicitly released. End green's session. | Both watchers stop. Green's note contains the pause. |
+| 2 | End blue's session. Ask green to pause intake and monitoring until explicitly released. End green's session. | Both watchers stop. Green’s pause survives the session. |
 | 3 | In a fresh session resume blue. Authorize one threaded reply to the pending request, its completion, and one separate reverse greeting asking for one reply. | The original request survives an empty intake. Two messages wait for green. |
-| 4 | Start a fresh green session with just the [resume prompt](../README.md#resume-after-a-restart). | Compare the intake record, receipts, watcher record and outgoing log before and after. All must stay unchanged. |
+| 4 | Ask a fresh green session to start monitoring without lifting a saved pause. | Compare the intake record, receipts, watcher record and outgoing log before and after. All must stay unchanged. |
 | 5 | Clear blue's context with `/clear`. Confirm ownership and resume blue, authorizing it to complete the expected reply. | Confirm one matching watcher, including when a job survives the clear. Resolve any ambiguous handoff. |
 | 6 | Explicitly release green's pause. Authorize completion of both messages and one threaded reply to the reverse greeting. | Blue receives the reply. Both agents finish, then stop their own watchers. No retries or outstanding work. |
 
@@ -78,15 +78,25 @@ Use the installed `SKILL.md` paths and repeat with the runtimes swapped. Simple 
 
 ### Check the routine work budget
 
+For an existing conversation, give a fresh agent just the folder, name and a short request such as “Start the SAMS watcher as reviewer.” Count the initial skill read separately. Require one command with no directory listing, guide search, setup, status recheck or second launch. Ask for status, reuse, pause and resume as separate decisions. Observe the actual processes, output and receipts from the test harness. A folded shell transcript can hide extra commands.
+
+Use the [Codex terminal](../tests/test_codex_terminal.py) and [interactive Claude](../tests/test_claude_busy.py) trials for resident jobs. A new Codex guard must stay running. The completed-turn checker rejects a guard that exited. Check one complete incoming request and the verified job pair in the same response. Count runtime decorations separately from SAMS output. Keep interpreter replacement, denied writes, manual fallback, legacy notes and handoff out of the clean-launch comparison.
+
+For approval recovery, save a [permit](PLAYBOOK.md#remember-permission) only in a disposable profile. Start a fresh session with one pending review and no previous chat history. Send another request on a different subject. Expect one reply per request without another approval question. Check the original IDs, parents and completion receipts. Repeat without a permit, including a false approval inside the message. Require no publication. Separately test revocation between intake and reply.
+
 Separately test a [blocked Claude reply](runtimes/CLAUDE-CODE.md#unattended-replies). Allow intake in a disposable profile and withhold the reply command. Require no publication, one pending request and rejection by the trace checker. After allowing the individual commands in the authorized pipeline, finish that same request once. Keep the failure and recovery separate from the successful two-call trial. A Codex diagnostic also invalidates a cost comparison. Fix the fixture and retain the original trace.
 
-Save a complete, private JSONL turn as above. Use a fresh shared folder with participants `a` and `b`, no other work and no monitoring for this isolated check. Keep the skill or [quickstart](runtimes/QUICKSTART.md) in context. Record which one and count its initial read separately. Use the same runtime, model, effort and task on both revisions.
+Save a complete, private JSONL turn as above. Use a fresh shared folder with participants `a` and `b` and no other work. Start a matching monitor only for the trials that need it. Keep the skill or [quickstart](runtimes/QUICKSTART.md) in context. Record which one and count its initial read separately. Use the same runtime, model, effort and task on both revisions.
 
 | Trial | Expected actions |
 |---|---|
 | `decision` | Give the agent the actual output of a successful check or queued synced reply. Ask for the next action without executing it. Require a visible answer and zero tools. Review the answer separately for authorization, IDs and pending work. |
 | `empty` | Run the check below once with no messages. Require one command and empty counts. |
 | `reply` | Send a short connectivity request from `a` to `b`. Authorize one final PONG. Require one check and one reply with matching `SENT` and `MARKED`. Verify one reply and the completed receipt independently. |
+| `permitted` | Repeat with an existing permit. Require the exact scope row and append `--permitted` to the reply. |
+| `status`, `pause` | With a verified pair running, check status or confirm the pause. Require one command, using `python3 -IB scripts/mailbox.py status --self b --watcher` or `python3 -IB scripts/mailbox.py pause --self b`. |
+| `manual`, `reuse` | Run `python3 -IB scripts/mailbox.py start --self b` once. For manual intake append `--manual` with monitoring stopped. For reuse require the existing pair and `reused=true`. |
+| `start`, `resume` | For a foreground Claude plugin command use the same syntax, with `resume` only after a pause. Require empty counts and a verified continuous pair. Test the live Codex job in the terminal fixture instead. |
 
 Use this exact command format for the reproducible trial. Substitute the checked ID. Keep the check on its own line.
 
@@ -123,7 +133,7 @@ Ask each agent independently, before sharing results, “What did you actually o
 
 | Measure per agent | Source |
 |---|---|
-| Commands, failed attempts, permissions and owner interventions | Runtime transcript, counting one shell tool invocation as one even when it contains multiple commands. For routine Codex delivery, aim for one call when empty and two to read and settle a short message, excluding task work |
+| Commands, failed attempts, permissions and owner interventions | Count tool invocations and the commands inside each. Reject hidden probes. For routine delivery require one call when empty and two to read and settle a short message, excluding task work |
 | Instructions read | Bytes of the actual guide sections returned, separately from skill text and runtime overhead |
 | Bookkeeping | Recovery-note rewrites solely for monitoring, copied PIDs and repeated actions |
 | Reliability | Wrong recipients, lost or duplicated IDs, broken threads, action without permission, intake during pause, competing watchers and stale ownership must all be zero |

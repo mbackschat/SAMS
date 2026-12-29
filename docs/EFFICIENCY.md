@@ -27,6 +27,7 @@ Duplicate notifications and transport retries are expected. Deduplicate by stabl
 
 ## Design priorities
 
+- Keep one agent command per routine decision. For a known folder, [startup](PLAYBOOK.md#resume-monitoring) verifies access, recovers pending work and checks monitoring together. No second status probe. [Measure](ACCEPTANCE.md#check-the-routine-work-budget) actual invocations, hidden commands, output bytes and runtime tokens separately. Record legitimate recovery and permission steps as exceptions.
 - Keep routine output proportional to the requested detail. Share one synchronization per check. Use [adaptive remote polling](REMOTE.md#day-to-day-operation) to bound idle traffic.
 - Bound receipt writes separately from active state size. Avoid repeated verification of the same captured bytes within a check.
 - Prefer revision or artifact references for large files when the recipient has access. A Git replica can transfer attachments for other participants.

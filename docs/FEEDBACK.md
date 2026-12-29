@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M41 | Delivered | SAMS-23. [Operation budgets](ACCEPTANCE.md#check-the-routine-work-budget) count actual tool calls, commands and output. [Regression tests](../tests/test_operation_acceptance.py) reject hidden probes, missing evidence and incomplete replies. |
 | M44 | Delivered | SAMS-25. [Terminal cleanup](../tests/test_terminal_exit.py) drains output during shutdown even after an assertion fails. |
 | M40, M42, M43 | Delivered | SAMS-21. [Start, reuse, pause and resume](PLAYBOOK.md#resume-monitoring) verify access, ownership and monitoring in one command. [Session tests](../tests/test_session_actions.py) and [Claude lifecycle tests](../tests/test_claude_watch.py) cover races, interruptions and stale evidence. |
 | R18 | Delivered | SAMS-24. [Adaptive previews](COMMUNICATION.md#receiving-and-resuming) expand complete messages within the existing batch limit. [Efficiency tests](../tests/test_efficiency.py) exercise a longer review, recovery, conflicts and the idle check. |
@@ -112,3 +113,4 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M42** A Claude waiter started during an explicit resume could see the old pause and stop. Start it after the detector verifies the resume. If the launcher disappears between jobs, release both without relying on the CLI exiting.
 - **M43** A detached notification job could fail silently after verification. Bind the pair to its plugin session and generation. On unexpected loss of either job notify the session once and release its partner. A deliberate pause must stay quiet. Background Bash tasks retain their own completion signals.
 - **M44** An early test failure left the terminal unread during cleanup. A full buffer can stall shutdown and mask the original failure. Capture the real process result and check that no disposable job remains.
+- **M41** The owner wants one command per routine decision and evidence of what fresh agents actually do. Keep guidance reads, shell commands, result size, permission interventions and voluntary lookups visible. Distinguish scripted client checks from autonomous judgment.

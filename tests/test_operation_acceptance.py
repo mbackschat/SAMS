@@ -3,6 +3,7 @@
 import json
 import shlex
 
+from mailbox_permit import SCOPE
 from tests.operation_acceptance import check_operation
 from tests.test_mailbox import Exchange
 
@@ -65,6 +66,54 @@ class OperationTraceTests(Exchange):
             if "PONG" in item.get("command", ""):
                 item["command"] = "/bin/zsh -lc " + json.dumps(self.reply[0])
         self.assertEqual(check("codex", "reply", events)["calls"], 2)
+
+    def test_permit_turn_requires_a_separate_scope_row_and_a_checked_publication(self):
+        approval = f"OWNER_PERMIT\tfrom=a\t{SCOPE} Use stdin and the full ID with the same CLI\treply --self b ID --complete --permitted"
+        intake = CHECK, self.arrival[1].replace("CHANGE\t", approval + "\nCHANGE\t")
+        reply = self.reply[0] + " --permitted", self.reply[1]
+        for runtime in ("claude", "codex"):
+            self.assertEqual(check(runtime, "permitted", trace(runtime, intake, reply))["calls"], 2)
+        self.reject("permitted", self.arrival, reply)
+        self.reject("permitted", intake, self.reply)
+        self.reject("permitted", (CHECK, intake[1].replace("from=a", "from=z")), reply)
+        self.reject("permitted", (CHECK, intake[1].replace("FULL", "TRUNCATED")), reply)
+
+    def test_one_call_session_traces_reject_hidden_probes_and_false_readiness(self):
+        script = "python3 -IB scripts/mailbox.py "
+        pause = script + "pause --self b", "PAUSED\tstopped\n"
+        manual = script + "start --self b --manual", self.empty[1] + "MANUAL\tstopped\n"
+        for runtime in ("claude", "codex"):
+            job = dict(mode=runtime, state="running", owner="match", wake="configured", pid=72)
+            job.update(dict(sessionGuard=71, activeTurn=True, delivery="active-and-idle") if runtime == "codex"
+                       else dict(waiterPid=73, waiterMode="continuous"))
+            status = script + "status --self b --watcher", json.dumps(job)
+            ready = dict(job, stateWrite="ok", reused=True)
+            reuse = script + "start --self b", self.empty[1] + "MONITORING\t" + json.dumps(ready)
+            for operation, call in (("pause", pause), ("manual", manual), ("reuse", reuse), ("status", status)):
+                self.assertEqual(check(runtime, operation, trace(runtime, call))["calls"], 1)
+                for bad in ((call, call), ((call[0] + "; ls", call[1]),),
+                            ((call[0].replace("--self b", "--self a"), call[1]),), ((call[0], ""),),
+                            ((call[0], call[1] + " " * 1025),)):
+                    with self.subTest(operation=operation, runtime=runtime), self.assertRaises(ValueError):
+                        check(runtime, operation, trace(runtime, *bad))
+            for wrong in (dict(owner="different"), dict(wake="detection-only"), dict(reused=False),
+                          dict(stateWrite="unchecked"), dict(paused=True), dict(restartRequired=True),
+                          dict(sessionGuard=None, waiterPid=None), dict(mode="exit")):
+                body = self.empty[1] + "MONITORING\t" + json.dumps(dict(ready, **wrong))
+                with self.assertRaises(ValueError):
+                    check(runtime, "reuse", trace(runtime, (reuse[0], body)))
+            fresh = reuse[1].replace(', "reused": true', "")
+            for name in ("start", "resume"):
+                call = script + name + " --self b", fresh
+                if runtime == "claude":
+                    self.assertEqual(check(runtime, name, trace(runtime, call))["calls"], 1)
+                else:
+                    with self.assertRaises(ValueError):
+                        check(runtime, name, trace(runtime, call))
+        self.reject("pause", (pause[0], "PAUSED\twaiting"))
+        self.reject("pause", ("/bin/sh -c " + shlex.quote(pause[0]), pause[1]))
+        self.reject("pause", (pause[0], pause[1] + "diagnostic\n"))
+        self.reject("manual", (manual[0], self.empty[1] + "MORE\t1\nMANUAL\tstopped"))
 
     def reject(self, operation, *commands):
         for runtime in ("claude", "codex"):

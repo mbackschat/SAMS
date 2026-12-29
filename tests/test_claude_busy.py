@@ -23,6 +23,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from tests import SCRIPTS
+from tests.operation_acceptance import check_session
 from tests.terminal_exit import assert_released, controlling_terminal
 from tests.test_mailbox import Exchange
 from tests.test_setup_command import software
@@ -56,7 +57,7 @@ class Model(BaseHTTPRequestHandler):
         elif isinstance(last, list) and last and last[-1].get("text") in ("pause", "resume"):
             tool = ("Bash", dict(command=self.server.actions[last[-1]["text"]], description="Manage SAMS"))
         elif command in self.server.actions.values():
-            notice = ("session", "\n".join(item["content"] for item in last if item.get("type") == "tool_result"))
+            notice = ("session", (command, "\n".join(item["content"] for item in last if item.get("type") == "tool_result")))
         elif "SAMS delivery for " in json.dumps(last):
             # Only the pre-approved test command can run. Never replay arbitrary model input.
             events = re.findall(r"<event>(SAMS delivery for b\b.*?)</event>",
@@ -349,7 +350,15 @@ class ClaudeDelivery(ClaudeTerminal):
             self.until(lambda: not self.events.empty(), name)
             kind, output = self.events.get_nowait()
             self.assertEqual(kind, "session", output)
-            return output
+            command, result = output
+            self.assertLessEqual(len(result.encode()), 9216 if name == "resume" else 1024)
+            # Interactive Claude can append its own token reminder to a Bash
+            # result. Count it above and accept only that precise envelope.
+            payload = re.sub(r"\n\n<system-reminder>\n<total_tokens>\d+ tokens left</total_tokens>\n</system-reminder>\Z",
+                             "", result)
+            check_session("claude", name, command, payload, script=str(self.root / "scripts/mailbox.py"),
+                          incoming=name == "resume")
+            return result
 
         self.assertIn("PAUSED\tstopped", action("pause"))
         self.assertEqual(self.status(), {"state": "stopped", "paused": True})
