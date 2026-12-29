@@ -192,6 +192,68 @@ class UnattendedTests(Exchange):
                 self.assertIn("NEW\t0", self.run_cli("check", "--self", "b"))
         self.assertEqual(self.queued.read_text().count("--message"), 2)
 
+    def older_python_first(self):
+        home = self.root.parent
+        install_client(home / ".codex")
+        # Only the adapter and its probe see the old version. Use the same
+        # verified wheel and the same CLI stand-in as a normal session.
+        old = home / "python3"
+        script = ("import sys,runpy;sys.version_info=(3,9,6);sys.argv=sys.argv[1:];"
+                  "runpy.run_path(sys.argv[0],run_name='__main__')")
+        old.write_text('#!/bin/sh\ncase "$2" in *notify_codex.py) shift; exec "$NEXT" -ISB -c '
+                       + shlex.quote(script) + ' "$@";; *) exec "$NEXT" "$@";; esac\n')
+        old.chmod(0o700)
+        self.env["NEXT"] = sys.executable
+        shadow = home / "bare tools/bin/codex"
+        shadow.write_text('#!/bin/sh\nexit 90\n')
+        shadow.chmod(0o700)
+
+    @unittest.skipIf(sys.version_info < (3, 11), "active-turn client requires Python 3.11+")
+    def test_older_first_python_uses_later_client_without_shadowing_codex(self):
+        self.older_python_first()
+        self.assertIn("OK\tCODEX_ENV", self.run_cli("doctor", "--self", "b", "--codex"))
+        job = self.start(queue=False)
+        first = json.loads(self.expect(job, "MONITORING").split("\t")[1])
+        self.assertEqual(first["delivery"], "active-and-idle")
+        mid = self.send()
+        self.expect(job, "CODEX_ACTIVE_UNAVAILABLE")
+        self.expect(job, "CODEX_QUEUE_RETURNED_OK")
+        self.assertEqual(self.queued.read_text().count("--message"), 1)
+        self.assertIn(mid, self.run_cli("check", "--self", "b", "--if-watcher", self.guard()))
+        self.assertEqual(json.loads(self.run_cli(*self.startup))["queueOnlyReason"], "daemon-unavailable")
+
+    def test_fallback_skips_project_relative_and_writable_path_entries(self):
+        self.older_python_first()
+        home = self.root.parent
+        unsafe = home / "insecure"
+        project = self.root / "tools"
+        for folder in (unsafe, project):
+            folder.mkdir()
+            candidate = folder / "python3"
+            candidate.write_text('#!/bin/sh\n: > "$HOME/unsafe-used"\nexit 44\n')
+            candidate.chmod(0o700)
+        unsafe.chmod(0o777)
+        env = dict(self.env, PATH=os.pathsep.join((str(home), "tools", str(project), str(unsafe))))
+        result = subprocess.run(["python3", "-ISB", SCRIPTS / "notify_codex.py", "--probe"],
+                                cwd=self.root, env=env, capture_output=True, timeout=8)
+        self.assertEqual(result.returncode, 45, result)
+        self.assertFalse((home / "unsafe-used").exists())
+
+    def test_explicit_idle_only_never_tries_another_interpreter(self):
+        self.older_python_first()
+        home = self.root.parent
+        shadow = home / "second"
+        shadow.mkdir()
+        probe = shadow / "python3"
+        probe.write_text('#!/bin/sh\n: > "$HOME/extra-probe"\nexit 44\n')
+        probe.chmod(0o700)
+        job = self.start(env=dict(self.env, PATH=os.pathsep.join((str(home), str(shadow)))))
+        first = json.loads(self.expect(job, "MONITORING").split("\t")[1])
+        self.assertEqual(first["queueOnlyReason"], "queue-only")
+        self.send()
+        self.expect(job, "CODEX_QUEUE_RETURNED_OK")
+        self.assertFalse((home / "extra-probe").exists())
+
     @unittest.skipIf(sys.version_info < (3, 11), "active-turn client requires Python 3.11+")
     def test_running_guard_follows_python3_replacement_once_without_restarting(self):
         home = self.root.parent

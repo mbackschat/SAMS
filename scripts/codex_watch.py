@@ -343,6 +343,9 @@ def main():
 
 if __name__ == "__main__":
     try:
+        if sys.argv[1:2] and sys.argv[1] in ("start", "run", "--client-python"):
+            from codex_client import prefer_client_python
+            prefer_client_python()
         sys.exit(main())
     except (OSError, RuntimeError, ValueError, ImportError, TypeError, SyntaxError, subprocess.SubprocessError) as error:
         sys.exit(f"SAMS supervision failed: {error}")

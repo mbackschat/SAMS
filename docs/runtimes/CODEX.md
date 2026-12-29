@@ -110,6 +110,8 @@ The [session guard](QUICKSTART.md#codex) tries to notify the current local threa
 
 Active turns require Python 3.11+ on `PATH`, the [Codex plugin](../../README.md#install-on-a-new-machine) in this profile and access to the local Codex daemon. The plugin includes the [reviewed WebSocket client](https://github.com/mbackschat/SAMS/blob/main/plugins/sams/vendor/README.md). Only the Codex CLI adapter loads it, after checking the exact bytes. It connects over a local Unix socket. No package install, Python environment or network download is needed at setup. Messaging and idle wake-up work with Python 3.9+.
 
+If the first `python3` is too old for active delivery, the adapter and its diagnostic look for a compatible `python3` later on the same `PATH`. They skip relative paths, the current project, the SAMS folder and unsafe permissions. This changes neither your shell nor how SAMS finds Codex. Keep the original command. Never hardcode an interpreter or restart a working watcher to try another installation.
+
 Check `status --watcher` for `delivery` and `queueOnlyReason`. These reflect startup and the latest recorded notice for that watcher. For a fresh check run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --codex`. `OK CODEX_ENV` verifies a callable client. The daemon, thread and delivery still need a live test.
 
 | Reason | Next step |

@@ -7,7 +7,9 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
+import time
 
 
 # Keep the PyPI artifact and review in plugins/sams/vendor together. A
@@ -19,6 +21,59 @@ CLIENT_ISSUES = ("websockets-import", "websockets-incompatible", "websockets-int
 
 class ClientUnavailable(RuntimeError):
     """Only client loading failures diagnose the optional dependency."""
+
+
+def _trusted_python(entry):
+    """A later PATH entry must not make a checkout or shared directory executable."""
+    candidate = Path(entry) / "python3"
+    if not candidate.is_absolute() or not os.access(candidate, os.X_OK):
+        return False
+    try:
+        target = candidate.resolve(strict=True)
+        if not target.is_file():
+            return False
+        excluded = (Path.cwd(), Path(__file__).resolve().parents[1])
+        for path in (candidate.parent.resolve(strict=True), target):
+            if any(path.is_relative_to(base) for base in excluded if base != base.parent):
+                return False
+            for part in (path, *path.parents):
+                info = part.stat()
+                if info.st_uid not in (0, os.geteuid()):
+                    return False
+                if info.st_mode & 0o022 and not (part != path and info.st_mode & stat.S_ISVTX):
+                    return False
+        return True
+    except (OSError, RuntimeError):
+        return False
+
+
+def prefer_client_python():
+    """M39. Only an old interpreter may select a later python3, before any submission."""
+    if sys.argv[1:2] == ["--client-python"] and "_SAMS_CLIENT_PATH" in os.environ:
+        # Restore the original search order for codex, git and every other child.
+        os.environ["PATH"] = os.environ.pop("_SAMS_CLIENT_PATH")
+        del sys.argv[1]
+        return
+    if sys.version_info >= (3, 11):
+        return
+    deadline = time.monotonic() + 2
+    entries = iter(dict.fromkeys(os.get_exec_path()))
+    next((p for p in entries if os.access(Path(p) / "python3", os.X_OK)), None)
+    for entry in entries:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        if not _trusted_python(entry):
+            continue
+        env = dict(os.environ, PATH=entry, _SAMS_CLIENT_PATH=os.environ.get("PATH", os.defpath))
+        try:
+            probe = subprocess.run(["python3", "-ISB", "-c", "import sys; sys.exit(sys.version_info < (3, 11))"],
+                                   env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, timeout=remaining)
+            if not probe.returncode:
+                os.execvpe("python3", ["python3", "-ISB", sys.argv[0], "--client-python", *sys.argv[1:]], env)
+        except (OSError, subprocess.SubprocessError):
+            continue
 
 
 def verified_wheel():
