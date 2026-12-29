@@ -75,6 +75,19 @@ def guidance(store):
         return "PERMIT_UNVERIFIED\tCheck private settings. No saved approval established."
 
 
+def report(store, *, saved=False):
+    """Distinguish a saved decision from an old folder that cannot read it."""
+    row = guidance(store)
+    scripts = store.root / "scripts"
+    if (row.startswith("OWNER_PERMIT\t") and (scripts / "mailbox.py").is_file()
+            and not (scripts / "mailbox_permit.py").is_file()):
+        print(f"UPGRADE_REQUIRED\t{store.who}\tSaved locally. Say “Update SAMS” in this folder before relying on the permit.")
+    else:
+        if saved and row.startswith("OWNER_PERMIT\t"):
+            print("PERMITTED", store.who, sep="\t")
+        print(row or "NO_PERMIT")
+
+
 def manage(argv):
     """Apply one direct owner decision without executing anything from the chosen exchange."""
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
@@ -102,7 +115,7 @@ def manage(argv):
         key = identity(store)
     if args.action == "permissions":
         if store:
-            print(guidance(store) or "NO_PERMIT")
+            report(store)
         else:
             data = read_settings(path)
             print("ALL" if data["all"] else "NO_GLOBAL_PERMIT", "local rules", len(data["roles"]), sep="\t")
@@ -122,7 +135,10 @@ def manage(argv):
         payload = encode(data)
         require(len(payload) <= 1024 * 1024, "Too many SAMS permissions")
         atomic(path, payload)
-    scope = "all" if args.all else args.who
-    print("PERMITTED" if enable else "REVOKED", scope, sep="\t")
-    if enable:
-        print(guidance(store) if store else SCOPE + " Existing local exceptions still apply.")
+    if not enable:
+        print("REVOKED", "all" if args.all else args.who, sep="\t")
+    elif store:
+        report(store, saved=True)
+    else:
+        print("PERMITTED\tall")
+        print(SCOPE + " Existing local exceptions still apply. Say “Update SAMS” in older folders.")

@@ -11,4 +11,4 @@ Use the installed sibling skill's helper once. Replace ACTION with `permit`, `re
 python3 -ISB <skill>/../sams-setup/scripts/setup.py ACTION FOLDER SELF
 ```
 
-Report scope. Permits cover routine requests and same-thread replies, including pending and future read-only reviews. Existing limits, pauses and sandbox rules still apply. No new edits, secrets, attachments or outside actions. No messages or monitoring changes. On denial report the blocked setting.
+Report scope. UPGRADE_REQUIRED? Say the decision is saved and suggest “Update SAMS” for that folder. Permits cover routine requests and same-thread replies, including pending and future read-only reviews. Existing limits, pauses and sandbox rules still apply. No new edits, secrets, attachments or outside actions. No messages or monitoring changes. On denial report the blocked setting.

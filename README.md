@@ -450,7 +450,7 @@ Say **SAMS permit** once to let this participant handle routine requests, includ
 | **SAMS revoke** | Withdraw permission here, even if you enabled it globally. |
 | **SAMS revoke all** | Clear all saved permits. |
 
-Use the [updated skill and conversation scripts](#update-an-existing-conversation) on each machine. [Permits](docs/PLAYBOOK.md#remember-permission) preserve project rules, pauses and sandbox limits. Edits, attachments, secrets and actions outside SAMS need separate authority.
+Use the [updated skill and conversation scripts](#update-an-existing-conversation) on each machine. If you see `UPGRADE_REQUIRED`, say **Update SAMS** in that folder. The saved decision carries over. [Permits](docs/PLAYBOOK.md#remember-permission) preserve project rules, pauses and sandbox limits. Edits, attachments, secrets and actions outside SAMS need separate authority.
 
 ### Join several conversations
 

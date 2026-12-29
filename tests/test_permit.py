@@ -114,6 +114,28 @@ class PermitTests(unittest.TestCase):
         self.assertIn("PENDING\t2", self.intake(self.first))
         self.assertIn("NEW\t0", self.intake(self.first, "author"))
 
+    def test_saved_decision_on_legacy_software_never_claims_intake_support(self):
+        scripts = self.first / "scripts"
+        scripts.mkdir()
+        (scripts / "mailbox.py").write_text("raise SystemExit('must not run exchange scripts')")
+        mid = self.request(self.first)
+        before = (self.first / "state/reviewer.json").read_bytes()
+        for action in ("permit", "permissions"):
+            result = self.owner(action, self.first, "reviewer")
+            self.assertIn("UPGRADE_REQUIRED\t", result)
+            self.assertIn("Update SAMS", result)
+            self.assertNotIn("PERMITTED\t", result)
+            self.assertNotIn("OWNER_PERMIT", result)
+        self.assertEqual((self.first / "state/reviewer.json").read_bytes(), before)
+        shutil.copy(SCRIPTS / "mailbox_permit.py", scripts)
+        self.assertIn("OWNER_PERMIT", self.owner("permissions", self.first, "reviewer"))
+        recovered = self.intake(self.first)
+        self.assertIn(mid, recovered)
+        self.assertIn("OWNER_PERMIT", recovered)
+        self.owner("revoke", self.first, "reviewer")
+        self.assertIn("Update SAMS", self.owner("permit", "--all"))
+        self.assertNotIn("OWNER_PERMIT", self.intake(self.first))
+
     def test_scoped_permit_excludes_late_joiners_attachments_and_different_accounts(self):
         self.owner("permit", self.first, "reviewer")
         self.cli(self.first, "add", "--participants", "all")
