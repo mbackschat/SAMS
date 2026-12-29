@@ -102,8 +102,10 @@ def pause(store, mode):
             require(current["state"] == "running" and current["owner"] == "match" and current["mode"] == mode,
                     "Check watcher owner before pausing. No change.")
             record = live_record(store.directory / "watcher.json")
-            require(record and record.get("pausable") and record["pid"] == current["pid"],
-                    "Use the owning job's stop procedure. See docs/PLAYBOOK.md#interruptions-and-handoffs.")
+            require(record and record["pid"] == current["pid"], "Watcher changed. Verify ownership before pausing.")
+            require(record.get("pausable"),
+                    "Watcher still running. No pause saved. Stop only your verified job, then repeat pause. "
+                    "See docs/PLAYBOOK.md#interruptions-and-handoffs.")
         idle = previous["queueOnly"] if previous else current.get("queueOnlyReason") == "queue-only"
         data = dict(exchange=store.exchange_id, recipient=store.who, pause=os.urandom(16).hex(), queueOnly=idle)
         atomic(store.directory / "paused.json", encode(data))

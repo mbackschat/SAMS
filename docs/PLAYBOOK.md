@@ -650,6 +650,8 @@ If the agent uses several conversations, name the folder. For example, “Pause 
 
 In Codex or Claude Code use `python3 -IB scripts/mailbox.py pause --self "$SELF_ID"` once. `PAUSED stopped` confirms the pause, preserves the existing recovery note and covers both monitoring jobs. Keep any extra handoff obligations in the note. Wait for an explicit resume. For a different owner or an ambiguous result, stop and report it.
 
+If you see `Watcher still running. No pause saved.`, an older or separately managed job needs its own stop control. Stop intake, verify ownership and follow step 2 below. Then repeat `pause` and require `PAUSED stopped`. This saves the decision and verifies shutdown in one command. A command error alone never confirms a stop.
+
 For older scripts, login supervision, native adapters and manual jobs, use the matching controls below.
 
 1. Stop intake. Verify the folder, participant and job ownership. Save pending work and the pause in the [recovery note](COMMUNICATION.md#recovery-note). [Pause any reminder](SESSION-START.md#pause-or-hand-off) for this conversation only.

@@ -355,7 +355,7 @@ def main(argv=None, source=None):
     try:
         return execute(args, source) or 0
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, argparse.ArgumentTypeError, subprocess.SubprocessError) as error:
-        print(f"Mailbox stopped: {error}", file=sys.stderr)
+        print(f"SAMS {args.command} error: {error}", file=sys.stderr)
         from mailbox_access import file_hint
         hint = file_hint(error, guarded=args.command == "check" and args.if_watcher is not None)
         if hint:

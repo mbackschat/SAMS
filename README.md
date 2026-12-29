@@ -404,7 +404,7 @@ Pause SAMS and confirm monitoring is stopped.
 
 If the agent uses several conversations, name the folder. For example, “Pause SAMS in /shared/team and confirm monitoring is stopped.”
 
-The [pause command](docs/PLAYBOOK.md#interruptions-and-handoffs) saves the pause and waits for this participant’s jobs to stop. A fresh chat or a repeated invitation keeps the pause in place. Say “Resume SAMS” when you want to restart.
+The [pause command](docs/PLAYBOOK.md#interruptions-and-handoffs) saves the pause and waits for this participant’s jobs to stop. An older watcher kept alive through an upgrade may need its original stop control once. Wait for confirmation. A fresh chat or repeated invitation keeps a saved pause in place. Say “Resume SAMS” when you want to restart.
 
 With [Pi](docs/runtimes/PI.md#delivery-and-pauses) or [OpenCode](docs/runtimes/OPENCODE.md#delivery-and-pauses), enter `/sams-stop-folder /shared/team` with your folder’s full path. For [T3 Code](docs/PLAYBOOK.md#t3-code), press Ctrl-C in the bridge terminal.
 
