@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import hosted_runtime, test_codex_busy, test_opencode, test_pi
+from . import hosted_runtime, test_codex_busy, test_codex_terminal, test_opencode, test_pi
 
 
 class RuntimePolicy(TestCase):
@@ -54,3 +54,4 @@ class RuntimePolicy(TestCase):
     def test_codex_remains_opt_in(self):
         self.assert_enabled(test_codex_busy, "BusyTurn", False)
         self.assert_enabled(test_codex_busy, "BusyTurn", True, SAMS_TEST_CODEX="1")
+        self.assert_enabled(test_codex_terminal, "CodexTerminal", False)

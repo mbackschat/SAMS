@@ -30,6 +30,8 @@ The [T3 exercise](../tests/t3/live.py) uses a real server with a deterministic A
 
 The [terminal tests](../tests/terminal_exit.py) check live process IDs and watcher locks before fixture teardown. Require Pi to release monitoring on quit and RPC disconnect. OpenCode must preserve the shared service’s watcher on client disconnect and release it on server shutdown. Test standalone exit separately.
 
+On macOS, with explicit opt-in, run `nice -n 10 env SAMS_TEST_CODEX=1 python3 -B -m unittest -v tests.test_codex_terminal`. The [interactive Codex tests](../tests/test_codex_terminal.py) use disposable profiles and a loopback model. Verify the shell, guard and scanner disappear on idle exit, Ctrl-C and thread unload after `/clear`. Require the new chat to reject the old owner and a second monitored thread to remain unaffected. The test shortens only the disposable server’s unload delay. Repeat with the default delay when checking timing.
+
 ## Maintenance regression checks
 
 - [Upgrade a shared folder from one session](../tests/test_maintenance.py). Verify that every active watcher pauses between scans, keeps its owner and resumes automatically. Test simultaneous requests, stalled and replaced watchers, rollback, crash recovery, queued arrivals and the [transition from older watchers](../tests/test_upgrade.py).

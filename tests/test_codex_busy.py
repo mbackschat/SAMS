@@ -51,6 +51,11 @@ class DeliveryEvidence(unittest.TestCase):
 class Model(BaseHTTPRequestHandler):
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        # A TUI may request a title separately. It must never consume a scripted tool call.
+        if getattr(self.server, "terminal", False) and not any(
+                tool.get("name") == "exec_command" for tool in request.get("tools", [])):
+            self.send_error(400)
+            return
         self.server.requests.put(request["input"])
         self.server.ready.wait(timeout=40)
         self.send_response(200)

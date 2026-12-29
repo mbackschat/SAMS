@@ -1,0 +1,186 @@
+"""Verify session shutdown in the installed interactive Codex CLI, before any fixture cleanup."""
+
+from http.server import ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import queue
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+from tests import SCRIPTS
+from tests.terminal_exit import Terminal, assert_released
+from tests.test_codex_busy import Model
+from mailbox_version import VERSION
+
+
+@unittest.skipUnless(os.environ.get("SAMS_TEST_CODEX") == "1" and sys.platform == "darwin" and shutil.which("codex"),
+                     "requires opt-in and an installed macOS Codex CLI")
+class CodexTerminal(unittest.TestCase):
+    def setUp(self):
+        profile = tempfile.TemporaryDirectory(dir="/private/tmp")
+        self.addCleanup(profile.cleanup)
+        home = Path(profile.name)
+        cfg = home / ".codex"
+        self.root = home / "work"
+        self.root.mkdir()
+        (self.root / "docs").mkdir()
+        (self.root / "docs/COMMUNICATION.md").touch()
+        (home / "tmp").mkdir()
+        for source, folder in [(SCRIPTS, self.root / "scripts"),
+                               (SCRIPTS.parent / "plugins/sams", cfg / "plugins/cache/sams/sams" / VERSION)]:
+            shutil.copytree(source, folder, ignore=shutil.ignore_patterns("__pycache__"))
+        self.env = dict(HOME=str(home), CODEX_HOME=str(cfg), TMPDIR=str(home / "tmp"), PWD=str(self.root),
+                        SHELL="/bin/zsh", ZDOTDIR=str(home), PATH=os.environ["PATH"], TERM="xterm-256color",
+                        LANG="en_US.UTF-8", GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_GLOBAL=os.devnull,
+                        GIT_CONFIG_NOSYSTEM="1", HTTPS_PROXY="http://127.0.0.1:1", HTTP_PROXY="http://127.0.0.1:1",
+                        NO_PROXY="127.0.0.1,localhost")
+        self.model = model = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+        self.addCleanup(model.server_close)
+        model.requests, model.steps = queue.Queue(), queue.Queue()
+        model.terminal = True
+        model.ready = threading.Event()
+        model.ready.set()
+        threading.Thread(target=model.serve_forever, daemon=True).start()
+        self.addCleanup(model.shutdown)
+        # Shorten only this profile's idle grace. The measured default belongs to Codex.
+        (cfg / "config.toml").write_text(f'''model_provider = "simulator"
+model = "gpt-5"
+check_for_update_on_startup = false
+cli_auth_credentials_store = "file"
+approval_policy = "never"
+sandbox_mode = "workspace-write"
+thread_unload_delay_secs = 5
+[features]
+plugins = false
+remote_plugin = false
+[model_providers.simulator]
+name = "simulator"
+base_url = "http://127.0.0.1:{model.server_port}/v1"
+wire_api = "responses"
+[projects."{self.root}"]
+trust_level = "trusted"
+''')
+        self.mailbox("init", "--participants", "blue", "green")
+        self.mailbox("take", "--self", "green")
+
+    def mailbox(self, *args, body=None):
+        return subprocess.check_output(["python3", "-IB", "scripts/mailbox.py", *args], input=body,
+                                       cwd=self.root, env=self.env, text=True, timeout=6)
+
+    def status(self, who="green"):
+        return json.loads(self.mailbox("status", "--self", who, "--watcher"))
+
+    def daemon(self):
+        app = subprocess.Popen(["codex", "app-server", "--listen", "unix://"], cwd=self.root, env=self.env,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def stop():
+            if app.poll() is None:
+                app.terminate()
+                try:
+                    app.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    app.kill()
+                    app.wait(timeout=5)
+
+        self.addCleanup(stop)
+        alias = Path(self.env["CODEX_HOME"]) / "app-server-control/app-server-control.sock"
+        end = time.monotonic() + 10
+        while not alias.is_socket():
+            self.assertIsNone(app.poll())
+            self.assertLess(time.monotonic(), end, "Disposable app server failed to start")
+            time.sleep(.05)
+        return app
+
+    def result(self, cli):
+        end = time.monotonic() + 15
+        while self.model.requests.qsize() < 2:
+            cli.pump(.2)
+            self.assertIsNone(cli.job.poll(), cli.tail())
+            self.assertLess(time.monotonic(), end, cli.tail())
+        self.model.requests.get_nowait()
+        tool = self.model.requests.get_nowait()
+        output, = [item["output"] for item in tool if item["type"] == "function_call_output"]
+        return output
+
+    def start(self, who, embedded=False):
+        # Keep a real zsh wrapper around the command to catch a surviving shell as well.
+        cmd = f"python3 -IB scripts/codex_watch.py session --self {who}; echo finished"
+        self.model.steps.put(("start", dict(cmd=cmd, login=False, tty=True, yield_time_ms=1300)))
+        self.model.steps.put(None)
+        flags = ["--no-daemon"] if embedded else []
+        cli = Terminal(self, ["codex", *flags, "--no-alt-screen", "Synthetic monitor"], self.root, self.env)
+        output = self.result(cli)
+        self.assertIn("MONITORING\t", output)
+        started = json.loads(output.split("MONITORING\t")[1].splitlines()[0])
+        self.assertEqual(started["owner"], "match")
+        cli.pump(.6)
+        live = self.status(who)
+        guard = live["sessionGuard"]
+        self.assertEqual((guard, live["pid"]), (started["sessionGuard"], started["pid"]))
+        shell = os.getpgid(guard)
+        self.assertNotIn(shell, (guard, cli.job.pid))
+        return cli, [shell, guard, live["pid"]]
+
+    def exercise(self, command, *, embedded=False, companion=False):
+        server = None if embedded else self.daemon()
+        if companion:
+            other, blue = self.start("blue")
+        cli, pids = self.start("green", embedded)
+        if command == "Ctrl-C":
+            cli.control_c()
+        else:
+            cli.enter(command)
+        if command == "/clear":
+            cli.pump(.6)
+            self.assertIsNone(cli.job.poll())
+            self.model.steps.put(("status", dict(cmd="python3 -IB scripts/mailbox.py status --self green --watcher",
+                                                 login=False)))
+            self.model.steps.put(None)
+            cli.enter("Read watcher status")
+            output = self.result(cli)
+            now = json.loads(next(line for line in output.splitlines() if line.startswith('{"state"')))
+            self.assertEqual((now["pid"], now["owner"]), (pids[-1], "different"))
+        else:
+            cli.pump(5)
+            self.assertEqual(cli.job.wait(timeout=2), 0, cli.tail())
+        assert_released(self, self.status, pids, timeout=12)
+        if server:
+            self.assertIsNone(server.poll(), "Test lost the owning server")
+        if command == "/clear":
+            self.assertIsNone(cli.job.poll(), "CLI exited instead of switching threads")
+        if companion:
+            self.assertIsNone(other.job.poll())
+            live = self.status("blue")
+            self.assertEqual([live["sessionGuard"], live["pid"]], blue[1:])
+            other.enter("/exit")
+            other.pump(5)
+            self.assertEqual(other.job.wait(timeout=2), 0, other.tail())
+            assert_released(self, lambda: self.status("blue"), blue, timeout=12)
+        mid = self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "Offline", body="Test").split("\t")[1]
+        self.assertIn(mid, self.mailbox("check", "--self", "green"))
+        self.assertIn("NEW\t0", self.mailbox("check", "--self", "green"))
+
+    def test_disconnect_releases_one_thread_with_another_still_running(self):
+        self.exercise("/exit", companion=True)
+
+    def test_idle_control_c(self):
+        self.exercise("Ctrl-C")
+
+    def test_clear_keeps_the_cli_and_releases_the_old_thread(self):
+        self.exercise("/clear")
+
+    def test_embedded_exit(self):
+        self.exercise("/exit", embedded=True)
+
+    def test_embedded_control_c(self):
+        self.exercise("Ctrl-C", embedded=True)
+
+    def test_embedded_clear(self):
+        self.exercise("/clear", embedded=True)

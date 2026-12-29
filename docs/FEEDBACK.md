@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M36 | Delivered | SAMS-17. [Codex terminal tests](../tests/test_codex_terminal.py) distinguish client exit from thread unload. Verify the old owner after `/clear` and use the [session handoff](runtimes/CODEX.md#session-changes) only with approval. |
 | M37 | Delivered | SAMS-18. [Hosted exit tests](../tests/terminal_exit.py) distinguish a Pi exit, a private OpenCode exit and a shared server disconnect. The [T3 test](../tests/t3/live.py) interrupts the bridge group while the server stays up. |
 | M19, M20, M22, M27, M29, M30 | Delivered | SAMS-11. [Codex delivery](runtimes/CODEX.md#active-turns) checks the client, reports idle-only fallback and retries only a missing executable before launch. [Watcher tests](../tests/test_unattended.py) cover replacement, loss and recovery. |
 | M21, M23, M24 | Delivered | SAMS-12. [Portable launches](../tests/test_python_path.py) use the current PATH for all agents. [Shell recovery](PLAYBOOK.md#python-recovery) keeps the chat open after a profile change. |
@@ -90,4 +91,5 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M31** A compatible watcher could exit while an older native adapter paused, after the last ownership check. A simulated exit allowed file replacement before the updater reported failure. Verify every remaining job after the pause and before replacement.
 - **M32** Current files can coexist with older watchers, including standalone jobs without maintenance records. A shared-folder update should identify the affected participants without stopping their jobs or exposing peer process details.
 - **M33** Reporting the last Codex notice after a software replacement could fail because the verified staging folder had moved before the first import of the notice reader. Keep status reporting independent of the moved folder, including when a notice was queued during the upgrade.
+- **M36** A Codex disconnect can leave the old watcher, guard and shell alive during thread retention. Check shutdown with the server still running, distinguish an intentional login job and protect another session’s monitoring.
 - **M37** Check the owning runtime before declaring a watcher abandoned. Pi can treat `/exit` as input, OpenCode clients can detach from a service and the T3 bridge has its own terminal. Verify process exit and lock release before the test environment is removed.

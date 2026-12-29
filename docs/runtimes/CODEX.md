@@ -217,10 +217,12 @@ For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-s
 
 The SAMS participant ID stays with the exchange. The notification target belongs to a particular Codex thread. The adapter’s [`codex queue --resume`](https://developers.openai.com/codex/cli/reference/#codex-queue) can resume that target only when a running watcher calls it. Opening a conversation does not launch a SAMS watcher.
 
-**Before closing Codex**, stop the verified managed job and confirm `status --watcher` reports `stopped`. A watcher can outlive its conversation. A new session must verify ownership, even when the previous conversation is closed. If the owner confirms the prior session ended, match the job's live root, recipient, lock and delivery target before stopping it. Never reuse a previous thread's notification permission.
+**For an immediate stop**, say “Pause SAMS and confirm monitoring is stopped.” Stop only the verified managed job and require `status --watcher` to report `stopped` before closing Codex. [Optional macOS supervision](#optional-macos-supervision) deliberately survives a client exit and needs its own stop command.
+
+With a local app server, “Disconnected” means the terminal has left the thread. The server may keep the thread’s jobs, including the shell and watcher, until it [unloads the idle thread](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/app-server/src/request_processors/thread_lifecycle.rs#L75-L91). The [default delay in Codex CLI 0.180.0](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/config/mod.rs#L4492-L4493) is 60 seconds. Activity, another connected client or different settings can extend that time. A notice can still target the old thread.
 
 - **Same thread after compaction or resume.** Follow [resume monitoring](QUICKSTART.md#start). Verify the managed job, PID, root, participant and authorized thread UUID. Reuse a matching watcher. Start one only if the previous one is gone.
-- **Cleared context or a different thread.** A bare join, reminder or incoming message never transfers ownership. Follow the [retired chat prompt](../../README.md#resume-after-a-restart) only after the owner confirms the old writer has stopped work and authorizes moving monitoring here.
+- **Cleared context or a different thread.** [`/clear` starts a fresh session](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/tui/src/app/event_dispatch.rs#L742-L757). It does not transfer the old watcher. Check ownership even if the previous chat looks closed. Follow the [retired chat prompt](../../README.md#resume-after-a-restart) only after the owner confirms the old writer has stopped work and authorizes moving monitoring here.
 
 ### Replace a retired chat’s session watcher
 
