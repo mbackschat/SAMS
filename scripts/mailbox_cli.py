@@ -95,6 +95,7 @@ def arguments(argv):
                 cmd.add_argument("reply_to", metavar="ID", help="incoming ID already recorded by take or check")
                 cmd.set_defaults(command="send", to=None)
                 cmd.add_argument("--complete", action="store_true", help="settle the request once this reply is sent")
+                cmd.add_argument("--permitted", action="store_true", help="require a current local permit for this sender")
             else:
                 cmd.set_defaults(complete=False)
                 cmd.add_argument("--to", type=participant_id, required=True)

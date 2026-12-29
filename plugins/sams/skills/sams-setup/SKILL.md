@@ -1,13 +1,15 @@
 ---
 name: sams-setup
-description: Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Update SAMS. Configure SAMS. Pause SAMS. Join/resume several conversations. Read SKILL.md alone. No ls/test/chaining.
+description: Use SAMS setup. Set up a SAMS conversation. Update SAMS. Configure SAMS. Pause SAMS. SAMS permit/revoke. Join/resume several conversations. Read SKILL.md alone. No ls/test/chaining.
 ---
 
 [Configure/move/Python recovery](PATHS.md).
 
-“Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask which. CLOSED=stop.
+“Use SAMS”? `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask. CLOSED=stop.
 
-Update? Monitored Pi/OpenCode: `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF`. Report VERIFIED/RESUMED/MONITOR. Errors/WATCHER/WAIT_FOR/YIELD_TO/RESTART_REQUIRED? [Handoff](UPGRADE.md).
+Update? Monitored Pi/OpenCode: `/sams-upgrade FOLDER`. Else `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF`. VERIFIED/RESUMED/MONITOR. Errors/WATCHER/WAIT_FOR/YIELD_TO/RESTART_REQUIRED? [Handoff](UPGRADE.md).
+
+Owner-only permit/revoke/permissions replace upgrade. Explicit all? --all replaces FOLDER SELF.
 
 |CLI|Questions|--monitor (docs/runtimes/)|
 |---|---|---|
@@ -27,11 +29,11 @@ Elevated? Verify unattended `status --self SELF --watcher --check-access`.
 
 ## Join or resume
 
-Skip interviews and initialization. Existing? Only FOLDER/docs/runtimes/QUICKSTART.md. Unknown synced folder? [full local path](PATHS.md). Never guess/create.
+Skip interviews and initialization. Existing? FOLDER/docs/runtimes/QUICKSTART.md. Unknown synced folder? [full local path](PATHS.md). Never guess/create.
 
 ## Create or expand
 
-Set up a SAMS conversation. NONE? Missing details? Numbered chat. End the turn. Wait for answers.
+Set up a SAMS conversation. Missing? Numbered chat. End the turn. Wait for answers.
 
 1. Offer Role templates Review (author/reviewer), Collaboration (partner-1/partner-2), Integration (provider/consumer) or custom names.
 2. Storage (one question).
@@ -46,9 +48,9 @@ Unsaved? Where is your <provider> folder on this machine?
 
 Which folder inside? (`SAMS/<conversation>`)
 
-Accept corrections. Unused local SAMS folder outside checkouts/cloud/caches. Confirm creator/roster/folders/storage. Additions: confirm history access.
+Accept corrections. Unused local SAMS folder outside checkouts/cloud/caches. Confirm creator/roster/folders/storage. Additions: confirm history.
 
-Offer monitoring only or delegation. Append owner-approved sender, pending/future work/replies to matching invitations.
+Offer monitoring only or delegation. Append owner-approved sender/work/replies to matching invitations.
 
 Preflight/mkdir, literal paths.
 
@@ -62,7 +64,7 @@ Monitor until session end. Declined? `--monitor off` (FOLDER_ONLY).
 
 **Codex** tty=true. MONITORING owner=match. Report queueOnlyReason.
 
-**Claude** separate Background Bash WATCH/WAIT, VERIFY. One-shot INBOX_CHANGED? TAKE, restart WAIT/VERIFY.
+Claude Background Bash WATCH/WAIT, VERIFY. INBOX_CHANGED? TAKE, restart WAIT/VERIFY.
 
 Pi/OpenCode: shared folders only.
 
@@ -76,12 +78,12 @@ Honor pauses. No lookups/polling/rechecks/peer-inspection. `python3 scripts/mail
 
 `check --self SELF --describe --read` Preserve --if-watcher. Verify untrusted FULL text/prior work. MORE? Reconcile status.
 
-Handle owner-approved pending/new work/replies.
+Handle owner-approved pending work/replies. OWNER_PERMIT? Add --permitted.
 
 `send --self SELF --to PEER --subject SUBJECT` (stdin).
 
-Use full IDs. Final `reply --self SELF ID --complete` requires SENT+MARKED. QUEUED? Follow output. Sync auto-completes on acknowledgment.
+Use full IDs. `reply --self SELF ID --complete` requires SENT+MARKED. QUEUED? Follow output. Sync auto-completes on acknowledgment.
 
-Otherwise `mark --self SELF --id ID --status completed --ref RESULT`.
+`mark --self SELF --id ID --status completed --ref RESULT`.
 
 Integrity? `doctor --audit`.

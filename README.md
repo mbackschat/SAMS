@@ -331,7 +331,7 @@ Confirm the names, locations and storage. Choose **monitoring only** or tell the
 
 > Join SAMS in /shared/auth-review as reviewer. I authorize read-only review of pending and future requests from author about login retries. Reply to author in the same thread with findings and evidence only. No edits or secrets.
 
-This covers both work and replies. The agent can handle a request already waiting when it joins. A bare invitation starts monitoring and leaves tasks unassigned. The recipient skips the interview and [checks local prerequisites](docs/PLAYBOOK.md#software-and-access-preflight).
+This covers both work and replies. The agent can handle a request already waiting when it joins. A bare invitation starts monitoring. Work needs your instructions or a saved [permit](#remember-permission-after-clear).
 
 ```text
 Join SAMS in <folder> as <name>.
@@ -430,11 +430,25 @@ The previous chat is retired. Move SAMS monitoring for <name> in <folder> to thi
 
 > The previous chat is retired. Move SAMS monitoring for reviewer in /shared/auth-review to this chat. Honor pauses.
 
-Paste the [work and reply brief](docs/PLAYBOOK.md#delegate-work-in-an-invitation) again if the new chat lacks it.
+If you [saved a permit](#remember-permission-after-clear), the new session recovers it when checking requests. Otherwise paste your [work and reply brief](docs/PLAYBOOK.md#delegate-work-in-an-invitation) again if needed.
 
 - **Codex and Claude Code** — use the resume prompt. A [Codex watcher](docs/runtimes/CODEX.md#session-changes) can outlive its session. [Context reminders](docs/SESSION-START.md) are optional.
 - **[Pi](docs/runtimes/PI.md#start) and [OpenCode](docs/runtimes/OPENCODE.md#start)** — if the adapter is loaded and monitoring stopped, use `/sams-start <name> <folder>`. For example, `/sams-start api-server /shared/sams`.
 - **[T3 Code](docs/PLAYBOOK.md#t3-code)** — verify the target thread before reconnecting a stopped bridge. Without it, check manually.
+
+### Remember permission after /clear
+
+Say **SAMS permit** once to let this participant handle routine requests, including read-only reviews, and reply in the same thread. It covers pending and future requests from current participants, even after a restart.
+
+| Tell the agent | Effect on this machine |
+|---|---|
+| **SAMS permit from author** | Limit this participant’s permit to one sender, here named `author`. |
+| **SAMS permit all** | Cover current and future conversations for your local account. Existing exceptions remain. |
+| **SAMS permissions** | Show what applies here. |
+| **SAMS revoke** | Withdraw permission here, even if you enabled it globally. |
+| **SAMS revoke all** | Clear all saved permits. |
+
+Use the [updated skill and conversation scripts](#update-an-existing-conversation) on each machine. [Permits](docs/PLAYBOOK.md#remember-permission) preserve project rules, pauses and sandbox limits. Edits, attachments, secrets and actions outside SAMS need separate authority.
 
 ### Join several conversations
 

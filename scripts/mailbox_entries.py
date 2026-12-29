@@ -247,6 +247,12 @@ def check(store, pending, *, idle=False, preview_bytes=None, from_watcher=False,
     changed = False if idle else intake(store, record, describe=describe)
     print("NEW", arrivals, sep="\t")
     summary(store, pending)
+    if store.incoming and describe:
+        from mailbox_permit import guidance
+        scope = guidance(store)
+        if scope:
+            print(scope)
+            extra_bytes += len(scope.encode()) + 1
     if from_watcher:
         print("LOCAL\twatcher")
     # Reserve room for the counts, source and MORE. Subjects can contain UTF-8.

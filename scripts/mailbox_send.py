@@ -9,7 +9,7 @@ import sys
 
 from mailbox_entries import ID, delivery, entry_id, lines, parse
 from mailbox_retirement import archived
-from mailbox_store import Store, atomic, digest, empty_boundary, read, require, safe, stream_log, verified_prefix
+from mailbox_store import Store, atomic, digest, empty_boundary, lock, read, require, safe, stream_log, verified_prefix
 
 
 def append(path, data):
@@ -192,6 +192,17 @@ def new_id(store, now, data):
 
 def send(store, args, source):
     thread = resolve_reply(store, args)
+    if getattr(args, "permitted", False):
+        from mailbox_permit import allowed, read_settings, settings
+        path = settings()
+        require(path.is_file() and not args.attach, "No current owner permit for this sender or attachments")
+        with lock(path.parent, shared=True, timeout=5):
+            require(args.to in allowed(store, read_settings(path)), "No current owner permit for this sender")
+            return publish(store, args, source, thread)
+    return publish(store, args, source, thread)
+
+
+def publish(store, args, source, thread):
     log = stream_log(store.outbox(args.to))
     now = datetime.now(timezone.utc)
     data = read(log) if log.exists() else b""

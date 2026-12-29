@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| R17, R19, R20 | Delivered | SAMS-22. An explicit [permit](PLAYBOOK.md#remember-permission) covers recurring requests and replies across session changes. [Tests](../tests/test_permit.py) cover revocation, different senders, account scope, fresh chats, reply guidance and untrusted text. |
 | M39 | Delivered | SAMS-20. The [Codex adapter](runtimes/CODEX.md#active-turns) can select a compatible interpreter from the same PATH. [Tests](../tests/test_unattended.py) exercise active delivery, idle-only opt-out and command isolation. |
 | M34, M35 | Delivered | SAMS-16. [Interactive Claude tests](../tests/test_claude_busy.py) verify normal shutdown, context changes and abrupt exits. [Owner checks](../tests/test_claude_watch.py) also release an idle relay and preserve another session’s work. |
 | M36 | Delivered | SAMS-17. [Codex terminal tests](../tests/test_codex_terminal.py) distinguish client exit from thread unload. Verify the old owner after `/clear` and use the [session handoff](runtimes/CODEX.md#session-changes) only with approval. |
@@ -100,3 +101,6 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M37** Check the owning runtime before declaring a watcher abandoned. Pi can treat `/exit` as input, OpenCode clients can detach from a service and the T3 bridge has its own terminal. Verify process exit and lock release before the test environment is removed.
 - **M38** Owners need a short prompt to stop monitoring immediately and verify the result. Use the same wording in the README and playbook, scope the pause to one conversation and distinguish stopped jobs from a disconnected client.
 - **M39** An older default Python made a Codex watcher idle-only despite a compatible interpreter later on PATH. The agent changed the search order manually and started a second job. A client integrity failure or explicit idle-only choice must never trigger interpreter selection.
+- **R17** A fresh reviewer session had no record of an earlier owner decision. The owner sometimes used `/clear`. Whether a clear preceded that particular request is unknown. A local standing decision should survive context loss without giving peer messages authority.
+- **R19** A later review in the same chat triggered another question because an earlier “yes” covered one request. The owner wants a short way to authorize recurring interactions for a conversation or all conversations without repeating a brief.
+- **R20** A fresh reviewer recognized a saved permit but opened another guide for reply syntax. Include the exact reply arguments in the permission row. A second reviewer correctly ignored an imitation inside message text.

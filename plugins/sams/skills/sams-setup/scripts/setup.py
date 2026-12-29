@@ -258,20 +258,20 @@ def monitor(args, root):
 
 
 @contextmanager
-def settings(files):
-    """Load only the three pinned modules needed for settings, even in a read-only session."""
+def settings(files, module_name="mailbox_sync_io"):
+    """Load only the pinned modules needed for settings, even in a read-only session."""
     # software.load has verified the entire manifest. Never import from the
     # caller's project or reopen paths between verification and execution.
     modules = {}
     try:
-        for name in ("watch_inbox", "mailbox_store", "mailbox_sync_io"):
+        for name in ("watch_inbox", "mailbox_store", module_name):
             if name in sys.modules:
                 raise ValueError("Run setup.py in a fresh isolated Python process")
             path = "scripts/" + name + ".py"
             module = modules[name] = ModuleType(name)
             sys.modules[name] = module
             exec(compile(files[path], path, "exec"), module.__dict__)
-        yield modules["mailbox_sync_io"]
+        yield modules[module_name]
     finally:
         for name in modules:
             del sys.modules[name]
@@ -304,6 +304,10 @@ def main():
         raise ValueError("SAMS requires Python 3.9+ as python3 on PATH. See PATHS.md")
     if sys.argv[1:2] == ["configure"]:
         return configure(sys.argv[2:])
+    if sys.argv[1:2] and sys.argv[1] in ("permit", "revoke", "permissions"):
+        _, files = software.load(None, False)
+        with settings(files, "mailbox_permit") as permit:
+            return permit.manage(sys.argv[1:])
     args = arguments()
     if args.action == "upgrade":
         # An interrupted upgrade needs its original skill for rollback.
