@@ -852,6 +852,9 @@ def watch(root, args, hook, binding=None):
         if args.after_state:
             from mailbox_store import configuration, require
             monitors, store = resume_monitors(root, args.recipient)
+            if store.cfg["storage"] in ("remote", "sync"):
+                from mailbox_entries import prepare_timestamp_parser
+                prepare_timestamp_parser()
             if args.notify and args.notify.resolve() == Path(__file__).resolve().with_name("notify_codex.py"):
                 hook = [hook] if isinstance(hook, str) else hook
                 hook.extend(["--exchange-id", store.exchange_id])

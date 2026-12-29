@@ -12,6 +12,7 @@ from mailbox_retirement import archived
 ID = re.compile(r"[a-z0-9][a-z0-9_-]*-[A-Za-z0-9_-]+")
 LINK = re.compile(r"\[([^\[\]\\|\x00-\x1f]+)\]\(([\w.-]+)\)")
 PREVIEW_SIZES = (1024, 2048)
+STAMP_FORMAT = "- %Y-%m-%dT%H:%M:%SZ"
 
 
 class UnsafeLink(ValueError):
@@ -45,11 +46,16 @@ def parse(line, sender):
     return subject, names
 
 
+def prepare_timestamp_parser():
+    """Load strptime's lazy dependencies before a Python upgrade removes the watcher's library."""
+    datetime.strptime("- 2000-01-01T00:00:00Z", STAMP_FORMAT)
+
+
 def parse_entry(line, sender):
     key = entry_id(line)
     require(key and key.startswith(sender + "-"), "Invalid sender or ID")
     stamp, _, text = line.decode().rstrip("\n").removesuffix("\r").split(" | ", 2)
-    sent = datetime.strptime(stamp, "- %Y-%m-%dT%H:%M:%SZ")
+    sent = datetime.strptime(stamp, STAMP_FORMAT)
     links = []
     pos = 0
     while pos < len(text):

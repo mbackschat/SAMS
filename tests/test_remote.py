@@ -16,6 +16,7 @@ import unittest
 from unittest.mock import patch
 
 from tests import SCRIPTS
+from tests.replica_watcher import idle_without_stdlib
 import mailbox_cli
 import mailbox_send
 import notify_codex
@@ -46,6 +47,12 @@ class RemoteTests(unittest.TestCase):
         self.assertNotIn(mid, self.action("bob", "take"))
         self.action("alice", "status")
         self.assertIn(mid, self.action("bob", "take"))
+
+    def test_first_import_after_python_removal(self):
+        with idle_without_stdlib(self, self.base / "bob"):
+            mid = self.send()
+        self.assertIn(mid, self.action("bob", "check"))
+        self.assertIn("NEW\t0", self.action("bob", "check"))
 
     def test_remote_polling_tracks_arrival_and_local_send_then_returns_to_idle(self):
         now = 0

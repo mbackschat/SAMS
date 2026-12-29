@@ -10,7 +10,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 |---|---|---|
 | M19, M20, M22, M27 | Open | SAMS-11. [Active delivery](runtimes/CODEX.md#active-turns) needs the current Python, an explicit idle-only status and safe handling of a missing executable after startup. |
 | M21, M23, M24 | Open | SAMS-12. Apply the [portability rule](../CLAUDE.md#design-and-regression-gates) across all agent entry points. |
-| M25 | Open | SAMS-13. Exercise the [first replica import](../tests/replica_watcher.py) after removal of the old standard library. |
+| M25 | Delivered | SAMS-13. Git and synced-folder watchers load the timestamp parser once at startup. [Replica tests](../tests/replica_watcher.py) remove the old library from the search path before the first arrival and verify one import. |
 | M26 | Open | SAMS-14. Verify [upgrade compatibility](../tests/test_maintenance.py) with jobs retaining old interpreter paths or deferred imports. |
 | M28 | Open | SAMS-15. Supply the [Codex client](runtimes/CODEX.md#active-turns) offline and document the security review in the plugin and guides. |
 | G8 | Delivered | SAMS-10. [Local history setup](COMMUNICATION.md#local-git-history) allows more time for initial snapshots. [Tests](../tests/test_mailbox.py) simulate slow scans, timeout and adoption of the same exchange without slowing ordinary publication. |

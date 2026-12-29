@@ -12,6 +12,7 @@ from unittest.mock import patch
 import mailbox_cli
 import watch_inbox
 from mailbox_store import digest, encode
+from tests.replica_watcher import idle_without_stdlib
 
 
 class SyncTests(unittest.TestCase):
@@ -66,6 +67,13 @@ class SyncTests(unittest.TestCase):
         self.err = err.getvalue()
         self.assertEqual(result, 0, self.err)
         return out.getvalue()
+
+    def test_first_import_after_python_removal(self):
+        with idle_without_stdlib(self, self.base / "bob"):
+            mid = self.send()
+            self.mirror("alice", "bob")
+        self.assertIn(mid, self.action("bob", "check"))
+        self.assertIn("NEW\t0", self.action("bob", "check"))
 
     def test_two_profiles_keep_local_roots_private_through_a_folder_move(self):
         import mailbox_sync_io as sync
