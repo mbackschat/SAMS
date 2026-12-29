@@ -8,8 +8,11 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
-| M19, M20, M22 | Open | SAMS-11. [Active delivery](runtimes/CODEX.md#active-turns) needs the current Python, an explicit idle-only status and safe handling of a missing executable after startup. |
-| M21, M23 | Open | SAMS-12. Apply the [portability rule](../CLAUDE.md#design-and-regression-gates) across all agent entry points. |
+| M19, M20, M22, M27 | Open | SAMS-11. [Active delivery](runtimes/CODEX.md#active-turns) needs the current Python, an explicit idle-only status and safe handling of a missing executable after startup. |
+| M21, M23, M24 | Open | SAMS-12. Apply the [portability rule](../CLAUDE.md#design-and-regression-gates) across all agent entry points. |
+| M25 | Open | SAMS-13. Exercise the [first replica import](../tests/replica_watcher.py) after removal of the old standard library. |
+| M26 | Open | SAMS-14. Verify [upgrade compatibility](../tests/test_maintenance.py) with jobs retaining old interpreter paths or deferred imports. |
+| M28 | Open | SAMS-15. Supply the [Codex client](runtimes/CODEX.md#active-turns) offline and document the security review in the plugin and guides. |
 | G8 | Delivered | SAMS-10. [Local history setup](COMMUNICATION.md#local-git-history) allows more time for initial snapshots. [Tests](../tests/test_mailbox.py) simulate slow scans, timeout and adoption of the same exchange without slowing ordinary publication. |
 | R16 | Delivered | SAMS-9. Use [full message IDs for commands](runtimes/QUICKSTART.md#work) and describe the sender and number to people. The [two-sender test](../tests/test_multi.py) checks that neither request changes on a mistaken number. |
 | S18 | Delivered | SAMS-8. [ownCloud invitations](SYNC.md#prepare-the-synced-folder) ask recipients to sync files for offline use. The [setup test](../tests/test_setup_command.py) checks both providers and the complete output size. |
@@ -76,3 +79,8 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M21** The initial request for a self-contained distribution applied to every coding agent. Only active delivery in Codex adds the WebSocket client requirement. M23 supersedes the packaging proposal.
 - **M22** In a disposable Codex session, removing the interpreter target after a successful active check stopped the session guard at the next arrival. No notice was submitted. An explicit check recovered the message exactly once. Losing the interpreter before startup kept the watcher running with idle delivery.
 - **M23** Keep many conversations small. Require a compatible `python3` on the current `PATH`, check it at startup and in `doctor`, and never bundle an interpreter or save machine-specific tool paths.
+- **M24** A compatible in-place Python minor upgrade on macOS or Linux should require no restart or intervention. A changed shell profile should be recoverable in the existing chat, without automatically evaluating shell configuration on a notice.
+- **M25** A running Git or synced-folder watcher can need a standard-library module for the first time on its first incoming message. Removing the old Python installation after startup reproduced a timestamp parser failure on both transports.
+- **M26** Older Codex guards can retain their launch commands after replacing the scripts. A successful maintenance handshake alone cannot prove that the new Python lookup is active.
+- **M27** An older ambient WebSocket package can mask a working SAMS client. A watcher starting idle-only can miss a repair, and a client import failure after startup can leave an inaccurate active status. Honor explicit opt-outs and never repeat uncertain submissions.
+- **M28** A fresh Codex setup should require no technical dependency choice, global installation or per-conversation copy. Reviewers need the client’s purpose, scope, provenance, screening results and remaining limits.

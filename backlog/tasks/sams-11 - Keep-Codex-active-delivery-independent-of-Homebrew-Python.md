@@ -4,9 +4,9 @@ title: Keep Codex active delivery independent of Homebrew Python
 status: In Progress
 assignee: []
 created_date: '2026-12-28T22:40:49Z'
-updated_date: '2026-12-28T23:13:00Z'
+updated_date: '2026-12-28T23:48:43Z'
 field_updated_at:
-  content: '2026-12-28T23:13:00.523Z'
+  content: '2026-12-28T23:48:43.422Z'
 labels: []
 dependencies: []
 priority: high
@@ -38,4 +38,6 @@ M19, M20, M22, M23. A broken private Python link left a verified Codex watcher o
 A controlled CLI comparison with a simulated model reproduced an extra turn on the broken link. Restoring the managed runtime delivered during the original turn with an empty queue, then woke the idle thread once. A post-start link loss stopped the guard before submission. The initial import probe also accepted a non-callable symbol. The specific removal operation is unconfirmed. Keep explicit opt-outs and test both failure timings.
 
 PATH now replaces the earlier interpreter override proposal. Shared dependencies must work without installing Python in any conversation or assuming a specific package manager.
+
+M27. Verify startup without a client followed by recovery, loss after startup, a stale ambient package alongside a usable SAMS library, isolated per-user installation consent, and explicit queue-only preference. Never retry a possibly submitted notification.
 <!-- SECTION:NOTES:END -->
