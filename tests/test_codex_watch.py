@@ -164,17 +164,22 @@ class GuardTests(Exchange):
         scripts = Path(codex_watch.__file__).parent
         guide = (scripts.parent / "docs/runtimes/QUICKSTART.md").read_text()
         example = guide.split("### Codex\n")[1].split("```sh\n")[1].split("\n```")[0]
-        self.assertEqual(shlex.split(example), ["python3", "-IB", "scripts/codex_watch.py", "session", "--self", "$SELF_ID"])
-        command = [sys.executable, "-IB", codex_watch.__file__, "session", "--root", self.root, "--self", "b"]
-        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env) as job:
+        self.assertEqual(shlex.split(example), ["python3", "-IB", "scripts/mailbox.py", "start", "--self", "$SELF_ID"])
+        command = ["python3", "-IB", scripts / "mailbox.py", "--root", self.root, "start", "--self", "b"]
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, bufsize=0) as job:
             def line():
                 self.assertTrue(select.select([job.stdout], [], [], 10)[0], "session timed out")
                 return job.stdout.readline().decode().strip()
 
-            def running():
+            def running(*, startup=False):
+                if startup:
+                    self.assertEqual([line() for _ in range(6)], [
+                        "NEW\t0", "PENDING\t0", "BLOCKED\t0", "OUTGOING\t0", "QUEUED\t0", "UNCONFIRMED\t0"])
                 result = line()
                 self.assertTrue(result.startswith("MONITORING\t"), result)
                 status = json.loads(result.split("\t")[1])
+                if startup:
+                    self.assertEqual(status.pop("stateWrite"), "ok")
                 with patch.dict(os.environ, self.env, clear=True):
                     self.assertEqual(status, json.loads(self.action("status", "--watcher")))
                 self.assertEqual(status["owner"], "match")
@@ -185,7 +190,7 @@ class GuardTests(Exchange):
                 return status["pid"]
 
             try:
-                first = running()
+                first = running(startup=True)
                 os.kill(first, signal.SIGKILL)
                 self.assertNotEqual(first, running())
                 for i in range(2):
