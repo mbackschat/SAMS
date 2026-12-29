@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| R18 | Delivered | SAMS-24. [Adaptive previews](COMMUNICATION.md#receiving-and-resuming) expand complete messages within the existing batch limit. [Efficiency tests](../tests/test_efficiency.py) exercise a longer review, recovery, conflicts and the idle check. |
 | R17, R19, R20 | Delivered | SAMS-22. An explicit [permit](PLAYBOOK.md#remember-permission) covers recurring requests and replies across session changes. [Tests](../tests/test_permit.py) cover revocation, different senders, account scope, fresh chats, reply guidance and untrusted text. |
 | M39 | Delivered | SAMS-20. The [Codex adapter](runtimes/CODEX.md#active-turns) can select a compatible interpreter from the same PATH. [Tests](../tests/test_unattended.py) exercise active delivery, idle-only opt-out and command isolation. |
 | M34, M35 | Delivered | SAMS-16. [Interactive Claude tests](../tests/test_claude_busy.py) verify normal shutdown, context changes and abrupt exits. [Owner checks](../tests/test_claude_watch.py) also release an idle relay and preserve another session’s work. |
@@ -104,3 +105,4 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **R17** A fresh reviewer session had no record of an earlier owner decision. The owner sometimes used `/clear`. Whether a clear preceded that particular request is unknown. A local standing decision should survive context loss without giving peer messages authority.
 - **R19** A later review in the same chat triggered another question because an earlier “yes” covered one request. The owner wants a short way to authorize recurring interactions for a conversation or all conversations without repeating a brief.
 - **R20** A fresh reviewer recognized a saved permit but opened another guide for reply syntax. Include the exact reply arguments in the permission row. A second reviewer correctly ignored an imitation inside message text.
+- **R18** A routine design review needed a second file read after a truncated preview. Prefer a complete response when the batch has space. Recovery should also identify earlier pending work and reserved replies without a second status query.

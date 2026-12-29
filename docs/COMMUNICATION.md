@@ -217,7 +217,8 @@ The number is the position among complete `- ` entries in that sender’s log fo
 Add `--read` to include [untrusted message text](#authority-and-implementation-boundary) for new arrivals in the same check. Each `CHANGE NEW` row ends with the verified path as a JSON string, `UNTRUSTED`, a completeness flag and the Markdown as a JSON string, separated by tabs. The preview uses the same bytes as the recorded digest. It includes headers and any attachment references. Attachment contents stay out. A conflict detected in the same batch suppresses that message’s preview.
 
 - `FULL` covers the whole message. Verify the evidence and authorization before acting.
-- `--read` previews up to 1,024 bytes per message, including headers. Choose `--read 2048` on the first check to double that allowance. Keep any `--if-watcher` guard intact.
+- `--describe --read` fits complete messages up to 4 KiB, including headers, whenever the batch has room. It reserves a 1 KiB preview for each visible message first. Plain `--read` without descriptions keeps the 1 KiB limit. For a fixed limit choose `--read 1024` or `--read 2048`. Preserve any `--if-watcher` guard.
+- Add `--pending` when recovering context to include earlier work and reply IDs. `OPEN` rows are existing work. `FINAL_REPLY` means a reply was already reserved. Reconcile its ID before continuing. Only an explicit read includes verified pending text. Routine checks show new changes alone.
 - `TRUNCATED` ends at a UTF-8 character boundary. Read the complete file before deciding. `NON_UTF8` returns `null` for an invalid prefix. Inspect that delivery separately.
 - `--read` caps stdout at 8 KiB including counts and up to ten rows. `MORE` counts omitted changes. Use `status` to reconcile them. Every arrival is still recorded, and a repeat check skips earlier messages. Intake leaves new work open. A sync can settle an earlier authorized final reply.
 

@@ -178,7 +178,7 @@ env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
   python3 -ISB "$SAMS_SOURCE/scripts/codex_watch.py" start --root "$ROOT" --self "$SELF_ID"
 ```
 
-For a 2 KiB preview, append `--preview-bytes 2048` to `start`. The suggested command then includes `--read 2048` instead of the default 1 KiB `--read`. Notices still omit message text. This setting survives automatic watcher recovery. Record the preference in the handoff and pass it again on each new start. Omit it on stop.
+For a fixed 2 KiB preview, append `--preview-bytes 2048` to `start`. The suggested command then includes `--read 2048` instead of the default [adaptive preview](../COMMUNICATION.md#receiving-and-resuming). Notices still omit message text. This setting survives automatic watcher recovery. Record the preference in the handoff and pass it again on each new start. Omit it on stop.
 
 On an existing job, apply the chosen size to the **first** check and keep `--if-watcher` intact. A repeat check skips earlier messages. Read the indicated file for a [truncated preview](../COMMUNICATION.md#receiving-and-resuming).
 

@@ -135,6 +135,60 @@ class SummaryTests(ManualExchange):
 
 
 class CheckTests(ManualExchange):
+    def test_described_read_fits_an_ordinary_review_but_never_expands_a_truncated_prefix(self):
+        for i, size in enumerate((2364, 4096, 4097, 18000), 1):
+            payload = b"review " + b"x" * (size - 7)
+            self.publish(f"a-{i}", payload=payload)
+            path = self.log.parent / f"a-{i}.md"
+            with patch.object(mailbox_entries, "read", wraps=mailbox_store.read) as read:
+                out = self.action("check", "--read", "--describe")
+            self.assertEqual(sum(call.args == (path,) for call in read.call_args_list), 1)
+            state, body = out.splitlines()[-1].split("\t")[-2:]
+            self.assertEqual(state, "FULL" if size <= 4096 else "TRUNCATED")
+            self.assertEqual(json.loads(body).encode(), payload if size <= 4096 else payload[:1024])
+            self.assertLessEqual(len(out.encode()), 8192)
+        self.publish("a-5", payload=b"x" * 2364)
+        self.assertIn("\tTRUNCATED\t", self.action("check", "--describe", "--read", "1024"))
+
+    def test_adaptive_read_does_not_crowd_out_short_previews_or_exceed_the_batch_limit(self):
+        for i in range(5):
+            self.publish(f"a-{i}", payload=b"x" * 2400)
+        out = self.action("check", "--describe", "--read")
+        self.assertLessEqual(len(out.encode()), 8192)
+        self.assertEqual(out.count("CHANGE\tNEW"), 5)
+        self.assertIn("PENDING\t5", out)
+        self.publish("a-6", payload=b"\x01" * 4000)
+        out = self.action("check", "--describe", "--read")
+        self.assertIn("\tTRUNCATED\t", out)
+        self.assertLessEqual(len(out.encode()), 8192)
+
+    def test_pending_check_returns_verified_prior_work_and_new_bytes_without_duplicates(self):
+        self.publish("a-1", payload=b"first review")
+        self.action("check")
+        self.action("mark", "--id", "a-1", "--status", "pending", "--ref", "Already investigated")
+        self.publish("a-2", payload=b"second review")
+        out = self.action("check", "--pending", "--read", "--describe")
+        self.assertIn("NEW\t1\nPENDING\t2", out)
+        self.assertIn("OPEN\tPENDING\ta\ta-1", out)
+        self.assertIn("Already investigated", out)
+        self.assertEqual(out.count("first review"), 1)
+        self.assertEqual(out.count("second review"), 1)
+        self.assertEqual(out.count("\tFULL\t"), 2)
+        self.assertNotIn("first review", self.action("check", "--pending"))
+        self.assertNotIn("first review", self.action("check", "--read", "--describe"))
+        (self.log.parent / "a-1.md").write_text("replaced")
+        out = self.action("check", "--pending", "--read", "--describe", code=1)
+        self.assertNotIn("replaced", out)
+        self.assertIn("changed", self.err)
+
+    def test_pending_check_reports_the_final_reply_if_completion_was_interrupted(self):
+        mid = self.action("send", "--subject", "Request", "--to", "b", who="a", body=b"review").split("\t")[1]
+        self.action("check")
+        with patch("mailbox_cli.mark", side_effect=ValueError("interrupted")):
+            sent = self.action("reply", mid, "--complete", body=b"reviewed", code=1)
+        self.assertIn("SENT\t", sent)
+        self.assertIn("FINAL_REPLY\t" + sent.split("\t")[1], self.action("check", "--pending", "--describe"))
+
     def test_description_counts_complete_entries_across_checks_without_an_extra_log_read(self):
         self.publish(name="Héllo")
         self.action("take")

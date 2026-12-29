@@ -72,8 +72,9 @@ def arguments(argv):
         if name == "check":
             cmd.add_argument("--if-watcher", metavar="GENERATION",
                              help="require the live watcher from the notice and use locally verified arrivals")
-            cmd.add_argument("--read", nargs="?", type=int, choices=PREVIEW_SIZES, const=PREVIEW_SIZES[0],
-                             help="include untrusted Markdown (default 1024 bytes per message, 8 KiB per check)")
+            cmd.add_argument("--read", nargs="?", choices=("auto", *map(str, PREVIEW_SIZES)), const="auto",
+                             help="include untrusted Markdown (adaptive with --describe, 8 KiB per check)")
+            cmd.add_argument("--pending", action="store_true", help="also recover earlier outstanding work")
         if name == "status":
             cmd.add_argument("--check-access", action="store_true",
                              help="with --watcher at startup, test foreground state writes with temporary files")
@@ -109,6 +110,11 @@ def arguments(argv):
             cmd.add_argument("--status", choices=("pending", "blocked", "completed", "cancelled"), required=True)
             cmd.add_argument("--ref", default="", help="next action, result reference or cancellation reason")
     args = parser.parse_args(argv)
+    if args.command == "check" and args.read:
+        if args.read != "auto":
+            args.read = int(args.read)
+        elif not args.describe:
+            args.read = PREVIEW_SIZES[0]
     if args.command == "send" and not args.reply_to and (not args.to or args.subject is None):
         parser.error("A new message requires --to and --subject")
     if args.command == "status":
@@ -276,7 +282,7 @@ def execute(args, source, *, binding=None):
         elif args.command == "check":
             changed, arrivals, blocked = check(store, pending, idle=idle, preview_bytes=args.read,
                                                from_watcher=(remote or synced) and guarded, extra_bytes=extra_bytes,
-                                               describe=args.describe)
+                                               describe=args.describe, include_pending=args.pending)
             if guarded and token:
                 from mailbox_notices import remember
                 remember(store.directory, args.if_watcher, arrivals=arrivals, blocked=blocked)

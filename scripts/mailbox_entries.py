@@ -12,6 +12,7 @@ from mailbox_retirement import archived
 ID = re.compile(r"[a-z0-9][a-z0-9_-]*-[A-Za-z0-9_-]+")
 LINK = re.compile(r"\[([^\[\]\\|\x00-\x1f]+)\]\(([\w.-]+)\)")
 PREVIEW_SIZES = (1024, 2048)
+AUTO_LIMIT = 4096
 STAMP_FORMAT = "- %Y-%m-%dT%H:%M:%SZ"
 
 
@@ -79,7 +80,7 @@ def parse_entry(line, sender):
 def message_fingerprint(path):
     """Keep only the hashed message's prefix and one byte to detect truncation."""
     data = read(path)
-    return digest(data), data[:max(PREVIEW_SIZES) + 1]
+    return digest(data), data[:AUTO_LIMIT + 1]
 
 
 def description(number, sender, subject, sent):
@@ -226,25 +227,69 @@ def message_preview(data, limit=PREVIEW_SIZES[0]):
     return "TRUNCATED" if truncated else "FULL", json.dumps(text)
 
 
-def check(store, pending, *, idle=False, preview_bytes=None, from_watcher=False, extra_bytes=0, describe=False):
+def open_row(store, label, key, item, preview_bytes):
+    """Keep earlier decisions and reserved reply IDs beside the verified pending text."""
+    if label in ("QUEUED", "UNCONFIRMED"):
+        return ("OPEN", label, item or "", key), None
+    if label == "OUTGOING":
+        return ("OPEN", label, store.destination(item), key, json.dumps(item["subject"])), None
+    sender = store.sender(item)
+    fields = ("OPEN", label, sender, key, json.dumps(item["subject"]), json.dumps(item["ref"]))
+    if item.get("finalReply"):
+        fields += ("FINAL_REPLY", item["finalReply"])
+    if label == "PENDING" and preview_bytes:
+        require(ID.fullmatch(key), "Invalid pending ID")
+        path = store.inbox(sender).parent / (key + ".md")
+        checksum, message = message_fingerprint(path)
+        require(checksum == item["files"].get(path.name), "Pending message changed. Verify the original before acting.")
+        return (*fields, json.dumps(str(path))), message
+    return fields, None
+
+
+def preview_lines(fields, message, limit):
+    """Expand only complete messages, without pushing another review out of the batch."""
+    line = "\t".join(map(str, fields))
+    if message is None or not limit:
+        return line, line
+    prefix = line + "\tUNTRUSTED\t"
+    small = PREVIEW_SIZES[0] if limit == "auto" else limit
+    compact = prefix + "\t".join(message_preview(message, small))
+    if limit == "auto" and small < len(message) <= AUTO_LIMIT:
+        return compact, prefix + "\t".join(message_preview(message, AUTO_LIMIT))
+    return compact, compact
+
+
+def check(store, pending, *, idle=False, preview_bytes=None, from_watcher=False, extra_bytes=0, describe=False,
+          include_pending=False):
     preview = []
+    seen = set()
     arrivals = changes = 0
 
     def record(sender, row, message):
         nonlocal arrivals, changes
         outcome, key = row[:2]
         changes += 1
+        if include_pending:
+            seen.add(key)
         if outcome == "NEW":
             arrivals += 1
         if len(preview) < 10:
             fields = row[3:4] if outcome == "NEW" else ()
             if preview_bytes and message is not None:
-                fields = (json.dumps(str(row[3])), "UNTRUSTED", *message_preview(message, preview_bytes))
+                fields = (json.dumps(str(row[3])),)
             if describe and outcome == "NEW":
                 fields = (row[2], *fields)
-            preview.append((outcome, sender, key, *fields))
+            preview.append((("CHANGE", outcome, sender, key, *fields), message))
 
     changed = False if idle else intake(store, record, describe=describe)
+    total = changes
+    if include_pending:
+        for label, key, item in outstanding(store, pending):
+            if label in ("PENDING", "BLOCKED") and key in seen:
+                continue
+            total += 1
+            if len(preview) < 10:
+                preview.append(open_row(store, label, key, item, preview_bytes))
     print("NEW", arrivals, sep="\t")
     summary(store, pending)
     if store.incoming and describe:
@@ -257,19 +302,27 @@ def check(store, pending, *, idle=False, preview_bytes=None, from_watcher=False,
         print("LOCAL\twatcher")
     # Reserve room for the counts, source and MORE. Subjects can contain UTF-8.
     remaining = 8192 - 256 - extra_bytes
-    shown = 0
-    for outcome, sender, key, *fields in preview:
-        if (preview_bytes or describe) and outcome == "NEW" and store.incoming[key]["status"] == "blocked":
-            outcome, fields = "BLOCKED", []
-        line = "\t".join(("CHANGE", outcome, sender, key, *map(str, fields)))
-        if preview_bytes or describe:
-            remaining -= len(line.encode()) + 1
-            if remaining < 0:
+    rows = []
+    for fields, message in preview:
+        _, outcome, sender, key = fields[:4]
+        if outcome == "NEW" and store.incoming[key]["status"] == "blocked":
+            fields, message = ("CHANGE", "BLOCKED", sender, key), None
+        compact, full = preview_lines(fields, message, preview_bytes)
+        size = len(compact.encode())
+        if preview_bytes or describe or include_pending:
+            if size + 1 > remaining:
                 break
-        print(line)
-        shown += 1
-    if changes > shown:
-        print("MORE", changes - shown, sep="\t")
+            remaining -= size + 1
+        rows.append((compact, full, size))
+    for compact, full, size in rows:
+        extra = len(full.encode()) - size
+        if extra <= remaining:
+            print(full)
+            remaining -= extra
+        else:
+            print(compact)
+    if total > len(rows):
+        print("MORE", total - len(rows), sep="\t")
     return changed, arrivals, changes - arrivals
 
 
