@@ -109,7 +109,8 @@ def submit(command, timeout=50):
         print(report, end="", flush=True)
 
 
-def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, session_hook=None, handoff=None):
+def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, session_hook=None, handoff=None,
+              startup=None):
     """Wait for local progress without invoking Codex or polling the model."""
     pending = {}
     launcher = os.getppid() if session_hook else None
@@ -120,6 +121,9 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
         retired = False
         store.refresh()
         launch = command if handoff is None else [*command, "--handoff", handoff]
+        if startup:
+            launch = [*launch, "--start-token", startup]
+        result = None
         with launch_process(subprocess.Popen, launch, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as job:
             try:
                 for event in events(job.stdout, timeout):
@@ -128,6 +132,8 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
                     if event["event"] == "ready":
                         handoff = None
                         generation = event.get("generation")
+                        if startup:
+                            result = event["startup"]
                         if ready is not None:
                             ready.write_text(generation)
                             ready = None
@@ -151,6 +157,11 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
                             require(status.get("sessionGuard") == os.getpid() and status["pid"] == job.pid
                                     and status["owner"] == "match" and status["mode"] == "codex",
                                     "Unverified session watcher")
+                            if startup:
+                                require(result is not None, "Missing startup intake. Reconcile pending work.")
+                                print(result, end="")
+                                status["stateWrite"] = "ok"
+                                startup = None
                             print("MONITORING", json.dumps(status, separators=(",", ":")), sep="\t", flush=True)
                             announced = True
                 code = job.wait(timeout=5)
@@ -177,7 +188,7 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
         # A previous prompt may still be queued. Never replay it on a blind restart.
         now = monotonic()
         repeated = restart_after is not None and (not session_hook or now < restart_after)
-        if (handoff is not None or repeated or code not in (-signal.SIGKILL, -signal.SIGSEGV, -signal.SIGABRT)
+        if (startup or handoff is not None or repeated or code not in (-signal.SIGKILL, -signal.SIGSEGV, -signal.SIGABRT)
                 or not covered(store, pending)):
             print("Watcher stopped. Inspect the session before restarting.", file=sys.stderr)
             return 1
@@ -198,7 +209,7 @@ def session_preflight():
         raise ValueError("Check CODEX_THREAD_ID and codex queue --resume in this local session") from error
 
 
-def session(root, who, scripts, queue_only=False, *, handoff=None):
+def session(root, who, scripts, queue_only=False, *, handoff=None, startup=None):
     store = Store(root, who, configuration(root))
     if handoff is not None:
         prior = watcher_status(store, handoff=True)
@@ -225,7 +236,7 @@ def session(root, who, scripts, queue_only=False, *, handoff=None):
 
     previous = signal.signal(signal.SIGTERM, stop)
     try:
-        return supervise(store, command, timeout=timeout, session_hook=hook, handoff=handoff)
+        return supervise(store, command, timeout=timeout, session_hook=hook, handoff=handoff, startup=startup)
     except KeyboardInterrupt:
         return 0
     finally:

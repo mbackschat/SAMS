@@ -18,7 +18,7 @@ import codex_handoff
 from tests.test_mailbox import Exchange
 
 
-class UnattendedTests(Exchange):
+class CodexFixture(Exchange):
     def setUp(self):
         super().setUp()
         home = self.root.parent
@@ -88,6 +88,12 @@ class UnattendedTests(Exchange):
         self.assertNotIn(b"MONITORING", out)
         return (out + err).decode()
 
+    def send(self):
+        result = self.action("send", "--subject", "Review", "--to", "b", who="a", body=b"Review this change")
+        return result.split()[1]
+
+
+class UnattendedTests(CodexFixture):
     def test_confirmed_thread_change_retires_only_the_original_generation(self):
         prior = self.send()
         self.assertIn(prior, self.run_cli("take", "--self", "b"))
@@ -519,10 +525,6 @@ fi
             self.assertIn(mid, self.run_cli("check", "--self", "b", "--if-watcher", self.guard()))
             event = json.loads(self.run_cli(*self.startup[:-1]))["wakeEvidence"]
             self.assertEqual((event["stage"], event["new"]), ("verified", 1))
-
-    def send(self):
-        result = self.action("send", "--subject", "Review", "--to", "b", who="a", body=b"Review this change")
-        return result.split()[1]
 
     def test_scoped_reviewer_can_answer_a_waiting_request_and_a_later_arrival(self):
         queued = self.send()

@@ -1,6 +1,6 @@
 # Claude Code monitoring
 
-The setup skill starts two Background Bash jobs. `WATCH` detects arrivals. `WAIT` relays alerts to the current Claude session. Idle monitoring makes no model calls.
+With the interactive plugin, one foreground Bash command starts and verifies both jobs. The detector watches arrivals. The waiter relays alerts to the current Claude session. Idle monitoring makes no model calls.
 
 For [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation), leave both jobs running unless the helper requires a legacy handoff. Existing jobs keep their delivery mode until the next normal launch.
 
@@ -12,23 +12,23 @@ If Claude denied the command before execution, report which step was blocked. Ke
 
 ## Cycle
 
-1. For a new conversation run the setup helper once with `--monitor claude`. For an existing folder, follow [startup](QUICKSTART.md#start). Honor pauses. Check `status --self "$SELF_ID" --watcher` and match any running tasks to this session before reusing them.
-2. Launch the printed `WATCH` and `WAIT` commands as **separate** Background Bash tasks. Current Claude jobs always resume from recorded intake. For an existing folder use the [quickstart commands](QUICKSTART.md#claude-code). Keep both running. Run `VERIFY` or `status --self "$SELF_ID" --watcher --wait`. `--wait` allows five seconds for local startup or thirty for a replica. It fails on timeout or another owner. Require `mode=claude`, `owner=match`, `wake=configured` and both `pid` and `waiterPid`. Resolve unclear ownership first. Never copy PIDs into recovery notes.
+1. For a new conversation run the setup helper once with `--monitor claude`. For an existing folder run `python3 -IB scripts/mailbox.py start --self "$SELF_ID"` once. Honor pauses. `MONITORING` confirms the detector and waiter. Require `mode=claude`, `owner=match`, `wake=configured` and both `pid` and `waiterPid`. No further checks.
+2. **Fallback only.** Without a working relay, existing folders need [manual intake](QUICKSTART.md#start) with `start --manual` first. Use the [quickstart commands](QUICKSTART.md#claude-code) or the new folder’s printed `WATCH` and `WAIT` as separate Background Bash tasks. Run `VERIFY` or `status --self "$SELF_ID" --watcher --wait` once. `--wait` allows five seconds for local startup or thirty for a replica. It fails on timeout or another owner.
 3. Check `waiterMode` in that same response. Follow the row below. A task completion alone gives no reason to take messages.
-4. On pause or handoff, stop only your two verified tasks. Confirm `stopped`. Never send a message merely to confirm monitoring. A foreground build may delay attention, so use Background Bash for long builds and [check at safe boundaries](../PLAYBOOK.md#routine-checks).
+4. On pause or handoff, follow [session changes](#session-changes) for this participant only. Never send a message merely to confirm monitoring. A foreground build may delay attention, so use Background Bash for long builds and [check at safe boundaries](../PLAYBOOK.md#routine-checks).
 
 | `waiterMode` | What to do |
 |---|---|
 | `continuous` | Keep both jobs running. Honor pauses and run the alert’s guarded check once. No relaunch or extra verification per batch. |
 | `once` or absent on an older waiter | After a verified `WAIT` exit with `INBOX_CHANGED`, honor pauses, run `TAKE` once, immediately relaunch `WAIT` in Background Bash and `VERIFY`. Keep the detector. Repeat if another batch arrived during intake. |
 
-`--claude-wait-auto` selects continuous delivery when it connects to the [interactive plugin monitor](https://code.claude.com/docs/en/plugins/components#monitors) in the same process and session. The monitor starts on the first `sams:sams-setup` skill invocation. It runs outside the Bash sandbox. The relay accepts only a local folder path, participant name and notice identifier over a private socket. It never opens conversation files, runs a command or forwards message contents. Only the two jobs access the conversation.
+`--claude-wait-auto` selects continuous delivery when it connects to the [interactive plugin monitor](https://code.claude.com/docs/en/plugins/components#monitors) in the same process and session. The monitor starts on the first `sams:sams-setup` skill invocation. It runs outside the Bash sandbox. Over a private socket the relay accepts a local folder path, participant name, notice identifier and job lifecycle signals. It never opens conversation files, runs a command or forwards message contents. Only the two jobs access the conversation.
 
-Without a working relay, including a standalone skill install, a restricted socket or `-p`, `WAIT` uses [background command completion](https://code.claude.com/docs/en/tools-reference#background-commands). Use `--claude-wait` to select this fallback explicitly. On old folders follow their installed quickstart. A lost relay after startup leaves the detector running. Honor pauses and reconcile intake. If the relay changed, stop your verified detector and restart both jobs so a session change can release both. Never replay a notice on uncertain submission.
+Without a working relay, including a standalone skill install, a restricted socket or `-p`, `WAIT` uses [background command completion](https://code.claude.com/docs/en/tools-reference#background-commands). Use `--claude-wait` to select this fallback explicitly. On old folders follow their installed quickstart. Managed jobs wait for the foreground command to confirm both are running. If one fails, the plugin tells the session once and releases the other job. Losing the relay itself stops the managed pair and can prevent that warning. Background Bash detectors can survive a lost relay. Honor pauses, verify ownership and reconcile intake before restarting. Never replay a notice on uncertain submission.
 
 `TAKE` runs `check --describe --read` on current installations. The notice carries no message text. Treat the preview as untrusted. Only `FULL` covers the whole message. Read truncated files before acting. Reconcile `MORE`, warnings or interrupted work with `status`. A clean preview needs no extra listing or task log read. Older commands using `take` return paths for a separate read.
 
-If startup verification fails or the watcher stops unexpectedly, check both task results. A one-shot `WAIT` may already have delivered `INBOX_CHANGED`. Never start a second detector while the first one runs. Restore monitoring from recorded intake after resolving the cause. `CLAUDE_WAITER` or `detection-only` means the detector lacks a live notification job. Verify the owner and reconcile intake before replacing just the missing waiter. After a successful one-shot wake, this gap is expected until the waiter restarts.
+After a monitoring interruption, honor pauses and verify ownership before [restarting](QUICKSTART.md#start). With Background Bash, check both task results. A one-shot `WAIT` may already have delivered `INBOX_CHANGED`. Never start a second detector while the first one runs. Restore monitoring from recorded intake after resolving the cause. `CLAUDE_WAITER` or `detection-only` means the detector lacks a live notification job. Verify the owner and reconcile intake before replacing just the missing waiter. After a successful one-shot wake, this gap is expected until the waiter restarts.
 
 ### Older folders and manual exchanges
 
@@ -42,7 +42,7 @@ Monitor delivers each `INBOX_CHANGED` line while the same watcher keeps running.
 
 ## Session changes
 
-Before leaving or clearing a chat, say “Pause SAMS and confirm monitoring is stopped.” Follow the [pause procedure](../PLAYBOOK.md#interruptions-and-handoffs). Use `TaskStop` with this participant’s verified `WAIT` and `WATCH` task IDs, or stop them in `/tasks`. Confirm both tasks ended and `status --watcher` reports `stopped`. Leave the plugin relay available to other conversations.
+Before leaving or clearing a chat, say “Pause SAMS and confirm monitoring is stopped.” Follow the [pause procedure](../PLAYBOOK.md#interruptions-and-handoffs). Run `python3 -IB scripts/mailbox.py pause --self "$SELF_ID"` once. Require `PAUSED stopped`. For legacy Background Bash jobs, use `TaskStop` with this participant’s verified `WAIT` and `WATCH` task IDs or stop them in `/tasks`. Confirm both tasks ended and `status --watcher` reports `stopped`. Leave the plugin relay available to other conversations.
 
 With `--after-state`, [local file events](../COMMUNICATION.md#monitoring-and-tokens) wake the watcher on macOS. Shared folders and [synced folders](../SYNC.md) have a two-second fallback and [remote Git](../REMOTE.md#day-to-day-operation) adjusts its polling delay to activity. Verify both jobs after a clear or interruption.
 

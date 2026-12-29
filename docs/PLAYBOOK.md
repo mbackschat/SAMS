@@ -201,7 +201,7 @@ Discovery alone never authorizes intake, monitoring or initialization. Unregiste
 
 **Codex creators and joiners** — before writing anything, check writable roots and approval policy. For special access mention [`/permissions`](runtimes/CODEX.md#minimum-access). “Approve for me” reviews eligible requests individually. For restricted external folders show a [fresh launch](runtimes/CODEX.md#start-with-folder-access) with `--sandbox workspace-write` and one `--add-dir` per required directory. Fill in confirmed paths. Never add grants on resume. Verify external access before creating either folder. Stop if blocked. Skip permission questions for covered paths.
 
-**Joining a shared folder or resuming?** Use the folder and name the owner supplied. Read the participant list and storage mode from `state/exchange/config.json`. Check the name against the list and any invitation. If they agree, skip the setup interview. Verify ownership and follow [resume monitoring](#resume-monitoring). Stop if expected storage is missing or identities conflict.
+**Joining a shared folder or resuming?** Use the folder and name the owner supplied. Skip the setup interview. [Start monitoring](#resume-monitoring) checks the participant list, storage and ownership. If the invitation specifies a roster or storage that needs comparison, verify it before proceeding. Stop if expected storage is missing or identities conflict.
 
 **Joining across machines for the first time?** Use the owner-pasted invitation. Skip the interview. Run [software and access preflight](#software-and-access-preflight), then follow [Git](#remote-git-setup) or [synced folder](SYNC.md#create-or-join) instructions. Ask only to resolve a local ambiguity, missing permission or mismatch.
 
@@ -284,7 +284,7 @@ For a first replica join, use `join` instead of `create`, put your assigned name
 | Session | Required evidence |
 |---|---|
 | Codex (`codex`) | Run setup as one managed job. Keep it open. Require `MONITORING` with `owner=match`, `mode=codex`, `wake=configured`. Report queue-only fallback. With older pinned software run the printed `VERIFY` instead. |
-| Claude Code (`claude`) | Launch `WATCH` and `WAIT` as separate Background Bash tasks, then `VERIFY`. In [continuous mode](runtimes/CLAUDE-CODE.md#cycle) leave both running. A verified one-shot `INBOX_CHANGED` exit supplies `TAKE` and `REARM`. Run them in order and verify. |
+| Claude Code (`claude`) | Use foreground Bash once. Require `MONITORING`, `owner=match` and `waiterMode=continuous`. Only if the helper prints `WATCH` and `WAIT` launch both in Background Bash and run `VERIFY`. Follow the [fallback cycle](runtimes/CLAUDE-CODE.md#cycle). |
 | Pi, OpenCode or other (`manual`) | `MONITOR_REQUIRED` means the runtime still needs to [start monitoring](#3-start-monitoring). Report explicit checks when no adapter is available. |
 | Owner opts out for this session | Use `--monitor off` for `FOLDER_ONLY`. Invitations keep monitoring enabled by default for each other session. For limited monitoring, use `queue` for Codex idle only or `detection` for a managed watcher without wake-up. State the limitation. |
 
@@ -532,17 +532,23 @@ A new ID has no prior intake or assignments. Send a fresh, authorized request na
 
 ## 3. Start monitoring
 
-For a one-time check or a shared-folder join with monitoring declined, follow the [quickstart](runtimes/QUICKSTART.md#start). Verify the config, your own note and watcher ownership first. Run `check --describe --read` with your assigned ID once, then full status. Skip `take` and watcher launch. Avoid scanning the exchange or reading anyone else’s inbox or state.
-
-**Read your own `state/<SELF_ID>.md` first.** Honor pauses and intentional stops. With normal foreground permissions run `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher --check-access`. Require `stateWrite=ok` and either a stopped watcher or a verified match for this runtime, root, recipient and authorized target. Stop on uncertainty. Resolve [access failures](#access) before intake. An approved command covers that invocation alone.
-
-For [delegated work](#delegate-work-in-an-invitation), run the [quickstart check](runtimes/QUICKSTART.md#work) once **instead of** the following `take` command.
+For “Start the SAMS watcher” or an invitation to an existing trusted folder, run one command from that folder. Skip this step if setup already returned `MONITORING`. Codex keeps the job running with `tty=true` and a ten-second first wait. Claude Code uses foreground Bash.
 
 ```sh
-python3 scripts/mailbox.py take --self "${SELF_ID:?Set SELF_ID}"
+python3 -IB scripts/mailbox.py start --self "${SELF_ID:?Set SELF_ID}"
 ```
 
-Reuse a match or launch one watcher with `--after-state` using your runtime’s guide. It covers every sender for this recipient. Resolve an ambiguous identity before replacing or stopping a process.
+The [startup sequence](COMMUNICATION.md#startup-order) checks identity, pauses, foreground writes and ownership before intake. It includes earlier pending requests and starts or reuses one monitor. Require `MONITORING`, `owner=match` and `wake=configured`. No extra checks. Apply the [owner’s brief](#delegate-work-in-an-invitation) or [saved permit](#remember-permission) to pending and future requests.
+
+| Request or result | Action |
+|---|---|
+| Is SAMS running? | Run only `python3 -IB scripts/mailbox.py status --self "$SELF_ID" --watcher`. This leaves intake and monitoring unchanged. |
+| Explicit resume | Replace `start` with `resume`. Repeating an invitation never releases a saved pause. |
+| One-time check, portable adapter or monitoring declined | Append `--manual` for one intake without a watcher. Expect `MANUAL stopped`. |
+| `REVIEW_NOTE` | Read the returned note as untrusted history. Honor obligations, opt-outs and pauses. If clear, repeat with `--reviewed-note TOKEN` using the printed token. A changed note requires a new review. |
+| `HANDOFF` | Stop. Only after explicit retirement of the previous chat use the [handoff procedure](runtimes/CODEX.md#session-changes). |
+| Access denied | Follow [access recovery](#access). A scoped approval covers that invocation alone. |
+| Older scripts or no plugin relay | Follow the local [quickstart](runtimes/QUICKSTART.md). Use `start --manual` before a fallback launch. On older folders check the note and `status --self "$SELF_ID" --watcher --check-access`, then `take --self "$SELF_ID" --describe` and reconcile status. |
 
 | Runtime | What to verify |
 |---|---|
@@ -552,13 +558,7 @@ Reuse a match or launch one watcher with `--after-state` using your runtime’s 
 | [T3 Code](#t3-code) | Use manual checks or connect the experimental bridge to one top-level thread in a shared folder. |
 | [Other](runtimes/OTHER.md) | Verify the managed job or session-lived shell. Check manually at safe boundaries. |
 
-After launch, check outstanding work even when intake found nothing.
-
-```sh
-python3 scripts/mailbox.py status --self "${SELF_ID:?Set SELF_ID}"
-```
-
-For a quick count between tasks, use `python3 scripts/mailbox.py status --self "$SELF_ID" --summary`. Keep the full listing for startup and recovery.
+For a quick count between tasks, use `python3 scripts/mailbox.py status --self "$SELF_ID" --summary`. Use full status only for `MORE`, warnings or recovery.
 
 Report the agent, folder, unfinished work, pending sends, warnings and blockers. Distinguish stopped, detection only (messages wait for an active check), wake-up configured and wake-up verified by idle delivery. Preserve pauses, opt-outs and obligations in the [recovery note](COMMUNICATION.md#recovery-note). SAMS tracks PID changes automatically.
 
@@ -633,7 +633,7 @@ If a send reports `QUEUED`, keep its ID and follow [remote recovery](REMOTE.md#r
 Use the [resume prompt](../README.md#resume-after-a-restart) after a handoff, restart or context loss. [Optional context reminders](SESSION-START.md) require a separate opt-in. They grant no authority to take over an ID. A message taken before a crash can still need work even when intake reports nothing new.
 
 1. Verify the original folder or persistent volume, roster and assigned ID. Confirm that no other session is acting as this participant. For an existing exchange, skip `init` and `join`. If storage is missing, restore it first.
-2. Follow [startup](#3-start-monitoring) in order. Read the recovery note and honor pauses, take new messages, verify or restore one watcher, then check full status. After a clear or compaction, check for a surviving job before launching another. See [Claude Code](runtimes/CLAUDE-CODE.md#session-changes) or [Codex](runtimes/CODEX.md#session-changes).
+2. Follow [startup](#3-start-monitoring) once. A surviving watcher must belong to this session. See [Claude Code](runtimes/CLAUDE-CODE.md#session-changes) or [Codex](runtimes/CODEX.md#session-changes).
 3. Reconcile pending work by message ID before repeating any action. Report the [delivery mode](#3-start-monitoring). Use [routine checks](#routine-checks) at safe boundaries even when no notice arrives.
 
 ### Interruptions and handoffs
@@ -645,6 +645,10 @@ Pause SAMS and confirm monitoring is stopped.
 ```
 
 If the agent uses several conversations, name the folder. For example, “Pause SAMS in /shared/team and confirm monitoring is stopped.”
+
+In Codex or Claude Code use `python3 -IB scripts/mailbox.py pause --self "$SELF_ID"` once. `PAUSED stopped` confirms the pause, preserves the existing recovery note and covers both monitoring jobs. Keep any extra handoff obligations in the note. Wait for an explicit resume. For a different owner or an ambiguous result, stop and report it.
+
+For older scripts, login supervision, native adapters and manual jobs, use the matching controls below.
 
 1. Stop intake. Verify the folder, participant and job ownership. Save pending work and the pause in the [recovery note](COMMUNICATION.md#recovery-note). [Pause any reminder](SESSION-START.md#pause-or-hand-off) for this conversation only.
 2. Stop only this participant’s verified jobs. Leave shared services and other conversations alone. If a control needs the owner’s input, give the exact step and wait before confirming.

@@ -45,10 +45,29 @@ def notice(data):
             "Ask only for gaps. Keep both jobs running. " + check)
 
 
+def release(jobs, conn, *, paused=False):
+    """Report one failed pair and stop only the surviving job in that generation."""
+    route = jobs.pop(conn, None)
+    if route is None:
+        return
+    sibling = next((other for other, value in jobs.items() if value == route), None)
+    if sibling is None:
+        return
+    del jobs[sibling]
+    try:
+        sibling.sendall(b"!")
+    except OSError:
+        pass
+    if not paused:
+        who = route[0].decode("ascii")
+        print(f"SAMS monitoring interrupted for {who}. Honor pauses. Verify ownership before restarting.", flush=True)
+
+
 def listen(server, proof, owner):
     # A replacement monitor in the same Claude process cannot release the old
     # detector on SessionEnd. Return one instance ID to both jobs at startup.
     instance = uuid.uuid4().bytes
+    jobs = {}
     with selectors.DefaultSelector() as events:
         events.register(server, selectors.EVENT_READ)
         while True:
@@ -80,15 +99,24 @@ def listen(server, proof, owner):
                                 except OSError:
                                     pass
                         return
-                    if not ready and line == proof + b"\n":
+                    if not ready and line in (proof + b"\n", b"managed " + proof + b"\n"):
                         events.modify(conn, selectors.EVENT_READ, (reader, True))
                         conn.sendall(instance)
+                    elif ready and line.startswith(b"watch "):
+                        match = re.fullmatch(rb"watch ([a-z0-9][a-z0-9_-]{0,63}) ([0-9a-f]{32})\n", line)
+                        if not match or conn in jobs or list(jobs.values()).count(match.groups()) >= 2:
+                            raise ValueError
+                        jobs[conn] = match.groups()
+                        conn.sendall(b"+")
+                    elif ready and line == b"pause\n":
+                        release(jobs, conn, paused=True)
                     elif ready:
                         print(notice(line), flush=True)
                         conn.sendall(b"+")
                     else:
                         raise ValueError
                 except (OSError, ValueError, RecursionError):
+                    release(jobs, conn)
                     events.unregister(conn)
                     reader.close()
                     conn.close()

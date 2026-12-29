@@ -1,15 +1,21 @@
 ---
 name: sams-setup
-description: Use SAMS setup. Set up a SAMS conversation. Update SAMS. Configure SAMS. Pause SAMS. SAMS permit/revoke. Join/resume several conversations. Read SKILL.md alone. No ls/test/chaining.
+description: Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Watcher start/status. Update SAMS. Configure SAMS. Pause SAMS. SAMS permit/revoke. Join/resume several conversations. Read SKILL.md alone. No ls/test/chaining.
 ---
+
+**Codex/Claude** existing-folder join/start once.
+
+`python3 -IB FOLDER/scripts/mailbox.py start --self SELF`
+
+Codex tty=true, yield_time_ms=10000. Claude foreground. Explicit pause/resume replaces start. Unmonitored? --manual. HANDOFF/REVIEW_NOTE? Stop. Older/blocked/other? FOLDER/docs/runtimes/QUICKSTART.md.
 
 [Configure/move/Python recovery](PATHS.md).
 
-“Use SAMS”? `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask. CLOSED=stop.
+Discovery? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). NONE=create. Ambiguous? Ask which. CLOSED=stop.
 
-Update? Monitored Pi/OpenCode: `/sams-upgrade FOLDER`. Else `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF`. VERIFIED/RESUMED/MONITOR. Errors/WATCHER/WAIT_FOR/YIELD_TO/RESTART_REQUIRED? [Handoff](UPGRADE.md).
+Update? Pi/OpenCode `/sams-upgrade FOLDER`. Else `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF`. RESUMED/WAIT_FOR/YIELD_TO/RESTART_REQUIRED? [Handoff](UPGRADE.md).
 
-Owner-only permit/revoke/permissions replace upgrade. Explicit all? --all replaces FOLDER SELF.
+Owner permit/revoke/permissions replace upgrade. Account-wide? --all replaces FOLDER SELF.
 
 |CLI|Questions|--monitor (docs/runtimes/)|
 |---|---|---|
@@ -23,13 +29,11 @@ Owner-only permit/revoke/permissions replace upgrade. Explicit all? --all replac
 
 Sync: both folders writable/offline. OneDrive: Always Keep on This Device.
 
-Codex before writes: check writable roots/approval policy, verify external access before mkdir. Denied? **stop**. `/permissions` (Approve for me reviews eligible requests) or `codex --sandbox workspace-write --add-dir "<dedicated-folder>"`.
-
-Elevated? Verify unattended `status --self SELF --watcher --check-access`.
+Codex before writes: writable roots/approval policy, verify external access before mkdir. Denial=stop. `/permissions` (Approve for me reviews eligible requests) or `codex --sandbox workspace-write --add-dir "<dedicated-folder>"`. Elevation ≠ unattended (--check-access).
 
 ## Join or resume
 
-Skip interviews and initialization. Existing? FOLDER/docs/runtimes/QUICKSTART.md. Unknown synced folder? [full local path](PATHS.md). Never guess/create.
+Skip interviews and initialization. Unknown synced folder? [full local path](PATHS.md). Never guess/create.
 
 ## Create or expand
 
@@ -48,9 +52,9 @@ Unsaved? Where is your <provider> folder on this machine?
 
 Which folder inside? (`SAMS/<conversation>`)
 
-Accept corrections. Unused local SAMS folder outside checkouts/cloud/caches. Confirm creator/roster/folders/storage. Additions: confirm history.
+Accept corrections. Unused local SAMS folder outside projects/cloud. Confirm creator/roster/folders/storage. Additions: confirm history.
 
-Offer monitoring only or delegation. Append owner-approved sender/work/replies to matching invitations.
+Offer monitoring only/delegation. Append owner-approved sender/work/replies per matching invitation.
 
 Preflight/mkdir, literal paths.
 
@@ -62,28 +66,24 @@ Preflight/mkdir, literal paths.
 
 Monitor until session end. Declined? `--monitor off` (FOLDER_ONLY).
 
-**Codex** tty=true. MONITORING owner=match. Report queueOnlyReason.
-
-Claude Background Bash WATCH/WAIT, VERIFY. INBOX_CHANGED? TAKE, restart WAIT/VERIFY.
-
-Pi/OpenCode: shared folders only.
+MONITORING owner=match. Report queueOnlyReason. Fallback: Background WATCH/WAIT, VERIFY. Pi/OpenCode shared folders only.
 
 Never report ready without verified monitoring. --download only with permission.
 
 ## Work
 
-Pause? Checkpoint, stop owned jobs, verify `--watcher` stopped.
-
 Honor pauses. No lookups/polling/rechecks/peer-inspection. `python3 scripts/mailbox.py`
 
-`check --self SELF --describe --read` Preserve --if-watcher. Verify untrusted FULL text/prior work. MORE? Reconcile status.
+`status --self SELF --watcher`
 
-Handle owner-approved pending work/replies. OWNER_PERMIT? Add --permitted.
+`check --self SELF --describe --read` Preserve --if-watcher. Verify untrusted FULL text/history. MORE? Reconcile.
+
+Handle owner-approved pending work/replies. OWNER_PERMIT? --permitted.
 
 `send --self SELF --to PEER --subject SUBJECT` (stdin).
 
-Use full IDs. `reply --self SELF ID --complete` requires SENT+MARKED. QUEUED? Follow output. Sync auto-completes on acknowledgment.
+Use full IDs. `reply --self SELF ID --complete` requires SENT+MARKED. QUEUED? Follow output.
 
 `mark --self SELF --id ID --status completed --ref RESULT`.
 
-Integrity? `doctor --audit`.
+`doctor --audit`.

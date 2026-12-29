@@ -36,7 +36,7 @@ SANDBOX = "/usr/bin/sandbox-exec"
 
 
 class Model(BaseHTTPRequestHandler):
-    """Run the skill, both Background Bash jobs and the guarded checks via Claude's own tools."""
+    """Run the installed skill, background fallback and guarded checks via Claude's tools."""
 
     def log_message(self, *args):
         pass
@@ -53,6 +53,10 @@ class Model(BaseHTTPRequestHandler):
             tool = ("Skill", {"skill": SKILL})
         elif isinstance(last, list) and last and last[-1].get("text") == "Read watcher status":
             tool = ("Bash", dict(command=self.server.verify, description="Check session ownership"))
+        elif isinstance(last, list) and last and last[-1].get("text") in ("pause", "resume"):
+            tool = ("Bash", dict(command=self.server.actions[last[-1]["text"]], description="Manage SAMS"))
+        elif command in self.server.actions.values():
+            notice = ("session", "\n".join(item["content"] for item in last if item.get("type") == "tool_result"))
         elif "SAMS delivery for " in json.dumps(last):
             # Only the pre-approved test command can run. Never replay arbitrary model input.
             events = re.findall(r"<event>(SAMS delivery for b\b.*?)</event>",
@@ -68,7 +72,10 @@ class Model(BaseHTTPRequestHandler):
         elif command == self.server.setup:
             output = "\n".join(item["content"] for item in last if item.get("type") == "tool_result")
             commands = {"WATCH": self.server.watch, "WAIT": self.server.wait, "VERIFY": self.server.verify}
-            if all(name + "\t" + cmd in output.splitlines() for name, cmd in commands.items()):
+            if self.server.continuous and "MONITORING\t" in output:
+                self.server.setup_bytes = len(output.encode())
+                notice = ("verified", output.split("MONITORING\t", 1)[1])
+            elif not self.server.continuous and all(name + "\t" + cmd in output.splitlines() for name, cmd in commands.items()):
                 self.server.setup_bytes = len(output.encode())
                 tool = ("Bash", dict(command=self.server.watch, description="Watch the SAMS inbox", run_in_background=True))
             else:
@@ -83,6 +90,8 @@ class Model(BaseHTTPRequestHandler):
             notice = last
         elif "<status>failed</status>" in json.dumps(last):
             notice = "Background job failed"
+        if tool:
+            self.server.calls.append(tool[0])
         block = (dict(type="tool_use", id="toolu_" + uuid.uuid4().hex, name=tool[0], input=tool[1])
                  if tool else dict(type="text", text="READY"))
         response = dict(id="msg_" + uuid.uuid4().hex, model=request.get("model"), role="assistant", type="message",
@@ -157,6 +166,10 @@ class ClaudeTerminal(Exchange):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
         self.addCleanup(server.server_close)
         self.events = server.events = queue.Queue()
+        self.calls = server.calls = []
+        server.continuous = self.continuous
+        server.actions = {name: shlex.join(["python3", "-IB", str(self.root / "scripts/mailbox.py"),
+                                           name, "--self", "b"]) for name in ("pause", "resume")}
         server.setup = shlex.join(["python3", "-ISB", str(setup), "create", str(self.root), "b", "a", "--monitor", "claude"])
         watch = ["python3", str(self.root / "scripts/watch_inbox.py"), "--recipient", "b"]
         server.watch = shlex.join([*watch, "--claude"])
@@ -167,7 +180,8 @@ class ClaudeTerminal(Exchange):
                                    "check", "--self", "b", "--describe", "--read", "--if-watcher"])
         (cfg / "settings.json").write_text(json.dumps(dict(
             permissions=dict(allow=[f"Bash({server.setup})", f"Bash({server.watch})", f"Bash({server.wait})", f"Bash({server.verify})",
-                                    f"Bash({server.check} *)", f"Skill({SKILL})"]))))
+                                    f"Bash({server.check} *)", f"Skill({SKILL})",
+                                    *(f"Bash({cmd})" for cmd in server.actions.values())]))))
         port = self.port = server.server_port
         self.env = dict(HOME=str(home), CLAUDE_CONFIG_DIR=str(cfg), TMPDIR=str(home), PWD=str(project),
                         PATH=os.defpath + ":/opt/homebrew/bin:/usr/local/bin",
@@ -202,6 +216,7 @@ class ClaudeTerminal(Exchange):
         kind, output = self.events.get_nowait()
         self.assertEqual(kind, "verified", output)
         self.assertLessEqual(server.setup_bytes, 1024)
+        self.assertEqual(self.calls, ["Skill"] + ["Bash"] * (1 if self.continuous else 4))
         status = json.loads(output.splitlines()[0])
         self.assertEqual((status["state"], status.get("owner"), status.get("waiterMode")),
                          ("running", "match", "continuous" if self.continuous else "once"), output)
@@ -265,6 +280,12 @@ class ClaudeTerminal(Exchange):
             children.update(found)
         jobs = {pid for pid in children if tasks[pid][1].startswith(("python", "zsh", "bash", "sh"))}
         status = self.status()
+        if self.continuous:
+            # The foreground Bash command has returned. Both workers are owned
+            # by the authenticated relay session and must still exit with it.
+            for pid in (status["pid"], status["waiterPid"]):
+                self.assertTrue(tasks[pid][1].startswith("python"), tasks[pid])
+                jobs.add(pid)
         self.assertTrue({status["pid"], status["waiterPid"]} <= jobs)
         self.assertGreaterEqual(sum(tasks[pid][1].startswith("python") for pid in jobs), 3 if self.continuous else 2)
         return jobs
@@ -282,8 +303,9 @@ class ClaudeTerminal(Exchange):
                 os.write(self.master, b"/exit")
                 time.sleep(.3)
                 os.write(self.master, b"\r")
-            self.until(lambda: b"Exit and stop tasks" in self.terminal, "stop tasks dialog")
-            os.write(self.master, b"\r")
+            self.until(lambda: b"Exit and stop tasks" in self.terminal or self.cli.poll() is not None, "exit")
+            if self.cli.poll() is None:
+                os.write(self.master, b"\r")
         # macOS can block even a dying foreground job on an undrained terminal.
         end = time.monotonic() + 6
         while self.cli.poll() is None and time.monotonic() < end:
@@ -318,6 +340,27 @@ class ClaudeFallback(ClaudeTerminal):
 
 
 class ClaudeDelivery(ClaudeTerminal):
+    def test_one_tool_per_pause_and_resume_recovers_a_waiting_review(self):
+        def action(name):
+            self.pump()
+            os.write(self.master, name.encode())
+            time.sleep(.3)
+            os.write(self.master, b"\r")
+            self.until(lambda: not self.events.empty(), name)
+            kind, output = self.events.get_nowait()
+            self.assertEqual(kind, "session", output)
+            return output
+
+        self.assertIn("PAUSED\tstopped", action("pause"))
+        self.assertEqual(self.status(), {"state": "stopped", "paused": True})
+        mid = self.action("send", "--to", "b", "--subject", "During pause", who="a", body=b"review").split("\t")[1]
+        result = action("resume")
+        self.assertIn("MONITORING\t", result)
+        self.assertIn(mid, result)
+        self.assertIn("NEW\t1", result)
+        self.assertEqual(self.calls, ["Skill", "Bash", "Bash", "Bash"])
+        self.exit_cli("/exit")
+
     def test_confirmed_exit(self):
         self.exit_cli("/exit")
 

@@ -156,7 +156,7 @@ def claude_process():
     return key[:32] if key else None
 
 
-def claude_relay():
+def claude_relay(*, managed=False):
     """Return a connected socket and monitor instance ID before accepting notices."""
     key = claude_key()
     if not key:
@@ -170,7 +170,8 @@ def claude_relay():
             channel = socket.socket(socket.AF_UNIX)
             channel.settimeout(2)
             channel.connect(str(endpoint))
-            channel.sendall(key[32:].encode() + b"\n")
+            # An older plugin rejects this probe before either job is detached.
+            channel.sendall((b"managed " if managed else b"") + key[32:].encode() + b"\n")
             instance = b""
             while len(instance) < 16:
                 data = channel.recv(16 - len(instance))
@@ -184,6 +185,11 @@ def claude_relay():
     if channel:
         channel.close()
     return None
+
+
+def manage_claude(channel, who, generation):
+    channel.sendall(f"watch {who} {generation}\n".encode("ascii"))
+    require(channel.recv(1) == b"+", "Could not register managed monitoring with the Claude plugin.")
 
 
 def relay_path(store):

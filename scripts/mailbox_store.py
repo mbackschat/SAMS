@@ -365,6 +365,16 @@ class Store:
         require(self.cfg["ready"], "Repeat remote setup to finish initialization")
         require(self.who == self.cfg["self"], "Only the bound participant can use this replica")
 
+    def paused(self):
+        try:
+            (self.directory / "paused.json").lstat()
+            return True
+        except FileNotFoundError:
+            return False
+
+    def require_active(self):
+        require(not self.paused(), "SAMS paused. Wait for the owner's explicit resume.")
+
     def inbox(self, sender):
         require(sender in self.peers, "Unknown sender")
         return log_path(self.root, self.who, None if sender == self.pair_peer else sender)

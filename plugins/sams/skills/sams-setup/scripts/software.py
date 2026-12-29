@@ -14,7 +14,7 @@ LIMIT = 4 * 1024 * 1024
 # Earlier pins cover the original manifest. A missing addition can only match
 # an older digest, never the trusted digest for the current release.
 ADDITIONS = ("scripts/mailbox_notices.py", "scripts/mailbox_closure.py", "scripts/codex_handoff.py",
-             "scripts/codex_client.py", "scripts/mailbox_permit.py")
+             "scripts/codex_client.py", "scripts/mailbox_permit.py", "scripts/mailbox_session.py")
 FILES = (
     "README.md", "LICENSE",
     *("scripts/" + name + ".py" for name in (

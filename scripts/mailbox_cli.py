@@ -57,6 +57,9 @@ def arguments(argv):
     doctor.add_argument("--test-dir", type=Path, help="also try a temporary write in a separate existing directory")
     doctor.add_argument("--codex", action="store_true", help="also test the optional Codex WebSocket client with python3 on PATH")
     help_text = {"take": "record complete incoming entries", "status": "list outstanding work",
+                 "start": "recover work and verify or start this session's monitoring",
+                 "pause": "save a pause and wait for this session's jobs to stop",
+                 "resume": "release an owner-approved pause and start monitoring",
                  "close": "retire this SAMS folder after all local participants pause",
                  "reopen": "restore a closed SAMS folder without starting monitors",
                  "check": "take new messages and show counts with up to ten changes",
@@ -64,8 +67,13 @@ def arguments(argv):
                  "send": "publish a Markdown body from stdin", "reply": "reply to a recorded incoming message",
                  "mark": "record a disposition"}
     for name, description in help_text.items():
-        cmd = commands.add_parser(name, help=description)
+        cmd = commands.add_parser(name, help=description, allow_abbrev=name not in ("start", "pause", "resume"))
         cmd.add_argument("--self", dest="who", type=participant_id, required=True)
+        if name in ("start", "resume"):
+            cmd.add_argument("--manual", action="store_true", help="recover work once without starting a monitor")
+            cmd.add_argument("--queue-only", action="store_true", help="use only idle Codex notifications")
+            cmd.add_argument("--reviewed-note", metavar="TOKEN", help="confirm the unchanged recovery note after review")
+            cmd.add_argument("--handoff", metavar="TOKEN", help="replace a retired Codex chat with owner approval")
         if name in ("check", "take"):
             cmd.add_argument("--describe", action="store_true",
                              help="identify new messages by sender, number, subject and UTC send time")
@@ -197,6 +205,14 @@ def execute(args, source, *, binding=None):
     synced = cfg["storage"] == "sync"
     if remote or synced:
         store.require_replica()
+    if args.command in ("start", "pause", "resume"):
+        from mailbox_session import manage
+        return manage(store, args)
+    changes = args.command in ("take", "check", "send", "mark") or (
+        args.command == "status" and not args.limit and not args.watcher and args.sent is None and (remote or synced))
+    require_active = changes and not getattr(args, "resuming", False)
+    if synced and require_active:
+        store.require_active()
     if args.command == "rebind":
         require(synced, "Only a synced folder can be rebound")
         from mailbox_sync import rebind
@@ -215,6 +231,8 @@ def execute(args, source, *, binding=None):
             require(ready, "Verify both Claude tasks and ownership. Honor pauses. Check WAIT for INBOX_CHANGED.")
         elif args.watcher:
             status_info = watcher_status(store, notices=args.notices, handoff=args.check_access)
+            if store.paused():
+                status_info["paused"] = True
             if args.check_access:
                 from mailbox_access import check_state_writes
                 status_info["stateWrite"] = "unchecked"
@@ -242,6 +260,8 @@ def execute(args, source, *, binding=None):
         require(not (root / ".sams-upgrade").exists(), "Interrupted upgrade. Recover the SAMS folder first.")
         if binding:
             binding.validate(store)
+        if require_active:
+            store.require_active()
         if guarded:
             from mailbox_notices import split_guard
             generation, token = split_guard(args.if_watcher)

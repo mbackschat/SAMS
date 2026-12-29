@@ -12,7 +12,7 @@ from unittest.mock import patch
 import mailbox_cli
 import watch_inbox
 from mailbox_store import digest, encode
-from tests.replica_watcher import idle_without_stdlib
+from tests.replica_watcher import idle_without_stdlib, managed_start
 
 
 class SyncTests(unittest.TestCase):
@@ -67,6 +67,11 @@ class SyncTests(unittest.TestCase):
         self.err = err.getvalue()
         self.assertEqual(result, 0, self.err)
         return out.getvalue()
+
+    def test_one_command_binds_and_imports_synced_work(self):
+        key = self.send()
+        self.mirror("alice", "bob")
+        managed_start(self, self.base / "bob", key)
 
     def test_first_import_after_python_removal(self):
         with idle_without_stdlib(self, self.base / "bob"):

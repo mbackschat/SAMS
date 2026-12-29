@@ -111,7 +111,7 @@ trust_level = "trusted"
 
     def start(self, who, embedded=False):
         # Keep a real zsh wrapper around the command to catch a surviving shell as well.
-        cmd = f"python3 -IB scripts/codex_watch.py session --self {who}; echo finished"
+        cmd = f"python3 -IB scripts/mailbox.py start --self {who}; echo finished"
         self.model.steps.put(("start", dict(cmd=cmd, login=False, tty=True, yield_time_ms=1300)))
         self.model.steps.put(None)
         flags = ["--no-daemon"] if embedded else []
@@ -120,6 +120,8 @@ trust_level = "trusted"
         self.assertIn("MONITORING\t", output)
         started = json.loads(output.split("MONITORING\t")[1].splitlines()[0])
         self.assertEqual(started["owner"], "match")
+        self.assertEqual(started["stateWrite"], "ok")
+        self.assertIn("PENDING\t0", output)
         cli.pump(.6)
         live = self.status(who)
         guard = live["sessionGuard"]
@@ -127,6 +129,30 @@ trust_level = "trusted"
         shell = os.getpgid(guard)
         self.assertNotIn(shell, (guard, cli.job.pid))
         return cli, [shell, guard, live["pid"]]
+
+    def test_one_unwrapped_tool_call_binds_ready_and_recovers_the_existing_review(self):
+        if os.environ.get("SAMS_TEST_ALT_PATH"):
+            self.env["PATH"] = os.environ["SAMS_TEST_ALT_PATH"] + os.pathsep + self.env["PATH"]
+        self.daemon()
+        mid = self.mailbox("send", "--self", "blue", "--to", "green", "--subject", "Review", body="x" * 2200).split("\t")[1]
+        command = "python3 -IB scripts/mailbox.py start --self green"
+        self.model.steps.put(("start", dict(cmd=command, login=False, tty=True, yield_time_ms=10000)))
+        self.model.steps.put(None)
+        cli = Terminal(self, ["codex", "--no-alt-screen", "Synthetic monitor"], self.root, self.env)
+        output = self.result(cli)
+        self.assertIn("MONITORING\t", output)
+        self.assertIn("FULL", output)
+        self.assertIn(mid, output)
+        started = json.loads(output.split("MONITORING\t")[1].splitlines()[0])
+        self.assertEqual((started["owner"], started["delivery"], started["stateWrite"]),
+                         ("match", "active-and-idle", "ok"))
+        self.assertEqual(self.status()["pid"], started["pid"])
+        self.assertIn("NEW\t0", self.mailbox("check", "--self", "green"))
+        self.assertTrue(self.model.requests.empty())
+        cli.enter("/exit")
+        cli.pump(5)
+        self.assertEqual(cli.job.wait(timeout=2), 0, cli.tail())
+        assert_released(self, self.status, [started["pid"], started["sessionGuard"]], timeout=12)
 
     def exercise(self, command, *, embedded=False, companion=False):
         server = None if embedded else self.daemon()

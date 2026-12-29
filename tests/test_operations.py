@@ -130,13 +130,14 @@ class OperationTests(unittest.TestCase):
         self.assertIn("Startup already verified this session", guide.split("## Start")[0])
         startup = guide.split("## Start")[1].split("## Work")[0]
         self.assertIn("unmonitored shared join", startup)
-        self.assertLess(startup.index("[Work](#work)"), startup.index("take --self"))
-        self.assertIn("then step 4", startup)
-        startup_command, = re.findall(r"`(python3 scripts/mailbox.py [^`]+--check-access)`", startup)
-        self.assertIn("--watcher", startup_command)
+        startup_command, = re.findall(r'`(python3 -IB scripts/mailbox.py start --self "\$SELF_ID" --manual)`', startup)
+        mid = self.cli("send", "--self", "green", "--to", "blue", "--subject", "Earlier", body="Prior").split("\t")[1]
+        self.cli("take", "--self", "blue")
         result = subprocess.check_output(["sh", "-eu", "-c", startup_command], cwd=self.root, text=True,
-                                         env=dict(os.environ, SELF_ID="blue"), timeout=5)
-        self.assertEqual(json.loads(result), {"state": "stopped", "stateWrite": "ok"})
+                                         env=dict(HOME=str(self.root), PATH=os.environ["PATH"], SELF_ID="blue"), timeout=5)
+        self.assertIn("MANUAL\tstopped", result)
+        self.assertIn(mid, result)
+        self.assertIn("PENDING\t1", result)
         work = guide.split("## Work")[1].split("## Monitor")[0]
         self.assertIn("No startup probes", work)
         self.assertNotIn("--check-access", work)

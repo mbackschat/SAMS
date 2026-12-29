@@ -6,6 +6,7 @@ from pathlib import Path
 import select
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -273,6 +274,85 @@ class ClaudeWatcherTests(Exchange):
         self.addCleanup(self.stop, owner)
         self.env["CLAUDE_PID"] = str(owner.pid)
         return owner
+
+    def session_action(self, name, *options, code=0):
+        result = subprocess.run([sys.executable, "-IB", SCRIPTS / "mailbox.py", "--root", self.root, name,
+                                 "--self", "b", *options], env=self.env, cwd=self.root, text=True,
+                                capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, code, (result.stdout, result.stderr))
+        return result.stdout + result.stderr
+
+    def test_one_foreground_tool_owns_both_jobs_through_the_plugin_until_pause_or_exit(self):
+        owner = self.claude_owner()
+        relay = self.relay()
+        key = self.send("Recover")
+        output = self.session_action("start")
+        self.assertIn(key, output)
+        self.assertIn("NEW\t1", output)
+        started = json.loads(output.split("MONITORING\t")[1])
+        self.assertEqual((started["owner"], started["waiterMode"], started["stateWrite"]),
+                         ("match", "continuous", "ok"))
+        again = self.session_action("start")
+        self.assertIn("NEW\t0", again)
+        self.assertTrue(json.loads(again.split("MONITORING\t")[1])["reused"])
+        self.assertEqual(self.status()["pid"], started["pid"])
+        for i in range(2):
+            arrival = self.send(f"Follow up {i}")
+            guard = self.next_check(relay)
+            self.assertIn(arrival, self.session_action("check", "--if-watcher", guard))
+        self.assertIn("PAUSED\tstopped", self.session_action("pause"))
+        self.assertFalse(select.select([relay.stdout], [], [], .2)[0])
+        self.assertEqual(self.status(), {"state": "stopped", "paused": True})
+        self.assertIn("MONITORING", self.session_action("resume"))
+        owner.communicate(timeout=5)
+        limit = time.monotonic() + 6
+        while time.monotonic() < limit and self.status()["state"] != "stopped":
+            time.sleep(.05)
+        self.assertEqual(self.status(), {"state": "stopped"})
+
+    def test_abandoned_foreground_start_cannot_leave_one_detached_job(self):
+        owner = self.claude_owner()
+        self.relay()
+        with patch.dict(os.environ, self.env, clear=True):
+            probe, instance = mailbox_notices.claude_relay(managed=True)
+            probe.close()
+        # A launcher can disappear after creating the detector and before even
+        # spawning the waiter. Closing its control pipe simulates that boundary.
+        job = subprocess.Popen([*self.command("--claude"), "--relay-instance", instance, "--owner-pid", str(owner.pid)],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env)
+        self.addCleanup(self.stop, job)
+        self.wait_for_status(job)
+        _, error = job.communicate(timeout=4)
+        self.assertIn(b"Foreground startup interrupted", error)
+        self.assertEqual(self.status(), {"state": "stopped"})
+
+    def test_managed_job_loss_alerts_once_and_releases_the_peer_without_intake(self):
+        self.claude_owner()
+        relay = self.relay()
+        for field in ("waiterPid", "pid"):
+            with self.subTest(field=field):
+                started = json.loads(self.session_action("start").split("MONITORING\t")[1])
+                self.assertEqual(started[field], self.status()[field])
+                os.kill(started[field], signal.SIGTERM)
+                self.assertTrue(select.select([relay.stdout], [], [], 5)[0])
+                self.assertEqual(relay.stdout.readline(),
+                                 "SAMS monitoring interrupted for b. Honor pauses. Verify ownership before restarting.\n")
+                limit = time.monotonic() + 6
+                while time.monotonic() < limit and self.status()["state"] != "stopped":
+                    time.sleep(.05)
+                self.assertEqual(self.status(), {"state": "stopped"})
+                key = self.send("Retain for recovery")
+                self.assertIn(key, self.action("check"))
+                self.assertFalse(select.select([relay.stdout], [], [], .2)[0])
+
+    def test_no_plugin_never_detaches_a_detector_or_takes_without_a_wake_route(self):
+        self.claude_owner()
+        mid = self.send("Wait for a live route")
+        result = self.session_action("start", code=1)
+        self.assertIn("Background Bash", result)
+        self.assertNotIn("MONITORING", result)
+        self.assertEqual(self.status(), {"state": "stopped"})
+        self.assertIn(mid, self.action("check"))
 
     def test_idle_relay_releases_socket_when_claude_disappears_without_a_hook(self):
         owner = self.claude_owner()

@@ -226,6 +226,11 @@ def monitor(args, root):
     verify = [*mailbox, "status", "--self", args.self_id, "--watcher"]
     if args.monitor == "claude":
         import watch_inbox
+        if (scripts / "mailbox_session.py").is_file() and os.environ.get("CLAUDE_CODE_SESSION_ID"):
+            from mailbox_session import start_claude
+            from mailbox_store import Store, configuration
+            if start_claude(Store(root, args.self_id, configuration(root)), None):
+                return
         watcher = Path(watch[0]).read_bytes()
         if os.environ.get("CLAUDE_CODE_SESSION_ID") and b"--claude-wait" in watcher:
             waiter = "--claude-wait-auto" if b"--claude-wait-auto" in watcher else "--claude-wait"

@@ -135,8 +135,10 @@ class SetupSkillTests(unittest.TestCase):
             self.assertIn("Follow <ROOT>/docs/runtimes/QUICKSTART.md. Open the existing shared folder as <SELF_ID>. Use only that page unless blocked.", text)
         for path in ("docs/PLAYBOOK.md", "docs/COMMUNICATION.md"):
             guide = (root / path).read_text()
-            startup = guide.split("## 3. Start monitoring" if "PLAYBOOK" in path else "use this order.")[1]
-            self.assertLess(startup.index("--watcher"), startup.index("take --self"))
+            startup = guide.split("## 3. Start monitoring" if "PLAYBOOK" in path else "### Startup order")[1]
+            for term in ("mailbox.py start --self", "--manual", "--reviewed-note", "MONITORING", "MORE"):
+                self.assertIn(term, startup)
+            self.assertNotIn("python3 scripts/mailbox.py take --self", startup.split("\n## ")[0])
 
     def test_minimal_prompt_leads_to_interactive_choices_only_for_creation(self):
         root = Path(__file__).resolve().parents[1]
@@ -465,10 +467,16 @@ class SetupSkillTests(unittest.TestCase):
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
         self.assertIn(path, skill.partition("## Create or expand")[0])
         guide = (root / path).read_text()
-        self.assertLess(guide.index("pause"), guide.index("take --self"))
-        ownership = guide.split("\n2. ", 1)[1].split("\n", 1)[0]
-        self.assertIn("owner=different", ownership)
-        self.assertIn("(CODEX.md#session-changes)", ownership)
+        route = skill.split("## Create or expand")[0]
+        self.assertIn("start --self SELF", route)
+        self.assertLess(route.index("start --self SELF"), route.index(path))
+        for text in (guide, skill):
+            for term in ("pause", "resume", "HANDOFF", "REVIEW_NOTE", "MONITORING", "--manual", "tty=true"):
+                self.assertIn(term, text)
+        self.assertIn("owner=different", guide)
+        self.assertIn("(CODEX.md#session-changes)", guide)
+        self.assertIn('python3 -IB scripts/mailbox.py start --self "$SELF_ID"', guide)
+        self.assertLess(guide.index("pause"), guide.index("start --self"))
         codex = (root / "docs/runtimes/CODEX.md").read_text().split("## Session changes")[1].split("\n## ")[0]
         self.assertIn("--handoff", codex)
         self.assertIn("(#optional-macos-supervision)", codex)

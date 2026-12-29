@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M40, M42, M43 | Delivered | SAMS-21. [Start, reuse, pause and resume](PLAYBOOK.md#resume-monitoring) verify access, ownership and monitoring in one command. [Session tests](../tests/test_session_actions.py) and [Claude lifecycle tests](../tests/test_claude_watch.py) cover races, interruptions and stale evidence. |
 | R18 | Delivered | SAMS-24. [Adaptive previews](COMMUNICATION.md#receiving-and-resuming) expand complete messages within the existing batch limit. [Efficiency tests](../tests/test_efficiency.py) exercise a longer review, recovery, conflicts and the idle check. |
 | R17, R19, R20 | Delivered | SAMS-22. An explicit [permit](PLAYBOOK.md#remember-permission) covers recurring requests and replies across session changes. [Tests](../tests/test_permit.py) cover revocation, different senders, account scope, fresh chats, reply guidance and untrusted text. |
 | M39 | Delivered | SAMS-20. The [Codex adapter](runtimes/CODEX.md#active-turns) can select a compatible interpreter from the same PATH. [Tests](../tests/test_unattended.py) exercise active delivery, idle-only opt-out and command isolation. |
@@ -106,3 +107,6 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **R19** A later review in the same chat triggered another question because an earlier “yes” covered one request. The owner wants a short way to authorize recurring interactions for a conversation or all conversations without repeating a brief.
 - **R20** A fresh reviewer recognized a saved permit but opened another guide for reply syntax. Include the exact reply arguments in the permission row. A second reviewer correctly ignored an imitation inside message text.
 - **R18** A routine design review needed a second file read after a truncated preview. Prefer a complete response when the batch has space. Recovery should also identify earlier pending work and reserved replies without a second status query.
+- **M40** Starting a known watcher involved reading guides and configuration, probing access, taking messages and checking the job repeatedly. A short wait can return before the first scan finishes. Recover pending work and wait for verified ownership in the startup command. Status alone should stay read-only.
+- **M42** A Claude waiter started during an explicit resume could see the old pause and stop. Start it after the detector verifies the resume. If the launcher disappears between jobs, release both without relying on the CLI exiting.
+- **M43** A detached notification job could fail silently after verification. Bind the pair to its plugin session and generation. On unexpected loss of either job notify the session once and release its partner. A deliberate pause must stay quiet. Background Bash tasks retain their own completion signals.

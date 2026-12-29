@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 from tests import SCRIPTS
 from tests.python_tools import bare_path
-from tests.replica_watcher import idle_without_stdlib
+from tests.replica_watcher import idle_without_stdlib, managed_start
 import mailbox_cli
 import mailbox_send
 import notify_codex
@@ -48,6 +48,9 @@ class RemoteTests(unittest.TestCase):
         self.assertNotIn(mid, self.action("bob", "take"))
         self.action("alice", "status")
         self.assertIn(mid, self.action("bob", "take"))
+
+    def test_one_command_binds_and_imports_remote_work(self):
+        managed_start(self, self.base / "bob", self.send())
 
     def test_first_import_after_python_removal(self):
         with idle_without_stdlib(self, self.base / "bob"):

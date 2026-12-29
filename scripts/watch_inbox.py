@@ -404,6 +404,8 @@ def watcher_lock(root, args, binding=None):
         require(not (root / ".sams-upgrade").exists(), "Interrupted upgrade. Recover before starting a watcher.")
         if binding:
             binding.validate(store)
+        if not args.start_token:
+            store.require_active()
         if args.once:
             yield
         else:
@@ -446,6 +448,8 @@ def register_watcher(store, args):
         mode = "codex" if args.codex_hook else "hook"
     record = dict(exchange=store.exchange_id, recipient=store.who, pid=os.getpid(),
                   mode=mode, session=session_key(store, mode, launching=True))
+    if args.session_wake or args.claude:
+        record["pausable"] = True
     # M26. An interval override still identifies its code, but only jobs with
     # a session and a live instance can acknowledge maintenance requests.
     record["maintenance"] = maintenance_protocol(store.cfg["storage"], mode)
@@ -494,6 +498,14 @@ def register_watcher(store, args):
             if relay:
                 args.claude_events, record["relay"] = relay
                 jobs.enter_context(args.claude_events)
+        if args.relay_instance:
+            require(record.get("relay") == args.relay_instance, "Claude session relay changed during startup.")
+            from mailbox_notices import manage_claude
+            manage_claude(args.claude_events, store.who, record["generation"])
+        if args.start_token:
+            from mailbox_session import intake
+            args.startup = intake(store, args.start_token)
+            store.require_active()
         # A supervisor loaded before an upgrade can restart a newer scanner.
         # Only send new events to a guard that explicitly understands them.
         if args.session_control and not os.environ.get("CLAUDE_CODE_SESSION_ID"):
@@ -699,6 +711,17 @@ def claude_intake(root, recipient):
     return shlex.join(["python3", str(root / "scripts/mailbox.py"), "check", "--self", recipient, "--describe", "--read"])
 
 
+def confirm_foreground():
+    """Keep neither half of a detached pair if the launcher disappears during setup."""
+    if not select.select([sys.stdin], [], [], 125)[0] or os.read(sys.stdin.fileno(), 1) != b"+":
+        raise RuntimeError("Foreground startup interrupted. Verify both jobs before resuming.")
+    # Once verified the relay reports interruptions. Do not retain the launcher's
+    # temporary output files, including the first intake, for the entire session.
+    with open(os.devnull, "r+b") as sink:
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            os.dup2(sink.fileno(), stream.fileno())
+
+
 def claude_wait(root, args):
     """Keep the plugin informed, or exit once for runtimes using background task completion."""
     from mailbox_notices import SessionEnded, claude_process, claude_relay, relay_path, submit_claude
@@ -711,6 +734,8 @@ def claude_wait(root, args):
     owner = session_key(store, "claude")
     deadline = monotonic() + (120 if store.cfg["storage"] in ("remote", "sync") else 10)
     while True:
+        if store.paused():
+            return 0
         record = live_record(watcher)
         if record:
             require(record["mode"] == "claude" and record["session"] == owner
@@ -745,11 +770,22 @@ def claude_wait(root, args):
                     submit_claude(channel, store, record["generation"])
 
             wake = BatchedNotices(store, deliver)
+        require(not args.relay_instance or (channel and record["relay"] == args.relay_instance),
+                "Missing Claude relay for this session.")
+        if args.relay_instance:
+            from mailbox_notices import manage_claude
+            manage_claude(channel, store.who, record["generation"])
         tasks.enter_context(locked_record(store.directory / "claude-waiter.json", waiter))
+        if args.relay_instance:
+            confirm_foreground()
         previous = None
         while owners_alive(args):
             with local_events([notice, watcher]) as events:
                 active = live_record(watcher) == record
+                if store.paused():
+                    if args.relay_instance:
+                        channel.sendall(b"pause\n")
+                    return 0
                 if channel and select.select([channel], [], [], 0)[0]:
                     require(channel.recv(1) == b"!", "Claude relay stopped. Verify session ownership before resuming.")
                     raise SessionEnded
@@ -808,10 +844,14 @@ def main(argv=None, *, binding=None):
     parser.add_argument("--guard-protocol", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--session-control", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--handoff", help=argparse.SUPPRESS)
+    parser.add_argument("--start-token", help=argparse.SUPPRESS)
+    parser.add_argument("--relay-instance", help=argparse.SUPPRESS)
     parser.set_defaults(generation=None, queue_only_reason=None, instance=None, claude_events=None, retire=None)
     args = parser.parse_args(argv)
     args.claude_wait = args.claude_wait or args.claude_wait_auto
     args.claude_pid = None
+    if args.start_token is not None and (not args.start_token or not (args.session_wake or args.claude)):
+        parser.error("Use mailbox.py start from the owning session")
     if (args.claude or args.claude_wait or args.until_notice) and "CLAUDE_PID" in os.environ:
         try:
             args.claude_pid = int(os.environ["CLAUDE_PID"])
@@ -824,6 +864,9 @@ def main(argv=None, *, binding=None):
                 or args.once or binding or args.interval or args.announce_start):
             parser.error("Claude monitoring needs CLAUDE_CODE_SESSION_ID and always uses --after-state")
         args.after_state = True
+    if args.relay_instance is not None and not (args.relay_instance and (args.claude or args.claude_wait_auto)
+                                                and args.claude_pid == args.owner_pid):
+        parser.error("Use a verified Claude session for managed monitoring")
     if args.session_wake is not None and (not args.session_wake or args.runtime != "codex"
                                           or args.owner_pid != os.getppid() or args.once):
         parser.error("Expected a managed Codex watcher")
@@ -926,6 +969,8 @@ def watch(root, args, hook, binding=None):
                 require(args.session_wake or store.cfg["storage"] not in ("remote", "sync"), "Notice streams require local storage")
                 hook = BatchedNotices(store, stream_notice) if args.runtime == "codex" else stream_notice
                 ready = dict(event="ready")
+                if args.start_token:
+                    ready["startup"] = args.startup
                 if not args.once:
                     ready["generation"] = args.generation
                     if args.runtime in SHARED_ADAPTERS:
@@ -950,8 +995,11 @@ def watch(root, args, hook, binding=None):
         if store and store.cfg["storage"] == "remote" and args.interval is None and not args.once:
             remote_polling = RemotePolling(store.receipts)
         announce_start = args.announce_start
+        synchronized = bool(args.start_token)
         if args.claude:
             from mailbox_store import atomic, encode
+            if args.start_token:
+                print(args.startup, end="", flush=True)
             counts = {}
 
             def signal_batch(changes):
@@ -968,20 +1016,27 @@ def watch(root, args, hook, binding=None):
                         return 0
                 except OSError:
                     pass
+                if args.relay_instance:
+                    return 1
                 args.claude_events = None
             delivered = None
             if store:
+                if store.paused():
+                    if args.relay_instance:
+                        args.claude_events.sendall(b"pause\n")
+                    return 0
                 if args.instance:
                     maintenance_point(store, args, binding)
                 if args.retire and args.retire():
                     print(json.dumps(dict(event="handoff", generation=args.generation)), flush=True)
                     return 0
-                if store.cfg["storage"] == "sync":
+                if store.cfg["storage"] == "sync" and not synchronized:
                     from mailbox_sync import watcher_sync
                     watcher_sync(store)
-                if store.cfg["storage"] == "remote":
+                if store.cfg["storage"] == "remote" and not synchronized:
                     from mailbox_remote import watcher_sync
                     quiet = watcher_sync(store, quiet)
+                synchronized = False
                 cfg = configuration(root)
                 require(cfg["exchangeId"] == store.exchange_id, "Exchange identity changed")
                 if args.notice_json:
@@ -1020,6 +1075,8 @@ def watch(root, args, hook, binding=None):
                 if args.claude and first_scan:
                     if not counts:
                         signal_batch({})
+                    if args.relay_instance:
+                        confirm_foreground()
                     first_scan = False
                 if args.once or (args.until_notice and delivered is not None):
                     break

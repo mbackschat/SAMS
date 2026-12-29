@@ -111,6 +111,7 @@ def publish_message(store, args, source, binding):
     with lock(store.directory, timeout=31):
         if binding:
             binding.validate(store)
+        store.require_active()
         store.load()
         reconcile(store)
         _, mid, path = send(store, args, source)

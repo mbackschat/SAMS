@@ -1,0 +1,224 @@
+"""Exercise the agent's single-command lifecycle against real local processes."""
+
+import json
+import os
+import select
+import signal
+import subprocess
+import sys
+import time
+from unittest.mock import patch
+
+from tests import SCRIPTS
+from tests.test_unattended import CodexFixture
+
+
+class SessionActions(CodexFixture):
+    def launch(self, *options, env=None, action="start", who="b"):
+        command = [sys.executable, "-IB", SCRIPTS / "mailbox.py", "--root", self.root,
+                   action, "--self", who, *options]
+        job = subprocess.Popen(command, env=env or self.env, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, bufsize=0)
+        self.addCleanup(self.stop, job)
+        return job
+
+    def ready(self, job):
+        lines = []
+        end = time.monotonic() + 12
+        while time.monotonic() < end and select.select([job.stdout], [], [], max(0, end - time.monotonic()))[0]:
+            line = job.stdout.readline().decode()
+            if not line:
+                self.fail((lines, job.communicate(timeout=5)))
+            if line.startswith("MONITORING\t"):
+                return "".join(lines), json.loads(line.split("\t")[1])
+            lines.append(line)
+        self.fail(f"No verified startup. Received {lines}")
+
+    def test_start_reuse_and_recover_pending_with_one_intake_and_no_duplicate_notice(self):
+        prior = self.send()
+        self.run_cli("take", "--self", "b")
+        new = self.send()
+        job = self.launch("--queue-only")
+        output, status = self.ready(job)
+        self.assertIn("NEW\t1", output)
+        self.assertIn("PENDING\t2", output)
+        for key in (prior, new):
+            self.assertIn(key, output)
+        self.assertEqual(output.count("FULL"), 2)
+        self.assertEqual((status["state"], status["owner"], status["sessionGuard"], status["stateWrite"]),
+                         ("running", "match", job.pid, "ok"))
+        self.assertEqual(status["delivery"], "idle-only")
+        before = self.record.read_bytes()
+        again = self.launch()
+        output, reuse = self.ready(again)
+        self.assertEqual(again.wait(timeout=5), 0)
+        self.assertTrue(reuse["reused"])
+        self.assertEqual(reuse["pid"], status["pid"])
+        self.assertIn("NEW\t0", output)
+        self.assertIn("PENDING\t2", output)
+        self.assertEqual(self.record.read_bytes(), before)
+        self.assertFalse(self.queued.exists())
+        later = self.send()
+        self.expect(job, "CODEX_QUEUE_RETURNED_OK")
+        self.assertEqual(self.queued.read_text().count("--if-watcher"), 1)
+        self.assertIn(later, self.run_cli("check", "--self", "b", "--if-watcher", self.guard()))
+
+    def test_guard_replacement_never_repeats_startup_or_takes_an_unseen_arrival(self):
+        watcher = self.launch("--queue-only")
+        _, start = self.ready(watcher)
+        before = self.record.read_bytes()
+        current = json.loads(self.run_cli(*self.startup[:-1]))
+        self.assertEqual((current["pid"], current["sessionGuard"]), (start["pid"], watcher.pid))
+        os.kill(start["pid"], signal.SIGKILL)
+        key = self.send()
+        lines, replacement = self.ready(watcher)
+        self.assertNotEqual(replacement["pid"], start["pid"])
+        self.assertEqual(replacement["sessionGuard"], watcher.pid)
+        self.assertNotIn("NEW\t", lines)
+        if "CODEX_QUEUE_RETURNED_OK" not in lines:
+            self.expect(watcher, "CODEX_QUEUE_RETURNED_OK")
+        self.assertEqual(self.record.read_bytes(), before)
+        self.assertEqual(self.queued.read_text().count("--if-watcher"), 1)
+        self.assertIn(key, self.run_cli("check", "--self", "b", "--if-watcher", self.guard()))
+
+    def test_pause_stops_guard_and_blocks_start_and_intake_until_explicit_resume(self):
+        watcher = self.launch("--queue-only")
+        self.ready(watcher)
+        prior = self.record.read_bytes()
+        self.assertIn("PAUSED\tstopped", self.run_cli("pause", "--self", "b"))
+        self.assertEqual(watcher.wait(timeout=5), 0)
+        self.assertEqual(json.loads(self.run_cli(*self.startup[:-1])), dict(state="stopped", paused=True))
+        self.assertIn("PAUSED\tstopped", self.run_cli("pause", "--self", "b"))
+        key = self.send()
+        self.assertIn("paused", self.refused(self.launch()).lower())
+        self.assertIn("paused", self.run_cli("check", "--self", "b", code=1).lower())
+        self.assertIn("paused", self.run_cli("take", "--self", "b", code=1).lower())
+        self.assertEqual(self.record.read_bytes(), prior)
+        self.assertNotIn("paused", self.run_cli("status", "--self", "a", "--watcher"))
+        self.assertIn("paused", self.refused(self.standalone("--codex-auto")).lower())
+        job = self.launch(action="resume")
+        output, info = self.ready(job)
+        self.assertIn(key, output)
+        self.assertEqual(info["queueOnlyReason"], "queue-only")
+        self.assertFalse(self.queued.exists())
+
+    def test_different_owner_cannot_reuse_or_pause_and_handoff_requires_live_offer(self):
+        job = self.launch("--queue-only")
+        self.ready(job)
+        other = self.replacement()
+        self.send()
+        self.expect(job, "CODEX_QUEUE_RETURNED_OK")
+        before = self.record.read_bytes()
+        refused = self.refused(self.launch(env=other))
+        self.assertIn("HANDOFF", refused)
+        token = self.offer(other)
+        self.assertIn(token, refused)
+        self.assertIn("owner", self.run_cli("pause", "--self", "b", env=other, code=1).lower())
+        self.assertIn("handoff", self.refused(self.launch("--handoff", "bad", env=other)).lower())
+        self.assertEqual(self.record.read_bytes(), before)
+        self.assertIsNone(job.poll())
+        new = self.launch("--handoff", token, env=other)
+        intake, status = self.ready(new)
+        self.assertIn("NEW\t1", intake)
+        self.assertEqual((status["sessionGuard"], status["owner"]), (new.pid, "match"))
+        self.assertEqual(job.wait(timeout=5), 0)
+
+    def test_legacy_recovery_notes_cannot_be_interpreted_as_permission_or_silently_overwritten(self):
+        self.send()
+        before = self.record.read_bytes()
+        self.run_cli("checkpoint", "--self", "b", "--stdin", body="Keep this obligation.\n")
+        result = self.refused(self.launch())
+        self.assertIn("Keep this obligation.", result)
+        token = result.split("REVIEW_NOTE\t")[1].split()[0]
+        self.assertEqual(self.record.read_bytes(), before)
+        self.run_cli("checkpoint", "--self", "b", "--stdin", body="Paused by owner.\n")
+        self.assertIn("REVIEW_NOTE", self.refused(self.launch("--reviewed-note", token)))
+        self.assertEqual(self.record.read_bytes(), before)
+        self.assertNotIn("running", self.run_cli(*self.startup[:-1]))
+        self.run_cli("checkpoint", "--self", "b", "--stdin", body="Keep this obligation.\n")
+        job = self.launch("--reviewed-note", token, "--queue-only")
+        self.assertIn("NEW\t1", self.ready(job)[0])
+        self.assertIn("PAUSED", self.run_cli("pause", "--self", "b"))
+        self.assertEqual((self.root / "state/b.md").read_text(), "Keep this obligation.\n")
+
+    def test_refuse_before_intake_on_preflight_failure_and_ambiguous_runtime(self):
+        self.send()
+        before = self.record.read_bytes()
+        bad = dict(self.env, CLAUDE_CODE_SESSION_ID=self.env["CODEX_THREAD_ID"])
+        self.assertIn("runtime", self.refused(self.launch(env=bad)).lower())
+        self.assertIn("participant", self.refused(self.launch(who="not-me")).lower())
+        (self.root.parent / "codex").write_text("#!/bin/sh\nexit 1\n")
+        self.assertIn("codex queue", self.refused(self.launch()).lower())
+        self.assertEqual(self.record.read_bytes(), before)
+        self.assertFalse(self.queued.exists())
+
+    def test_denied_foreground_writes_missing_records_and_suspended_bindings_leave_intake_untouched(self):
+        self.send()
+        before = self.record.read_bytes()
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch("mailbox_access.write_probe", side_effect=PermissionError("blocked")):
+            self.assertIn("FAIL\tSAMS_FOLDER", self.action("start", code=1))
+            self.assertIn("Foreground", self.err)
+        self.assertEqual(self.record.read_bytes(), before)
+        self.receipts.rename(self.receipts.with_suffix(".missing"))
+        self.assertIn("FAIL\tSAMS_FOLDER", self.refused(self.launch()))
+        self.receipts.with_suffix(".missing").rename(self.receipts)
+        registry = self.root.parent / ".config/sams/contexts.json"
+        registry.parent.mkdir(parents=True)
+        registry.write_text(json.dumps([dict(who="b", root=str(self.root), runtime="codex", suspended=True,
+                                             session=self.env["CODEX_THREAD_ID"])]))
+        self.assertIn("suspended", self.refused(self.launch()).lower())
+        self.assertEqual(self.record.read_bytes(), before)
+        self.assertEqual(json.loads(self.run_cli(*self.startup[:-1])), {"state": "stopped"})
+
+    def test_manual_start_covers_one_time_and_portable_joins_without_claiming_wake(self):
+        env = self.env.copy()
+        del env["CODEX_THREAD_ID"]
+        key = self.send()
+        result = self.run_cli("start", "--self", "b", "--manual", env=env)
+        self.assertIn(key, result)
+        self.assertIn("MANUAL\tstopped", result)
+        self.assertNotIn("MONITORING", result)
+        self.assertEqual(json.loads(self.run_cli(*self.startup[:-1])), {"state": "stopped"})
+        self.ready(self.launch("--queue-only"))
+        self.assertIn("owner", self.run_cli("start", "--self", "b", "--manual", env=env, code=1).lower())
+
+    def test_failed_or_stale_resume_never_releases_the_pause(self):
+        self.run_cli("pause", "--self", "b")
+        key = self.send()
+        note = self.root / "state/b/paused.json"
+        before = note.read_bytes()
+        (self.root.parent / "codex").write_text("#!/bin/sh\nexit 1\n")
+        self.assertIn("codex queue", self.refused(self.launch(action="resume")))
+        self.assertEqual(note.read_bytes(), before)
+        self.assertIn("paused", self.run_cli("check", "--self", "b", code=1).lower())
+        self.assertNotIn(key, self.record.read_text())
+
+    def test_invalid_pause_and_abbreviated_confirmation_cannot_release_an_id(self):
+        self.run_cli("pause", "--self", "b")
+        note = self.root / "state/b/paused.json"
+        self.assertIn("unrecognized arguments", self.run_cli("resume", "--self", "b", "--rev", "BAD", code=2))
+        data = json.loads(note.read_bytes())
+        data["pause"] = True
+        note.write_text(json.dumps(data))
+        self.assertIn("pause record", self.refused(self.launch(action="resume")))
+        self.assertTrue(note.exists())
+
+    def test_simultaneous_start_never_steals_or_takes_twice(self):
+        self.send()
+        first = self.launch("--queue-only")
+        other = self.launch("--queue-only", env=self.replacement())
+        for _ in range(120):
+            if first.poll() is not None or other.poll() is not None:
+                break
+            time.sleep(.05)
+        if other.poll() is None:
+            first, other = other, first
+        self.assertIsNotNone(other.poll())
+        self.assertIsNone(first.poll())
+        self.assertNotIn("NEW\t", self.refused(other))
+        intake, status = self.ready(first)
+        self.assertEqual(status["sessionGuard"], first.pid)
+        self.assertIn("NEW\t1", intake)
+        self.assertFalse(self.queued.exists())
+        self.assertEqual(self.action("status").count("PENDING\t"), 1)

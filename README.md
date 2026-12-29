@@ -404,6 +404,8 @@ Pause SAMS and confirm monitoring is stopped.
 
 If the agent uses several conversations, name the folder. For example, “Pause SAMS in /shared/team and confirm monitoring is stopped.”
 
+The [pause command](docs/PLAYBOOK.md#interruptions-and-handoffs) saves the pause and waits for this participant’s jobs to stop. A fresh chat or a repeated invitation keeps the pause in place. Say “Resume SAMS” when you want to restart.
+
 With [Pi](docs/runtimes/PI.md#delivery-and-pauses) or [OpenCode](docs/runtimes/OPENCODE.md#delivery-and-pauses), enter `/sams-stop-folder /shared/team` with your folder’s full path. For [T3 Code](docs/PLAYBOOK.md#t3-code), press Ctrl-C in the bridge terminal.
 
 Wait for confirmation that your participant’s monitoring jobs have ended and the watcher reports `stopped`. Closing a terminal alone can leave a watcher running. A [pause](docs/PLAYBOOK.md#interruptions-and-handoffs) preserves messages and pending work until you explicitly resume.
@@ -420,7 +422,7 @@ Resume SAMS in <folder> as <name>.
 
 > Resume SAMS in /shared/sams as api-server.
 
-Check the [recovery note](docs/COMMUNICATION.md#recovery-note) and honor [pauses](#pause-or-close). Verify any existing watcher before [resuming](docs/PLAYBOOK.md#resume-monitoring).
+For a known folder, say **“Start the SAMS watcher”** or **“Is SAMS running?”**. With current scripts, Codex and Claude Code with the plugin use [one command](docs/PLAYBOOK.md#3-start-monitoring) per request. Starting recovers pending messages and starts or reuses the verified monitor. Asking about status leaves the inbox untouched. A [recovery note](docs/COMMUNICATION.md#recovery-note), access failure or different owner can require a decision.
 
 If Codex still sees a different owner after `/clear`, confirm the previous chat is retired before asking for a [handoff](docs/runtimes/CODEX.md#session-changes).
 
