@@ -127,6 +127,21 @@ class PiDelivery(unittest.TestCase):
     def watcher(self, root=None):
         return json.loads(self.cli("status", "--self", "green", "--watcher", root=root))
 
+    def test_interactive_exit_releases_watcher(self):
+        from .terminal_exit import hosted_exit
+        command = ["pi", *self.pi.args[3:]]
+        for event in ("/quit", "Ctrl-C", "Ctrl-D"):
+            with self.subTest(event=event):
+                hosted_exit(self, command, self.root.parent / "project", event)
+
+    def test_rpc_disconnect_releases_watcher(self):
+        from .terminal_exit import assert_released
+        self.command(self.start, "SAMS ready")
+        status = self.watcher()
+        self.pi.stdin.close()
+        self.assertEqual(self.pi.wait(timeout=8), 0)
+        assert_released(self, self.watcher, [status["pid"]])
+
     def test_upgrade_active_folder(self):
         upgrade = f"/sams-upgrade {self.root}"
         self.command(upgrade, "No SAMS watcher")

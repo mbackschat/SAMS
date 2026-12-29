@@ -6,6 +6,7 @@ from pathlib import Path
 import secrets
 import selectors
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -138,13 +139,23 @@ def main():
             wait_for(lambda: any(t["threadId"] == ids[0] and t["status"] in ("idle", "completed")
                                  for t in t3("thread", "list", "--project", str(project))))
 
-        with process(*args, stdout=subprocess.PIPE, text=True) as bridge:
+        with process(*args, stdout=subprocess.PIPE, text=True, start_new_session=True) as bridge:
             event(bridge, ["Ready"])
+            status = json.loads(mailbox("status", "--self", "green", "--watcher"))
+            assert status["mode"] == "t3"
+            group = Path(f"/proc/{bridge.pid}/task/{bridge.pid}/children")
+            jobs = {int(child) for child in group.read_text().split()}
+            assert status["pid"] in jobs and len(jobs) == 2, jobs
             for index in range(2):
                 round_trip(bridge)
                 print("Verified idle round trip", index + 1, flush=True)
             round_trip(bridge, busy=True)
             print("Verified queue while busy and processing after release", flush=True)
+            os.killpg(bridge.pid, signal.SIGINT)
+            assert bridge.wait(timeout=6) == 0
+            wait_for(lambda: not any(Path(f"/proc/{pid}").exists() for pid in jobs), seconds=5)
+            assert json.loads(mailbox("status", "--self", "green", "--watcher")) == {"state": "stopped"}
+            print("Verified Ctrl-C released bridge, proxy, watcher and lock", flush=True)
         assert bridge.returncode == 0, "intentional stop failed"
         before = turns.read_text().splitlines()
         assert len(before) == 6

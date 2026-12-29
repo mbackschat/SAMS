@@ -26,7 +26,9 @@ The [guide checks](../tests/test_portable_docs.py) read the [task board](../back
 
 The [hosted runtime checks](../.github/workflows/runtime-checks.yml) run full Python discovery in four groups and exercise Pi, OpenCode and T3 separately on relevant pushes and version tags. To repeat a check, choose **Actions → Hosted runtime checks → Run workflow** on a reviewed branch. Verify every job for the exact revision. Each runtime job verifies its download and runs one CLI as a non-root user in an offline container without host mounts. The [runtime guard](../tests/hosted_runtime.py) prevents accidental local launches. The workflow and container provide isolation.
 
-The [T3 exercise](../tests/t3/live.py) uses a real server with a deterministic ACP agent and a local proxy. Check two idle deliveries, queueing while busy, recovery after a stop, a quiet control thread and an unanswered pending approval. This leaves real model providers and third-party proxies for separate acceptance.
+The [T3 exercise](../tests/t3/live.py) uses a real server with a deterministic ACP agent and a local proxy. Check two idle deliveries, queueing while busy, recovery after a stop, a quiet control thread and an unanswered pending approval. A terminal interrupt must release the bridge, test proxy, watcher and lock while the server is still running. This leaves real model providers and third-party proxies for separate acceptance.
+
+The [terminal tests](../tests/terminal_exit.py) check live process IDs and watcher locks before fixture teardown. Require Pi to release monitoring on quit and RPC disconnect. OpenCode must preserve the shared service’s watcher on client disconnect and release it on server shutdown. Test standalone exit separately.
 
 ## Maintenance regression checks
 

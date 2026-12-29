@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import secrets
+import signal
 import subprocess
 import sys
 import urllib.parse as url
@@ -11,6 +12,8 @@ import urllib.request as http
 from isolation import require_trial
 
 require_trial()
+# Terminal Ctrl-C reaches the whole bridge group, including this stand-in proxy.
+signal.signal(signal.SIGINT, signal.SIG_DFL)
 origin = "http://localhost:3773"
 
 

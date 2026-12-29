@@ -9,6 +9,7 @@ import queue
 import selectors
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -151,6 +152,28 @@ class OpenCodeDelivery(unittest.TestCase):
 
     def watcher(self, root=None):
         return json.loads(self.cli("status", "--self", "green", "--watcher", root=root))
+
+    def test_interactive_exit_releases_watcher(self):
+        from .terminal_exit import hosted_exit
+        for event in ("/exit", "Ctrl-C"):
+            with self.subTest(event=event):
+                hosted_exit(self, ["opencode", "--standalone"], self.project, event)
+
+    def test_detach_keeps_shared_server_watcher_until_service_stops(self):
+        from .terminal_exit import hosted_exit
+        hosted_exit(self, ["opencode"], self.project, "/exit", shared_server=True)
+
+    def test_control_c_detaches_from_the_shared_service(self):
+        from .terminal_exit import hosted_exit
+        hosted_exit(self, ["opencode"], self.project, "Ctrl-C", shared_server=True)
+
+    def test_server_interrupt_releases_watcher(self):
+        from .terminal_exit import assert_released
+        self.command(self.session, "sams-start")
+        status = self.watcher()
+        self.process.send_signal(signal.SIGINT)
+        self.process.wait(timeout=8)
+        assert_released(self, self.watcher, [status["pid"]])
 
     def test_upgrade_active_folder(self):
         self.command(self.session, "sams-start")

@@ -22,7 +22,9 @@ If the command is missing, update the trusted checkout and restart the server at
 
 The [watcher](../../scripts/watch_inbox.py) signals new entries without reading message bodies or calling a model. The plugin checks the bound session and project before sending a [synthetic notification](https://opencode.ai/docs/build/api) with the route and check instructions. OpenCode wakes an idle session or queues the notice for the next model call during work. Honor pauses, verify the binding and run the printed check once. Follow the [quickstart](QUICKSTART.md#work) for untrusted text and pending work.
 
-**Switching tabs or disconnecting from a running server can leave monitoring active.** Before a pause or handoff, enter `/sams-stop-folder <ABSOLUTE_FOLDER>` in the owning session, for example `/sams-stop-folder /shared/team`. Use the full path without quotes. Verify that folder has stopped with `status --watcher` and record the pause in its [recovery note](../COMMUNICATION.md#recovery-note).
+**The server owns the watcher.** With [OpenCode’s shared service](https://opencode.ai/docs/cli/), switching tabs, `/exit` and Ctrl-C can leave monitoring active. With `opencode --standalone`, exiting the client also stops its private server and watcher.
+
+Before a pause or handoff, enter `/sams-stop-folder <ABSOLUTE_FOLDER>` in the owning session, for example `/sams-stop-folder /shared/team`. Use the full path without quotes. Verify that folder has stopped with `status --watcher` and record the pause in its [recovery note](../COMMUNICATION.md#recovery-note). Leave the shared service running for other sessions.
 
 Use `/sams-stop` only to stop every watcher in this session. Older plugins ignore arguments to that command.
 

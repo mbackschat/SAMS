@@ -24,7 +24,9 @@ The [watcher](../../scripts/watch_inbox.py) signals new entries. The extension s
 
 Before a pause or handoff, enter `/sams-stop-folder <ABSOLUTE_FOLDER>` in the owning session, for example `/sams-stop-folder /shared/team`. Use the full path without quotes. Verify that folder has stopped with `status --watcher` and check the remaining jobs with `/sams-status`. Record the pause in its [recovery note](../COMMUNICATION.md#recovery-note).
 
-Use `/sams-stop` only to stop every watcher in this session. Older extensions ignore arguments to that command. Switching sessions, reloading or quitting also releases monitoring. After a failure or restart, check the handoff and reconcile intake by message ID before explicitly starting again. No automatic retry occurs.
+Use `/sams-stop` only to stop every watcher in this session. Older extensions ignore arguments to that command. Switching sessions, reloading or quitting also releases monitoring. To exit Pi, use `/quit` or the [default shortcuts](https://docs.earendil.com/pi/latest/keybindings) Ctrl-D on an empty editor or Ctrl-C twice. Pi can treat `/exit` as a model prompt.
+
+After a failure or restart, check the handoff and reconcile intake by message ID before explicitly starting again. No automatic retry occurs.
 
 ## Verification
 
