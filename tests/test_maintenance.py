@@ -3,7 +3,9 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import re
 import select
+import shutil
 import signal
 import subprocess
 import sys
@@ -11,16 +13,18 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
+from mailbox_store import Store, configuration
 from tests.python_tools import bare_path
 from tests.test_upgrade import UpgradeFolder, software
-from watch_inbox import live_record, locked_record
+from watch_inbox import live_record, locked_record, session_key
 
 
 class MaintenanceTests(UpgradeFolder):
     def setUp(self):
         super().setUp()
         codex = self.base / "codex"
-        codex.write_text('#!/bin/sh\n[ "$2" = "--help" ] && echo --resume\n')
+        codex.write_text('#!/bin/sh\nif [ "$2" = "--help" ]; then echo --resume; '
+                         'else echo queued >> "$HOME/queued"; fi\n')
         codex.chmod(0o755)
         self.owners = {
             "a": dict(self.env, CLAUDE_CODE_SESSION_ID="author"),
@@ -32,14 +36,16 @@ class MaintenanceTests(UpgradeFolder):
             [sys.executable, "-B", self.folder / "scripts/mailbox.py", "status", "--self", who, "--watcher"],
             env=self.owners[who], timeout=5))
 
-    def start(self, who, *, waiter=False, detection=False):
+    def start(self, who, *, waiter=False, detection=False, automatic=False):
         args = ["watch_inbox.py", "--recipient", who, "--after-state"]
         if detection:
             args += ["--announce-start"]
         elif who == "a":
             args += ["--claude-wait" if waiter else "--claude"]
         else:
-            args = ["codex_watch.py", "session", "--self", who, "--queue-only"]
+            args = ["codex_watch.py", "session", "--self", who]
+            if not automatic:
+                args.append("--queue-only")
         job = subprocess.Popen([sys.executable, "-IB", *args], cwd=self.folder / "scripts",
                                env=self.owners[who], stdout=subprocess.PIPE)
         self.addCleanup(self.stop, job)
@@ -66,15 +72,108 @@ class MaintenanceTests(UpgradeFolder):
     def upgrade(self, who="a", **kwargs):
         return self.run_upgrade(who, env=self.owners[who], **kwargs)
 
-    def test_adapter_can_repeat_interrupted_upgrade_under_the_same_lease(self):
+    def previous_protocol(self, value, *, installed=True):
+        name = "scripts/watch_inbox.py"
+        self.old[name], count = re.subn(rb'record\["maintenance"\] = [^\n]+',
+                                        f'record["maintenance"] = {value}'.encode(), self.old[name])
+        self.assertEqual(count, 1)
+        if installed:
+            (self.folder / name).write_bytes(self.old[name])
+        self.previous["sha256"] = software.digest(self.old)
+        self.publish(self.new)
+
+    def test_only_the_older_codex_guard_restarts_in_a_shared_folder(self):
+        self.previous_protocol(1)
+        self.cli("send", "--self", "b", "--to", "a", "--subject", "keep", data=b"before")
+        self.cli("take", "--self", "a")
+        self.start("a")
+        waiter = self.start("a", waiter=True)
+        old = self.start("b")
+        first = self.status("a")
+        before = self.snapshot()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            peer, owner = pool.map(lambda who: self.upgrade(who, error=True), "ab")
+        self.assertIn("Busy: b watcher", peer)
+        self.assertNotIn("Stay stopped", peer)
+        self.assertNotIn("YIELD_TO", peer)
+        self.assertIn("WATCHER\t", owner)
+        self.assertNotIn("WAIT_FOR", owner)
+        self.assertEqual(before, self.snapshot())
+        self.assertEqual(self.old, software.checkout(self.folder))
+        self.stop(old)
+        stopped = self.snapshot()
+        output = self.upgrade("b")
+        self.assertIn("RESUMED\ta", output)
+        self.assertIn("VERIFIED", output)
+        self.assertEqual(stopped, self.snapshot())
+        self.assertEqual(first, self.status("a"))
+        replacement = self.start("b")
+        self.assertEqual(self.status("b")["sessionGuard"], replacement.pid)
+        self.cli("send", "--self", "b", "--to", "a", "--subject", "fresh", data=b"after")
+        self.assertIn(b"INBOX_CHANGED", waiter.communicate(timeout=6)[0])
+        self.assertIn(b"NEW\t1", self.cli("check", "--self", "a"))
+        self.assertIn(b"PENDING\t2", self.cli("status", "--self", "a", "--summary"))
+        self.cli("send", "--self", "a", "--to", "b", "--subject", "reverse", data=b"latest")
+        self.assertTrue(select.select([replacement.stdout], [], [], 6)[0])
+        self.assertIn(b"CODEX_QUEUE_RETURNED_OK", replacement.stdout.readline())
+        self.assertEqual((self.base / "queued").read_text(), "queued\n")
+        self.assertIn(b"NEW\t1", self.cli("check", "--self", "b"))
+        self.assertIn(b"NEW\t0", self.cli("check", "--self", "b"))
+
+    def adapter(self, *, legacy=False):
         env = dict(self.env, SAMS_SESSION_ID="owned")
-        job = subprocess.Popen([sys.executable, "-IB", self.folder / "scripts/watch_inbox.py",
+        scripts = self.folder / "scripts"
+        if legacy:
+            scripts = shutil.copytree(scripts, self.base / "old adapter")
+            scanner = scripts / "watch_inbox.py"
+            scanner.write_bytes(scanner.read_bytes().replace(b"MAINTENANCE_PROTOCOL = 1", b"MAINTENANCE_PROTOCOL = 0"))
+        job = subprocess.Popen([sys.executable, "-IB", scripts / "watch_inbox.py", "--root", self.folder,
                                "--recipient", "a", "--after-state", "--notice-json", "--runtime", "pi",
                                "--owner-pid", str(os.getpid())], env=env, stdout=subprocess.PIPE,
                                stdin=subprocess.PIPE)
         self.addCleanup(self.stop, job)
         self.assertTrue(select.select([job.stdout], [], [], 5)[0])
         token = json.loads(job.stdout.readline())["generation"]
+        return job, env, token
+
+    def pause_legacy_adapter(self):
+        adapter, env, token = self.adapter(legacy=True)
+        job = subprocess.Popen([*self.command, "upgrade", self.folder, "a", "--if-watcher", token],
+                               env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.addCleanup(self.stop, job)
+        self.assertTrue(select.select([job.stdout, job.stderr], [], [], 8)[0])
+        self.assertEqual(job.stdout.readline(), f"PAUSE\t{token}\n".encode())
+        return job, adapter, token
+
+    def test_legacy_adapter_can_release_its_job_without_restarting_a_compatible_peer(self):
+        self.start("b")
+        previous = self.status("b")
+        job, adapter, token = self.pause_legacy_adapter()
+        self.stop(adapter)
+        output, error = job.communicate((token + "\n").encode(), timeout=12)
+        self.assertEqual(job.returncode, 0, error)
+        self.assertIn(b"RESUMED\tb\n", output)
+        self.assertIn(b"VERIFIED", output)
+        self.assertEqual(self.status("b"), previous)
+        self.assertEqual(software.checkout(self.folder), self.new)
+        _, _, next_token = self.adapter()
+        self.assertNotEqual(token, next_token)
+
+    def test_legacy_adapter_pause_rechecks_parked_jobs_before_replacement(self):
+        peer = self.start("b")
+        job, adapter, token = self.pause_legacy_adapter()
+        self.stop(peer)
+        self.stop(adapter)
+        output, error = job.communicate((token + "\n").encode(), timeout=12)
+        self.assertNotEqual(job.returncode, 0)
+        self.assertIn(b"Monitoring changed for b", error)
+        self.assertNotIn(b"UPGRADED", output)
+        self.assertIn(f"RESTORED\t{token}".encode(), output)
+        self.assertEqual(software.checkout(self.folder), self.old)
+        self.assertFalse((self.folder / ".sams-upgrade").exists())
+
+    def test_adapter_can_repeat_interrupted_upgrade_under_the_same_lease(self):
+        job, env, token = self.adapter()
 
         def invoke(launcher):
             return subprocess.run([*launcher, "upgrade", self.folder, "a", "--if-watcher", token],
@@ -210,25 +309,88 @@ class MaintenanceTests(UpgradeFolder):
         self.start("a", waiter=True)
         self.assertIn("MONITOR\ta\trunning\tclaude\tmatch\tconfigured", self.upgrade())
 
-    def test_older_sync_collector_requires_restart_for_automatic_completion(self):
-        self.folder = self.base / "replica"
-        self.old["scripts/watch_inbox.py"] = self.old["scripts/watch_inbox.py"].replace(
-            b"SYNC_MAINTENANCE_PROTOCOL = 2", b"SYNC_MAINTENANCE_PROTOCOL = 1")
+    def test_current_software_does_not_hide_an_older_supervisor(self):
+        self.previous_protocol(1)
         self.publish(self.old)
+        original = self.start("b")
+        status = self.status("b")
+        self.assertTrue(status["restartRequired"])
+        result = self.upgrade("b")
+        self.assertIn("CURRENT", result)
+        self.assertIn("RESTART_REQUIRED", result)
+        self.assertNotIn("Leave monitoring unchanged", result)
+        peer = self.upgrade("a")
+        self.assertIn("RESTART_REQUIRED\tb", peer)
+        self.assertNotIn(str(original.pid), peer)
+        self.assertIsNone(original.poll())
+
+    def test_upgrade_reports_why_automatic_delivery_waits_for_idle(self):
+        guard = self.start("b", automatic=True)
+        self.cli("send", "--self", "a", "--to", "b", "--subject", "queued", data=b"keep")
+        self.assertTrue(select.select([guard.stdout], [], [], 6)[0])
+        self.assertIn(b"CODEX_QUEUE_RETURNED_OK", guard.stdout.readline())
+        status = self.status("b")
+        self.assertEqual(status["wakeEvidence"]["queueOnlyReason"], status["queueOnlyReason"])
+        before = self.snapshot()
+        for action in ("UPGRADED", "CURRENT"):
+            result = self.upgrade("b")
+            self.assertIn(action, result)
+            self.assertIn("idle-only\t" + status["queueOnlyReason"], result)
+            self.assertNotIn("active-turn", result)
+            self.assertEqual(before, self.snapshot())
+        self.assertEqual((self.base / "queued").read_text(), "queued\n")
+
+    def test_current_distinguishes_a_fixed_interval_codex_job_from_a_legacy_one(self):
+        self.publish(self.old)
+        store = Store(self.folder, "b", configuration(self.folder))
+        with patch.dict(os.environ, self.owners["b"], clear=True):
+            previous = dict(exchange=store.exchange_id, recipient="b", pid=os.getpid(), mode="codex",
+                            session=session_key(store, "codex"), activeTurn=True)
+        with locked_record(store.directory / "watcher.json", previous):
+            self.assertTrue(self.status("b")["restartRequired"])
+            result = self.upgrade("b")
+            self.assertIn("RESTART_REQUIRED", result)
+            self.assertNotIn("active-turn", result)
+            self.assertIn("RESTART_REQUIRED\tb", self.upgrade("a"))
+        env = dict(self.owners["b"], MAILBOX_CODEX_THREAD_ID=self.owners["b"]["CODEX_THREAD_ID"])
+        scripts = self.folder / "scripts"
+        job = subprocess.Popen([sys.executable, "-IB", scripts / "watch_inbox.py", "--recipient", "b",
+                                "--after-state", "--notify", scripts / "notify_codex.py", "--interval", "30",
+                                "--announce-start"], env=env, stdout=subprocess.PIPE)
+        self.addCleanup(self.stop, job)
+        self.assertTrue(select.select([job.stdout], [], [], 5)[0])
+        self.assertIn(b"MONITORING", job.stdout.readline())
+        self.assertNotIn("restartRequired", self.status("b"))
+        self.assertNotIn("RESTART_REQUIRED", self.upgrade("b"))
+        self.assertNotIn("RESTART_REQUIRED", self.upgrade("a"))
+        self.assertNotIn("instance", live_record(store.directory / "watcher.json"))
+
+    def test_old_replica_scanners_need_new_code_before_their_first_import(self):
+        self.env.update(PATH=os.environ["PATH"], GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_NOSYSTEM="1")
+        self.owners["a"].update(self.env)
+        remote = self.base / "messages.git"
+        subprocess.run(["git", "init", "-q", "--bare", remote], check=True, env=self.env, timeout=5)
         cloud = self.base / "cloud"
         cloud.mkdir()
-        subprocess.run([*self.command, "create", self.folder, "a", "b", "--owncloud", cloud / "review",
-                        "--share", "review", "--monitor", "off"], env=self.env, stdout=subprocess.PIPE,
-                       check=True, timeout=12)
-        self.previous["sha256"] = software.digest(self.old)
-        self.publish(self.new)
-        job = self.start("a", detection=True)
-        self.assertIn("WATCHER\t", self.upgrade(error=True))
-        self.assertEqual(self.old, software.checkout(self.folder))
-        self.stop(job)
-        self.assertIn("VERIFIED", self.upgrade())
-        self.start("a", detection=True)
-        self.assertEqual(self.status("a")["owner"], "match")
+        for storage, protocol, mode in (
+                ("remote", 1, ["--remote", str(remote)]),
+                ("owncloud", 1, ["--owncloud", cloud / "review", "--share", "review"]),
+                ("onedrive", 2, ["--onedrive", cloud / "team", "--share", "team"])):
+            with self.subTest(storage=storage):
+                self.previous_protocol(protocol, installed=False)
+                self.folder = self.base / storage
+                self.publish(self.old)
+                subprocess.run([*self.command, "create", self.folder, "a", "b", *mode, "--monitor", "off"],
+                               env=self.env, stdout=subprocess.PIPE, check=True, timeout=12)
+                self.publish(self.new)
+                job = self.start("a", detection=True)
+                self.assertIn("WATCHER\t", self.upgrade(error=True))
+                self.assertEqual(self.old, software.checkout(self.folder))
+                self.stop(job)
+                self.assertIn("VERIFIED", self.upgrade())
+                current = self.start("a", detection=True)
+                self.assertEqual(self.status("a")["owner"], "match")
+                self.stop(current)
 
     def test_active_history_and_replica_watchers_keep_their_bindings(self):
         self.env.update(PATH=os.environ["PATH"], GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_NOSYSTEM="1")

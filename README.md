@@ -91,7 +91,9 @@ Try **Use SAMS** in a fresh session with the updated skill. [Plan a handoff](doc
 > Update SAMS
 
 - **Shared folder** — SAMS pauses compatible watchers together, verifies the backup and replacement, then reports which detectors resumed. Check your own `MONITOR` result for wake-up. Intentional pauses stay in effect.
-- **Remote Git, OneDrive or ownCloud** — each machine has its own folder. Ask each session independently. For older OneDrive and ownCloud watchers, the owning session restarts its own monitor during the upgrade.
+- **Remote Git, OneDrive or ownCloud** — each machine has its own folder. Ask each session independently.
+
+**Moving from 1.20.0 or earlier?** Start with a Codex session if you use one. Older Codex and replica watchers need a [one-time restart](docs/PLAYBOOK.md#update-an-existing-conversation) by the owning agent. Compatible watchers resume automatically. Later Python minor upgrades need no handoff while a compatible `python3` stays on `PATH`.
 
 **Upgrading from 1.13.1 or earlier?** Older watchers need a [one-time handoff](docs/PLAYBOOK.md#update-an-existing-conversation). Tell the other sessions “Pause SAMS for an upgrade”. Once paused, tell one session “Update SAMS”. After verification tell those you paused “Resume SAMS”.
 

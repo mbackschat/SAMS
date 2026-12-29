@@ -114,7 +114,7 @@ def coordinate(root, who, active, generation):
     own = active.get(who)
     leader = min(active)
     if not own:
-        raise ValueError(f"Busy: {leader} watcher. Stay stopped. Ask the other session ({leader}) "
+        raise ValueError(f"Busy: {leader} watcher. Leave your monitoring unchanged. Ask the other session ({leader}) "
                          "to run Update SAMS. Do not retry here.")
     if leader != who:
         if generation:
@@ -199,11 +199,13 @@ def report_monitor(store, *, locked_stopped=False):
     fields = [status["state"]]
     if "mode" in status:
         fields.extend((status["mode"], status["owner"], status["wake"]))
+        if status.get("restartRequired"):
+            fields.append("RESTART_REQUIRED")
         if status["mode"] == "claude" and status["owner"] == "match" and "waiterPid" not in status:
             fields.append("Honor pauses. Restore WAIT and verify before relying on wake-up.")
         if status.get("queueOnlyReason"):
-            fields.append("queue-only")
-        if status.get("activeTurn"):
+            fields.extend(("idle-only", status["queueOnlyReason"]))
+        elif status.get("activeTurn") and not status.get("restartRequired"):
             fields.append("active-turn")
     print("MONITOR", store.who, *fields, sep="\t")
 
@@ -236,7 +238,11 @@ def install(root, who, prepared, pins, generation):
             require(os.access(root / "scripts/notify_codex.py", os.X_OK),
                     "Original software hook is not executable. Verify the installation and file permissions.")
             if previous["sha256"] == pins[0]["sha256"]:
-                print("CURRENT", VERSION, previous["commit"], "Verified. Leave monitoring unchanged. No rechecks.", sep="\t")
+                peers = [name for name in writers if name != who
+                         and watcher_status(Store(root, name, cfg)).get("restartRequired")]
+                print("CURRENT", VERSION, previous["commit"], "Verified. Follow MONITOR. No rechecks.", sep="\t")
+                if peers:
+                    print("RESTART_REQUIRED", *peers, sep="\t")
                 report_monitor(store)
                 return
             require(installed <= tuple(map(int, VERSION.split("."))), "Refusing a software downgrade")
@@ -268,15 +274,21 @@ def install(root, who, prepared, pins, generation):
             require(records.get(who, {}).get("generation") == generation, "Stale adapter. Watcher changed")
         if who in active and active[who].get("owner") != "match":
             raise ValueError(f"Busy: {who} watcher ({active[who]['owner']}). Return to its owning session.")
-        jobs = records
+        jobs = {name: record for name, record in records.items()
+                if record.get("maintenance") == maintenance_protocol(cfg["storage"], record["mode"])
+                and record.get("instance") and record.get("session")}
         native_pause = False
-        if not all(record.get("maintenance") == maintenance_protocol(cfg["storage"]) and record.get("instance")
-                   and record.get("session") for record in jobs.values()):
+        if len(jobs) != len(records):
             require(not recovering, "Stop legacy monitoring before recovering the interrupted upgrade.")
-            coordinate(root, who, active, generation)
-            # Only a single older adapter can continue past the guided handoff.
+            # Only incompatible jobs need a handoff. A surviving native adapter
+            # releases its own watcher while the compatible jobs remain parked.
+            coordinate(root, who, {name: active[name] for name in records if name not in jobs}, generation)
             native_pause = True
-            jobs = {}
+        if who in jobs and records[who]["mode"] == "codex":
+            # M33. Final status can read a new queue result after replace()
+            # moves the trusted import directory. Load its dependencies now.
+            import codex_client
+            import mailbox_notices
 
         # The root lock serializes upgrades. Release writer locks before permitting
         # scans again, since transports also acquire participant locks.
@@ -294,9 +306,6 @@ def install(root, who, prepared, pins, generation):
                 failed = audit(root, who, writers_locked=True)
             if failed:
                 raise ValueError(report.getvalue().strip().splitlines()[-1])
-            if jobs:
-                # The audit may take time. Revalidate every lease before moving files.
-                confirm(root, jobs, request, 0)
             # Only legacy adapters release their own watcher. Keep the writer locks.
             if native_pause:
                 adapter_owner(store, generation)
@@ -308,6 +317,10 @@ def install(root, who, prepared, pins, generation):
                     directory = store.directory / "watcher.lock"
                     require(directory.resolve() == directory and directory.is_dir(), "Invalid watcher lock")
                     writing.enter_context(lock(directory))
+                if jobs:
+                    # A peer can exit during the audit or the native pause.
+                    # Detect it while the adapter can still resume the original.
+                    confirm(root, jobs, request, 0)
                 backup = replace(root, prepared, transaction, pins, identity, previous)
             except Exception:
                 if (native_pause and not os.path.lexists(transaction)

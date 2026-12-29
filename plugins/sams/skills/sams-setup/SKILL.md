@@ -7,7 +7,7 @@ description: Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Update
 
 “Use SAMS”? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). Multiple? Ask which. CLOSED=stop.
 
-Update? Monitored Pi/OpenCode: `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF`. Report VERIFIED/RESUMED/MONITOR. Errors/WATCHER/WAIT_FOR/YIELD_TO? [Handoff](UPGRADE.md).
+Update? Monitored Pi/OpenCode: `/sams-upgrade FOLDER`. Otherwise `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF`. Report VERIFIED/RESUMED/MONITOR. Errors/WATCHER/WAIT_FOR/YIELD_TO/RESTART_REQUIRED? [Handoff](UPGRADE.md).
 
 |CLI|Questions|--monitor (docs/runtimes/)|
 |---|---|---|

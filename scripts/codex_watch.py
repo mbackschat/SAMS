@@ -22,7 +22,7 @@ from codex_client import websocket_api
 from mailbox_entries import PREVIEW_SIZES
 from mailbox_store import Store, configuration, covered, require, safe
 from notify_codex import QUEUE_ONLY_HINT, active_target, connect_local, environment_issue, main as notify
-from watch_inbox import launch_process, participant_id, watcher_status
+from watch_inbox import PATH_MAINTENANCE_PROTOCOL, launch_process, participant_id, watcher_status
 
 
 def local_store(root, who):
@@ -211,7 +211,8 @@ def session(root, who, scripts, queue_only=False, *, handoff=None):
         print(QUEUE_ONLY_HINT, file=sys.stderr, flush=True)
     command = ["python3", "-IB", str(scripts / "watch_inbox.py"), "--root", str(root),
                "--recipient", who, "--after-state", "--notice-json", "--runtime", "codex",
-               "--owner-pid", str(os.getpid()), "--session-control", "--session-wake", wake]
+               "--owner-pid", str(os.getpid()), "--guard-protocol", str(PATH_MAINTENANCE_PROTOCOL),
+               "--session-control", "--session-wake", wake]
     hook = ["python3", "-ISB", adapter]
     # M27: a repaired plugin can become available on the next arrival.
     if not queue_only:
@@ -328,7 +329,8 @@ def main():
         websocket_api()
         return supervise(store, ["python3", "-I", "-B", str(Path(__file__).with_name("watch_inbox.py")),
                                  "--root", str(store.root), "--recipient", store.who, "--after-state",
-                                 "--notice-json", "--runtime", "codex", "--owner-pid", str(os.getpid())],
+                                 "--notice-json", "--runtime", "codex", "--owner-pid", str(os.getpid()),
+                                 "--guard-protocol", str(PATH_MAINTENANCE_PROTOCOL)],
                          ready=args.ready, preview_bytes=args.preview_bytes)
     require(sys.platform == "darwin", "Login-session jobs require macOS")
     if args.action == "start":

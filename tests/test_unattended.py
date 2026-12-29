@@ -136,20 +136,24 @@ class UnattendedTests(Exchange):
         self.assertEqual(json.loads(self.run_cli(*self.startup))["sessionGuard"], old.pid)
         self.assertIsNone(old.poll())
 
-    def test_pre_upgrade_supervisor_cannot_negotiate_a_new_scanner_handoff(self):
-        # A guard loaded before an in-place upgrade can launch the updated scanner
-        # after a crash. It still understands only the earlier event protocol.
+    def test_pre_upgrade_supervisors_cannot_advertise_the_new_scanner_protocol(self):
+        # A guard loaded before an upgrade can relaunch the updated scanner
+        # after a crash. The parent's Python launch command is still obsolete.
         env = dict(self.env, MAILBOX_CODEX_THREAD_ID=self.env["CODEX_THREAD_ID"])
-        job = subprocess.Popen([sys.executable, "-IB", SCRIPTS / "watch_inbox.py",
-                                "--root", self.root, "--recipient", "b", "--after-state", "--notice-json",
-                                "--runtime", "codex", "--owner-pid", str(os.getpid()), "--session-wake", "queue-only"],
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, env=env)
-        self.addCleanup(self.stop, job)
-        self.expect(job, '{"event": "ready"')
-        self.expect(job, '{"event":"heartbeat"')
-        status = json.loads(self.run_cli(*self.startup, env=self.replacement()))
-        self.assertEqual(status["owner"], "different")
-        self.assertNotIn("handoff", status)
+        for args in ([], ["--session-wake", "queue-only"], ["--session-control", "--session-wake", "active"]):
+            with self.subTest(args=args):
+                job = subprocess.Popen([sys.executable, "-IB", SCRIPTS / "watch_inbox.py",
+                                        "--root", self.root, "--recipient", "b", "--after-state", "--notice-json",
+                                        "--runtime", "codex", "--owner-pid", str(os.getpid()), *args],
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, env=env)
+                self.addCleanup(self.stop, job)
+                self.assertTrue(select.select([job.stdout, job.stderr], [], [], 5)[0])
+                self.assertEqual(job.stdout.readline(), b"")
+                self.assertIn(b"Restart the owning Codex", job.stderr.read())
+                self.assertNotEqual(job.wait(timeout=5), 0)
+                status = json.loads(self.run_cli(*self.startup, env=self.replacement()))
+                self.assertEqual(status["state"], "stopped")
+                self.assertNotIn("handoff", status)
 
     def test_explicit_queue_only_survives_handoff_and_replacement_crash(self):
         old = self.start()

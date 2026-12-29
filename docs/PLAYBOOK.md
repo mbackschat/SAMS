@@ -668,11 +668,13 @@ Only on an explicit update request, run `python3 scripts/mailbox.py check-update
 
 > Update SAMS
 
-**Shared folder** — ask one session. SAMS coordinates compatible watchers in that folder, verifies the new software and backup, then confirms each active watcher is ready again. No manual pause or restart is needed. Idle sessions do not need a model turn.
+**Shared folder** — ask one session. SAMS coordinates compatible watchers in that folder and verifies the new software, backup and resumed jobs. Compatible sessions need no manual pause or model turn.
 
-**Separate local folders** with remote Git, OneDrive or ownCloud update independently. Say “Update SAMS” in each session. Leave the transport alone. For OneDrive or ownCloud watchers without automatic final reply support the updater prints `WATCHER`. The owning agent follows the installed skill’s restart procedure, preserving its mode. No peer pause is needed.
+**Separate local folders** with remote Git, OneDrive or ownCloud update independently. Say “Update SAMS” in each session. Leave the transport alone. No peer pause is needed.
 
-**One-time handoff for watchers on 1.13.1 or earlier** — tell the other sessions “Pause SAMS for an upgrade”. Once paused, tell one session “Update SAMS”. After verification tell those you paused “Resume SAMS”. Use this procedure if the helper reports incompatible monitoring. Never signal another session’s process.
+**One-time restart from 1.20.0 or earlier** — start in the Codex session if present. Older Codex supervisors retain a Python command and replica scanners can still need the old standard library. The helper identifies the jobs that must restart. Only their owning sessions stop and restore them. Keep compatible jobs running. Ordinary Python minor upgrades then need no handoff while a compatible `python3` stays on `PATH`.
+
+**For watchers on 1.13.1 or earlier** tell the other sessions “Pause SAMS for an upgrade”. Once paused, tell one session “Update SAMS”. After verification tell those you paused “Resume SAMS”. Never signal another session’s process.
 
 Preserve existing pauses and opt-outs. If several conversations are active, select one. For example, “Update SAMS in /shared/sams as reviewer.” Keep the assigned ID. Never run `init` or `join` to upgrade.
 
@@ -682,7 +684,7 @@ Preserve existing pauses and opt-outs. If several conversations are active, sele
 
 The upgrade targets the **loaded helper’s verified revision**. [Update the skill](#check-the-plugin) and ensure the session loads it. If local installation records prove a newer version is installed, `STALE_SKILL` stops the upgrade. Reload the updated skill or use a fresh session after a safe handoff. Older helpers, portable installs, same-version revisions and ambiguous profiles may lack this check. For a specific release, verify the skill version first.
 
-1. Run `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` with the local SAMS folder and assigned ID. `CURRENT` needs no software restart. Report your own `MONITOR` state even when software is current. If the pinned software is unavailable locally, ask before adding `--download`.
+1. Run `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF` with the local SAMS folder and assigned ID. `CURRENT` verifies the files. Report your own `MONITOR` state separately. For `RESTART_REQUIRED` there, replace only your verified watcher with the updated scripts and verify its original mode. Report any named peers so their owners can do the same. If the pinned software is unavailable locally, ask before adding `--download`.
 2. The helper checks identity, locks, software and the participant’s records. It backs up and replaces only `scripts/`, `docs/`, `README.md` and `LICENSE`. Keep the backup. `RESUMED` lists the watchers that answered. `VERIFIED` confirms software and backup. `MONITOR` reports the requester separately. Report stopped or detection-only explicitly. Honor pauses and restore a missing [Claude waiter](runtimes/CLAUDE-CODE.md#cycle) only for the matching active session. Existing jobs keep their delivery mode and current scanner until their next normal launch. A working watcher cannot prove that the runtime will wake on the next arrival.
 3. If a watcher fails to answer, follow the diagnostic. `UPGRADED` without `VERIFIED` means the replacement succeeded but monitoring needs attention. Check the affected session before resuming work. Never poll from the model.
 

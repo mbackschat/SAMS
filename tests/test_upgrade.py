@@ -178,7 +178,7 @@ class UpgradeTests(UpgradeFolder):
         handoff = (SKILL / "UPGRADE.md").read_text()
         for term in ("No extra pause prompt", "owner=match", "Ctrl-C", "TaskStop", "Preserve prior pauses"):
             self.assertIn(term, handoff)
-        for directive in ("WAIT_FOR", "YIELD_TO"):
+        for directive in ("WAIT_FOR", "YIELD_TO", "RESTART_REQUIRED"):
             for guide in (skill, handoff, (SOURCE / "docs/PLAYBOOK.md").read_text()):
                 self.assertIn(directive, guide)
         for guide in (skill, handoff):

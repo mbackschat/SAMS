@@ -25,13 +25,16 @@ if sys.version_info < (3, 9):
 # Change this whenever a resident scanner, waiter or bridge cannot safely
 # continue across a software replacement. Older jobs use the manual handoff.
 MAINTENANCE_PROTOCOL = 1
-SYNC_MAINTENANCE_PROTOCOL = 2
+PATH_MAINTENANCE_PROTOCOL = 3
 SHARED_ADAPTERS = ("pi", "opencode", "t3")
 
 
-def maintenance_protocol(storage):
-    # A parked sync watcher retains its imported acknowledgement handler.
-    return SYNC_MAINTENANCE_PROTOCOL if storage == "sync" else MAINTENANCE_PROTOCOL
+def maintenance_protocol(storage, mode):
+    # M25–M26. Parked jobs retain the old guard's Python command or the
+    # replica's lazy imports. Other shared-folder jobs can keep their leases.
+    if mode == "codex" or storage in ("remote", "sync"):
+        return PATH_MAINTENANCE_PROTOCOL
+    return MAINTENANCE_PROTOCOL
 
 
 def poll_interval(storage, requested):
@@ -429,9 +432,11 @@ def register_watcher(store, args):
         mode = "codex" if args.codex_hook else "hook"
     record = dict(exchange=store.exchange_id, recipient=store.who, pid=os.getpid(),
                   mode=mode, session=session_key(store, mode, launching=True))
+    # M26. An interval override still identifies its code, but only jobs with
+    # a session and a live instance can acknowledge maintenance requests.
+    record["maintenance"] = maintenance_protocol(store.cfg["storage"], mode)
     if (MAINTENANCE_PROTOCOL and args.after_state and not args.until_notice and not args.interval
             and record["session"] and mode != "hook"):
-        record["maintenance"] = maintenance_protocol(store.cfg["storage"])
         args.instance = record["instance"] = os.urandom(16).hex()
     if args.announce_start and mode == "codex":
         # An existing backlog can invoke the hook before the startup line.
@@ -601,6 +606,9 @@ def watcher_status(store, *, generation=None, notices=None, handoff=False):
         owner = "match" if key == record["session"] else "different"
     result = dict(state="running", pid=record["pid"], owner=owner, mode=mode,
                   wake="detection-only" if mode == "detection" else "configured")
+    protocol = maintenance_protocol(store.cfg["storage"], mode)
+    if protocol == PATH_MAINTENANCE_PROTOCOL and record.get("maintenance") != protocol:
+        result["restartRequired"] = True
     if (store.root / ".sams-upgrade").exists():
         result["state"] = "maintenance"
     elif (store.directory / "maintenance.json").exists() and live_record(store.directory / "maintenance.json"):
@@ -783,6 +791,7 @@ def main(argv=None, *, binding=None):
     delivery.add_argument("--claude-wait-auto", action="store_true", help="Use the session plugin monitor or fall back to a single wake")
     parser.add_argument("--runtime", choices=[*SHARED_ADAPTERS, "codex"])
     parser.add_argument("--session-wake", help=argparse.SUPPRESS)
+    parser.add_argument("--guard-protocol", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--session-control", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--handoff", help=argparse.SUPPRESS)
     parser.set_defaults(generation=None, queue_only_reason=None, instance=None, claude_events=None, retire=None)
@@ -805,6 +814,9 @@ def main(argv=None, *, binding=None):
         if not (args.notice_json and args.runtime and args.after_state) or args.until_notice or binding or args.interval:
             parser.error("Use --notice-json --runtime with --after-state and default polling")
         if args.runtime == "codex":
+            # A pre-upgrade parent can relaunch this scanner after a crash.
+            if args.guard_protocol != PATH_MAINTENANCE_PROTOCOL:
+                parser.error("Restart the owning Codex watcher with the updated SAMS scripts. Keep the chat open.")
             from notify_codex import active_target
             try:
                 active_target()

@@ -11,11 +11,12 @@ Never stop another session's job, suggest PID signals or poll for a pause. Only 
 | `CURRENT` or `VERIFIED` | Report software and your own `MONITOR` separately. Preserve prior pauses. |
 | `RESUMED` | Only listed detectors resumed. Wake-up depends on `MONITOR` and matching ownership. |
 | `MONITOR` | Report participant, state, owner and wake mode. If stopped, report the gap. If your active Claude detector lacks a waiter, restore only WAIT and verify. Honor pauses. |
+| `RESTART_REQUIRED` | Files are current. Named peers must restart their own affected jobs. In your `MONITOR` line, replace only your verified job using the updated scripts. For macOS login jobs check the source checkout too. Verify the original mode. |
 | `STALE_SKILL` | Leave jobs alone. Load the updated skill in the owning runtime before retrying. Do not select an arbitrary cache path. |
 | `UPGRADED` without `VERIFIED` | Report the installed version and any monitoring gap. Follow the diagnostic in the affected session. Do not repeat installation. |
 | `WAIT_FOR` | You coordinate. Keep monitoring. Ask the user to tell the listed sessions “Pause SAMS for an upgrade”. After confirmation repeat the command here. |
 | `YIELD_TO` | Pause your own verified job as below. Report paused and tell the user to say “Update SAMS” in the named session. Do not retry, ask that session to pause or resume before the user confirms the upgrade. |
-| `WATCHER` | Pause your own verified job as below, then repeat the command here. Older OneDrive and ownCloud jobs need this restart to load automatic reply completion. No peer coordination. |
+| `WATCHER` | Pause your own verified job as below, then repeat the command here. Older Codex and replica watchers need a one-time restart for Python changes. Leave compatible jobs running. |
 | Other `Busy` | Follow the diagnostic. Do not change monitoring or choose another updater. |
 
 For `YIELD_TO` and `WATCHER`, require `owner=match`, match the printed status to your managed job and retain its mode. No second status call. In Codex send Ctrl-C to that job’s terminal and wait for exit. If input is closed, use the runtime’s stop control. If neither works, report the blocker and keep monitoring. Never signal a PID from a record. For login supervision follow the Codex guide. In Claude Code stop your matching waiter and collector with TaskStop.

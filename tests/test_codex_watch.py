@@ -26,7 +26,7 @@ class GuardTests(Exchange):
     def scan_sequence(self, steps):
         thread = dict(self.env, MAILBOX_CODEX_THREAD_ID=self.thread)
         command = ["--root", str(self.root), "--recipient", "b", "--after-state",
-                   "--notice-json", "--runtime", "codex"]
+                   "--notice-json", "--runtime", "codex", "--guard-protocol", str(watch_inbox.PATH_MAINTENANCE_PROTOCOL)]
         self.batches = []
         with patch.dict(os.environ, thread, clear=True), patch.object(watch_inbox, "monotonic") as clock, \
                 patch.object(watch_inbox, "stream_notice", side_effect=self.batches.append), \
