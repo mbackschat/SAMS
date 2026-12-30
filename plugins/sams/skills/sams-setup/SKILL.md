@@ -1,6 +1,6 @@
 ---
 name: sams-setup
-description: Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Join/resume several conversations. Watcher start/status. Update SAMS. Configure SAMS. Pause SAMS. SAMS permit/revoke. Read SKILL.md alone. No ls/test/chaining.
+description: Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Join/resume several conversations. Watcher start/status. Update SAMS. Configure SAMS. Pause SAMS. Read SKILL.md alone. No ls/test/chaining.
 ---
 
 **Codex/Claude** join/start/re-arm.
@@ -15,7 +15,9 @@ Discovery: read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/ot
 
 Update? Pi/OpenCode `/sams-upgrade FOLDER`. Else `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF`. RESUMED/WAIT_FOR/YIELD_TO/RESTART_REQUIRED? [Handoff](UPGRADE.md).
 
-Owner permit/revoke/permissions replace upgrade. Account-wide: --all replaces FOLDER/SELF.
+Explicit Codex login supervision: `start FOLDER SELF --macos` replaces upgrade.
+
+Owner permit/revoke/permissions replace upgrade.
 
 |CLI|Questions|--monitor (docs/runtimes/)|
 |---|---|---|
@@ -60,7 +62,7 @@ Preflight: literal paths.
 
 `python3 -ISB <skill>/scripts/setup.py create FOLDER SELF PEER... --monitor MODE`
 
-`python3 -ISB <skill>/scripts/setup.py join FOLDER SELF PEER... --exchange TOKEN --ref REVISION --monitor MODE`
+Replica: create→join plus `--exchange TOKEN --ref REVISION`.
 
 `--history` (local Git history only on request), `--remote URL`, `--owncloud /cloud/Team/Review --share Team/Review` (`--onedrive`).
 

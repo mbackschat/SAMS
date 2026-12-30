@@ -499,6 +499,10 @@ class SetupSkillTests(unittest.TestCase):
         self.assertIn("supervised=true", mac)
         self.assertIn("reused=true", mac)
         self.assertIn("stopped", mac.split("--manual")[0])
+        for route in (skill, mac):
+            self.assertIn("--macos", route)
+        self.assertIn("scripts/setup.py start", mac)
+        self.assertNotIn("SAMS_SOURCE", mac)
 
     def test_guided_setup_recommends_plain_storage_before_optional_history(self):
         root = Path(__file__).resolve().parents[1]

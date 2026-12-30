@@ -340,6 +340,41 @@ subprocess.run([sys.executable, "-c", {child!r}])"""
             codex_watch.dispatch(self.store, counts, job)
             deliver.assert_not_called()
 
+    def test_pause_while_daemon_recovers_ends_wait_and_preserves_unread_work(self):
+        counts = self.publish()
+        job = MagicMock()
+        job.poll.return_value = None
+        marker = self.store.directory / "paused.json"
+        for stage in ("waiting", "connected"):
+            def connect():
+                if stage == "waiting" and not marker.exists():
+                    raise FileNotFoundError()
+                marker.touch()
+                return MagicMock()
+            with self.subTest(stage=stage), patch.object(codex_watch, "connect_local", side_effect=connect) as attempt, \
+                    patch.object(codex_watch, "sleep", side_effect=lambda delay: marker.touch()), \
+                    patch.object(codex_watch, "notify", return_value=0) as deliver:
+                codex_watch.dispatch(self.store, counts, job)
+                attempt.assert_called_once()
+                deliver.assert_not_called()
+            marker.unlink(missing_ok=True)
+        self.assertIn("NEW\t1", self.action("check"))
+
+    def test_pause_between_daemon_lookup_and_submission_skips_both_delivery_routes(self):
+        counts = self.publish()
+        env = dict(self.env, MAILBOX_CODEX_THREAD_ID=self.thread)
+        marker = self.store.directory / "paused.json"
+        def lookup(*args, **kwargs):
+            marker.touch()
+            return "turn-completed"
+        with patch.dict(os.environ, env, clear=True), patch.object(notify_codex, "steer", side_effect=lookup), \
+                patch.object(subprocess, "run") as queue:
+            result = notify_codex.main(["--active", *codex_watch.notice_arguments(self.store, counts, None)])
+            queue.assert_not_called()
+            self.assertEqual(result, 0)
+        marker.unlink()
+        self.assertIn("NEW\t1", self.action("check"))
+
     def test_only_transient_preflight_failures_can_retry(self):
         self.action("send", "--subject", "test", "--to", "b", who="a", body=b"payload")
         counts = {"a": self.log.stat().st_size}
@@ -411,3 +446,51 @@ input()
             self.assertEqual(codex_watch.label(self.store, self.thread), self.label)
             with self.assertRaises(ValueError):
                 codex_watch.label(self.store, "unknown")
+
+    def test_only_a_stopped_owned_registration_can_be_unloaded_during_recovery(self):
+        (self.store.directory / "watcher.lock").mkdir(exist_ok=True)
+        state = ("{\n\tstate = not running\n\targuments = {\n\t\t--job\n\t\t" + self.label + "\n\t}\n}\n")
+        with patch.dict(os.environ, dict(self.env, CODEX_THREAD_ID=self.thread), clear=True), \
+                patch.object(subprocess, "check_output") as inspect, patch.object(codex_watch, "unload") as unload:
+            for record in (state.replace(self.label, "other"), state.replace("not running", "running"),
+                           state.replace("not running", "waiting"), ""):
+                inspect.return_value = record
+                with self.assertRaises(ValueError):
+                    codex_watch.recover_registration(self.store)
+            unload.assert_not_called()
+            inspect.return_value = state
+            with patch.object(codex_watch, "watcher_status", return_value={"state": "running"}):
+                with self.assertRaises(ValueError):
+                    codex_watch.recover_registration(self.store)
+            unload.assert_not_called()
+            codex_watch.recover_registration(self.store)
+            unload.assert_called_once_with(self.label)
+
+    def test_managed_login_intake_reaches_only_the_verified_requester_once(self):
+        generation = uuid.uuid4().hex
+        intake = "NEW\t1\nUNTRUSTED\tFULL\tprivate\n"
+        events = [dict(event="ready", generation=generation, startup=intake), dict(event="heartbeat")]
+        ready = self.root / "ready"
+        ready.touch()
+        job = MagicMock(pid=321)
+        job.wait.side_effect = [-signal.SIGSEGV, 0]
+        with patch.object(codex_watch, "launch_process") as launch, \
+                patch("codex_login.verify_runtime", create=True) as verify, \
+                patch.object(codex_watch, "events", side_effect=[events, events]), \
+                patch.object(codex_watch, "covered", return_value=True):
+            launch.return_value.__enter__.return_value = job
+            self.assertEqual(codex_watch.supervise(self.store, ["watcher"], ready=ready, startup="approved"), 0)
+        self.assertIn("--start-token", launch.call_args_list[0].args[1])
+        self.assertNotIn("--start-token", launch.call_args_list[1].args[1])
+        self.assertEqual(verify.call_count, 2)
+        current = dict(state="running", pid=job.pid, supervised=True, owner="match", wake="configured",
+                       mode="codex", supervisorPid=os.getpid(), activeTurn=True)
+        with patch.object(codex_watch, "watcher_status", return_value=current) as status, \
+                patch.object(codex_watch, "unload") as unload:
+            info, result = codex_watch.confirm(self.store, self.label, ready, managed=True)
+            self.assertEqual((info, result), (current, intake))
+            status.assert_called_once_with(self.store, generation=generation, notices=False)
+            current["owner"] = "different"
+            with self.assertRaises(ValueError):
+                codex_watch.confirm(self.store, self.label, ready, managed=True)
+            unload.assert_called_once_with(self.label)

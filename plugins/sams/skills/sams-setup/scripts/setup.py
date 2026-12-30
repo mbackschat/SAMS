@@ -3,6 +3,7 @@
 import argparse
 from contextlib import contextmanager, redirect_stdout
 import io
+import json
 import os
 import shlex
 import subprocess
@@ -17,7 +18,7 @@ import software
 
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("action", choices=("create", "join", "upgrade"))
+    parser.add_argument("action", choices=("create", "join", "upgrade", "start", "recover"))
     parser.add_argument("folder", type=Path)
     parser.add_argument("self_id")
     parser.add_argument("peers", nargs="*", help="all other participant IDs for create or join")
@@ -32,8 +33,20 @@ def arguments():
     parser.add_argument("--monitor", choices=("codex", "queue", "claude", "detection", "manual", "off"),
                         help="session delivery, runtime handoff or explicit opt-out")
     parser.add_argument("--download", action="store_true", help="allow fetching missing software from GitHub")
+    parser.add_argument("--macos", action="store_true", help="explicitly request Codex login supervision")
+    parser.add_argument("--preview-bytes", type=int, choices=(1024, 2048), help="fixed login job preview")
+    parser.add_argument("--reviewed-note", metavar="TOKEN", help="confirm a reviewed, unchanged recovery note")
     parser.add_argument("--if-watcher", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.action in ("start", "recover"):
+        if args.action == "recover" and (args.reviewed_note is not None or args.preview_bytes is not None):
+            parser.error("Use recover FOLDER SELF --macos only for a stopped job registration.")
+        if (not args.macos or args.peers or args.history or args.download or any(value is not None for value in (
+                args.if_watcher, args.monitor, args.remote, args.onedrive, args.owncloud, args.share, args.exchange, args.ref))):
+            parser.error("Use start FOLDER SELF --macos for an approved login job in an existing shared folder.")
+        return args
+    if args.macos or args.preview_bytes is not None or args.reviewed_note is not None:
+        parser.error("Login options require start FOLDER SELF --macos")
     if args.action == "upgrade":
         if args.if_watcher is not None and (not args.if_watcher or args.download):
             parser.error("Adapter upgrades require a watcher and local software")
@@ -304,6 +317,36 @@ def resolve_account(args, files):
         args.sync = args.provider_root / args.share
 
 
+def start_login(args):
+    """Use a verified copy of the exact software already installed in this conversation."""
+    from upgrade import recognized
+    if sys.platform != "darwin" or not os.environ.get("CODEX_THREAD_ID") or os.environ.get("CLAUDE_CODE_SESSION_ID"):
+        raise ValueError("Run from the owning Codex session on macOS.")
+    root = args.folder.expanduser().absolute()
+    if root.resolve(strict=True) != root or os.path.lexists(root / ".sams-upgrade"):
+        raise ValueError("Check the original SAMS folder and finish any interrupted upgrade.")
+    pins = json.loads((software.HERE / "software.json").read_bytes())
+    files = software.checkout(root)
+    if recognized(root, pins, files=files)[0] != pins[0]:
+        raise ValueError("Use the matching setup skill or upgrade this conversation before enabling supervision.")
+    with settings(files, "codex_login") as login:
+        from mailbox_store import Store, configuration, require
+        store = Store(root, args.self_id, configuration(root))
+        require(store.cfg["storage"] in ("local", "git"), "Supervision requires a shared folder")
+        if args.action == "start":
+            store.require_active()
+        scripts = login.prepare(root, files)
+    sys.path.insert(0, str(scripts))
+    from codex_watch import local_store, participant_id, recover_registration
+    from mailbox_session import manage
+    store = local_store(root, participant_id(args.self_id))
+    if args.action == "recover":
+        return recover_registration(store)
+    request = argparse.Namespace(command="start", manual=False, handoff=None, queue_only=False,
+                                 reviewed_note=args.reviewed_note)
+    return manage(store, request, login=(scripts, args.preview_bytes))
+
+
 def main():
     if sys.version_info < (3, 9):
         raise ValueError("SAMS requires Python 3.9+ as python3 on PATH. See PATHS.md")
@@ -314,6 +357,9 @@ def main():
         with settings(files, "mailbox_permit") as permit:
             return permit.manage(sys.argv[1:])
     args = arguments()
+    if args.action in ("start", "recover"):
+        software.check_skill()
+        return start_login(args)
     if args.action == "upgrade":
         # An interrupted upgrade needs its original skill for rollback.
         if not os.path.lexists(args.folder.expanduser() / ".sams-upgrade"):

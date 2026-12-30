@@ -139,6 +139,10 @@ class IntakeError(RuntimeError):
     """An invalid local record cannot be resolved by falling back to the queue."""
 
 
+class Paused(IntakeError):
+    """A pause can land while the adapter is still checking the daemon."""
+
+
 def check_prefix(log, count):
     with log.open("rb") as source:
         size = os.fstat(source.fileno()).st_size
@@ -223,8 +227,12 @@ def main(argv=None, *, connection=None, preview_bytes=None):
         try:
             store = Store(root, inbox.name, configuration(root))
             require(store.exchange_id == args.exchange_id, "Changed exchange")
+            if store.paused():
+                raise Paused
             counts = json.loads(args.counts) if args.streams else {store.pair_peer: int(args.counts)}
             return covered(store, counts)
+        except Paused:
+            raise
         except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
             raise IntakeError(f"Cannot verify Codex notice against intake: {error}") from error
 
@@ -276,6 +284,9 @@ def main(argv=None, *, connection=None, preview_bytes=None):
         if reason == "processed" or processed():
             print(f"CODEX_ALREADY_PROCESSED\t{args.counts}", flush=True)
             return 0
+    except Paused:
+        print("CODEX_PAUSED\tNo submission. Preserve unread messages.", flush=True)
+        return 0
     except RuntimeError as error:
         print(error, file=sys.stderr)
         return 1

@@ -242,6 +242,13 @@ class SessionActions(CodexFixture):
         self.assertEqual(json.loads(self.expect(job, "{"))["event"], "ready")
         files = [self.record, self.receipts, self.root / "state/b/watcher.json"]
         before = [file.read_bytes() for file in files]
+        import mailbox_session
+        import mailbox_cli
+        request = mailbox_cli.arguments(["start", "--self", "b"])
+        store = mailbox_cli.Store(self.root, "b", mailbox_cli.configuration(self.root))
+        with patch.dict(os.environ, self.env, clear=True), self.assertRaisesRegex(ValueError, "managed"):
+            mailbox_session.manage(store, request, login=(self.root, None))
+        self.assertEqual([file.read_bytes() for file in files], before)
         for note in ("", "Keep deployment on hold.\n"):
             flags = []
             if note:

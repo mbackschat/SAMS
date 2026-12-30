@@ -366,6 +366,125 @@ wire_api = "responses"
         self.assertIn('"supervised": true', output)
         return Path(output.split(" log ", 1)[1].strip())
 
+    def supervised_folder(self):
+        from tests.test_setup_command import SOURCE, software
+        self.server.build_seconds = 0
+        self.server.ready.set()
+        self.assertEqual(self.completed_turn(), self.turn)
+        tmp = tempfile.TemporaryDirectory(dir="/private/tmp")
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name).resolve()
+        env = dict(self.env, HOME=str(home))
+        folder = home / "shared review"
+        market = Path(env["CODEX_HOME"]) / ".tmp/marketplaces/sams"
+        files = software.checkout(SOURCE)
+        for name, data in files.items():
+            path = market / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        skill = self.installed / "skills/sams-setup/scripts"
+        (skill / "software.json").write_text(json.dumps([dict(commit="a" * 40, sha256=software.digest(files))]))
+        setup = ["python3", "-ISB", skill / "setup.py"]
+        mailbox = ["python3", "-IB", folder / "scripts/mailbox.py"]
+
+        def run(*command, body=""):
+            result = subprocess.run(command, env=env, input=body, text=True, cwd=home, capture_output=True, timeout=30)
+            if result.returncode:
+                logs = [p.read_text()[-800:] for p in (home / ".local/state/sams").glob("*.log")]
+                self.fail((result.returncode, result.stdout, result.stderr, logs))
+            return result.stdout
+
+        run(*setup, "create", folder, "green", "blue", "--monitor", "off")
+        start = [*setup, "start", folder, "green", "--macos", "--preview-bytes", "2048"]
+        stop = ["python3", "-ISB", SCRIPTS / "codex_watch.py", "stop", "--root", folder, "--self", "green"]
+        self.addCleanup(subprocess.run, stop, env=env, cwd=home, capture_output=True, timeout=15)
+        return env, folder, setup, mailbox, start, run
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
+                         "requires a disposable macOS login job")
+    def test_recover_an_inactive_login_registration_without_a_checkout(self):
+        env, folder, setup, mailbox, start, run = self.supervised_folder()
+        info = json.loads(run(*start).split("MONITORING\t")[1])
+        self.assertEqual(info["owner"], "match")
+        # Simulate the scanner exiting on a pause while the foreground job is gone.
+        marker = folder / "state/green/paused.json"
+        marker.write_text("{}")
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            try:
+                os.kill(info["supervisorPid"], 0)
+            except ProcessLookupError:
+                break
+            time.sleep(.1)
+        else:
+            self.fail("Supervisor did not exit")
+        self.assertIn("UNLOADED", run(*setup, "recover", folder, "green", "--macos"))
+        self.assertEqual(marker.read_text(), "{}")
+        log, = (Path(env["HOME"]) / ".local/state/sams").glob("*.log")
+        self.assertNotEqual(subprocess.run(["/bin/launchctl", "print", f"gui/{os.getuid()}/{log.stem}"],
+                                           capture_output=True, timeout=10).returncode, 0)
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
+                         "requires a disposable macOS login job")
+    def test_setup_login_job_survives_plugin_replacement_and_stops_cleanly(self):
+        env, folder, setup, mailbox, start, run = self.supervised_folder()
+        home, skill = Path(env["HOME"]), setup[-1].parent
+        run(*mailbox, "send", "--self", "blue", "--to", "green", "--subject", "First", body="PRIVATE_PAYLOAD")
+        response = run(*start)
+        self.assertIn("NEW\t1", response)
+        self.assertIn("PRIVATE_PAYLOAD", response)
+        initial = json.loads(response.split("MONITORING\t")[1])
+        self.assertEqual((initial["owner"], initial["wake"], initial["previewBytes"]), ("match", "configured", 2048))
+        self.assertTrue(initial["supervised"] and initial["activeTurn"])
+        pids = (initial["pid"], initial["supervisorPid"])
+        parent, command = subprocess.check_output(
+            ["ps", "-ww", "-p", str(pids[0]), "-o", "ppid=,command="], text=True).strip().split(None, 1)
+        self.assertEqual(int(parent), pids[1])
+        self.assertIn(str(home / ".local/state/sams/watchers"), command)
+        self.assertNotIn(str(folder / "scripts"), command)
+        skill.rename(home / "retired skill")
+        monitor = json.loads(run(*mailbox, "start", "--self", "green").split("MONITORING\t")[1])
+        self.assertTrue(monitor["reused"])
+        self.assertEqual((monitor["pid"], monitor["supervisorPid"]), pids)
+        run(*mailbox, "send", "--self", "blue", "--to", "green", "--subject", "Second", body="SECOND_PRIVATE")
+        log, = (home / ".local/state/sams").glob("*.log")
+        inputs = expected_request(self.server.requests, 20, "verified login", log)
+        self.assertEqual(str(inputs).count("SAMS delivery"), 1)
+        self.assertIn("--read 2048 --if-watcher", str(inputs))
+        self.assertNotIn("SECOND_PRIVATE", str(inputs))
+        notice, = [part["text"] for item in inputs if item.get("role") == "user"
+                   for part in item["content"] if "SAMS delivery" in part.get("text", "")]
+        guard = shlex.split(notice.splitlines()[-1])[-1]
+        self.assertIn("NEW\t1", run(*mailbox, "check", "--self", "green", "--if-watcher", guard))
+        self.assertIn("NEW\t0", run(*mailbox, "check", "--self", "green"))
+        self.client.close()
+        self.app.terminate()
+        self.app.wait(timeout=6)
+        run(*mailbox, "send", "--self", "blue", "--to", "green", "--subject", "Offline", body="THIRD_PRIVATE")
+        end = time.monotonic() + 8
+        while "WAITING_FOR_CODEX" not in log.read_text() and time.monotonic() < end:
+            time.sleep(.1)
+        self.assertIn("WAITING_FOR_CODEX", log.read_text())
+        self.assertIn("PAUSED\tstopped", run(*mailbox, "pause", "--self", "green"))
+        self.assertNotIn("PRIVATE", log.read_text())
+        self.assertEqual(json.loads(run(*mailbox, "status", "--self", "green", "--watcher")),
+                         {"state": "stopped", "paused": True})
+        self.assertNotEqual(subprocess.run(["/bin/launchctl", "print", f"gui/{os.getuid()}/{log.stem}"],
+                                           capture_output=True, timeout=10).returncode, 0)
+        for pid in pids:
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)
+        with subprocess.Popen(["codex", "app-server", "--listen", "unix://"], cwd=self.root, env=self.env,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as other:
+            try:
+                with self.assertRaises(queue.Empty):
+                    self.server.requests.get(timeout=3)
+                self.assertIsNone(other.poll())
+                self.assertIn("UNREAD\t1", run(*mailbox, "doctor", "--self", "green", "--audit"))
+            finally:
+                other.terminate()
+                other.wait(timeout=8)
+
     @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
                          "requires a disposable macOS login job")
     def test_supervisor_waits_for_daemon_replacement(self):

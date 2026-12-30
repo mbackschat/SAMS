@@ -53,6 +53,7 @@ def ticket(store, mode, note, pause):
 def reusable(current, mode):
     return (current["state"] == "running" and current["mode"] == mode and current["owner"] == "match"
             and not current.get("restartRequired") and current["wake"] == "configured"
+            and ("supervisorPid" not in current or owner_alive(current["supervisorPid"]))
             and (mode != "codex" or current.get("sessionGuard") or current.get("supervised")))
 
 
@@ -97,6 +98,7 @@ def intake(store, token, record=None):
 
 
 def pause(store, mode):
+    login = None
     with lock(store.directory, timeout=31):
         store.refresh()
         current = watcher_status(store)
@@ -109,6 +111,9 @@ def pause(store, mode):
             require(record.get("pausable"),
                     "Watcher still running. No pause saved. Stop only your verified job, then repeat pause. "
                     "See docs/PLAYBOOK.md#interruptions-and-handoffs.")
+            if mode == "codex" and current.get("supervised"):
+                import codex_watch
+                login = codex_watch.label(store)
         idle = previous["queueOnly"] if previous else current.get("queueOnlyReason") == "queue-only"
         data = dict(exchange=store.exchange_id, recipient=store.who, pause=os.urandom(16).hex(), queueOnly=idle)
         atomic(store.directory / "paused.json", encode(data))
@@ -116,6 +121,15 @@ def pause(store, mode):
     while True:
         if watcher_status(store)["state"] == "stopped" and not live_record(store.directory / "claude-waiter.json"):
             require(marker(store) == data, "Pause changed. Verify ownership and monitoring.")
+            if login:
+                # launchd keeps a completed job registered. Hold the free slot so
+                # a concurrent resume cannot reuse the label before bootout.
+                with lock(store.directory / "watcher.lock", timeout=5):
+                    require(marker(store) == data, "Pause changed. Verify ownership and monitoring.")
+                    codex_watch.unload(login)
+                    while owner_alive(current["supervisorPid"]) or owner_alive(current["pid"]):
+                        require(monotonic() < deadline, "Pause saved. Login job exit unconfirmed.")
+                        sleep(.05)
             print("PAUSED\tstopped")
             return
         require(monotonic() < deadline, "Pause saved. Stop not confirmed. Inspect this session's watcher.")
@@ -181,7 +195,7 @@ def start_claude(store, token):
                 print(os.pread(errors.fileno(), 1024, 0).decode(errors="replace"), file=sys.stderr)
 
 
-def manage(store, args):
+def manage(store, args, *, login=None):
     mode = runtime(getattr(args, "manual", False))
     verify_binding(store, mode)
     require(not (store.root / ".sams-upgrade").exists() and not live_record(store.root / ".sams-maintenance"),
@@ -230,6 +244,10 @@ def manage(store, args):
         record = live_record(store.directory / "watcher.json")
         require(record and record.get("generation") and not previous, "Busy. Verify the current watcher and pause.")
         verified = verify_live(store, mode, record)
+        if login:
+            require(verified.get("supervised") and verified.get("supervisorPid")
+                    and record.get("loginSoftware") == login[0].name and verified.get("previewBytes") == login[1],
+                    "The running job does not match the requested managed login job. Preserve it until an explicit pause.")
         require(not args.queue_only or verified.get("queueOnlyReason") == "queue-only",
                 "Existing watcher uses another delivery preference. Pause before changing it.")
         check_state_writes(store)
@@ -244,6 +262,10 @@ def manage(store, args):
         import codex_watch
         codex_watch.session_preflight()
         idle = args.queue_only or bool(previous and previous["queueOnly"])
+        if login:
+            from codex_login import launch
+            require(not idle and args.handoff is None, "Resolve the idle-only preference or handoff first.")
+            return launch(store, token, *login)
         return codex_watch.session(store.root, store.who, Path(__file__).resolve().parent, idle,
                                    handoff=args.handoff, startup=token)
     require(not args.queue_only, "--queue-only applies to Codex.")

@@ -26,8 +26,9 @@ def version(files):
     return tuple(map(int, match.groups()))
 
 
-def recognized(root, pins, moved=None):
-    files = software.checkout(root, moved=moved)
+def recognized(root, pins, moved=None, *, files=None):
+    if files is None:
+        files = software.checkout(root, moved=moved)
     checksum = software.digest(files)
     pin = next((p for p in pins if p["sha256"] == checksum), None)
     if not pin:

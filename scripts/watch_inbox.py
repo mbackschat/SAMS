@@ -448,7 +448,7 @@ def register_watcher(store, args):
         mode = "codex" if args.codex_hook else "hook"
     record = dict(exchange=store.exchange_id, recipient=store.who, pid=os.getpid(),
                   mode=mode, session=session_key(store, mode, launching=True))
-    if args.session_wake or args.claude:
+    if args.session_wake or args.claude or args.login_preview:
         record["pausable"] = True
     # M26. An interval override still identifies its code, but only jobs with
     # a session and a live instance can acknowledge maintenance requests.
@@ -491,6 +491,12 @@ def register_watcher(store, args):
         record["queueOnlyReason"] = args.queue_only_reason
     if args.runtime == "codex" and not args.session_wake:
         record["supervised"] = True
+        if args.login_preview:
+            from codex_login import verify_runtime
+            record["loginSoftware"] = verify_runtime(store.root, initial=bool(args.start_token))
+            record["supervisorPid"] = args.owner_pid
+            if args.login_preview != "auto":
+                record["previewBytes"] = int(args.login_preview)
     with ExitStack() as jobs:
         if args.claude and record["claudeProcess"]:
             from mailbox_notices import claude_relay
@@ -647,6 +653,10 @@ def watcher_status(store, *, generation=None, notices=None, handoff=False):
         result["delivery"] = "idle-only"
     if record.get("supervised"):
         result["supervised"] = True
+        if record.get("supervisorPid"):
+            result["supervisorPid"] = record["supervisorPid"]
+            if record.get("previewBytes"):
+                result["previewBytes"] = record["previewBytes"]
     if record.get("sessionGuard"):
         result["sessionGuard"] = record["sessionGuard"]
         if handoff and result["state"] == "running" and owner == "different":
@@ -841,6 +851,7 @@ def main(argv=None, *, binding=None):
     delivery.add_argument("--claude-wait-auto", action="store_true", help="Use the session plugin monitor or fall back to a single wake")
     parser.add_argument("--runtime", choices=[*SHARED_ADAPTERS, "codex"])
     parser.add_argument("--session-wake", help=argparse.SUPPRESS)
+    parser.add_argument("--login-preview", choices=("auto", "1024", "2048"), help=argparse.SUPPRESS)
     parser.add_argument("--guard-protocol", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--session-control", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--handoff", help=argparse.SUPPRESS)
@@ -850,7 +861,10 @@ def main(argv=None, *, binding=None):
     args = parser.parse_args(argv)
     args.claude_wait = args.claude_wait or args.claude_wait_auto
     args.claude_pid = None
-    if args.start_token is not None and (not args.start_token or not (args.session_wake or args.claude)):
+    if args.login_preview and (args.runtime != "codex" or args.session_wake or args.once
+                               or args.owner_pid != os.getppid()):
+        parser.error("Use a managed Codex login job")
+    if args.start_token is not None and (not args.start_token or not (args.session_wake or args.claude or args.login_preview)):
         parser.error("Use mailbox.py start from the owning session")
     if (args.claude or args.claude_wait or args.until_notice) and "CLAUDE_PID" in os.environ:
         try:

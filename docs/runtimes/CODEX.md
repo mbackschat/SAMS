@@ -160,7 +160,7 @@ The [busy-turn regression](https://github.com/mbackschat/SAMS/blob/main/tests/te
 
 ## Session monitoring
 
-When [upgrading the conversation](../PLAYBOOK.md#update-an-existing-conversation) from an older guard, the owning session replaces the guard and watcher together. A guard loaded before PATH support cannot start a compatible new scanner on its own. If `restartRequired` is set, verify ownership, honor pauses and [restart the affected monitor](#session-changes). For a login job also update the trusted checkout used to launch it. Leave the Codex chat open.
+When [upgrading the conversation](../PLAYBOOK.md#update-an-existing-conversation) from an older guard, the owning session replaces the guard and watcher together. A guard loaded before PATH support cannot start a compatible new scanner on its own. If `restartRequired` is set, verify ownership, honor pauses and [restart the affected monitor](#session-changes). Leave the Codex chat open.
 
 For a fresh conversation the setup helper stays running as the session guard. For an existing folder, `python3 -IB scripts/mailbox.py start --self "$SELF_ID"` checks pauses, handles intake and starts or reuses monitoring. Use `resume` in place of `start` only on an explicit resume request. Both validate the current local thread and queue capability, clear remote overrides and start one watcher. The guard checks progress on a private pipe without using model tokens. It needs no login job. It works with shared folders, remote Git and synced folders.
 
@@ -170,26 +170,25 @@ Keep the managed execution session open. Match `sessionGuard` to the job and `pi
 
 **Re-arm an existing watcher** with `python3 -IB scripts/mailbox.py start --self "$SELF_ID"`. A matching login job returns `MONITORING` with `reused=true` and `supervised=true`. No status probe or reinstall. On `REVIEW_NOTE`, honor pauses and holds. If clear, repeat with `--reviewed-note TOKEN`. Use the initial setup below only for a stopped job.
 
-For a shared folder on a Mac, ask “Keep monitoring this SAMS folder through local Codex daemon restarts until I pause or log out.” Enable this only on explicit request. It uses a temporary macOS login job outside Codex and the [active-turn environment](#active-turns). Record the preference in the handoff. Use a trusted SAMS checkout outside the exchange. Set `SAMS_SOURCE` to that checkout, `ROOT` to the absolute exchange path and `SELF_ID` to the assigned name.
+For a shared folder on a Mac, ask “Keep monitoring this SAMS folder through local Codex daemon restarts until I pause or log out.” Enable this only on explicit request. It uses a temporary macOS login job outside Codex and the [active-turn environment](#active-turns). It can outlive the chat. No job is installed for future logins.
 
-For this opt-in mode use [one-time intake](QUICKSTART.md#start) with `start --manual`, then run this once from the owning thread.
+From the installed setup skill in the owning thread, run this once. Skip `--manual`, staging scripts and status probes.
 
 ```sh
-env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
-  MAILBOX_CODEX_THREAD_ID="${CODEX_THREAD_ID:?Missing current thread}" \
-  python3 -ISB "$SAMS_SOURCE/scripts/codex_watch.py" start --root "$ROOT" --self "$SELF_ID"
+python3 -ISB scripts/setup.py start "$ROOT" "$SELF_ID" --macos
 ```
 
-For a fixed 2 KiB preview, append `--preview-bytes 2048` to `start`. The suggested command then includes `--read 2048` instead of the default [adaptive preview](../COMMUNICATION.md#receiving-and-resuming). Notices still omit message text. This setting survives automatic watcher recovery. Record the preference in the handoff and pass it again on each new start. Omit it on stop.
+For a fixed 2 KiB preview append `--preview-bytes 2048`. The suggested command then includes `--read 2048` instead of the default [adaptive preview](../COMMUNICATION.md#receiving-and-resuming). Notices still omit message text.
 
 On an existing job, apply the chosen size to the **first** check and keep `--if-watcher` intact. A repeat check skips earlier messages. Read the indicated file for a [truncated preview](../COMMUNICATION.md#receiving-and-resuming).
 
-Confirm `supervised=true`, `owner=match` and the normal Codex fields in `status --watcher`. Keep the printed log path under `~/.local/state/sams/`. The launcher exits after the watcher verifies the recorded prefixes. No job is installed for future logins. Give the login job access to this folder only if trusted. On failure check the private log and verify stopped status before choosing another mode.
+Require `MONITORING`, `supervised=true`, `owner=match`, `supervisorPid` and `wake=configured`. SAMS verifies the installed files against the skill’s pin, reuses one private copy per distinct set of scripts under `~/.local/state/sams/watchers/` and performs intake while holding the watcher slot. The launcher then exits. The scripts use `python3` on PATH. Older copies stay available for running jobs. Never edit or remove a copy in use. On failure check the private log under `~/.local/state/sams/` and verify stopped status before choosing another mode.
 
 - Quiet scans signal progress over a local pipe. SAMS uses standard macOS scheduling because adaptive jobs can be throttled while waiting for XPC activity that this pipe never generates. The watcher makes no model calls while idle.
 - After ten seconds without a complete event, the private log records the UTC time, PID and phase (`startup` before readiness or `scan` after it). A stall or crash allows one restart if all earlier notices are covered by intake. Delivery timeouts stop the job for reconciliation. Never retry an uncertain submission automatically.
 - On arrival, the supervisor waits for a missing local daemon before submitting. It skips notices already covered by intake. If Codex accepts a notice and then stalls, SAMS cannot force it to run. Use the printed check with its `--if-watcher` guard intact.
-- Before a manual pause, move or handoff, repeat the command with `stop` instead of `start` and verify `stopped`. Unload even a failed job before restarting. After a confirmed handoff use `stop --previous <PREVIOUS_THREAD_UUID>` only for an owner-verified former thread in the same folder. If the folder already moved, verify the original job label against its private log and macOS job details before unloading it. Never guess a target.
+- Before a move or handoff, run the usual `mailbox.py pause --self "$SELF_ID"`. Require `PAUSED stopped` after the verified login job unloads. For an inactive registration left after a failure, reconcile work and run `python3 -ISB scripts/setup.py recover "$ROOT" "$SELF_ID" --macos` from the setup skill in its owning thread. `UNLOADED` leaves pauses and messages intact.
+- For a running legacy job use `python3 -ISB scripts/codex_watch.py stop --root "$ROOT" --self "$SELF_ID"` from a trusted checkout. Verify `stopped`. Add `--previous <PREVIOUS_THREAD_UUID>` only for an owner-verified former thread in the same folder. Never guess a target.
 
 [Integration tests](https://github.com/mbackschat/SAMS/blob/main/tests/test_codex_busy.py) use disposable profiles and a local model simulator. Set `SAMS_TEST_CODEX=1` and `SAMS_TEST_LAUNCHD=1` to include temporary login jobs on macOS.
 

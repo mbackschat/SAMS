@@ -20,9 +20,9 @@ if __name__ == "__main__" and sys.flags.isolated:
 
 from codex_client import websocket_api
 from mailbox_entries import PREVIEW_SIZES
-from mailbox_store import Store, configuration, covered, require, safe
+from mailbox_store import Store, atomic, configuration, covered, encode, lock, require, safe
 from notify_codex import QUEUE_ONLY_HINT, active_target, connect_local, environment_issue, main as notify
-from watch_inbox import PATH_MAINTENANCE_PROTOCOL, launch_process, participant_id, watcher_status
+from watch_inbox import PATH_MAINTENANCE_PROTOCOL, launch_process, owner_alive, participant_id, watcher_status
 
 
 def local_store(root, who):
@@ -51,17 +51,23 @@ def notice_arguments(store, counts, generation):
 
 def dispatch(store, counts, job, generation=None, *, preview_bytes=None):
     """Wait for a replacement daemon only before any submission has been attempted."""
+    waiting = False
     while True:
+        if store.paused():
+            return
         try:
             connection = connect_local()
             break
         except (FileNotFoundError, ConnectionError, TimeoutError):
             require(job.poll() is None, "Watcher stopped during daemon recovery")
+            if not waiting:
+                print("WAITING_FOR_CODEX\tNo submission.", flush=True)
+                waiting = True
             job.stdin.write(b"waiting\n")
             sleep(1)
     with connection:
         require(job.poll() is None, "Watcher stopped before dispatch")
-        if covered(store, counts):
+        if store.paused() or covered(store, counts):
             return
         require(not notify(["--active", *notice_arguments(store, counts, generation)],
                            connection=connection, preview_bytes=preview_bytes),
@@ -114,6 +120,7 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
     """Wait for local progress without invoking Codex or polling the model."""
     pending = {}
     launcher = os.getppid() if session_hook else None
+    managed_login = ready is not None and startup is not None
     restart_after = None
     while True:
         generation = None
@@ -124,6 +131,9 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
         if startup:
             launch = [*launch, "--start-token", startup]
         result = None
+        if managed_login:
+            from codex_login import verify_runtime
+            verify_runtime(store.root)
         with launch_process(subprocess.Popen, launch, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as job:
             try:
                 for event in events(job.stdout, timeout):
@@ -135,7 +145,13 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
                         if startup:
                             result = event["startup"]
                         if ready is not None:
-                            ready.write_text(generation)
+                            # The launcher's private file carries startup text only until confirmation.
+                            # Clear the token here so idle recovery cannot take a second batch.
+                            if startup:
+                                atomic(ready, encode(dict(generation=generation, startup=result)))
+                                startup = None
+                            else:
+                                ready.write_text(generation)
                             ready = None
                     elif event["event"] == "handoff":
                         require(session_hook and generation and event.get("generation") == generation,
@@ -255,24 +271,55 @@ def unload(name):
     subprocess.run(["/bin/launchctl", "bootout", f"gui/{os.getuid()}/{name}"], check=True, timeout=10)
 
 
-def confirm(store, name, ready, timeout=15):
+def recover_registration(store):
+    """Release a completed job only for this exact thread, exchange and participant."""
+    name = label(store)
+    require(watcher_status(store)["state"] == "stopped", "Monitoring is busy. No registration change.")
+    slot = store.directory / "watcher.lock"
+    require(slot.resolve() == slot and slot.is_dir(), "No verified watcher slot. Leave jobs unchanged.")
+    with lock(slot):
+        store.refresh()
+        require(name == label(store), "Changed SAMS folder. Leave jobs unchanged.")
+        details = subprocess.check_output(["/bin/launchctl", "print", f"gui/{os.getuid()}/{name}"],
+                                          timeout=5, text=True, stderr=subprocess.DEVNULL)
+        lines = [line.strip() for line in details.splitlines()]
+        require("state = not running" in lines and not any(line.startswith("pid = ") for line in lines)
+                and ("--job", name) in zip(lines, lines[1:]), "No inactive matching login job. Leave jobs unchanged.")
+        unload(name)
+    print("UNLOADED\tInactive login registration only. Reconcile pending work before restarting.")
+
+
+def confirm(store, name, ready, timeout=15, *, managed=False):
     """A watcher holds its lock before it verifies the saved prefix."""
     deadline = monotonic() + timeout
     try:
         while monotonic() < deadline:
-            generation = ready.read_text()
-            if generation:
+            response = ready.read_text()
+            if response:
+                if managed:
+                    data = json.loads(response)
+                    require(isinstance(data, dict) and isinstance(data.get("generation"), str)
+                            and data["generation"] and isinstance(data.get("startup"), str), "Invalid login response")
+                    generation = data["generation"]
+                else:
+                    generation = response
                 info = watcher_status(store, generation=generation, notices=False)
                 require(info.get("supervised") and info.get("owner") == "match", "Unexpected watcher")
+                if managed:
+                    require(info["state"] == "running" and info["mode"] == "codex" and info.get("activeTurn")
+                            and info["wake"] == "configured" and info.get("supervisorPid")
+                            and owner_alive(info["supervisorPid"]), "Unverified login supervisor")
+                    return info, data["startup"]
                 return info
             sleep(0.1)
-        raise RuntimeError(f"Unconfirmed start. Inspect {name}.log")
+        raise RuntimeError(f"Unconfirmed start. Intake may have advanced. Reconcile pending work. "
+                           f"See ~/.local/state/sams/{name}.log")
     except BaseException:
         unload(name)
         raise
 
 
-def launch(store, name, *, preview_bytes=None):
+def launch(store, name, *, preview_bytes=None, startup=None):
     websocket_api()
     require(watcher_status(store)["state"] == "stopped", "Resolve the current watcher before starting")
     for tool in ("codex", "python3"):
@@ -293,15 +340,27 @@ def launch(store, name, *, preview_bytes=None):
                "run", "--root", str(store.root), "--self", store.who, "--job", name]
     if preview_bytes is not None:
         command.extend(["--preview-bytes", str(preview_bytes)])
+    if startup:
+        command.extend(["--start-token", startup])
     with tempfile.NamedTemporaryFile(dir=folder, suffix=".plist") as profile, \
             tempfile.NamedTemporaryFile(dir=folder) as ready:
         command.extend(["--ready", ready.name])
         plistlib.dump(job_config(name, command, log), profile)
         profile.flush()
-        subprocess.run(["/bin/launchctl", "bootstrap", f"gui/{os.getuid()}", profile.name],
-                       check=True, timeout=10)
-        info = confirm(store, name, Path(ready.name))
-        print(json.dumps(info), "log", log)
+        try:
+            subprocess.run(["/bin/launchctl", "bootstrap", f"gui/{os.getuid()}", profile.name],
+                           check=True, timeout=10)
+        except subprocess.CalledProcessError as error:
+            raise RuntimeError("Login job not started. Preserve any running owner. If a failed job remains, "
+                               "reconcile work and use setup.py recover FOLDER SELF --macos in its owning thread.") from error
+        if startup:
+            info, result = confirm(store, name, Path(ready.name), managed=True)
+            info["stateWrite"] = "ok"
+            print(result, end="")
+            print("MONITORING", json.dumps(info, separators=(",", ":")), sep="\t", flush=True)
+        else:
+            info = confirm(store, name, Path(ready.name))
+            print(json.dumps(info), "log", log)
 
 
 def main():
@@ -313,10 +372,13 @@ def main():
     parser.add_argument("--self", dest="who", required=True, type=participant_id)
     parser.add_argument("--job", help=argparse.SUPPRESS)
     parser.add_argument("--ready", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--start-token", help=argparse.SUPPRESS)
     parser.add_argument("--previous", metavar="UUID", help="stop a verified former thread after an authorized handoff")
     parser.add_argument("--preview-bytes", type=int, choices=PREVIEW_SIZES,
                         help="preview size for the suggested check command on start")
     args = parser.parse_args()
+    if args.start_token is not None and (not args.start_token or args.action not in ("start", "run")):
+        parser.error("Use the owning setup skill to enable login monitoring")
     if args.action == "session":
         if args.previous or args.preview_bytes or args.ready or args.job:
             parser.error("Use separate login job options only for macOS supervision")
@@ -338,14 +400,15 @@ def main():
                 and safe(args.ready).is_file(), "Changed exchange, thread or startup path")
         active_target()
         websocket_api()
+        login = ["--login-preview", str(args.preview_bytes or "auto")] if args.start_token else []
         return supervise(store, ["python3", "-I", "-B", str(Path(__file__).with_name("watch_inbox.py")),
                                  "--root", str(store.root), "--recipient", store.who, "--after-state",
                                  "--notice-json", "--runtime", "codex", "--owner-pid", str(os.getpid()),
-                                 "--guard-protocol", str(PATH_MAINTENANCE_PROTOCOL)],
-                         ready=args.ready, preview_bytes=args.preview_bytes)
+                                 "--guard-protocol", str(PATH_MAINTENANCE_PROTOCOL), *login],
+                         ready=args.ready, preview_bytes=args.preview_bytes, startup=args.start_token)
     require(sys.platform == "darwin", "Login-session jobs require macOS")
     if args.action == "start":
-        launch(store, name, preview_bytes=args.preview_bytes)
+        launch(store, name, preview_bytes=args.preview_bytes, startup=args.start_token)
     else:
         unload(name)
         print("Stop requested. Verify status --watcher before handoff.")

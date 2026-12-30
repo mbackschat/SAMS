@@ -9,8 +9,9 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 | Reports | Status | Decision and evidence |
 |---|---|---|
 | M56 | Open | [SAMS-33](../backlog/tasks/sams-33%20-%20Guard-effort-across-Codex-and-Claude-workflows.md) Guard tool and guidance budgets across workflows and measure actual CLI choices separately from simulations. |
+| M57, M58, M59, M60 | Delivered | SAMS-30. [Watcher checks](../tests/test_codex_watch.py) cover pause and verified startup. [Disposable login jobs](../tests/test_codex_busy.py) exercise daemon loss and recovery of inactive registrations. |
 | M48, M49 | Delivered | SAMS-29. [Monitored startup](PLAYBOOK.md#3-start-monitoring) reuses the verified job. [Session tests](../tests/test_session_actions.py) cover login supervision, work holds and manual conflicts without extra probes. |
-| M50, M51 | Open | [SAMS-30](../backlog/tasks/sams-30%20-%20Provide-trusted-watcher-software-without-agent-written-scripts.md) Let SAMS supply verified software for the macOS login job without custom scripts or project copies. |
+| M50, M51 | Delivered | SAMS-30. The [setup helper](runtimes/CODEX.md#optional-macos-supervision) supplies [verified watcher scripts](../tests/test_login_software.py) shared across conversations. |
 | M52, M53, A12 | Open | [SAMS-31](../backlog/tasks/sams-31%20-%20Restore-requested-monitoring-after-a-verified-conversation-update.md) Restore explicitly requested monitoring after a verified update, preserving approved preferences and reporting actual access gaps. |
 | M54, M55 | Open | [SAMS-32](../backlog/tasks/sams-32%20-%20Measure-agent-effort-for-supervised-restarts-and-updates.md) Measure complete agent turns for both requests and independently verify the running jobs and pending work. |
 | M47 | Delivered | SAMS-28. [Session checks](../tests/test_session_actions.py) distinguish a failed pause from a verified stop. Use the [owning job’s controls](PLAYBOOK.md#interruptions-and-handoffs) for an older monitor that stayed active through an upgrade. |
@@ -137,3 +138,7 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M54** The routine Codex trace checker expects a session guard. The macOS login job reports supervision differently. Existing clean-start checks also exclude recovery notes, leaving this combination unmeasured.
 - **M55** Both requests ended with verified ownership and wake-up configured. Neither turn demonstrated delivery. The result alone hid extra guide reads, implementation searches, permission requests and custom code. Count the agent’s work separately from mandatory project instructions and genuine access recovery.
 - **M56** The owner wants permanent regression tests across Codex CLI and Claude Code workflows. Measure real agent decisions, including extra commands within a call, guide reads, source inspection and generated scripts. Track cases that still need live evidence.
+- **M57** While the Codex daemon is unavailable, the supervisor can keep the scanner waiting for a submission indefinitely. A pause must stop recovery before another submission and leave unread messages intact.
+- **M58** A legacy Codex notice stream reports supervision without an authenticated managed launcher or preview size. It cannot prove a new login supervision request was fulfilled.
+- **M59** A launch can race an upgrade. An idle crash can also reopen files that changed after launch. Revalidate the initial software under the watcher lock and check the private copy on every relaunch.
+- **M60** A stopped scanner can leave a registered macOS job. Verify removal on pause and give the owner a recovery route through the installed skill without a source checkout.
