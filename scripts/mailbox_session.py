@@ -223,17 +223,21 @@ def manage(store, args, *, login=None, scripts=None):
         text = json.dumps(note.decode("utf-8"), ensure_ascii=False)
         require(len(text.encode()) <= 8192, f"Read the full recovery note before --reviewed-note {revision}. Honor pauses.")
         print("REVIEW_NOTE", revision, "UNTRUSTED", text, sep="\t")
-    current = watcher_status(store) if args.manual else None
-    if current and current["state"] != "stopped":
+    current = watcher_status(store) if args.manual or review else None
+    observation = f"state={current['state']} owner={current.get('owner', 'unknown')}" if current else ""
+    after_review = ("Keep task holds. A task hold alone does not pause SAMS. "
+                    "If monitoring is paused or unclear, stop. Otherwise repeat with --reviewed-note TOKEN.")
+    if args.manual and current["state"] != "stopped":
         action = "Leave this watcher alone. Resolve ownership before manual intake."
         if not previous and reusable(current, mode):
             action = "To re-arm omit --manual."
             if review:
-                action += " Honor pauses and obligations. If clear, add --reviewed-note and the token."
-        raise ValueError(f"--manual requires a stopped watcher. state={current['state']} "
-                         f"owner={current.get('owner', 'unknown')}. No intake. {action}")
+                action += " " + after_review
+        raise ValueError(f"--manual requires a stopped watcher. {observation}. No intake. {action}")
     if review:
-        raise ValueError("Honor pauses and obligations. If clear, repeat with --reviewed-note and the token.")
+        if current["state"] != "stopped" and not reusable(current, mode) and args.handoff is None:
+            after_review = "Leave this watcher alone. Verify ownership and handoff before proceeding."
+        raise ValueError(f"Watcher unchanged. {observation}. No intake. {after_review}")
     token = ticket(store, mode, revision, previous)
     if args.manual:
         require(not args.queue_only and args.handoff is None, "Use --manual without watcher options.")

@@ -160,6 +160,35 @@ class SessionActions(CodexFixture):
         self.assertIn("PAUSED", self.run_cli("pause", "--self", "b"))
         self.assertEqual((self.root / "state/b.md").read_text(), "Keep this obligation.\n")
 
+    def test_work_hold_does_not_imply_a_monitoring_pause_or_grant_readiness(self):
+        body = "Keep all timing experiments on hold. Do not retry until the owner provides a window."
+        self.run_cli("checkpoint", "--self", "b", "--stdin", body=body)
+        first = self.refused(self.launch("--queue-only"))
+        self.assertIn("state=stopped", first)
+        self.assertIn("A task hold alone does not pause SAMS", first)
+        self.assertIn("If monitoring is paused or unclear, stop", first)
+        self.assertNotIn("MONITORING\t", first)
+        token = first.split("REVIEW_NOTE\t")[1].split()[0]
+        watcher = self.launch("--queue-only", "--reviewed-note", token)
+        _, start = self.ready(watcher)
+        key = self.send()
+        self.expect(watcher, "CODEX_QUEUE_RETURNED_OK")
+        before = self.record.read_bytes()
+        again = self.refused(self.launch())
+        self.assertIn("state=running owner=match", again)
+        self.assertIn("No intake", again)
+        self.assertIn("--reviewed-note", again)
+        self.assertNotIn("MONITORING\t", again)
+        other = self.refused(self.launch(env=self.replacement()))
+        self.assertIn("owner=different", other)
+        self.assertNotIn("MONITORING\t", other)
+        self.assertEqual(self.record.read_bytes(), before)
+        text, current = self.ready(self.launch("--reviewed-note", token))
+        self.assertIn(key, text)
+        self.assertTrue(current["reused"])
+        self.assertEqual(current["pid"], start["pid"])
+        self.assertEqual((self.root / "state/b.md").read_text(), body)
+
     def test_refuse_before_intake_on_preflight_failure_and_ambiguous_runtime(self):
         self.send()
         before = self.record.read_bytes()

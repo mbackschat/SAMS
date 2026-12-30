@@ -471,6 +471,9 @@ class SetupSkillTests(unittest.TestCase):
         self.assertIn("start --self SELF", route)
         self.assertLess(route.index("start --self SELF"), route.index(path))
         for text in (guide, skill):
+            numbered = "\n".join(f"{i}\t{line}" for i, line in enumerate(text.split("\n"), 1))
+            self.assertLessEqual(len(numbered.encode()), 4096)
+            self.assertIn("task holds", text)
             for term in ("pause", "resume", "HANDOFF", "REVIEW_NOTE", "MONITORING", "--manual", "tty=true"):
                 self.assertIn(term, text)
         self.assertIn("owner=different", guide)
