@@ -36,9 +36,10 @@ def replay(update=False, note="", *, before=(), after=(), record=None):
     if note:
         state = "state=stopped owner=unknown" if update else "state=running owner=match"
         error = "Setup stopped: " if update else "SAMS start error: "
+        retry = "the same setup.py upgrade command including --rearm and all options " if update else ""
         review = (f"REVIEW_NOTE\t{token}\tUNTRUSTED\t{json.dumps(note)}\n{error}Watcher unchanged. {state}. "
                   "No intake. Keep task holds. A task hold alone does not pause SAMS. "
-                  "If monitoring is paused or unclear, stop. Otherwise repeat with --reviewed-note TOKEN.\n")
+                  f"If monitoring is paused or unclear, stop. Otherwise repeat {retry}with --reviewed-note TOKEN.\n")
         steps.append((call, prefix + review))
         call += " --reviewed-note " + token
         if update:

@@ -1,6 +1,7 @@
 """Upgrade verified software with local watcher coordination and recoverable replacement."""
 
 from contextlib import ExitStack, contextmanager, redirect_stdout
+from dataclasses import dataclass
 import importlib
 import io
 import json
@@ -212,14 +213,26 @@ def report_monitor(store, *, locked_stopped=False):
     print("MONITOR", store.who, *fields, sep="\t")
 
 
-def identity_at(root, cfg):
-    folder = root.lstat()
-    return folder.st_dev, folder.st_ino, cfg
+@dataclass(frozen=True)
+class Installation:
+    """Carry the verified destination past lock release, including a same-version retry."""
+
+    root: Path
+    files: dict
+    identity: tuple
+
+    def verify(self):
+        from mailbox_store import configuration, installation_id, require
+        cfg = configuration(self.root)
+        require(installation_id(self.root, cfg) == self.identity
+                and software.checkout(self.root) == self.files,
+                "SAMS folder or software changed after installation. No re-arm. Verify the selected folder.")
+        return cfg
 
 
 def install(root, who, prepared, pins, generation):
     from mailbox_audit import audit
-    from mailbox_store import (Store, check_established_files, configuration, local_writers,
+    from mailbox_store import (Store, check_established_files, configuration, installation_id, local_writers,
                                lock, require, safe)
     from mailbox_version import VERSION
     from watch_inbox import live_record, maintenance_protocol, watcher_status
@@ -228,7 +241,7 @@ def install(root, who, prepared, pins, generation):
         # Two simultaneous upgrade requests should both see the same handoff.
         locks.enter_context(lock(root, timeout=5))
         cfg = configuration(root)
-        target = identity_at(root, cfg)
+        target = installation_id(root, cfg, prepared / "new/scripts")
         store = Store(root, who, cfg)
         writers = local_writers(cfg)
         if cfg["storage"] in ("remote", "sync"):
@@ -242,6 +255,7 @@ def install(root, who, prepared, pins, generation):
         identity = (cfg["exchangeId"] + "\n" + who + "\n").encode()
         if not recovering:
             software.check_skill()
+            current = installation_id(root, cfg)
             previous, installed = recognized(root, pins)
             require(os.access(root / "scripts/notify_codex.py", os.X_OK),
                     "Original software hook is not executable. Verify the installation and file permissions.")
@@ -252,7 +266,7 @@ def install(root, who, prepared, pins, generation):
                 if peers:
                     print("RESTART_REQUIRED", *peers, sep="\t")
                 report_monitor(store)
-                return target
+                return current
             require(installed <= tuple(map(int, VERSION.split("."))), "Refusing a software downgrade")
 
         active, records = {}, {}
@@ -389,8 +403,4 @@ def upgrade(args, stage):
             raise ValueError("Check the original SAMS configuration and records") from error
         finally:
             sys.path.pop(0)
-    if args.rearm:
-        from mailbox_store import configuration, require
-        require(identity_at(root, configuration(root)) == target and software.checkout(root) == files,
-                "SAMS folder or software changed after installation. No re-arm. Verify the selected folder.")
-    return root, files
+    return Installation(root, files, target)

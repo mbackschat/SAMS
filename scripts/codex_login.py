@@ -178,7 +178,7 @@ def saved(store):
         return verified(store.root, data["software"]), data["preview"]
 
 
-def refresh(store, files):
+def refresh(store, files, *, verify=None):
     """An active watcher can keep its old code. Bind the next start to the newly verified revision."""
     if store.cfg["storage"] in ("local", "git"):
         data = preference(store)
@@ -186,6 +186,8 @@ def refresh(store, files):
             scripts = prepare(store.root, files)
             if scripts.name != data["software"]:
                 match_installed(store.root, scripts)
+                if verify:
+                    verify()
                 remember(store, scripts, data["preview"], previous=data)
 
 

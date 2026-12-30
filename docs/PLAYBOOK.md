@@ -714,7 +714,7 @@ Only on an explicit update request, run `python3 scripts/mailbox.py check-update
 
 > Update SAMS
 
-**Update SAMS, then re-arm my watcher** also requests monitoring in this Codex or Claude Code session. Use `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF --rearm` once. In Codex keep the terminal open. Wait for `MONITORING` with matching ownership. On `REVIEW_NOTE`, honor holds and pauses, then repeat with `--reviewed-note TOKEN` only if clear. A verified installation stays current. A failed write check or a different owner can still block intake. Resolve only the reported step. Approval for this run cannot guarantee unattended access.
+**Update SAMS, then re-arm my watcher** also requests monitoring in this Codex or Claude Code session. Use `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF --rearm` once. In Codex keep the terminal open. Wait for `MONITORING` with matching ownership. On `REVIEW_NOTE`, honor holds and pauses. If clear, repeat that upgrade command with all options and append `--reviewed-note TOKEN`. The retry verifies the installed copy. A changed folder, failed write check or different owner can still block intake. Resolve only the reported step. Approval for this run cannot guarantee unattended access.
 
 An update alone performs no intake. A combined request preserves an active compatible job or starts session monitoring, restoring [saved login preferences](runtimes/CODEX.md#optional-macos-supervision) when available. It never releases a pause. For example, “Update SAMS in /shared/team as reviewer, then re-arm my watcher.”
 

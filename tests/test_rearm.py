@@ -4,9 +4,10 @@ import argparse
 import json
 import os
 import select
+import shutil
 import subprocess
 import time
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from mailbox_store import Store, configuration
 from tests.python_tools import bare_path
@@ -125,6 +126,8 @@ class CombinedUpdate(UpgradeFolder):
         result = self.run_once()
         self.assertIn("VERIFIED\t", result)
         self.assertIn("REVIEW_NOTE\t", result)
+        self.assertIn("same setup.py upgrade command", result)
+        self.assertIn("--rearm", result)
         old = result.split("REVIEW_NOTE\t")[1].split("\t")[0]
         self.assertEqual(self.snapshot(), original)
         self.note.write_text("Keep all timing trials on hold.")
@@ -219,6 +222,89 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             self.assertNotIn("NEW\t", result)
             (self.folder / "scripts/watch_inbox.py").write_bytes(self.new["scripts/watch_inbox.py"])
 
+    def test_same_version_cannot_approve_a_replacement_during_monitor_reporting(self):
+        self.run_upgrade()
+        launcher = self.base / "reporting.py"
+        launcher.write_text("""import sys, runpy, shutil
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+import upgrade
+def replace(store):
+    scripts = store.root / "scripts"
+    old = store.root.with_name("original")
+    scripts.rename(old)
+    shutil.copytree(old, scripts)
+    import codex_watch
+    def unexpected(*args, **kwargs):
+        raise ValueError("unexpected scanner")
+    codex_watch.session = unexpected
+upgrade.report_monitor = replace
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+""")
+        self.send()
+        before = self.snapshot()
+        result = self.run_once("--queue-only", launcher=["python3", "-ISB", launcher, self.command[-1]])
+        self.assertIn("changed", result.lower())
+        self.assertNotIn("unexpected scanner", result)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_rearm_cannot_mint_a_new_identity_after_upgrade_returns(self):
+        launcher = self.base / "boundary.py"
+        launcher.write_text("""import os, sys, runpy, shutil
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+import upgrade
+real = upgrade.upgrade
+def swap(args, stage):
+    result = real(args, stage)
+    import codex_watch
+    def unexpected(*args, **kwargs):
+        raise ValueError("unexpected scanner")
+    codex_watch.session = unexpected
+    root = args.folder
+    def change():
+        if "CODE" in os.environ:
+            (root / "scripts/watch_inbox.py").write_text("raise SystemExit('unexpected scanner')")
+        else:
+            target = root / "scripts" if "SCRIPTS" in os.environ else root
+            old = root.with_name("original")
+            target.rename(old)
+            shutil.copytree(old, target)
+    if "LATE" in os.environ:
+        codex_watch.session_preflight = change
+    else:
+        change()
+    return result
+upgrade.upgrade = swap
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+""")
+        self.send()
+        old = self.folder.with_name("original")
+        for fault in ("CODE", "FOLDER", "SCRIPTS"):
+            for late in (False, True):
+                with self.subTest(fault=fault, late=late):
+                    before = self.snapshot()
+                    env = dict(self.env, **{fault: "1"})
+                    if late:
+                        env["LATE"] = "1"
+                    try:
+                        result = self.run_once("--queue-only", env=env, launcher=["python3", "-ISB", launcher,
+                                                                                 self.command[-1]])
+                        self.assertIn("changed", result.lower())
+                        self.assertNotIn("unexpected scanner", result)
+                        self.assertNotIn("MONITORING\t", result)
+                        self.assertNotIn("NEW\t", result)
+                        self.assertEqual(self.snapshot(), before)
+                    finally:
+                        if old.exists():
+                            target = self.folder if fault == "FOLDER" else self.folder / "scripts"
+                            shutil.rmtree(target)
+                            old.rename(target)
+                        else:
+                            (self.folder / "scripts/watch_inbox.py").write_bytes(self.new["scripts/watch_inbox.py"])
+
     def test_after_intake_a_lost_job_reports_pending_results_without_claiming_wake(self):
         import mailbox_session
         store = Store(self.folder, "a", configuration(self.folder))
@@ -254,6 +340,10 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             old = codex_login.prepare(self.folder, self.old)
             new = codex_login.prepare(self.folder, self.new)
             codex_login.remember(store, old, 2048)
+            revalidate = Mock(side_effect=ValueError("installation changed"))
+            with self.assertRaisesRegex(ValueError, "installation changed"):
+                codex_login.refresh(store, self.new, verify=revalidate)
+            self.assertEqual(codex_login.preference(store)["software"], old.name)
 
             def intervene(root, files):
                 codex_login.remember(store, new, 1024)

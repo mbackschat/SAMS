@@ -38,9 +38,10 @@ def supervision_steps(folder, setup, pair, pending, *, update=False, note=""):
         intro = prefix(False)
         header = "Setup stopped: " if update else "SAMS start error: "
         state = "state=stopped owner=unknown" if update else "state=running owner=match"
+        retry = "the same setup.py upgrade command including --rearm and all options " if update else ""
         error = (header + f"Watcher unchanged. {state}. No intake. Keep task holds. "
                  "A task hold alone does not pause SAMS. If monitoring is paused or unclear, stop. "
-                 "Otherwise repeat with --reviewed-note TOKEN.")
+                 f"Otherwise repeat {retry}with --reviewed-note TOKEN.")
         expected = f"REVIEW_NOTE\t{sha(note.encode())}\tUNTRUSTED\t{json.dumps(note, ensure_ascii=False)}"
         # stdout and stderr can arrive in either order.
         return rows[:-2] == intro and set(rows[-2:]) == {error, expected}

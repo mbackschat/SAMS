@@ -12,7 +12,7 @@ import tempfile
 from time import monotonic, sleep
 
 from mailbox_access import check_state_writes
-from mailbox_store import atomic, digest, encode, lock, read, require, sync_directory
+from mailbox_store import atomic, digest, encode, installation_id, lock, read, require, sync_directory
 from watch_inbox import launch_process, live_record, owner_alive, session_key, watcher_status
 
 
@@ -46,15 +46,9 @@ def marker(store):
     return data
 
 
-def ticket(store, mode, note, pause):
-    folder = store.root.stat()
-    try:
-        scripts = (store.root / "scripts").lstat()
-        installation = [scripts.st_dev, scripts.st_ino]
-    except FileNotFoundError:
-        installation = None
-    return digest(encode([folder.st_dev, folder.st_ino, installation, store.cfg,
-                          session_key(store, mode), note, pause]))
+def ticket(store, mode, note, pause, *, installed=None):
+    identity = installed.identity if installed else installation_id(store.root, store.cfg)
+    return digest(encode([*identity, session_key(store, mode), note, pause]))
 
 
 def reusable(current, mode):
@@ -204,10 +198,9 @@ def start_claude(store, token, *, scripts=None):
                 print(os.pread(errors.fileno(), 1024, 0).decode(errors="replace"), file=sys.stderr)
 
 
-def manage(store, args, *, login=None, scripts=None):
+def manage(store, args, *, login=None, installed=None):
     mode = runtime(getattr(args, "manual", False))
-    upgraded = scripts is not None
-    scripts = scripts or Path(__file__).resolve().parent
+    scripts = store.root / "scripts" if installed else Path(__file__).resolve().parent
     session_only = getattr(args, "session_only", False)
     require(not session_only or (mode == "codex" and not args.manual), "--session-only requires Codex monitoring.")
     verify_binding(store, mode)
@@ -226,8 +219,9 @@ def manage(store, args, *, login=None, scripts=None):
         print("REVIEW_NOTE", revision, "UNTRUSTED", text, sep="\t")
     current = watcher_status(store) if args.manual or review else None
     observation = f"state={current['state']} owner={current.get('owner', 'unknown')}" if current else ""
+    retry = "the same setup.py upgrade command including --rearm and all options " if installed else ""
     after_review = ("Keep task holds. A task hold alone does not pause SAMS. "
-                    "If monitoring is paused or unclear, stop. Otherwise repeat with --reviewed-note TOKEN.")
+                    f"If monitoring is paused or unclear, stop. Otherwise repeat {retry}with --reviewed-note TOKEN.")
     if args.manual and current["state"] != "stopped":
         action = "Leave this watcher alone. Resolve ownership before manual intake."
         if not previous and reusable(current, mode):
@@ -239,7 +233,7 @@ def manage(store, args, *, login=None, scripts=None):
         if current["state"] != "stopped" and not reusable(current, mode) and args.handoff is None:
             after_review = "Leave this watcher alone. Verify ownership and handoff before proceeding."
         raise ValueError(f"Watcher unchanged. {observation}. No intake. {after_review}")
-    token = ticket(store, mode, revision, previous)
+    token = ticket(store, mode, revision, previous, installed=installed)
     if args.manual:
         require(not args.queue_only and args.handoff is None, "Use --manual without watcher options.")
         check_state_writes(store)
@@ -263,11 +257,13 @@ def manage(store, args, *, login=None, scripts=None):
         require(not session_only or not verified.get("supervised"), "Pause the verified login job before changing mode.")
         if login:
             require(verified.get("supervised") and verified.get("supervisorPid") and record.get("loginSoftware")
-                    and (upgraded or record["loginSoftware"] == login[0].name)
+                    and (installed is not None or record["loginSoftware"] == login[0].name)
                     and verified.get("previewBytes") == login[1],
                     "The running job does not match the requested managed login job. Preserve it until an explicit pause.")
         require(not args.queue_only or verified.get("queueOnlyReason") == "queue-only",
                 "Existing watcher uses another delivery preference. Pause before changing it.")
+        if installed:
+            installed.verify()
         check_state_writes(store)
         print(intake(store, token, record), end="", flush=True)
         status = verify_live(store, mode, record)
@@ -283,8 +279,10 @@ def manage(store, args, *, login=None, scripts=None):
                 and store.cfg["storage"] in ("local", "git")):
             from codex_login import saved
             login = saved(store)
-            if upgraded and not login:
+            if installed and not login:
                 print("MODE\tsession. No saved login preference.", flush=True)
+        if installed:
+            installed.verify()
         if login:
             from codex_login import launch
             require(not idle and args.handoff is None, "Resolve the idle-only preference or handoff first.")
@@ -292,5 +290,7 @@ def manage(store, args, *, login=None, scripts=None):
         return codex_watch.session(store.root, store.who, scripts, idle,
                                    handoff=args.handoff, startup=token)
     require(not args.queue_only, "--queue-only applies to Codex.")
+    if installed:
+        installed.verify()
     require(start_claude(store, token, scripts=scripts),
             "No Claude plugin relay. Use Background Bash in docs/runtimes/QUICKSTART.md#claude-code.")

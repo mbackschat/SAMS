@@ -36,6 +36,19 @@ def read(path):
     return safe(path).read_bytes()
 
 
+def installation_id(root, cfg, scripts=None):
+    """Keep the original folder and installed scripts bound across a staged rename and startup."""
+    folder = root.lstat()
+    try:
+        info = (scripts or root / "scripts").lstat()
+        installation = [info.st_dev, info.st_ino]
+    except FileNotFoundError:
+        if scripts is not None:
+            raise
+        installation = None
+    return folder.st_dev, folder.st_ino, installation, cfg
+
+
 def _unchanged(path, expected, through=None):
     """Verify all bytes in bounded chunks, including the LF boundary for a consumed log."""
     checksum = hashlib.sha256()

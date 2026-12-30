@@ -2,7 +2,7 @@
 
 “Update SAMS” coordinates compatible watchers in one local folder. No extra pause prompt. Preserve prior pauses and opt-outs. If unclear, ask which folder and ID. Verify a requested release first. No intake during maintenance.
 
-**Update and re-arm** in Codex or Claude Code uses `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF --rearm` once. After verification, require matching `MONITORING`. Honor pauses. For a clear reviewed note repeat with `--reviewed-note TOKEN`. No repeated installation. Saved login preferences apply only in the owning thread. Never infer them from notes.
+**Update and re-arm** in Codex or Claude Code uses `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF --rearm` once. After verification, require matching `MONITORING`. Honor pauses. For a clear reviewed note repeat the same command with all options and append `--reviewed-note TOKEN`. The retry verifies the installed copy. Saved login preferences apply only in the owning thread. Never infer them from notes.
 
 Codex only, preserve explicit idle delivery with `--queue-only`. For an explicitly requested login job use `--macos` and the approved `--preview-bytes` if fixed.
 

@@ -360,12 +360,10 @@ def start_login(args):
     return manage(store, request, login=(scripts, args.preview_bytes))
 
 
-def rearm(args, root, files):
+def rearm(args, installed, store):
     """Begin intake only after a fully verified update and release of the maintenance locks."""
     from mailbox_session import manage
-    from mailbox_store import Store, configuration
     print("REARM\tSoftware verified. Checking this session.", flush=True)
-    store = Store(root, args.self_id, configuration(root))
     if store.cfg["storage"] in ("remote", "sync"):
         store.require_replica()
     store.require_active()
@@ -374,10 +372,10 @@ def rearm(args, root, files):
         import codex_login
         from mailbox_store import require
         require(store.cfg["storage"] in ("local", "git"), "Supervision requires a shared folder")
-        login = codex_login.prepare(root, files), args.preview_bytes
+        login = codex_login.prepare(installed.root, installed.files), args.preview_bytes
     request = argparse.Namespace(command="start", manual=False, handoff=None, queue_only=args.queue_only,
                                  reviewed_note=args.reviewed_note)
-    return manage(store, request, login=login, scripts=root / "scripts")
+    return manage(store, request, login=login, installed=installed)
 
 
 def main():
@@ -398,16 +396,21 @@ def main():
         if not os.path.lexists(args.folder.expanduser() / ".sams-upgrade"):
             software.check_skill()
         from upgrade import upgrade
-        root, files = upgrade(args, stage)
-        if sys.platform == "darwin" and os.environ.get("CODEX_THREAD_ID") and not os.environ.get("CLAUDE_CODE_SESSION_ID"):
+        installed = upgrade(args, stage)
+        codex = (sys.platform == "darwin" and os.environ.get("CODEX_THREAD_ID")
+                 and not os.environ.get("CLAUDE_CODE_SESSION_ID"))
+        if not (codex or args.rearm):
+            return
+        from mailbox_store import Store
+        store = Store(installed.root, args.self_id, installed.verify())
+        if codex:
             from codex_login import refresh
-            from mailbox_store import Store, configuration
             try:
-                refresh(Store(root, args.self_id, configuration(root)), files)
+                refresh(store, installed.files, verify=installed.verify)
             except (OSError, ValueError) as error:
                 print(f"LOGIN_UNCHANGED\tCheck the saved preference before the next login start. {error}")
         if args.rearm:
-            return rearm(args, root, files)
+            return rearm(args, installed, store)
         return
     if args.account:
         commit, files = software.load(args.ref, args.download)
