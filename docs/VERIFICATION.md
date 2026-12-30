@@ -36,6 +36,7 @@ For [interactive Claude Code](../tests/test_claude_busy.py) on macOS, with expli
 
 ## Maintenance regression checks
 
+- [Replay supervised restarts](ACCEPTANCE.md#replay-a-supervised-restart) with a stopped or surviving login job. Check the command budget and actual processes independently. Include the [denied foreground check](../tests/test_codex_busy.py) even when the watcher can write.
 - [Upgrade a shared folder from one session](../tests/test_maintenance.py). Verify that every active watcher pauses between scans, keeps its owner and resumes automatically. Test simultaneous requests, stalled and replaced watchers, rollback, crash recovery, queued arrivals and the [transition from older watchers](../tests/test_upgrade.py).
 - [Detect a stale setup skill](../tests/test_stale_skill.py) before replacing any files. Check current and older local installations without requesting network access.
 - [Check portable Python launches](../tests/test_python_path.py) on macOS and Linux. Run [live watcher replacement tests](../tests/test_unattended.py) with `SAMS_TEST_ALT_PATH` pointing to a different `python3` minor version. Use Python 3.11+ on both sides for active delivery. Verify one submission, one intake and unchanged process IDs. Test [fallback and recovery](ACCEPTANCE.md#busy-delivery) separately.

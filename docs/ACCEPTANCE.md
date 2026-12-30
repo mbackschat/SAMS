@@ -111,6 +111,33 @@ python3 -B -m tests.operation_acceptance --runtime codex --operation reply "$TRA
 
 Repeat with `claude` and the other trials. The [checker](../tests/operation_acceptance.py) rejects extra reads, chained probes, missing results and unsupported command forms. Inspect failures without editing the trace. Count approvals, watcher verification and Claude waiter re-arming separately. Compare the observed tool bytes and runtime tokens, including cache counters. A decision trial measures extra lookups after intake. Test actual delivery and recovery separately.
 
+### Replay a supervised restart
+
+Use the [disposable macOS fixture](../tests/test_codex_busy.py) with the installed Codex CLI, a local simulator and a temporary login job. Follow the [runtime policy](VERIFICATION.md#runtime-trust-and-isolation). Never bind a test to an owner’s session.
+
+| Request | Starting state | Required result |
+|---|---|---|
+| “Session is restarted, please re-arm SAMS watcher” | Matching login job still running | Reuse both processes with `start`. |
+| “Update SAMS, then re-arm SAMS watcher” | Stopped login job with a saved preference | One verified replacement and backup via `upgrade --rearm`. Restore supervision. |
+
+Use four pending requests, a fixed 2 KiB preview and a hold on unrelated work. Repeat without a note. With inputs and access known, require one SAMS command plus one exact-token retry only when `REVIEW_NOTE` requires a decision. A note review takes no messages. An owner mismatch, ambiguous pause or denied write must stop safely. Measure genuine access recovery separately.
+
+The [turn check](../tests/supervision_acceptance.py) compares the four original requests and the independently observed watcher and parent. A clean final state cannot excuse source inspection, extra probes, generated helpers or duplicate calls. The [negative cases](../tests/test_supervision_acceptance.py) reject those turns. Send one synthetic message afterward. Require one notice, one guarded intake, zero new on repeat and both processes gone after pause.
+
+```sh
+nice -n 10 python3 -B -m unittest tests.test_supervision_acceptance tests.test_effort_acceptance
+```
+
+With explicit local opt-in on macOS, also run the [live process and permission checks](../tests/test_codex_busy.py).
+
+```sh
+nice -n 10 env SAMS_TEST_CODEX=1 SAMS_TEST_LAUNCHD=1 python3 -B -m unittest \
+  tests.test_codex_busy.BusyTurn.test_combined_update_recovers_stopped_and_surviving_login_jobs_with_a_real_notice \
+  tests.test_codex_busy.BusyTurn.test_denied_foreground_rearm_never_takes_or_replaces_a_healthy_login_job
+```
+
+Separately give fresh operators only the original request, role, folder and installed skill location. Retain every attempted command, including rejected commands. Apply the same budgets without suggesting a command. Report missing tokens or unobservable approvals as unknown. Keep operator decisions separate from simulated client turns.
+
 ### Check what the agents actually did
 
 For a focused test, use a fresh disposable pair and one-time checks without monitoring. Ask green to send one greeting requesting a reply and to confirm it was published once. Ask blue to reply, complete the request and send a separate greeting asking for a reply. Have green complete both arrivals and reply once to blue’s greeting. Have blue complete the final reply. Ask each for feedback without describing the behavior under test.

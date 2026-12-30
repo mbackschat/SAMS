@@ -426,7 +426,33 @@ wire_api = "responses"
 
     @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
                          "requires a disposable macOS login job")
+    def test_denied_foreground_rearm_never_takes_or_replaces_a_healthy_login_job(self):
+        _, folder, _, mailbox, start, run = self.supervised_folder()
+        original = json.loads(run(*start).split("MONITORING\t")[-1])
+        records = [folder / "state/green.json", folder / "state/green/watcher.json"]
+        before = [p.read_bytes() for p in records]
+        # The daemon's first thread is read-only. The login job runs in its own approved context.
+        self.server.build_seconds = 5
+        self.server.command = shlex.join(map(str, [*mailbox, "start", "--self", "green"]))
+        turn = self.rpc(55, "turn/start", threadId=self.thread, input=[dict(type="text", text="re-arm")])
+        expected_request(self.server.requests, 8, "read-only re-arm")
+        items = expected_request(self.server.requests, 16, "denied foreground re-arm")
+        output, = [item["output"] for item in items if item["type"] == "function_call_output"]
+        self.assertIn("FAIL\tSAMS_FOLDER", output)
+        self.assertIn("--add-dir", output)
+        for label in ("MONITORING\t", "NEW\t", "REVIEW_NOTE\t"):
+            self.assertNotIn(label, output)
+        self.assertEqual(self.completed_turn(), turn["turn"]["id"])
+        self.assertEqual([p.read_bytes() for p in records], before)
+        current = json.loads(run(*mailbox, "status", "--self", "green", "--watcher"))
+        for key in ("pid", "supervisorPid", "owner"):
+            self.assertEqual(current[key], original[key])
+        self.assertIn("PAUSED\tstopped", run(*mailbox, "pause", "--self", "green"))
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
+                         "requires a disposable macOS login job")
     def test_combined_update_recovers_stopped_and_surviving_login_jobs_with_a_real_notice(self):
+        from tests.supervision_acceptance import supervision_steps
         from tests.test_setup_command import software
         env, folder, setup, mailbox, start, run = self.supervised_folder()
         home = Path(env["HOME"])
@@ -451,7 +477,11 @@ wire_api = "responses"
         send = [*mailbox, "send", "--self", "blue", "--to", "green", "--subject"]
         for i in range(4):
             run(*send, f"Question {i}", body="Please review")
+        requests = {p.stem: p.read_text() for p in (folder / "inboxes/green").glob("blue-*.md")}
         original = info(run(*start))
+        pair = original["pid"], original["supervisorPid"]
+        clean, = supervision_steps(folder, setup[-1], pair, requests)
+        self.assertTrue(clean.output(run(*clean.argv)))
         run(*mailbox, "checkpoint", "--self", "green", "--stdin", body="Keep timing experiments on hold.")
         note = folder / "state/green.md"
         before = {p: p.read_bytes() for p in (note, folder / "state/green.json")}
@@ -471,6 +501,10 @@ wire_api = "responses"
         self.assertIn("CURRENT\t", retry)
         self.assertIn("PENDING\t4", retry)
         replacement = info(retry)
+        pair = replacement["pid"], replacement["supervisorPid"]
+        review, rearmed = supervision_steps(folder, setup[-1], pair, requests, update=True, note=note.read_text())
+        self.assertTrue(review.output(result.stdout + result.stderr))
+        self.assertTrue(rearmed.output(retry))
         self.assertNotEqual(replacement["pid"], original["pid"])
         self.assertEqual(len(list(folder.glob(".sams-backup-*"))), 1)
         self.assertEqual(len(list((home / ".local/state/sams/watchers").iterdir())), 2)
@@ -478,7 +512,13 @@ wire_api = "responses"
         active = run(*combined, "--macos", "--preview-bytes", "2048", "--reviewed-note", token)
         self.assertIn("RESUMED\tgreen", active)
         self.assertTrue(info(active)["reused"])
-        reuse = info(run(*mailbox, "start", "--self", "green", "--reviewed-note", token))
+        review, rearmed = supervision_steps(folder, setup[-1], pair, requests, note=note.read_text())
+        first = subprocess.run(review.argv, cwd=home, env=env, text=True, capture_output=True, timeout=20)
+        self.assertEqual(first.returncode, review.status, first)
+        self.assertTrue(review.output(first.stdout + first.stderr))
+        result = run(*mailbox, "start", "--self", "green", "--reviewed-note", token)
+        self.assertTrue(rearmed.output(result))
+        reuse = info(result)
         other = dict(env, CODEX_HOME=str(home / "other profile"))
         conflict = subprocess.run([*mailbox, "start", "--self", "green", "--reviewed-note", token],
                                   env=other, cwd=home, timeout=10, text=True, capture_output=True)

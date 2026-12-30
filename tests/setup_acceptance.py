@@ -28,7 +28,7 @@ def argv(command):
     return words
 
 
-def codex_calls(events):
+def codex_calls(events, *, expected_statuses=()):
     require(sum(event["type"] == "turn.started" for event in events) == 1, "Expected one Codex turn")
     calls = []
     pending = {}
@@ -61,7 +61,9 @@ def codex_calls(events):
         if tool == "tool_call":
             require(len(calls) == before + 1 and not pending, "Expected exactly one command per Codex exec")
         else:
-            require(item["status"] == "completed" and item["exit_code"] == 0, "Codex command failed")
+            status = expected_statuses[len(calls)] if len(calls) < len(expected_statuses) else 0
+            require(item["status"] == ("failed" if status else "completed")
+                    and type(item["exit_code"]) is int and item["exit_code"] == status, "Unexpected Codex command status")
             calls.append(("shell", item["command"], item["aggregated_output"]))
     require(not pending, "Unfinished Codex tool call")
     return calls, ""
@@ -74,7 +76,7 @@ def claude_result(content):
     return "\n".join(block["text"] for block in content)
 
 
-def claude_calls(events, final):
+def claude_calls(events, final, *, expected_statuses=()):
     require(not final.get("permission_denials"), "Claude denied a tool. Check the blocked operation in the original trace.")
     require(final["type"] == "result" and final["subtype"] == "success" and not final["is_error"],
             "Claude turn did not complete successfully")
@@ -97,8 +99,11 @@ def claude_calls(events, final):
                 seen.add(block["id"])
             elif kind == "user" and block_type == "tool_result":
                 require(pending and pending["id"] == block["tool_use_id"], "Unpaired Claude tool result")
-                require(not block.get("is_error"), "Claude tool failed")
-                calls.append((pending["name"], pending["input"], claude_result(block["content"])))
+                status = expected_statuses[len(calls)] if len(calls) < len(expected_statuses) else 0
+                output = claude_result(block["content"])
+                require(block.get("is_error", False) is bool(status)
+                        and (not status or output.startswith(f"Exit code {status}\n")), "Unexpected Claude tool status")
+                calls.append((pending["name"], pending["input"], output))
                 pending = None
             elif kind == "user" and block_type == "text" and event.get("isSynthetic"):
                 require(not injected and not pending and len(calls) == 1 and calls[0][0] == "Skill",
@@ -112,6 +117,59 @@ def claude_calls(events, final):
     return calls, injected
 
 
+def check_guidance(call, injected, skill, cwd, *, exact=False, expected_skill_args=None):
+    """Verify the installed skill and count any observed guidance, including Claude injection."""
+    skill = skill.resolve()
+    raw_guide = skill.read_bytes()
+    require(len(raw_guide) <= SKILL_LIMIT, f"Skill exceeds {SKILL_LIMIT} bytes")
+    guide = raw_guide.decode("utf-8")
+
+    def path(value):
+        return (cwd / value).resolve()
+
+    guidance_bytes = None
+    if call is not None:
+        name, args, guidance = call
+        if name == "Skill":
+            prefix, _, body = injected.partition("\n\n")
+            expected = guide.split("---", 2)[-1].lstrip()
+            name = "permit" if skill.parent.name == "permit" else "sams-setup"
+            require(args["skill"] in (name, "sams:" + name)
+                    and prefix.startswith("Base directory for this skill: ")
+                    and path(prefix.removeprefix("Base directory for this skill: ")) == skill.parent
+                    and expected.strip() in body, "Expected the selected skill's loaded guidance")
+            if exact:
+                require(guidance in (f"Launching skill: {name}", f"Launching skill: sams:{name}"),
+                        "Unexpected Claude skill launch result")
+                argument = args.get("args", "")
+                require(expected and isinstance(argument, str), "Invalid Claude skill input")
+                if argument:
+                    allowed = (expected_skill_args,) if isinstance(expected_skill_args, str) else expected_skill_args
+                    require(allowed and argument in allowed and body == expected + "\n\nARGUMENTS: " + argument,
+                            "Unexpected Claude skill arguments")
+                    injected = injected.removesuffix(argument)
+                else:
+                    require(body.strip() == expected.strip(), "Extra Claude skill input")
+        elif name == "Read":
+            require(path(args["file_path"]) == skill, "Expected one read of the selected SKILL.md")
+            # Claude Read may number the empty line after a terminal newline.
+            rows = [line.lstrip(" ") for line in guidance.splitlines()]
+            expected = [f"{i}\t{line}" for i, line in enumerate(guide.split("\n"), 1)]
+            require(guidance == guide or rows == expected or (guide.endswith("\n") and rows == expected[:-1]),
+                    "Expected the full skill text")
+        else:
+            require(name == "shell" or (exact and name == "Bash"), "Unexpected call before setup")
+            read = argv(args)
+            # Claude Bash strips the terminal newline, unlike Codex command output.
+            complete = guidance == guide or (name == "Bash" and guidance + "\n" == guide)
+            require((len(read) == 2 and read[0] == "cat"
+                     or len(read) == 4 and read[:2] == ["sed", "-n"] and re.fullmatch(r"1,\d+p", read[2]))
+                    and path(read[-1]) == skill and complete, "Expected one read of the full SKILL.md")
+        guidance_bytes = len((guidance + injected).encode("utf-8"))
+        require(guidance_bytes <= SKILL_LIMIT, f"Skill guidance exceeds {SKILL_LIMIT} bytes")
+    return guidance_bytes
+
+
 def check_setup(lines, runtime, operation, skill, cwd):
     events = [json.loads(line) for line in lines]
     require(events, "Empty setup trace")
@@ -123,12 +181,7 @@ def check_setup(lines, runtime, operation, skill, cwd):
         calls, injected = claude_calls(events, final)
     require(1 <= len(calls) <= 2, "Expected one setup call with at most one skill read")
     skill = skill.resolve()
-    raw_guide = skill.read_bytes()
-    require(len(raw_guide) <= SKILL_LIMIT, f"Skill exceeds {SKILL_LIMIT} bytes")
-    guide = raw_guide.decode("utf-8")
-
-    def path(value):
-        return (cwd / value).resolve()
+    guidance_bytes = check_guidance(calls[0] if len(calls) == 2 else None, injected, skill, cwd)
 
     command_name, command, output = calls[-1]
     if command_name == "Bash":
@@ -139,7 +192,7 @@ def check_setup(lines, runtime, operation, skill, cwd):
     words = argv(command)
     require("--download" not in words, "Expected local setup without a download request")
     helper = skill.parent / "scripts" / "setup.py"
-    require(len(words) >= 4 and words[:2] == ["python3", "-ISB"] and path(words[2]) == helper.resolve()
+    require(len(words) >= 4 and words[:2] == ["python3", "-ISB"] and (cwd / words[2]).resolve() == helper.resolve()
             and words[3] == operation, "Expected the requested setup helper command")
     if operation == "upgrade":
         require(len(words) == 6 and all(not arg.startswith("-") for arg in words[4:]),
@@ -152,31 +205,6 @@ def check_setup(lines, runtime, operation, skill, cwd):
         require(output.startswith("FOLDER_ONLY\t"), "Expected FOLDER_ONLY on the first output line")
     setup_bytes = len(output.encode("utf-8"))
     require(setup_bytes <= SETUP_LIMIT, f"Setup output exceeds {SETUP_LIMIT} bytes")
-
-    guidance_bytes = None
-    if len(calls) == 2:
-        name, args, guidance = calls[0]
-        if name == "Skill":
-            prefix, _, body = injected.partition("\n\n")
-            require(args["skill"] in ("sams-setup", "sams:sams-setup")
-                    and prefix.startswith("Base directory for this skill: ")
-                    and path(prefix.removeprefix("Base directory for this skill: ")) == skill.parent
-                    and guide.split("---", 2)[-1].strip() in body, "Expected the selected skill's loaded guidance")
-        elif name == "Read":
-            require(path(args["file_path"]) == skill, "Expected one read of the selected SKILL.md")
-            # Claude Read may number the empty line after a terminal newline.
-            rows = [line.lstrip(" ") for line in guidance.splitlines()]
-            expected = [f"{i}\t{line}" for i, line in enumerate(guide.split("\n"), 1)]
-            require(guidance == guide or rows == expected or (guide.endswith("\n") and rows == expected[:-1]),
-                    "Expected the full skill text")
-        else:
-            require(name == "shell", "Unexpected call before setup")
-            read = argv(args)
-            require((len(read) == 2 and read[0] == "cat"
-                     or len(read) == 4 and read[:2] == ["sed", "-n"] and re.fullmatch(r"1,\d+p", read[2]))
-                    and path(read[-1]) == skill and guidance == guide, "Expected one read of the full SKILL.md")
-        guidance_bytes = len((guidance + injected).encode("utf-8"))
-        require(guidance_bytes <= SKILL_LIMIT, f"Skill guidance exceeds {SKILL_LIMIT} bytes")
 
     usage = {key: value for key, value in final["usage"].items()
              if key.endswith("_tokens") and type(value) is int}
