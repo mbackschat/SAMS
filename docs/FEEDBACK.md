@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M56 | Open | [SAMS-33](../backlog/tasks/sams-33%20-%20Guard-effort-across-Codex-and-Claude-workflows.md) Guard tool and guidance budgets across workflows and measure actual CLI choices separately from simulations. |
 | M48, M49 | Open | [SAMS-29](../backlog/tasks/sams-29%20-%20Re-arm-an-existing-watcher-without-manual-intake-or-extra-probes.md) Route re-arm requests through monitored startup and explain manual intake conflicts in the first response. |
 | M50, M51 | Open | [SAMS-30](../backlog/tasks/sams-30%20-%20Provide-trusted-watcher-software-without-agent-written-scripts.md) Let SAMS supply verified software for the macOS login job without custom scripts or project copies. |
 | M52, M53, A12 | Open | [SAMS-31](../backlog/tasks/sams-31%20-%20Restore-requested-monitoring-after-a-verified-conversation-update.md) Restore explicitly requested monitoring after a verified update, preserving approved preferences and reporting actual access gaps. |
@@ -135,3 +136,4 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **A12** The update succeeded with scoped access, but a subsequent foreground write check failed under ordinary permissions. A scoped retry succeeded. Distinguish this denial from the unrelated manual intake conflict and avoid claiming future unattended access.
 - **M54** The routine Codex trace checker expects a session guard. The macOS login job reports supervision differently. Existing clean-start checks also exclude recovery notes, leaving this combination unmeasured.
 - **M55** Both requests ended with verified ownership and wake-up configured. Neither turn demonstrated delivery. The result alone hid extra guide reads, implementation searches, permission requests and custom code. Count the agent’s work separately from mandatory project instructions and genuine access recovery.
+- **M56** The owner wants permanent regression tests across Codex CLI and Claude Code workflows. Measure real agent decisions, including extra commands within a call, guide reads, source inspection and generated scripts. Track cases that still need live evidence.
