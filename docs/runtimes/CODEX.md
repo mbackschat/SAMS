@@ -166,6 +166,8 @@ For a fresh conversation the setup helper stays running as the session guard. Fo
 
 Keep the managed execution session open. Match `sessionGuard` to the job and `pid` to its watcher. Wait for `MONITORING` after the first successful scan. An idle crash or missed heartbeat permits an automatic restart if previous notifications are covered by verified intake. A second failure within one minute for shared folders or four minutes for replicas stops recovery. An uncertain submission, integrity error or repeated failure stops the guard. On unexpected exit, report the gap immediately, inspect the job result and reconcile pending work before resuming. Never repeat setup. On pause, use `python3 -IB scripts/mailbox.py pause --self "$SELF_ID"` and require `PAUSED stopped`. The guard also exits when its launcher disappears. If interrupted during submission, reconcile the uncertain notice before restarting. A closed runtime or revoked permission can interrupt monitoring.
 
+If `supervisorStopped=true`, the scanner still holds the slot but cannot wake the session. SAMS rejects re-arm before taking work. Wait for scanner exit, then start monitoring again. Preserve any pause.
+
 ## Optional macOS supervision
 
 **Re-arm an existing watcher** with `python3 -IB scripts/mailbox.py start --self "$SELF_ID"`. A matching login job returns `MONITORING` with `reused=true` and `supervised=true`. No status probe or reinstall. On `REVIEW_NOTE`, keep work holds. If monitoring is paused or unclear, stop. Otherwise repeat with `--reviewed-note TOKEN`. Use the initial setup below only for a stopped job.

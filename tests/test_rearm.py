@@ -65,6 +65,39 @@ class CombinedUpdate(UpgradeFolder):
             self.assertIn("upgrade FOLDER SELF --rearm", guide.read_text())
         self.assertIn("Update SAMS, then re-arm", (self.market / "README.md").read_text())
 
+    def test_locked_scanner_after_guard_exit_cannot_take_or_claim_reuse(self):
+        import watch_inbox
+        self.run_upgrade()
+        self.send()
+        store = Store(self.folder, "a", configuration(self.folder))
+        # M75. The scanner can still hold its record during a slow replica scan after its parent exits.
+        with subprocess.Popen(["python3", "-ISB", "-c", "pass"]) as dead:
+            self.assertEqual(dead.wait(timeout=5), 0)
+        with patch.dict(os.environ, self.env, clear=True):
+            record = dict(exchange=store.exchange_id, recipient=store.who, pid=os.getpid(), mode="codex",
+                          generation="a" * 32, maintenance=watch_inbox.maintenance_protocol("local", "codex"),
+                          session=watch_inbox.session_key(store, "codex"), activeTurn=True)
+        for parent in (dict(sessionGuard=dead.pid), dict(supervised=True, supervisorPid=dead.pid)):
+            with self.subTest(parent=parent), watch_inbox.locked_record(store.directory / "watcher.json",
+                                                                       dict(record, **parent)):
+                before = self.snapshot()
+                current = json.loads(self.cli("status", "--self", "a", "--watcher"))
+                proc = subprocess.run(["python3", "-IB", self.folder / "scripts/mailbox.py", "start", "--self", "a"],
+                                      env=self.env, cwd=self.base, capture_output=True, timeout=10, text=True)
+                self.assertEqual(proc.returncode, 1, proc)
+                self.assertIn("supervisor", proc.stderr.lower())
+                self.assertEqual(current["state"], "running")
+                self.assertEqual(current["wake"], "detection-only")
+                self.assertNotIn("activeTurn", current)
+                self.assertTrue(current["restartRequired"])
+                result = self.run_once()
+                self.assertIn("supervisor", result.lower())
+                self.assertNotIn("MONITORING\t", result)
+                self.assertEqual(self.snapshot(), before)
+        result, _ = self.start("--queue-only")
+        self.assertIn("NEW\t1", result)
+        self.assertIn("PENDING\t1", result)
+
     def test_explicit_rearm_once_then_reuse_current_session_and_preserve_pending(self):
         self.send()
         output, status = self.start()

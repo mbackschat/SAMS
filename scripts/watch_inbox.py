@@ -662,9 +662,13 @@ def watcher_status(store, *, generation=None, notices=None, handoff=False):
             result["supervisorPid"] = record["supervisorPid"]
             if record.get("previewBytes"):
                 result["previewBytes"] = record["previewBytes"]
+    # M75. The scanner can retain its lock during a slow replica scan after its supervisor exits.
+    parents = [record[k] for k in ("sessionGuard", "supervisorPid") if k in record]
+    lost_parent = mode == "codex" and any(
+        type(pid) is not int or not 0 < pid < 2**31 or not owner_alive(pid) for pid in parents)
     if record.get("sessionGuard"):
         result["sessionGuard"] = record["sessionGuard"]
-        if handoff and result["state"] == "running" and owner == "different":
+        if handoff and not lost_parent and result["state"] == "running" and owner == "different":
             from codex_handoff import offer
             confirmation = offer(store, record)
             if confirmation:
@@ -695,6 +699,10 @@ def watcher_status(store, *, generation=None, notices=None, handoff=False):
                     result.update(delivery="active-and-idle", activeTurn=True)
         if notices:
             result["notices"] = rows
+    if lost_parent:
+        result.update(wake="detection-only", supervisorStopped=True, restartRequired=True)
+        for field in ("activeTurn", "delivery", "queueOnlyReason"):
+            result.pop(field, None)
     return result
 
 

@@ -60,12 +60,13 @@ def ticket(store, mode, note, pause):
 def reusable(current, mode):
     return (current["state"] == "running" and current["mode"] == mode and current["owner"] == "match"
             and not current.get("restartRequired") and current["wake"] == "configured"
-            and ("supervisorPid" not in current or owner_alive(current["supervisorPid"]))
             and (mode != "codex" or current.get("sessionGuard") or current.get("supervised")))
 
 
 def verify_live(store, mode, record):
     current = watcher_status(store, generation=record["generation"], notices=False)
+    require(not current.get("supervisorStopped"),
+            "The supervisor exited. Wait for scanner exit before restarting. No takeover.")
     require(reusable(current, mode) and current["pid"] == record["pid"],
             "Unverified watcher, owner or wake-up. See docs/runtimes/QUICKSTART.md.")
     return current
