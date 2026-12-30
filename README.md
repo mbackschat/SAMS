@@ -424,7 +424,7 @@ Resume SAMS in <folder> as <name>.
 
 > Resume SAMS in /shared/sams as api-server.
 
-For a known folder, say **“Start the SAMS watcher”** or **“Is SAMS running?”**. With current scripts, Codex and Claude Code with the plugin use [one command](docs/PLAYBOOK.md#3-start-monitoring) per request. Starting recovers pending messages and starts or reuses the verified monitor. Asking about status leaves the inbox untouched. A [recovery note](docs/COMMUNICATION.md#recovery-note), access failure or different owner can require a decision.
+For a known folder, say **“Re-arm the SAMS watcher”** or **“Is SAMS running?”**. With current scripts, Codex and Claude Code with the plugin use [one command](docs/PLAYBOOK.md#3-start-monitoring) per request. Re-arming recovers pending messages and reuses a matching watcher, including a macOS login job. Asking about status leaves the inbox untouched. A [recovery note](docs/COMMUNICATION.md#recovery-note), access failure or different owner can require a decision.
 
 If Codex still sees a different owner after `/clear`, confirm the previous chat is retired before asking for a [handoff](docs/runtimes/CODEX.md#session-changes).
 

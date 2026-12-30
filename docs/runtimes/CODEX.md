@@ -168,6 +168,8 @@ Keep the managed execution session open. Match `sessionGuard` to the job and `pi
 
 ## Optional macOS supervision
 
+**Re-arm an existing watcher** with `python3 -IB scripts/mailbox.py start --self "$SELF_ID"`. A matching login job returns `MONITORING` with `reused=true` and `supervised=true`. No status probe or reinstall. On `REVIEW_NOTE`, honor pauses and holds. If clear, repeat with `--reviewed-note TOKEN`. Use the initial setup below only for a stopped job.
+
 For a shared folder on a Mac, ask “Keep monitoring this SAMS folder through local Codex daemon restarts until I pause or log out.” Enable this only on explicit request. It uses a temporary macOS login job outside Codex and the [active-turn environment](#active-turns). Record the preference in the handoff. Use a trusted SAMS checkout outside the exchange. Set `SAMS_SOURCE` to that checkout, `ROOT` to the absolute exchange path and `SELF_ID` to the assigned name.
 
 For this opt-in mode use [one-time intake](QUICKSTART.md#start) with `start --manual`, then run this once from the owning thread.

@@ -70,7 +70,8 @@ def arguments(argv):
         cmd = commands.add_parser(name, help=description, allow_abbrev=name not in ("start", "pause", "resume"))
         cmd.add_argument("--self", dest="who", type=participant_id, required=True)
         if name in ("start", "resume"):
-            cmd.add_argument("--manual", action="store_true", help="recover work once without starting a monitor")
+            cmd.add_argument("--manual", action="store_true",
+                             help="one-time intake with monitoring stopped. Omit to start or reuse a watcher")
             cmd.add_argument("--queue-only", action="store_true", help="use only idle Codex notifications")
             cmd.add_argument("--reviewed-note", metavar="TOKEN", help="confirm the unchanged recovery note after review")
             cmd.add_argument("--handoff", metavar="TOKEN", help="replace a retired Codex chat with owner approval")

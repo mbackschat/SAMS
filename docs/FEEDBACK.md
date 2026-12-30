@@ -9,7 +9,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 | Reports | Status | Decision and evidence |
 |---|---|---|
 | M56 | Open | [SAMS-33](../backlog/tasks/sams-33%20-%20Guard-effort-across-Codex-and-Claude-workflows.md) Guard tool and guidance budgets across workflows and measure actual CLI choices separately from simulations. |
-| M48, M49 | Open | [SAMS-29](../backlog/tasks/sams-29%20-%20Re-arm-an-existing-watcher-without-manual-intake-or-extra-probes.md) Route re-arm requests through monitored startup and explain manual intake conflicts in the first response. |
+| M48, M49 | Delivered | SAMS-29. [Monitored startup](PLAYBOOK.md#3-start-monitoring) reuses the verified job. [Session tests](../tests/test_session_actions.py) cover login supervision, work holds and manual conflicts without extra probes. |
 | M50, M51 | Open | [SAMS-30](../backlog/tasks/sams-30%20-%20Provide-trusted-watcher-software-without-agent-written-scripts.md) Let SAMS supply verified software for the macOS login job without custom scripts or project copies. |
 | M52, M53, A12 | Open | [SAMS-31](../backlog/tasks/sams-31%20-%20Restore-requested-monitoring-after-a-verified-conversation-update.md) Restore explicitly requested monitoring after a verified update, preserving approved preferences and reporting actual access gaps. |
 | M54, M55 | Open | [SAMS-32](../backlog/tasks/sams-32%20-%20Measure-agent-effort-for-supervised-restarts-and-updates.md) Measure complete agent turns for both requests and independently verify the running jobs and pending work. |

@@ -8,8 +8,8 @@ Use only this page unless blocked. Set `$ROOT` and `$SELF_ID`.
 
 Use the trusted SAMS folder and assigned name. Honor pauses, opt-outs and [bindings](../SESSION-START.md). Never initialize.
 
-1. Codex or Claude Code? Run `python3 -IB scripts/mailbox.py start --self "$SELF_ID"` once. Codex keeps the tool running (tty=true, yield_time_ms=10000). Claude uses foreground Bash. Only on explicit resume replace `start` with `resume`. For one-time intake, portable adapters or an unmonitored shared join use `python3 -IB scripts/mailbox.py start --self "$SELF_ID" --manual`.
-2. Require MONITORING, owner=match and wake=configured or report manual checks. No extra reads. HANDOFF or owner=different? Stop. Only after the owner retires the old chat use [handoff](CODEX.md#session-changes). REVIEW_NOTE? Check obligations and pauses before retrying. Never kill by PID.
+1. Start or re-arm (including macOS): `python3 -IB scripts/mailbox.py start --self "$SELF_ID"` once. Codex tty=true, yield_time_ms=10000. Claude foreground. Explicit resume replaces `start` with `resume`. Only while stopped, for one-time intake, portable adapters or an unmonitored shared join use `python3 -IB scripts/mailbox.py start --self "$SELF_ID" --manual`.
+2. Require MONITORING, owner=match and wake=configured or report manual checks. No extra reads. HANDOFF or owner=different? Stop. Only after the owner retires the old chat use [handoff](CODEX.md#session-changes). REVIEW_NOTE? Honor holds and pauses. If clear, repeat with `--reviewed-note TOKEN`. Never kill by PID.
 3. Reconcile results under [Work](#work). Errors? Stop. One approval cannot prove unattended access. Older scripts? Follow that folder’s guide.
 
 ## Work

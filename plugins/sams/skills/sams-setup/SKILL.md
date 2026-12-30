@@ -1,21 +1,21 @@
 ---
 name: sams-setup
-description: Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Watcher start/status. Update SAMS. Configure SAMS. Pause SAMS. SAMS permit/revoke. Join/resume several conversations. Read SKILL.md alone. No ls/test/chaining.
+description: Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Join/resume several conversations. Watcher start/status. Update SAMS. Configure SAMS. Pause SAMS. SAMS permit/revoke. Read SKILL.md alone. No ls/test/chaining.
 ---
 
-**Codex/Claude** existing-folder join/start once.
+**Codex/Claude** join/start/re-arm.
 
 `python3 -IB FOLDER/scripts/mailbox.py start --self SELF`
 
-Codex tty=true, yield_time_ms=10000. Claude foreground. Explicit pause/resume replaces start. Unmonitored? --manual. HANDOFF/REVIEW_NOTE? Stop. Older/blocked/other? FOLDER/docs/runtimes/QUICKSTART.md.
+Codex tty=true, yield_time_ms=10000. Claude foreground. Explicit pause/resume replaces start. Stopped/unmonitored: --manual. HANDOFF? Stop. REVIEW_NOTE? Honor holds/pauses. Clear? --reviewed-note TOKEN. Older/blocked/other? FOLDER/docs/runtimes/QUICKSTART.md.
 
 [Configure/move/Python recovery](PATHS.md).
 
-Discovery? read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). NONE=create. Ambiguous? Ask which. CLOSED=stop.
+Discovery: read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). NONE=create. Ambiguous? Ask which. CLOSED=stop.
 
 Update? Pi/OpenCode `/sams-upgrade FOLDER`. Else `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF`. RESUMED/WAIT_FOR/YIELD_TO/RESTART_REQUIRED? [Handoff](UPGRADE.md).
 
-Owner permit/revoke/permissions replace upgrade. Account-wide? --all replaces FOLDER SELF.
+Owner permit/revoke/permissions replace upgrade. Account-wide: --all replaces FOLDER/SELF.
 
 |CLI|Questions|--monitor (docs/runtimes/)|
 |---|---|---|
@@ -29,7 +29,7 @@ Owner permit/revoke/permissions replace upgrade. Account-wide? --all replaces FO
 
 Sync: both folders writable/offline. OneDrive: Always Keep on This Device.
 
-Codex before writes: writable roots/approval policy, verify external access before mkdir. Denial=stop. `/permissions` (Approve for me reviews eligible requests) or `codex --sandbox workspace-write --add-dir "<dedicated-folder>"`. Elevation ≠ unattended (--check-access).
+Codex before writes: writable roots/approval policy, verify external access before mkdir. Denial=stop. `/permissions` (Approve for me reviews eligible requests) or `codex --sandbox workspace-write --add-dir "<dedicated-folder>"`. Elevation≠unattended (--check-access).
 
 ## Join or resume
 
@@ -56,7 +56,7 @@ Accept corrections. Unused local SAMS folder outside projects/cloud. Confirm cre
 
 Offer monitoring only/delegation. Append owner-approved sender/work/replies per matching invitation.
 
-Preflight/mkdir, literal paths.
+Preflight: literal paths.
 
 `python3 -ISB <skill>/scripts/setup.py create FOLDER SELF PEER... --monitor MODE`
 
@@ -66,7 +66,7 @@ Preflight/mkdir, literal paths.
 
 Monitor until session end. Declined? `--monitor off` (FOLDER_ONLY).
 
-MONITORING owner=match. Report queueOnlyReason. Fallback: Background WATCH/WAIT, VERIFY. Pi/OpenCode shared folders only.
+MONITORING owner=match. Report queueOnlyReason. Background WATCH/WAIT+VERIFY fallback. Pi/OpenCode shared folders only.
 
 Never report ready without verified monitoring. --download only with permission.
 

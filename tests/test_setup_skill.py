@@ -487,6 +487,19 @@ class SetupSkillTests(unittest.TestCase):
         for file in ("QUICKSTART.md", "CLAUDE-CODE.md", "CODEX.md"):
             self.assertNotIn("pgrep", (root / "docs/runtimes" / file).read_text())
 
+    def test_supervised_rearm_routes_to_monitored_start_before_manual_installation(self):
+        root = SCRIPTS.parent
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text().split("## Join")[0]
+        quick = (root / "docs/runtimes/QUICKSTART.md").read_text().split("## Work")[0]
+        mac = (root / "docs/runtimes/CODEX.md").read_text().split("## Optional macOS supervision")[1].split("\n## ")[0]
+        for route in (skill, quick, mac):
+            self.assertIn("re-arm", route.lower().split("--manual")[0])
+            self.assertLess(route.index("mailbox.py start --self"), route.index("--manual"))
+            self.assertIn("--reviewed-note", route)
+        self.assertIn("supervised=true", mac)
+        self.assertIn("reused=true", mac)
+        self.assertIn("stopped", mac.split("--manual")[0])
+
     def test_guided_setup_recommends_plain_storage_before_optional_history(self):
         root = Path(__file__).resolve().parents[1]
         for guide in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/PLAYBOOK.md"):

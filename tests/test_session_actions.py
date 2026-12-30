@@ -202,6 +202,65 @@ class SessionActions(CodexFixture):
         self.ready(self.launch("--queue-only"))
         self.assertIn("owner", self.run_cli("start", "--self", "b", "--manual", env=env, code=1).lower())
 
+    def test_manual_conflict_routes_rearm_without_a_probe_or_second_note_review(self):
+        watcher = self.launch("--queue-only")
+        _, start = self.ready(watcher)
+        key = self.send()
+        self.expect(watcher, "CODEX_QUEUE_RETURNED_OK")
+        before = self.record.read_bytes()
+        self.run_cli("checkpoint", "--self", "b", "--stdin", body="Keep deployment on hold.\n")
+        first = self.refused(self.launch("--manual"))
+        token = first.split("REVIEW_NOTE\t")[1].split()[0]
+        self.assertIn("Keep deployment on hold.", first)
+        self.assertIn("--reviewed-note", first)
+        retry = self.refused(self.launch("--manual", "--reviewed-note", token))
+        for result in (first, retry):
+            self.assertIn("--manual requires a stopped watcher", result)
+            self.assertIn("owner=match", result)
+            self.assertIn("omit --manual", result)
+            self.assertNotIn("Verify the current watcher owner", result)
+        other = self.refused(self.launch("--manual", "--reviewed-note", token, env=self.replacement()))
+        self.assertIn("owner=different", other)
+        self.assertNotIn("omit --manual", other)
+        self.assertEqual(self.record.read_bytes(), before)
+        output, reuse = self.ready(self.launch("--reviewed-note", token))
+        self.assertIn(key, output)
+        self.assertEqual((reuse["reused"], reuse["pid"]), (True, start["pid"]))
+        self.assertIsNone(watcher.poll())
+
+    def test_matching_login_job_preserves_all_pending_records_and_needs_only_note_review(self):
+        from watch_inbox import PATH_MAINTENANCE_PROTOCOL
+        keys = [self.send() for _ in range(4)]
+        self.run_cli("take", "--self", "b")
+        job = subprocess.Popen(
+            ["python3", "-IB", SCRIPTS / "watch_inbox.py", "--root", self.root, "--recipient", "b",
+             "--after-state", "--notice-json", "--runtime", "codex", "--guard-protocol",
+             str(PATH_MAINTENANCE_PROTOCOL), "--owner-pid", str(os.getpid())],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+            env=dict(self.env, MAILBOX_CODEX_THREAD_ID=self.env["CODEX_THREAD_ID"]))
+        self.addCleanup(self.stop, job)
+        self.assertEqual(json.loads(self.expect(job, "{"))["event"], "ready")
+        files = [self.record, self.receipts, self.root / "state/b/watcher.json"]
+        before = [file.read_bytes() for file in files]
+        for note in ("", "Keep deployment on hold.\n"):
+            flags = []
+            if note:
+                self.run_cli("checkpoint", "--self", "b", "--stdin", body=note)
+                review = self.refused(self.launch())
+                self.assertIn("REVIEW_NOTE\t", review)
+                self.assertIn("Keep deployment on hold.", review)
+                self.assertEqual([file.read_bytes() for file in files], before)
+                flags = ["--reviewed-note", review.split("\t")[1]]
+            result = self.run_cli("start", "--self", "b", *flags)
+            self.assertIn("NEW\t0\nPENDING\t4\nBLOCKED\t0", result)
+            for key in keys:
+                self.assertIn(key, result)
+            info = json.loads(result.split("MONITORING\t")[1])
+            self.assertTrue(info["reused"] and info["supervised"])
+            self.assertEqual((info["pid"], info["owner"], info["stateWrite"]), (job.pid, "match", "ok"))
+            self.assertEqual([file.read_bytes() for file in files], before)
+        self.assertIsNone(job.poll())
+
     def test_failed_or_stale_resume_never_releases_the_pause(self):
         self.run_cli("pause", "--self", "b")
         key = self.send()
