@@ -331,6 +331,52 @@ class ClaudeWatcherTests(Exchange):
             self.assertEqual(record.read_bytes(), before)
             self.assertEqual(self.status()["pid"], current["pid"])
 
+    def test_a_stuck_detector_cannot_skip_waiter_cleanup_after_an_interrupted_start(self):
+        import mailbox_session
+        from mailbox_store import Store, configuration
+        detector, waiter = Mock(pid=51), Mock(pid=52)
+        detector.poll.return_value = waiter.poll.return_value = None
+        detector.wait.side_effect = [subprocess.TimeoutExpired("detector", 5), 0]
+        store = Store(self.root, "b", configuration(self.root))
+        checks = [dict(pid=51, owner="match", mode="claude"), OSError("Lost verification")]
+        with patch.dict(os.environ, CLAUDE_PID=str(os.getpid())), \
+                patch.object(mailbox_notices, "relay_path", return_value=True), \
+                patch.object(mailbox_notices, "claude_relay", return_value=(Mock(), "test")), \
+                patch.object(mailbox_session, "launch_process", side_effect=[detector, waiter]), \
+                patch.object(mailbox_session, "watcher_status", side_effect=checks), \
+                self.assertRaisesRegex(OSError, "Lost verification"):
+            mailbox_session.start_claude(store, "token")
+        for job in (detector, waiter):
+            job.terminate.assert_called_once_with()
+            job.stdin.close.assert_called_once_with()
+        detector.kill.assert_called_once_with()
+        self.assertEqual(detector.wait.call_count, 2)
+        waiter.wait.assert_called_once_with(timeout=5)
+        waiter.kill.assert_not_called()
+
+    def test_waiter_spawn_failure_after_detector_intake_keeps_the_result_and_original_error(self):
+        import mailbox_session
+        self.claude_owner()
+        self.relay()
+        key = self.send("Recover")
+        launch = mailbox_session.launch_process
+
+        def fail_waiter(factory, command, **options):
+            if "--claude-wait-auto" in command:
+                raise OSError("Waiter spawn failed")
+            return launch(factory, command, **options)
+
+        with patch.dict(os.environ, self.env, clear=True), patch.object(mailbox_session, "launch_process", fail_waiter):
+            output = self.action("start", code=1)
+        self.assertIn("Waiter spawn failed", self.err)
+        self.assertIn("Reconcile pending", self.err)
+        self.assertNotIn("PRIVATE_PAYLOAD", self.err)
+        self.assertEqual(self.status(), {"state": "stopped"})
+        self.assertNotIn("MONITORING", output)
+        self.assertEqual(output.count("NEW\t1\n"), 1)
+        self.assertIn(key, output)
+        self.assertIn("NEW\t0\nPENDING\t1", self.action("check"))
+
     def test_abandoned_foreground_start_cannot_leave_one_detached_job(self):
         owner = self.claude_owner()
         self.relay()

@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M109, M110, M115 | Delivered | SAMS-43. Return confirmed intake once and withhold monitoring readiness on interrupted startup. Check [Codex startup](../tests/test_session_actions.py), [scanner cleanup](../tests/test_codex_watch.py) and [Claude job cleanup](../tests/test_claude_watch.py). |
 | M107, M108 | Delivered | SAMS-42. [Guard checks](../tests/test_notice_evidence.py) and [pause tests](../tests/test_session_actions.py) distinguish a live scanner from a live route. Preserve the verified choice of idle delivery across pause. |
 | M99 | Delivered | SAMS-41. [Rebinding](SYNC.md#reconnect-an-existing-replica) checks local access and saved settings in the approved move. [Tests](../tests/test_sync.py) cover failures on both sides of replacement. |
 | M83 | Delivered | SAMS-40. [Codex](../tests/test_session_actions.py) and [Claude](../tests/test_claude_watch.py) refuse another session before showing the recovery note. Retain the confirmed Codex handoff. |
@@ -171,3 +172,6 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M99** A live Claude Code turn ran extra diagnostics after a synced folder move. The guide required two follow-up commands, and a successful return could hide a failed save. Check the applied binding and preserve warnings without a second payload scan.
 - **M107** If the Codex supervisor exited while the scanner still held its lock, pausing lost an explicit idle-only preference. A temporary client failure must not create that preference.
 - **M108** A matching generation could authorize intake or clear a queue warning even after the supervisor exited. A scanner lock alone cannot verify the notice route.
+- **M109** A Codex session can commit initial intake and then stall before its first heartbeat. The session needs the confirmed IDs for reconciliation without leaking message contents into a login log.
+- **M110** A Claude notification waiter could fail to launch after the detector had taken messages. Preserve the original diagnostic, confirmed result and pending work without reporting readiness.
+- **M115** During an interrupted Claude startup, a slow detector could block cleanup of its waiter. Signal both owned children before waiting and reap unresponsive jobs with a bounded fallback.

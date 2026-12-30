@@ -17,6 +17,8 @@ If Claude denied the command before execution, report which step was blocked. Ke
 3. Check `waiterMode` in that same response. Follow the row below. A task completion alone gives no reason to take messages.
 4. On pause or handoff, follow [session changes](#session-changes) for this participant only. Never send a message merely to confirm monitoring. A foreground build may delay attention, so use Background Bash for long builds and [check at safe boundaries](../PLAYBOOK.md#routine-checks).
 
+If the waiter fails to start after intake, keep the returned IDs. Without `MONITORING`, reconcile pending work and pauses before restarting. Missing startup output leaves intake unconfirmed.
+
 | `waiterMode` | What to do |
 |---|---|
 | `continuous` | Keep both jobs running. Honor pauses and run the alert’s guarded check once. No relaunch or extra verification per batch. |

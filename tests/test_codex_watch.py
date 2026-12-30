@@ -1,6 +1,6 @@
 """Guard the opt-in local watcher without invoking models or the real user daemon."""
 
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
@@ -427,6 +427,21 @@ input()
             self.assertRegex(line, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ Watcher stalled pid=\d+ "
                                    rf"phase={phase} timeout=10s$")
 
+    def test_broken_output_during_startup_cannot_skip_scanner_cleanup(self):
+        def disconnected():
+            yield dict(event="ready", generation="guard", startup="NEW\t0\n")
+            raise RuntimeError("disconnected")
+
+        with patch.object(codex_watch, "launch_process") as launch, \
+                patch.object(codex_watch, "events", return_value=disconnected()), \
+                patch("builtins.print", side_effect=BrokenPipeError):
+            job = launch.return_value.__enter__.return_value
+            job.poll.return_value = None
+            with self.assertRaises((BrokenPipeError, RuntimeError)):
+                codex_watch.supervise(self.store, ["watcher"], session_hook=["hook"], startup="approved")
+            job.terminate.assert_called_once()
+            job.wait.assert_called_once()
+
     def test_start_requires_verified_ready(self):
         running = dict(state="running", supervised=True, owner="match")
         with patch.object(codex_watch, "watcher_status", return_value=running) as status, \
@@ -555,7 +570,11 @@ input()
                 patch.object(codex_watch, "events", side_effect=[events, events]), \
                 patch.object(codex_watch, "covered", return_value=True):
             launch.return_value.__enter__.return_value = job
-            self.assertEqual(codex_watch.supervise(self.store, ["watcher"], ready=ready, startup="approved"), 0)
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                self.assertEqual(codex_watch.supervise(self.store, ["watcher"], ready=ready, startup="approved"), 0)
+            self.assertNotIn("private", stdout.getvalue() + stderr.getvalue())
         self.assertIn("--start-token", launch.call_args_list[0].args[1])
         self.assertNotIn("--start-token", launch.call_args_list[1].args[1])
         self.assertEqual(verify.call_count, 2)

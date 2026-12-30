@@ -63,6 +63,40 @@ class SessionActions(CodexFixture):
         self.assertEqual(self.queued.read_text().count("--if-watcher"), 1)
         self.assertIn(later, self.run_cli("check", "--self", "b", "--if-watcher", self.guard()))
 
+    def test_stalled_first_scan_reports_confirmed_intake_without_readiness_or_replay(self):
+        import codex_watch
+        key = self.send()
+        events = codex_watch.events
+
+        def stalled(pipe, timeout):
+            event = next(events(pipe, timeout))
+            self.assertIn(key, event["startup"])
+            yield event
+            raise codex_watch.WatcherStalled()
+
+        with patch.dict(os.environ, self.env, clear=True), patch.object(codex_watch, "events", stalled):
+            output = self.action("start", "--queue-only", code=1)
+        self.assertIn("Watcher stalled", self.err)
+        self.assertIn("Reconcile pending", self.err)
+        self.assertEqual(output.count("NEW\t1\n"), 1)
+        self.assertIn(key, output)
+        self.assertNotIn("MONITORING", output)
+        self.assertFalse(self.queued.exists())
+        self.assertEqual(json.loads(self.run_cli(*self.startup[:-1])), {"state": "stopped"})
+        self.assertIn("NEW\t0\nPENDING\t1", self.run_cli("check", "--self", "b"))
+
+    def test_failure_before_ready_never_implies_an_empty_inbox_or_successful_monitor(self):
+        import codex_watch
+        self.send()
+        with patch.dict(os.environ, self.env, clear=True), patch.object(codex_watch, "events",
+                                                                      side_effect=codex_watch.WatcherStalled):
+            output = self.action("start", "--queue-only", code=1)
+        self.assertNotIn("NEW\t", output)
+        self.assertNotIn("MONITORING", output)
+        self.assertIn("Intake may have advanced", self.err)
+        self.assertIn("Reconcile pending", self.err)
+        self.assertFalse(self.queued.exists())
+
     def test_guard_replacement_never_repeats_startup_or_takes_an_unseen_arrival(self):
         watcher = self.launch("--queue-only")
         _, start = self.ready(watcher)

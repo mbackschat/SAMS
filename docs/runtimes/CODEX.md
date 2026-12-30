@@ -168,6 +168,8 @@ Keep the managed execution session open. Match `sessionGuard` to the job and `pi
 
 If `supervisorStopped=true`, the scanner still holds the slot but cannot wake the session. SAMS refuses re-arm and stale notices before intake. Wait for scanner exit, then start monitoring again. Honor existing pauses. A pause of the matching scanner preserves an explicit idle-only choice. A temporary delivery failure does not set that preference.
 
+An interrupted start can return verified messages before monitoring is ready. Keep those IDs. Without `MONITORING`, reconcile pending work and pauses before restarting. Never infer an empty inbox from missing startup output.
+
 ## Optional macOS supervision
 
 **Re-arm an existing watcher** with `python3 -IB scripts/mailbox.py start --self "$SELF_ID"`. A matching login job returns `MONITORING` with `reused=true` and `supervised=true`. No status probe or reinstall. On `REVIEW_NOTE`, keep work holds. If monitoring is paused or unclear, stop. Otherwise repeat with `--reviewed-note TOKEN`. Use the initial setup below only for a stopped job.

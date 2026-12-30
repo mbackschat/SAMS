@@ -184,9 +184,9 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
                                     "Unverified session watcher")
                             if startup:
                                 require(result is not None, "Missing startup intake. Reconcile pending work.")
+                                startup = None
                                 print(result, end="")
                                 status["stateWrite"] = "ok"
-                                startup = None
                             print("MONITORING", json.dumps(status, separators=(",", ":")), sep="\t", flush=True)
                             announced = True
                 code = job.wait(timeout=5)
@@ -204,6 +204,15 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
                     except subprocess.TimeoutExpired:
                         job.kill()
                         job.wait(timeout=5)
+                # M109. Report confirmed intake only to the session, never the login log.
+                # Reap the child first in case the output pipe has already closed.
+                if session_hook and startup:
+                    if result is not None:
+                        print(result, end="", flush=True)
+                    print("Monitoring unconfirmed. Intake may have advanced. Reconcile pending IDs before restarting.",
+                          file=sys.stderr)
+        if session_hook and startup:
+            return 1
         if retired:
             require(code == 0, "Handoff interrupted. Verify the replacement in the new chat.")
             print("HANDOFF\tRetired this watcher. Do not restart it in this chat.", flush=True)

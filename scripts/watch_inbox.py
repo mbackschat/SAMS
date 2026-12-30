@@ -513,6 +513,9 @@ def register_watcher(store, args):
             from mailbox_session import intake
             args.startup = intake(store, args.start_token)
             store.require_active()
+            if args.claude:
+                # Publish the complete result before the parent sees our record and starts the waiter.
+                print(args.startup, end="", flush=True)
         # A supervisor loaded before an upgrade can restart a newer scanner.
         # Only send new events to a guard that explicitly understands them.
         if args.session_control and not os.environ.get("CLAUDE_CODE_SESSION_ID"):
@@ -1028,8 +1031,6 @@ def watch(root, args, hook, binding=None):
         synchronized = bool(args.start_token)
         if args.claude:
             from mailbox_store import atomic, encode
-            if args.start_token:
-                print(args.startup, end="", flush=True)
             counts = {}
 
             def signal_batch(changes):

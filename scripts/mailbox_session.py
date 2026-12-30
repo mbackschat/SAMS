@@ -168,11 +168,15 @@ def start_claude(store, token, *, scripts=None):
             while True:
                 status = watcher_status(store, notices=False)
                 require(all(job.poll() is None for job in jobs) and monotonic() < deadline,
-                        "Could not start both Claude jobs. Intake may have advanced. "
-                        "Reconcile pending IDs and check pauses, ownership and plugin access.")
+                        "Could not start both Claude jobs. Check pauses, ownership and plugin access.")
                 # The scanner checks the pause and note under the exclusive
                 # slot. A waiter launched earlier can see the previous pause.
                 if status.get("pid") == jobs[0].pid and len(jobs) == 1:
+                    if token:
+                        require(status["owner"] == "match" and status["mode"] == "claude",
+                                "Unverified Claude detector.")
+                        print(os.pread(output.fileno(), output.tell(), 0).decode(), end="", flush=True)
+                        output.truncate(0)
                     launch(["--claude-wait-auto"])
                 if len(jobs) == 2 and status.get("pid") == jobs[0].pid and status.get("waiterPid") == jobs[1].pid:
                     require(status["state"] == "running" and status["owner"] == "match"
@@ -181,16 +185,23 @@ def start_claude(store, token, *, scripts=None):
                         job.stdin.write(b"+")
                         job.stdin.close()
                     status["stateWrite"] = "ok"
-                    print(os.pread(output.fileno(), output.tell(), 0).decode(), end="")
-                    output.truncate(0)
                     print("MONITORING", json.dumps(status, separators=(",", ":")), sep="\t", flush=True)
                     return True
                 sleep(.05)
         except BaseException:
+            # Stop both children before waiting. A wedged detector must not strand its waiter.
             for job in jobs:
                 if job.poll() is None:
                     job.terminate()
-                job.wait(timeout=5)
+            for job in jobs:
+                try:
+                    job.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    job.kill()
+                    job.wait(timeout=5)
+            if token and jobs:
+                print("Monitoring unconfirmed. Intake may have advanced. Reconcile pending IDs before restarting.",
+                      file=sys.stderr)
             raise
         finally:
             for job in jobs:
