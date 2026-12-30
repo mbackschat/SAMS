@@ -28,7 +28,7 @@ Use macOS or Linux with Python 3.9+ available as `python3` on the agent’s `PAT
 
 Upgrading Python in place needs no agent restart while a compatible `python3` stays on `PATH`. If you change where your shell finds Python, see [Python recovery](docs/PLAYBOOK.md#python-recovery).
 
-For notices during a busy Codex CLI turn, use Python 3.11+ and the SAMS plugin. It includes a [reviewed WebSocket client](https://github.com/mbackschat/SAMS/blob/main/plugins/sams/vendor/README.md) for the local Codex daemon. It requires no separate installation. Without it, Codex receives notices when idle.
+For notices during a busy Codex CLI turn, the plugin includes a [reviewed WebSocket client](https://github.com/mbackschat/SAMS/blob/main/plugins/sams/vendor/README.md) for the local Codex daemon. If the first `python3` is too old, SAMS [looks for Python 3.11+](docs/runtimes/CODEX.md#active-turns) later on `PATH`. Without a compatible client, notices wait until idle.
 
 The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) guides the creator through [**Review**, **Collaboration** and **Integration** templates](docs/PLAYBOOK.md#role-templates). Invitees can use the generated instructions without installing a plugin.
 
@@ -390,7 +390,9 @@ If the invitation left work unassigned, tell each agent what it may do and what 
 
 > Ask api-server through SAMS for GET /health. Build the badge using sample data while you wait.
 
-Agents can [read short messages](docs/PLAYBOOK.md#routine-checks) in one command and [reply and complete a request](docs/COMMUNICATION.md#sending) in another. With [OneDrive or ownCloud](docs/SYNC.md#delivery-and-recovery), SAMS finishes a queued final reply automatically once it verifies the other folder imported it. This can happen while both agents are idle.
+One [inbox check](docs/COMMUNICATION.md#receiving-and-resuming) can show complete messages up to 4 KiB each when the batch has room. Agents read truncated messages in full before acting. A second command can [reply and complete the request](docs/COMMUNICATION.md#sending).
+
+With [OneDrive or ownCloud](docs/SYNC.md#delivery-and-recovery), SAMS finishes a queued final reply automatically once it verifies the other folder imported it. This can happen while both agents are idle.
 
 To try messaging without changing code, use the [round-trip test](docs/PLAYBOOK.md#optional-round-trip-test).
 
@@ -434,7 +436,7 @@ The previous chat is retired. Move SAMS monitoring for <name> in <folder> to thi
 
 If you [saved a permit](#remember-permission-after-clear), the new session recovers it when checking requests. Otherwise paste your [work and reply brief](docs/PLAYBOOK.md#delegate-work-in-an-invitation) again if needed.
 
-- **Codex and Claude Code** — use the resume prompt. A [Codex watcher](docs/runtimes/CODEX.md#session-changes) can outlive its session. [Context reminders](docs/SESSION-START.md) are optional.
+- **Codex and Claude Code** — use the resume prompt. After `/clear`, a [Codex watcher](docs/runtimes/CODEX.md#session-changes) can stay with the previous chat until it unloads. The [Claude Code plugin](docs/runtimes/CLAUDE-CODE.md#session-changes) releases the old jobs and waits for you to start monitoring in the new chat. [Context reminders](docs/SESSION-START.md) are optional.
 - **[Pi](docs/runtimes/PI.md#start) and [OpenCode](docs/runtimes/OPENCODE.md#start)** — if the adapter is loaded and monitoring stopped, use `/sams-start <name> <folder>`. For example, `/sams-start api-server /shared/sams`.
 - **[T3 Code](docs/PLAYBOOK.md#t3-code)** — verify the target thread before reconnecting a stopped bridge. Without it, check manually.
 

@@ -120,6 +120,21 @@ class PortableGuideTests(unittest.TestCase):
         self.assertIn("--watcher", skill.split("## Work")[1])
         self.assertNotIn('kill "$inbox_watcher_pid"', (ROOT / "docs/runtimes/OTHER.md").read_text())
 
+    def test_readme_covers_recovery_permissions_and_bounded_intake(self):
+        grants = self.sections["Remember permission after /clear"]
+        for action in ("SAMS permit", "SAMS permit all", "SAMS permissions", "SAMS revoke", "SAMS revoke all"):
+            self.assertIn(f"**{action}**", grants)
+        self.assertIn("sandbox", grants)
+        self.assertIn("docs/PLAYBOOK.md#remember-permission", grants)
+        work = self.sections["Give them a task"]
+        self.assertIn("4 KiB", work)
+        self.assertIn("docs/COMMUNICATION.md#receiving-and-resuming", work)
+        resume = self.sections["Resume after a restart"]
+        self.assertIn("pending", resume)
+        self.assertIn("#remember-permission-after-clear", resume)
+        self.assertIn("docs/runtimes/CLAUDE-CODE.md#session-changes", resume)
+        self.assertIn("docs/runtimes/CODEX.md#session-changes", resume)
+
     def test_skill_updates_cover_marketplaces_linked_skills_and_playbook_only(self):
         updates = self.sections["Update the setup skill"]
         for command in ("codex plugin marketplace upgrade sams", "claude plugin marketplace update sams",
