@@ -700,6 +700,9 @@ def watcher_status(store, *, generation=None, notices=None, handoff=False):
         if notices:
             result["notices"] = rows
     if lost_parent:
+        # M108. A matching generation alone no longer proves a live notice route.
+        require(generation is None,
+                "Stale notice. The supervisor exited. Wait for scanner exit before restarting. No takeover.")
         result.update(wake="detection-only", supervisorStopped=True, restartRequired=True)
         for field in ("activeTurn", "delivery", "queueOnlyReason"):
             result.pop(field, None)

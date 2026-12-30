@@ -59,8 +59,6 @@ def reusable(current, mode):
 
 def verify_live(store, mode, record):
     current = watcher_status(store, generation=record["generation"], notices=False)
-    require(not current.get("supervisorStopped"),
-            "The supervisor exited. Wait for scanner exit before restarting. No takeover.")
     require(reusable(current, mode) and current["pid"] == record["pid"],
             "Unverified watcher, owner or wake-up. See docs/runtimes/QUICKSTART.md.")
     return current
@@ -105,6 +103,7 @@ def pause(store, mode):
         store.refresh()
         current = watcher_status(store)
         previous = marker(store)
+        idle = previous["queueOnly"] if previous else False
         if current["state"] != "stopped":
             require(current["state"] == "running" and current["owner"] == "match" and current["mode"] == mode,
                     "Watcher owner or mode differs or is unverified. No change. Stop here. Return to the owning session.")
@@ -113,10 +112,12 @@ def pause(store, mode):
             require(record.get("pausable"),
                     "Watcher still running. No pause saved. Stop only your verified job, then repeat pause. "
                     "See docs/PLAYBOOK.md#interruptions-and-handoffs.")
+            if not previous:
+                # M107. Live delivery evidence can disappear while the scanner still owns the slot.
+                idle = record.get("queueOnlyReason") == "queue-only"
             if mode == "codex" and current.get("supervised"):
                 import codex_watch
                 login = codex_watch.label(store)
-        idle = previous["queueOnly"] if previous else current.get("queueOnlyReason") == "queue-only"
         data = dict(exchange=store.exchange_id, recipient=store.who, pause=os.urandom(16).hex(), queueOnly=idle)
         atomic(store.directory / "paused.json", encode(data))
     deadline = monotonic() + 65

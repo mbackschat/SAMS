@@ -102,6 +102,39 @@ class SessionActions(CodexFixture):
         self.assertEqual(info["queueOnlyReason"], "queue-only")
         self.assertFalse(self.queued.exists())
 
+    def test_pause_after_guard_loss_keeps_only_the_requested_delivery_policy(self):
+        import watch_inbox
+        from mailbox_store import Store, configuration
+        store = Store(self.root, "b", configuration(self.root))
+        with subprocess.Popen(["python3", "-ISB", "-c", "pass"]) as dead:
+            self.assertEqual(dead.wait(timeout=5), 0)
+        with patch.dict(os.environ, self.env, clear=True):
+            owner = watch_inbox.session_key(store, "codex")
+        for reason in ("queue-only", "websockets-python"):
+            record = dict(mode="codex", sessionGuard=dead.pid, pid=os.getpid(), pausable=True,
+                          queueOnlyReason=reason, exchange=store.exchange_id, recipient="b",
+                          generation="a" * 32, session=owner,
+                          maintenance=watch_inbox.maintenance_protocol("local", "codex"))
+            with self.subTest(reason=reason):
+                with watch_inbox.locked_record(store.directory / "watcher.json", record):
+                    status = json.loads(self.run_cli(*self.startup[:-1]))
+                    self.assertTrue(status["supervisorStopped"])
+                    self.assertNotIn("queueOnlyReason", status)
+                    self.assertEqual(status["wake"], "detection-only")
+                    pause = self.launch(action="pause")
+                    deadline = time.monotonic() + 5
+                    while not store.paused() and pause.poll() is None and time.monotonic() < deadline:
+                        time.sleep(.025)
+                    self.assertTrue(store.paused())
+                self.assertEqual(pause.communicate(timeout=5), (b"PAUSED\tstopped\n", b""))
+                saved = json.loads((store.directory / "paused.json").read_bytes())
+                self.assertEqual(saved["queueOnly"], reason == "queue-only")
+                watcher = self.launch(action="resume")
+                _, resumed = self.ready(watcher)
+                self.assertEqual(resumed["owner"], "match")
+                self.assertEqual(resumed.get("queueOnlyReason") == "queue-only", saved["queueOnly"])
+                self.stop(watcher)
+
     def test_pause_fails_visibly_for_an_owner_managed_job_until_its_actual_exit(self):
         watcher = self.standalone("--codex-auto")
         self.expect(watcher, "MONITORING")

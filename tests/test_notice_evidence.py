@@ -75,6 +75,26 @@ class NoticeTests(Exchange):
             self.assertNotIn("RETURNED_OK", output)
             sent = self.status()["wakeEvidence"]
             self.assertEqual((sent["route"], sent["stage"], sent["resume"]), ("queue", "submitted", "unconfirmed"))
+            with patch.object(watch_inbox, "owner_alive", return_value=False):
+                self.assertEqual(result()[0], 1)
+
+    def test_dead_supervisor_invalidates_a_guarded_check_before_intake(self):
+        for kind in ("sessionGuard", "supervisorPid"):
+            with self.subTest(parent=kind):
+                self.record[kind] = os.getpid()
+                with self.watcher():
+                    token = self.dispatch()
+                    before = self.record_bytes()
+                    with patch.object(watch_inbox, "owner_alive", return_value=False):
+                        self.assertTrue(self.status()["supervisorStopped"])
+                        self.action("check", "--read", "--if-watcher", token, code=1)
+                        self.assertIn("supervisor", self.err.lower())
+                    self.assertEqual(self.record_bytes(), before)
+                    self.assertEqual(self.status()["wakeEvidence"]["stage"], "submitted")
+                del self.record[kind]
+
+    def record_bytes(self):
+        return (self.root / "state/b.json").read_bytes(), self.receipts.read_bytes()
 
     def dispatch(self, *, before_reply=None, error=False):
         self.action("send", "--subject", "PRIVATE SUBJECT", "--to", "b", who="a", body=b"PRIVATE TEXT")
