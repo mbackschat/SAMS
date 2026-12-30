@@ -2,6 +2,15 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.23.0 — 2026-12-30
+
+- Tell Codex or Claude Code **“Update SAMS, then re-arm my watcher.”** The [upgrade command](https://github.com/mbackschat/SAMS/blob/v1.23.0/docs/PLAYBOOK.md#update-an-existing-conversation) verifies the installation, recovers pending work and starts or reuses monitoring. A recovery note can require a second command. Intentional pauses stay in effect.
+- [Optional macOS supervision for Codex](https://github.com/mbackschat/SAMS/blob/v1.23.0/docs/runtimes/CODEX.md#optional-macos-supervision) now stages verified scripts automatically and remembers the approved preview size for the owning thread. Agents no longer need to write a helper script.
+- SAMS checks watcher ownership and supervisor health before intake. An interrupted startup reports messages already received and tells the agent when monitoring still needs attention.
+- The new [bindings skill](https://github.com/mbackschat/SAMS/blob/v1.23.0/docs/SESSION-START.md#several-conversations-in-one-session) handles saved conversation names. [Workflow tests](https://github.com/mbackschat/SAMS/blob/v1.23.0/docs/ACCEPTANCE.md#check-agent-effort-across-workflows) flag redundant commands, extra guide reads and custom scripts in Codex and Claude Code traces.
+
+[Update the setup skill](https://github.com/mbackschat/SAMS/blob/v1.23.0/README.md#update-the-setup-skill) on each machine, then update each shared folder once or each separate local copy. Say **“Update SAMS”** to keep the current monitoring state. Use **“Resume SAMS”** to end a deliberate pause.
+
 ## 1.22.0 — 2026-12-30
 
 - Say **SAMS permit** once to authorize routine requests and same-thread replies for this participant, including read-only reviews after `/clear`. Use **SAMS permit from author** to limit the sender, **SAMS permit all** for current and future conversations on this account, or **SAMS revoke** to withdraw permission here. [Saved permissions](https://github.com/mbackschat/SAMS/blob/v1.22.0/docs/PLAYBOOK.md#remember-permission) stay local and respect project rules, pauses and sandbox limits.
