@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M99 | Delivered | SAMS-41. [Rebinding](SYNC.md#reconnect-an-existing-replica) checks local access and saved settings in the approved move. [Tests](../tests/test_sync.py) cover failures on both sides of replacement. |
 | M83 | Delivered | SAMS-40. [Codex](../tests/test_session_actions.py) and [Claude](../tests/test_claude_watch.py) refuse another session before showing the recovery note. Retain the confirmed Codex handoff. |
 | M80, M81 | Delivered | SAMS-39. The [trace parser](../tests/setup_acceptance.py) and [effort checks](../tests/effort_acceptance.py) validate complete turns and count actual terminal bytes. |
 | M77, M78, M79 | Delivered | SAMS-38. [Registration checks](../tests/test_codex_watch.py) isolate start, stop and recovery by login job. [Real macOS checks](../tests/test_codex_busy.py) verify inactive cleanup even with a damaged cache. |
@@ -166,3 +167,4 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M80** A successful final command concealed edits on turn boundaries, changed commands and extra guidance in malformed test traces. Validate each tool and result, including commands presented as waits.
 - **M81** PTY line endings made a genuine skill read look different. Compare normalized text while charging the original bytes. Reject mixed or contradictory evidence.
 - **M83** An ambiguous ownership error led a fresh Claude session to probe status, process ancestry and the runtime guide. Report the conflict and stop on the first attempt. Only the owner can authorize a supported handoff.
+- **M99** A live Claude Code turn ran extra diagnostics after a synced folder move. The guide required two follow-up commands, and a successful return could hide a failed save. Check the applied binding and preserve warnings without a second payload scan.

@@ -18,19 +18,26 @@ ERRORS = (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError
           ArgumentTypeError, subprocess.SubprocessError)
 
 
+def inspect_membership(store, cfg, files):
+    from mailbox_sync_members import refresh
+
+    updated, claims, issues = refresh(store.root, cfg, files, persist=False)
+    require(claims.get(store.who) == cfg["client"], "Verify the local writer")
+    if updated != cfg:
+        print("WARN\tMEMBERSHIP\tNew membership data available. Check the invitation and synchronize.")
+    return claims, issues
+
+
 def inspect_folder(store):
     from mailbox_sync import RECORD
     from mailbox_sync_io import check_folder, inventory, sync_folder
-    from mailbox_sync_members import CLAIM, ROSTER, refresh
+    from mailbox_sync_members import CLAIM, ROSTER
 
     cfg = store.cfg
     folder = sync_folder(cfg)
     check_folder(store.root, folder)
     files = inventory(folder)
-    updated, claims, issues = refresh(store.root, cfg, files, persist=False)
-    require(claims.get(store.who) == cfg["client"], "Verify the local writer")
-    if updated != cfg:
-        print("WARN\tMEMBERSHIP\tNew membership data available. Check the invitation and synchronize.")
+    _, issues = inspect_membership(store, cfg, files)
     for issue in dict.fromkeys(issues):
         print("WARN", issue, sep="\t")
     require(not any(issue.startswith("SYNC_BLOCKED") for issue in issues), "Conflicting membership")
@@ -92,6 +99,13 @@ def inspect_payload(store, sender, mid, folder, files):
         require(checksum is None or actual == checksum, "Payload changed")
 
 
+def inspect_material(store):
+    folder = store.root / "material" / store.who
+    require(folder.resolve() == folder, "Unexpected material link")
+    if folder.exists() and any(folder.iterdir()):
+        print("WARN\tLOCAL_MATERIAL\tFiles stay local. Use --attach for approved transfers.")
+
+
 def audit(root, who, *, writers_locked=False):
     """Audit one participant. An upgrade already holds every local writer lock."""
     stage, remedy = "IDENTITY", "Verify the existing SAMS folder, assigned name and completed setup."
@@ -141,11 +155,8 @@ def audit(root, who, *, writers_locked=False):
             if watcher.get("owner") == "different":
                 print("WARN\tOWNER\tArrange a handoff. Do not start a second watcher.")
             stage, remedy = "MATERIAL", "Verify your private material directory."
-            folder = root / "material" / who
             if mode in ("sync", "remote"):
-                require(folder.resolve() == folder, "Unexpected link")
-                if folder.exists() and any(folder.iterdir()):
-                    print("WARN\tLOCAL_MATERIAL\tFiles stay local. Use --attach for approved transfers.")
+                inspect_material(store)
         if mode == "sync":
             stage, remedy = "SYNC_FOLDER", "Check path, access, manifest and writer claims. Do not recreate the conversation."
             inspect_folder(store)

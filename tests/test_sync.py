@@ -143,6 +143,89 @@ class SyncTests(unittest.TestCase):
         self.assertIn(mid, self.action("bob", "check"))
         self.assertIn("NEW\t0", self.action("bob", "check"))
 
+    def test_apply_checks_local_access_and_each_payload_once_then_confirms_the_saved_binding(self):
+        import mailbox_access
+        import mailbox_audit
+        mid = self.send()
+        self.mirror("alice", "bob")
+        self.action("bob", "check")
+        root = self.base / "bob"
+        self.cloud["bob"] = moved = self.cloud["bob"].rename(self.base / "moved")
+        args = ("bob", "rebind", "--sync-folder", moved)
+        with patch.object(mailbox_access, "write_probe", wraps=mailbox_access.write_probe) as writes:
+            self.assertIn("VERIFIED", self.action(*args))
+            writes.assert_not_called()
+            with patch.object(mailbox_audit, "inspect_payload", wraps=mailbox_audit.inspect_payload) as payloads:
+                result = self.action(*args, "--apply")
+        self.assertCountEqual([c.args[0] for c in writes.call_args_list],
+                              [root / "state", root / "state/bob", root / "inboxes"])
+        self.assertEqual([c.args[2] for c in payloads.call_args_list], [mid])
+        self.assertIn("OK\tREBIND\tLocal access, records and target checked. Transfer untested. No rechecks.", result)
+        self.assertIn("REBOUND\tbob\t", result)
+
+    def test_apply_stops_before_save_on_denied_writes_or_unsafe_material(self):
+        moved = self.cloud["bob"].rename(self.base / "moved")
+        args = ("bob", "rebind", "--sync-folder", moved, "--apply")
+        local = self.base / "bob"
+        config = local / "state/exchange/config.json"
+        original = config.read_bytes()
+        with patch("mailbox_access.write_probe", side_effect=PermissionError("denied")):
+            result = self.action(*args, code=1)
+        self.assertIn("FAIL\tSAMS_FOLDER", result)
+        self.assertNotIn("REBOUND", result)
+        self.assertEqual(config.read_bytes(), original)
+        material = local / "material/bob"
+        material.mkdir(parents=True, exist_ok=True)
+        material.rmdir()
+        material.symlink_to(moved, target_is_directory=True)
+        self.assertNotIn("REBOUND", self.action(*args, code=1))
+        self.assertEqual(config.read_bytes(), original)
+
+    def test_move_guidance_distinguishes_confirmed_success_and_unverified_legacy_moves(self):
+        project = Path(__file__).resolve().parents[1]
+        for guide in ("docs/SYNC.md", "plugins/sams/skills/sams-setup/PATHS.md"):
+            text = (project / guide).read_text()
+            self.assertIn("OK REBIND", text)
+            self.assertIn("REBOUND", text)
+            self.assertIn("--apply", text)
+        self.assertIn("REBOUND", (project / "docs/SYNC.md").read_text().split("Older versions that print")[1].splitlines()[0])
+
+    def test_applied_move_does_not_claim_success_if_configuration_or_destination_changed(self):
+        import mailbox_sync_members
+        save = mailbox_sync_members.save
+        old = self.cloud["bob"]
+        moved = old.rename(self.base / "moved")
+        args = ("bob", "rebind", "--sync-folder", moved, "--apply")
+        with patch.object(mailbox_sync_members, "save"):
+            self.assertNotIn("REBOUND", self.action(*args, code=1))
+        self.assertIn("verify", self.err.lower())
+
+        def replaced(root, config):
+            save(root, config)
+            moved.rename(old)
+            moved.mkdir()
+
+        with patch.object(mailbox_sync_members, "save", side_effect=replaced):
+            result = self.action(*args, code=1)
+        self.assertNotIn("REBOUND", result)
+        self.assertIn("doctor --self bob --audit", self.err)
+        self.assertTrue((old / "manifest.json").is_file())
+        self.assertFalse(any(moved.iterdir()))
+
+    def test_applied_move_preserves_material_and_membership_warnings(self):
+        material = self.base / "bob/material/bob"
+        material.mkdir(parents=True, exist_ok=True)
+        (material / "plan.txt").write_text("private")
+        self.action("alice", "add", "--participants", "carol")
+        self.mirror("alice", "bob")
+        moved = self.cloud["bob"].rename(self.base / "moved")
+        result = self.action("bob", "rebind", "--sync-folder", moved, "--apply")
+        self.assertIn("WARN\tLOCAL_MATERIAL", result)
+        self.assertIn("WARN\tMEMBERSHIP", result)
+        self.assertIn("REBOUND", result)
+        self.assertEqual((material / "plan.txt").read_text(), "private")
+        self.assertNotIn("carol", json.loads((self.base / "bob/state/exchange/config.json").read_bytes())["participants"])
+
     def test_move_preserves_queued_final_reply_and_rolls_back_without_reinitializing(self):
         mid = self.send()
         self.mirror("alice", "bob")

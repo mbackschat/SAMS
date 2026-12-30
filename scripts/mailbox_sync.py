@@ -429,14 +429,13 @@ class Exchange:
 
 def verify_move(store, candidate, folder):
     """Check the existing writer and its durable transport history without repairing the destination."""
-    from mailbox_audit import inspect_indexes, inspect_payload
+    from mailbox_audit import inspect_indexes, inspect_membership, inspect_payload
     from mailbox_sync_members import CLAIM, ROSTER
 
     check_folder(store.root, folder)
     files = inventory(folder)
-    _, claims, issues = refresh(store.root, candidate, files, persist=False)
-    require(not issues and claims.get(store.who) == candidate["client"],
-            "Wait for all roster and writer declarations. Resolve conflicts before moving.")
+    claims, issues = inspect_membership(store, candidate, files)
+    require(not issues, "Wait for all roster and writer declarations. Resolve conflicts before moving.")
     available = {}
     for name in files:
         if name == "manifest.json" or CLAIM.fullmatch(name) or ROSTER.fullmatch(name):
@@ -474,6 +473,9 @@ def verify_move(store, candidate, folder):
 
 
 def rebind(store, args):
+    from mailbox_access import check_state_writes, write_probe
+    from mailbox_audit import inspect_material
+    from mailbox_store import configuration
     from mailbox_sync_io import bind_folder, bounded_probe
     from mailbox_sync_members import save
     from watch_inbox import live_record, watcher_status
@@ -506,13 +508,30 @@ def rebind(store, args):
 
         check_original()
         candidate = dict(store.cfg, remote=bind_folder(folder, args.sync_root, root))
+        if args.apply:
+            check_state_writes(store)
+            write_probe(root / "inboxes")
+            inspect_material(store)
+            blocked = sum(item["status"] == "blocked" for item in store.incoming.values())
+            if blocked:
+                print("WARN", "BLOCKED", blocked, "Review status before resuming.", sep="\t")
         verify_move(store, candidate, folder)
         require(bounded_probe(folder, lambda path: os.access(path, os.W_OK)), "Check write access before rebinding")
         if args.apply:
             check_original()
             require(sync_folder(candidate) == folder and folder_signature(folder)[:2] == identity,
                     "Destination changed during verification")
-            save(root, candidate)
+            try:
+                save(root, candidate)
+                # The root mapping and sync directory can change independently of our replica locks.
+                installed = configuration(root)
+                require(installed == candidate and sync_folder(installed) == folder
+                        and folder_signature(folder)[:2] == identity, "Binding changed")
+                check_original()
+            except ERRORS as error:
+                raise ValueError(f"Rebind may have been saved. Keep monitoring paused. Verify the destination "
+                                 f"and run doctor --self {store.who} --audit before retrying.") from error
+            print("OK\tREBIND\tLocal access, records and target checked. Transfer untested. No rechecks.")
         print("REBOUND" if args.apply else "VERIFIED", store.who, candidate["anchor"], sep="\t")
 
 
