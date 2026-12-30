@@ -311,6 +311,26 @@ class ClaudeWatcherTests(Exchange):
             time.sleep(.05)
         self.assertEqual(self.status(), {"state": "stopped"})
 
+    def test_foreign_rearm_stops_without_note_review_or_more_probes(self):
+        self.claude_owner()
+        self.relay()
+        self.session_action("start")
+        current = self.status()
+        self.send("Private")
+        record = self.root / "state/b.json"
+        before = record.read_bytes()
+        for note in ("", "Keep deployment on hold."):
+            (self.root / "state/b.md").write_text(note)
+            with patch.dict(self.env, CLAUDE_CODE_SESSION_ID=str(uuid.uuid4())):
+                refused = self.session_action("start", code=1)
+            self.assertIn("owner=different", refused)
+            self.assertIn("Stop here", refused)
+            self.assertIn("No intake", refused)
+            for clue in ("REVIEW_NOTE", "docs/", "HANDOFF", "Private"):
+                self.assertNotIn(clue, refused)
+            self.assertEqual(record.read_bytes(), before)
+            self.assertEqual(self.status()["pid"], current["pid"])
+
     def test_abandoned_foreground_start_cannot_leave_one_detached_job(self):
         owner = self.claude_owner()
         self.relay()

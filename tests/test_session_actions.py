@@ -128,6 +128,10 @@ class SessionActions(CodexFixture):
         before = self.record.read_bytes()
         refused = self.refused(self.launch(env=other))
         self.assertIn("HANDOFF", refused)
+        self.assertIn("owner=different", refused)
+        self.assertIn("Stop here", refused)
+        self.assertIn("No intake", refused)
+        self.assertNotIn("docs/", refused)
         token = self.offer(other)
         self.assertIn(token, refused)
         refusal = self.run_cli("pause", "--self", "b", env=other, code=1)
@@ -181,6 +185,9 @@ class SessionActions(CodexFixture):
         self.assertNotIn("MONITORING\t", again)
         other = self.refused(self.launch(env=self.replacement()))
         self.assertIn("owner=different", other)
+        self.assertIn("Stop here", other)
+        self.assertNotIn("REVIEW_NOTE", other)
+        self.assertIn("HANDOFF", other)
         self.assertNotIn("MONITORING\t", other)
         self.assertEqual(self.record.read_bytes(), before)
         text, current = self.ready(self.launch("--reviewed-note", token))
@@ -296,6 +303,21 @@ class SessionActions(CodexFixture):
             self.assertEqual((info["pid"], info["owner"], info["stateWrite"]), (job.pid, "match", "ok"))
             self.assertEqual([file.read_bytes() for file in files], before)
         self.assertIsNone(job.poll())
+
+    def test_confirmed_handoff_still_needs_the_current_recovery_note(self):
+        self.ready(self.launch("--queue-only"))
+        other = self.replacement()
+        self.run_cli("checkpoint", "--self", "b", "--stdin", body="Keep deployment on hold.\n")
+        before = self.record.read_bytes()
+        conflict = self.refused(self.launch(env=other))
+        token = conflict.split("HANDOFF\t")[1].split()[0]
+        self.assertNotIn("REVIEW_NOTE", conflict)
+        review = self.refused(self.launch("--handoff", token, env=other))
+        self.assertIn("Keep deployment on hold.", review)
+        self.assertEqual(self.record.read_bytes(), before)
+        note = review.split("REVIEW_NOTE\t")[1].split()[0]
+        _, current = self.ready(self.launch("--handoff", token, "--reviewed-note", note, env=other))
+        self.assertEqual(current["owner"], "match")
 
     def test_failed_or_stale_resume_never_releases_the_pause(self):
         self.run_cli("pause", "--self", "b")

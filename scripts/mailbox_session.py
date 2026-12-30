@@ -107,7 +107,7 @@ def pause(store, mode):
         previous = marker(store)
         if current["state"] != "stopped":
             require(current["state"] == "running" and current["owner"] == "match" and current["mode"] == mode,
-                    "Check watcher owner before pausing. No change.")
+                    "Watcher owner or mode differs or is unverified. No change. Stop here. Return to the owning session.")
             record = live_record(store.directory / "watcher.json")
             require(record and record["pid"] == current["pid"], "Watcher changed. Verify ownership before pausing.")
             require(record.get("pausable"),
@@ -210,6 +210,17 @@ def manage(store, args, *, login=None, installed=None):
         return pause(store, mode)
     previous = marker(store)
     require(args.command != "start" or previous is None, "SAMS paused. Wait for the owner's explicit resume.")
+    current = watcher_status(store, handoff=not args.manual)
+    observation = f"state={current['state']} owner={current.get('owner', 'unknown')}"
+    if args.handoff is not None:
+        require(not args.manual and mode == "codex" and args.handoff == current.get("handoff"),
+                "Stale or unsupported handoff.")
+    elif current["state"] != "stopped" and current.get("owner") != "match":
+        if current.get("handoff"):
+            print("HANDOFF", current["handoff"],
+                  "Only after owner confirmation the old chat is retired, repeat with --handoff TOKEN.", sep="\t")
+        raise ValueError(f"Watcher unchanged. {observation}. No intake. Stop here. "
+                         "Return to the owning session. No probes, retries or takeover.")
     note = read(store.snapshot)
     revision = digest(note)
     review = args.reviewed_note != revision and bool(note or args.reviewed_note is not None)
@@ -217,8 +228,6 @@ def manage(store, args, *, login=None, installed=None):
         text = json.dumps(note.decode("utf-8"), ensure_ascii=False)
         require(len(text.encode()) <= 8192, f"Read the full recovery note before --reviewed-note {revision}. Honor pauses.")
         print("REVIEW_NOTE", revision, "UNTRUSTED", text, sep="\t")
-    current = watcher_status(store) if args.manual or review else None
-    observation = f"state={current['state']} owner={current.get('owner', 'unknown')}" if current else ""
     retry = "the same setup.py upgrade command including --rearm and all options " if installed else ""
     after_review = ("Keep task holds. A task hold alone does not pause SAMS. "
                     f"If monitoring is paused or unclear, stop. Otherwise repeat {retry}with --reviewed-note TOKEN.")
@@ -244,13 +253,7 @@ def manage(store, args, *, login=None, installed=None):
             print(intake(store, token), end="")
             print("MANUAL\tstopped")
         return
-    current = watcher_status(store, handoff=True)
-    if args.handoff is not None:
-        require(mode == "codex" and args.handoff == current.get("handoff"), "Stale or unsupported handoff.")
-    elif current.get("handoff"):
-        print("HANDOFF", current["handoff"], "Only with owner confirmation the old chat is retired. Repeat with --handoff TOKEN.", sep="\t")
-        raise ValueError("Different watcher owner. No change.")
-    elif current["state"] != "stopped":
+    if args.handoff is None and current["state"] != "stopped":
         record = live_record(store.directory / "watcher.json")
         require(record and record.get("generation") and not previous, "Busy. Verify the current watcher and pause.")
         verified = verify_live(store, mode, record)
