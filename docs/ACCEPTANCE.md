@@ -138,6 +138,8 @@ nice -n 10 env SAMS_TEST_CODEX=1 SAMS_TEST_LAUNCHD=1 python3 -B -m unittest \
 
 Separately give fresh operators only the original request, role, folder and installed skill location. Retain every attempted command, including rejected commands. Apply the same budgets without suggesting a command. Report missing tokens or unobservable approvals as unknown. Keep operator decisions separate from simulated client turns.
 
+Use the [effort checker](../tests/effort_acceptance.py) on the unedited turn. It pairs CLI events, checks commands, counts actual terminal bytes and rejects hidden edits, extra guidance or incomplete evidence. A native setup question and its answer wait count separately only in a discovery trial with missing choices. An answer wait can never stand in for a work command.
+
 ### Check what the agents actually did
 
 For a focused test, use a fresh disposable pair and one-time checks without monitoring. Ask green to send one greeting requesting a reply and to confirm it was published once. Ask blue to reply, complete the request and send a separate greeting asking for a reply. Have green complete both arrivals and reply once to blue’s greeting. Have blue complete the final reply. Ask each for feedback without describing the behavior under test.

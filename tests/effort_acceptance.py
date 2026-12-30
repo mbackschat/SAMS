@@ -8,7 +8,8 @@ import shlex
 from typing import Callable, Optional, Sequence, Union
 
 from tests.acceptance import require, sha
-from tests.setup_acceptance import LITERAL_COMMAND, check_guidance, claude_calls, codex_calls
+from tests.setup_acceptance import (LITERAL_COMMAND, check_guidance, claude_calls, codex_calls, codex_text,
+                                    codex_wrapper, read_trace, unique_object)
 
 
 @dataclass(frozen=True)
@@ -20,16 +21,6 @@ class Step:
     limit: int = 1024
     stdin: Optional[str] = None
     status: int = 0
-
-
-def unique_object(pairs):
-    obj = dict(pairs)
-    require(len(obj) == len(pairs), "Duplicate JSON field")
-    return obj
-
-
-def invalid_number(value):
-    raise ValueError("Invalid JSON number")
 
 
 def shell(call):
@@ -98,8 +89,7 @@ def review_token(output):
 
 
 def inspect_codex(events, report):
-    commands = {}
-    outputs = {}
+    """Keep cost evidence even when the shared parser rejects the turn."""
     seen = set()
     escalations = set()
     wrapper = None
@@ -120,52 +110,57 @@ def inspect_codex(events, report):
         if (item.get("sandbox_permissions") or item.get("justification")) and identity not in escalations:
             escalations.add(identity)
             report["approval_requests"] += 1
-        if kind == "tool_call":
-            if event["type"] == "item.completed":
-                wrapper = False
-            require(item.keys() <= {"id", "type", "tool", "status"}, "Opaque Codex tool wrapper")
-            status = "completed" if event["type"] == "item.completed" else "in_progress"
-            require(item.get("status", status) == status, "Unexpected Codex wrapper status")
-        if kind == "command_execution":
-            if event["type"] != "item.completed":
-                require(item.get("status", "in_progress") == "in_progress" and item.get("exit_code") is None,
-                        "Premature Codex command result")
-            command = commands.setdefault(identity, item["command"])
-            require(item["command"] == command, "Codex command changed during execution")
-            if "aggregated_output" in item:
-                require(item["aggregated_output"].startswith(outputs.get(identity, "")),
-                        "Codex output changed during execution")
-                outputs[identity] = item["aggregated_output"]
-    require(not escalations, "Unexpected escalation")
-    turn = int(events[0]["type"] == "thread.started")
-    require(events[turn]["type"] == "turn.started" and all(e["type"].startswith("item.") for e in events[turn + 1:]),
-            "Expected one complete Codex turn")
+        if kind == "tool_call" and event["type"] == "item.completed":
+            wrapper = False
+
+
+def separate_discovery_question(events, steps, report):
+    """Count Codex's native interview after discovery, keeping other turns strictly command-only."""
+    at = next((i for i, ev in enumerate(events) if ev.get("item", {}).get("type") == "tool_call"
+               and ev["item"].get("tool") == "request_user_input_async"), None)
+    if at is None:
+        return events
+    question = events[at]
+    commands = [event for event in events[:at] if event["type"] == "item.completed"
+                and event["item"]["type"] == "command_execution"]
+    require(len(steps) == 1 and len(steps[0].argv) >= 2 and Path(steps[0].argv[-2]).name == "discover.py"
+            and steps[0].argv[-1] == "codex" and commands, "Unexpected discovery question")
+    rows = commands[-1]["item"]["aggregated_output"].splitlines()
+    require(rows == ["NONE"] or (len(rows) > 1 and all(row.startswith("CANDIDATE ") for row in rows)),
+            "Question without a choice")
+    used = {ev.get("item", {}).get("id") for ev in events[:at]}
+    ask = codex_wrapper(question, "request_user_input_async")
+    require(question["type"] == "item.completed" and ask not in used, "Invalid native question")
+    report["questions"] = 1
+    rest = events[at + 1:]
+    if rest and rest[0]["item"].get("tool") == "sleep":
+        wait = codex_wrapper(rest[0], "sleep")
+        require(wait not in used | {ask} and rest[0]["type"] == "item.started" and len(rest) >= 2
+                and rest[1]["type"] == "item.completed" and codex_wrapper(rest[1], "sleep") == wait,
+                "Invalid answer wait")
+        report["answer_waits"] = 1
+        rest = rest[2:]
+    require(all(ev["item"]["type"] in ("reasoning", "agent_message") for ev in rest),
+            "No further tools before an answer")
+    report["expected_calls"] += report["questions"] + report["answer_waits"]
+    return events[:at] + rest
 
 
 def inspect_claude(events, final, report, expected_prompt):
-    require(events[0]["type"] == "system" and events[0]["subtype"] == "init", "Missing Claude init")
     report["permission_denials"] = len(final.get("permission_denials") or [])
     for event in events[1:]:
-        require(event["type"] != "system" or event["subtype"] != "init", "Repeated Claude init")
-        result = event.get("tool_use_result")
-        if isinstance(result, dict):
-            require(not result.get("interrupted") and not result.get("backgroundTaskId"), "Unfinished Claude command")
         if event["type"] == "user" and not event.get("isSynthetic"):
             for block in event["message"]["content"]:
                 if block["type"] == "text":
                     require(expected_prompt and block["text"] == expected_prompt, "Unexpected Claude prompt")
                     expected_prompt = None
         if event["type"] == "assistant":
-            require(event["message"].get("stop_reason") not in ("max_tokens", "model_context_window_exceeded"),
-                    "Truncated Claude message")
             for block in event["message"]["content"]:
                 if block["type"] == "tool_use":
                     report["calls"] += 1
                     report["commands"] += block["name"] == "Bash"
                     report["file_edits"] += block["name"] in ("Write", "Edit", "MultiEdit", "NotebookEdit")
                     report["approval_requests"] += bool(block["input"].get("dangerouslyDisableSandbox"))
-                    require(isinstance(block["id"], str) and block["id"], "Missing Claude tool ID")
-    require(final.get("stop_reason") in (None, "end_turn"), "Incomplete Claude result")
 
 
 def project_prelude(events, path, cwd, report):
@@ -184,7 +179,6 @@ def project_prelude(events, path, cwd, report):
             require(cmd == prelude or rest, "Truncated project read")
             raw = Path(path).read_bytes()
             require(raw and len(raw) <= 4096, "Missing or excessive mandatory guidance")
-            report["project_bytes"] = len(raw)
             report["project_commands"] = 2 if prelude.startswith("if ") else 1
             report["commands"] += report["project_commands"] - int(not rest)
             if not rest:
@@ -226,16 +220,18 @@ def same_invocation(actual, expected, cwd):
 
 
 def check_calls(calls, injected, steps, skill, cwd, report, expected_skill_args, portable_argv):
+    guidance_commands = 0
     if skill is not None:
         require(calls, "Missing initial skill read")
         read = calls.pop(0)
         if read[0] in ("shell", "Bash"):
+            guidance_commands = 1
             cmd = shell(read)
             report["commands"] += extra_commands(cmd)
             require(literal(cmd)[0] in ("cat", "sed"), "Unexpected skill command")
             read = read[0], cmd, read[2]
         report["guidance_bytes"] = check_guidance(read, injected, Path(skill), Path(cwd or Path.cwd()),
-                                                  exact=True, expected_skill_args=expected_skill_args)
+                                                  allow_bash=True, expected_skill_args=expected_skill_args)
         report["skill_reads"] = 1
         if read[0] == "Skill":
             report["skill_args_bytes"] = len(read[1].get("args", "").encode())
@@ -248,6 +244,10 @@ def check_calls(calls, injected, steps, skill, cwd, report, expected_skill_args,
         report["commands"] += extra_commands(cmd)
         commands.append(cmd)
     require(len(calls) == len(steps), "Unexpected number of tools")
+    require(report["calls"] == report["expected_calls"] and not report["file_edits"]
+            and not report["approval_requests"], "Unexpected tool activity")
+    require(report["commands"] == len(steps) + guidance_commands + report["project_commands"]
+            + report["stdin_producers"], "Unexpected command count")
     for index, (cmd, step) in enumerate(zip(commands, steps)):
         argv = list(step.argv)
         if "{reviewed-note}" in argv:
@@ -259,17 +259,14 @@ def check_calls(calls, injected, steps, skill, cwd, report, expected_skill_args,
                 f"Unexpected command at step {index + 1}")
         out = calls[index][2]
         require(len(out.encode()) <= step.limit, f"Output exceeds budget at step {index + 1}")
-        if calls[index][0] == "shell" and "\r\n" in out:
-            # A Codex PTY may translate every LF. Charge the exact bytes before comparing content.
-            rest = out.replace("\r\n", "")
-            require("\r" not in rest and "\n" not in rest, "Mixed terminal line endings")
-            out = out.replace("\r\n", "\n")
+        if calls[index][0] == "shell":
+            out = codex_text(out)
         require(step.output(out) if callable(step.output) else step.output == out,
                 f"Unexpected output at step {index + 1}")
 
 
 def check_effort(lines, runtime, steps, *, skill=None, cwd=None, expected_skill_args=None, project_file=None,
-                 expected_prompt=None, portable_argv=False):
+                 expected_prompt=None, portable_argv=False, discovery_questions=False):
     """Report observed effort, retaining counts on rejection.
 
     A supplied skill and Codex project file each require a verified read. Claude may echo
@@ -282,26 +279,17 @@ def check_effort(lines, runtime, steps, *, skill=None, cwd=None, expected_skill_
     report = dict(calls=0, expected_calls=expected, commands=0, errors=errors,
                   file_edits=0, approval_requests=0, permission_denials=0, skill_reads=0,
                   guidance_bytes=None, skill_args_bytes=0, output_bytes=None, usage=None,
-                  project_bytes=0, project_commands=0, sams_commands=None, stdin_producers=0)
+                  project_bytes=0, project_commands=0, sams_commands=None, stdin_producers=0, questions=0,
+                  answer_waits=0)
     try:
-        events = [json.loads(line, object_pairs_hook=unique_object, parse_constant=invalid_number) for line in lines]
-        require(events and all(isinstance(ev, dict) for ev in events), "Missing or malformed trace")
-        for field in ("thread_id", "turn_id", "session_id"):
-            identities = {event[field] for event in events if field in event}
-            require(len(identities) <= 1 and all(isinstance(value, str) and value for value in identities),
-                    "Inconsistent runtime identity")
-        final = events.pop()
-        usage = final.get("usage")
-        if isinstance(usage, dict):
-            tokens = {k: v for k, v in usage.items() if k.endswith("_tokens")}
-            if {"input_tokens", "output_tokens"} <= tokens.keys() and all(
-                    type(value) is int and value >= 0 for value in tokens.values()):
-                report["usage"] = tokens
+        events, final, report["usage"] = read_trace(lines)
         if report["usage"] is None:
             errors.append("Missing or invalid runtime token counts")
         statuses = ([0] if skill is not None else []) + [step.status for step in steps]
         if runtime == "codex":
             inspect_codex(events, report)
+            if discovery_questions:
+                events = separate_discovery_question(events, steps, report)
             prelude = project_prelude(events, project_file, cwd, report) if project_file is not None else None
             require(project_file is None or prelude, "Missing mandatory project read")
             if prelude and not prelude[0]:
@@ -311,7 +299,11 @@ def check_effort(lines, runtime, steps, *, skill=None, cwd=None, expected_skill_
             if prelude:
                 rest, raw = prelude
                 first = calls.pop(0)
-                require(first[2].startswith(raw), "Wrong project guidance")
+                require(codex_text(first[2]).startswith(raw), "Wrong project guidance")
+                if "\r\n" in first[2]:
+                    raw = raw.replace("\n", "\r\n")
+                report["project_bytes"] = len(raw.encode())
+                require(report["project_bytes"] <= 4096, "Excessive project guidance")
                 if rest:
                     require(skill, "Only the single skill read may follow project guidance")
                     calls.insert(0, ("shell", rest, first[2][len(raw):]))

@@ -17,6 +17,41 @@ WORD = r"""(?:[\w./:=,+%@-]|'[^'\n]*'|"[^"\\$`\n]*"|\\[^\n])+"""
 LITERAL_COMMAND = re.compile(rf"{WORD}(?:[ \t]+{WORD})*")
 
 
+def unique_object(pairs):
+    obj = dict(pairs)
+    require(len(obj) == len(pairs), "Duplicate JSON field")
+    return obj
+
+
+def invalid_number(value):
+    raise ValueError("Invalid JSON number")
+
+
+def read_trace(lines):
+    events = [json.loads(line, object_pairs_hook=unique_object, parse_constant=invalid_number) for line in lines]
+    require(events and all(isinstance(ev, dict) for ev in events), "Missing or malformed trace")
+    for field in ("thread_id", "turn_id", "session_id"):
+        identities = {event[field] for event in events if field in event}
+        require(len(identities) <= 1 and all(isinstance(value, str) and value for value in identities),
+                "Inconsistent runtime identity")
+    final = events.pop()
+    require("item" not in final and "message" not in final, "Tool data on turn completion")
+    usage = final.get("usage")
+    if isinstance(usage, dict):
+        tokens = {k: v for k, v in usage.items() if k.endswith("_tokens")}
+        if {"input_tokens", "output_tokens"} <= tokens.keys() and all(
+                type(value) is int and value >= 0 for value in tokens.values()):
+            return events, final, tokens
+    return events, final, None
+
+
+def codex_text(output):
+    """Compare PTY text with LF originals. Byte budgets apply to the unmodified output."""
+    rest = output.replace("\r\n", "")
+    require("\r" not in rest and ("\r\n" not in output or "\n" not in rest), "Mixed terminal line endings")
+    return output.replace("\r\n", "\n")
+
+
 def argv(command):
     command = command.strip(" \t")
     require(LITERAL_COMMAND.fullmatch(command), "Expected one literal shell command")
@@ -28,24 +63,57 @@ def argv(command):
     return words
 
 
+def codex_wrapper(event, name):
+    item = event["item"]
+    require(item["type"] == "tool_call" and item["tool"] == name
+            and item.keys() <= {"id", "type", "tool", "status"}, "Unexpected or opaque Codex tool")
+    status = "completed" if event["type"] == "item.completed" else "in_progress"
+    require(item.get("status", status) == status, "Unexpected Codex wrapper status")
+    return item["id"]
+
+
 def codex_calls(events, *, expected_statuses=()):
-    require(sum(event["type"] == "turn.started" for event in events) == 1, "Expected one Codex turn")
     calls = []
     pending = {}
-    seen = set()
-    for event in events:
+    seen = {}
+    commands = {}
+    outputs = {}
+    turn = False
+    for index, event in enumerate(events):
         kind = event["type"]
         if kind in ("thread.started", "turn.started"):
+            require("item" not in event and not turn and (not index or kind == "turn.started"),
+                    "Invalid Codex turn metadata")
+            turn = kind == "turn.started"
             continue
         require(kind in ("item.started", "item.updated", "item.completed"), "Unexpected Codex event: " + kind)
         item = event["item"]
         tool = item["type"]
         require(tool != "error", "Codex reported a diagnostic. Check the original trace before comparing costs.")
+        require(turn, "Expected Codex turn start")
         if tool in ("agent_message", "reasoning"):
+            require(not {"command", "aggregated_output", "exit_code", "tool"}.intersection(item),
+                    "Tool data on Codex message")
+            if "id" in item:
+                identity = item["id"]
+                require(identity not in pending and seen.setdefault(identity, tool) == tool,
+                        "Codex item changed type")
             continue
-        require(tool == "command_execution" or (tool == "tool_call" and item["tool"] == "exec"),
-                "Unexpected Codex tool")
         identity = item["id"]
+        require(isinstance(identity, str) and identity, "Missing Codex tool ID")
+        require(not item.get("sandbox_permissions") and not item.get("justification"), "Unexpected escalation")
+        if tool == "command_execution":
+            if kind != "item.completed":
+                require(item.get("status", "in_progress") == "in_progress" and item.get("exit_code") is None,
+                        "Premature Codex command result")
+            command = commands.setdefault(identity, item["command"])
+            require(item["command"] == command, "Codex command changed during execution")
+            if "aggregated_output" in item:
+                require(item["aggregated_output"].startswith(outputs.get(identity, "")),
+                        "Codex output changed during execution")
+                outputs[identity] = item["aggregated_output"]
+        else:
+            codex_wrapper(event, "exec")
         if kind == "item.started":
             require(identity not in seen and identity not in pending, "Repeated Codex item")
             require(not pending or (tool == "command_execution" and len(pending) == 1
@@ -57,7 +125,7 @@ def codex_calls(events, *, expected_statuses=()):
         if kind == "item.updated":
             continue
         _, before = pending.pop(identity)
-        seen.add(identity)
+        seen[identity] = tool
         if tool == "tool_call":
             require(len(calls) == before + 1 and not pending, "Expected exactly one command per Codex exec")
         else:
@@ -65,7 +133,7 @@ def codex_calls(events, *, expected_statuses=()):
             require(item["status"] == ("failed" if status else "completed")
                     and type(item["exit_code"]) is int and item["exit_code"] == status, "Unexpected Codex command status")
             calls.append(("shell", item["command"], item["aggregated_output"]))
-    require(not pending, "Unfinished Codex tool call")
+    require(turn and not pending, "Missing Codex turn or unfinished tool call")
     return calls, ""
 
 
@@ -77,23 +145,34 @@ def claude_result(content):
 
 
 def claude_calls(events, final, *, expected_statuses=()):
+    require(events and events[0]["type"] == "system" and events[0]["subtype"] == "init", "Missing Claude init")
     require(not final.get("permission_denials"), "Claude denied a tool. Check the blocked operation in the original trace.")
-    require(final["type"] == "result" and final["subtype"] == "success" and not final["is_error"],
+    require(final["type"] == "result" and final["subtype"] == "success" and not final["is_error"]
+            and final.get("stop_reason") in (None, "end_turn"),
             "Claude turn did not complete successfully")
     calls = []
     pending = None
     injected = ""
     seen = set()
-    for event in events:
+    for index, event in enumerate(events):
         kind = event["type"]
-        if kind == "rate_limit_event" or (kind == "system" and event["subtype"] in ("init", "thinking_tokens")):
+        if not index or kind == "rate_limit_event" or (kind == "system" and event["subtype"] == "thinking_tokens"):
+            require("message" not in event and "tool_use_result" not in event, "Tool data on Claude metadata")
             continue
         require(kind in ("assistant", "user") and not event.get("parent_tool_use_id"), "Unexpected Claude event")
+        result = event.get("tool_use_result")
+        if isinstance(result, dict):
+            require(not result.get("interrupted") and not result.get("backgroundTaskId"), "Unfinished Claude command")
+        if kind == "assistant":
+            require(event["message"].get("stop_reason") not in ("max_tokens", "model_context_window_exceeded"),
+                    "Truncated Claude message")
         for block in event["message"]["content"]:
             block_type = block["type"]
             if kind == "assistant" and block_type == "tool_use":
                 name = block["name"]
                 require(name in ("Read", "Skill", "Bash"), "Unexpected Claude tool: " + name)
+                require(isinstance(block["id"], str) and block["id"], "Missing Claude tool ID")
+                require(not block["input"].get("dangerouslyDisableSandbox"), "Unexpected Claude escalation")
                 require(pending is None and block["id"] not in seen, "Overlapping or repeated Claude tools")
                 pending = block
                 seen.add(block["id"])
@@ -117,7 +196,7 @@ def claude_calls(events, final, *, expected_statuses=()):
     return calls, injected
 
 
-def check_guidance(call, injected, skill, cwd, *, exact=False, expected_skill_args=None):
+def check_guidance(call, injected, skill, cwd, *, allow_bash=False, expected_skill_args=None):
     """Verify the installed skill and count any observed guidance, including Claude injection."""
     skill = skill.resolve()
     raw_guide = skill.read_bytes()
@@ -136,20 +215,19 @@ def check_guidance(call, injected, skill, cwd, *, exact=False, expected_skill_ar
             name = "permit" if skill.parent.name == "permit" else "sams-setup"
             require(args["skill"] in (name, "sams:" + name)
                     and prefix.startswith("Base directory for this skill: ")
-                    and path(prefix.removeprefix("Base directory for this skill: ")) == skill.parent
-                    and expected.strip() in body, "Expected the selected skill's loaded guidance")
-            if exact:
-                require(guidance in (f"Launching skill: {name}", f"Launching skill: sams:{name}"),
-                        "Unexpected Claude skill launch result")
-                argument = args.get("args", "")
-                require(expected and isinstance(argument, str), "Invalid Claude skill input")
-                if argument:
-                    allowed = (expected_skill_args,) if isinstance(expected_skill_args, str) else expected_skill_args
-                    require(allowed and argument in allowed and body == expected + "\n\nARGUMENTS: " + argument,
-                            "Unexpected Claude skill arguments")
-                    injected = injected.removesuffix(argument)
-                else:
-                    require(body.strip() == expected.strip(), "Extra Claude skill input")
+                    and path(prefix.removeprefix("Base directory for this skill: ")) == skill.parent,
+                    "Expected the selected skill's loaded guidance")
+            require(guidance in (f"Launching skill: {name}", f"Launching skill: sams:{name}"),
+                    "Unexpected Claude skill launch result")
+            argument = args.get("args", "")
+            require(expected and isinstance(argument, str), "Invalid Claude skill input")
+            if argument:
+                allowed = (expected_skill_args,) if isinstance(expected_skill_args, str) else expected_skill_args
+                require(allowed and argument in allowed and body == expected + "\n\nARGUMENTS: " + argument,
+                        "Unexpected Claude skill arguments")
+                injected = injected.removesuffix(argument)
+            else:
+                require(body.strip() == expected.strip(), "Extra Claude skill input")
         elif name == "Read":
             require(path(args["file_path"]) == skill, "Expected one read of the selected SKILL.md")
             # Claude Read may number the empty line after a terminal newline.
@@ -158,10 +236,10 @@ def check_guidance(call, injected, skill, cwd, *, exact=False, expected_skill_ar
             require(guidance == guide or rows == expected or (guide.endswith("\n") and rows == expected[:-1]),
                     "Expected the full skill text")
         else:
-            require(name == "shell" or (exact and name == "Bash"), "Unexpected call before setup")
+            require(name == "shell" or (allow_bash and name == "Bash"), "Unexpected call before setup")
             read = argv(args)
             # Claude Bash strips the terminal newline, unlike Codex command output.
-            complete = guidance == guide or (name == "Bash" and guidance + "\n" == guide)
+            complete = codex_text(guidance) == guide if name == "shell" else guidance in (guide, guide.removesuffix("\n"))
             require((len(read) == 2 and read[0] == "cat"
                      or len(read) == 4 and read[:2] == ["sed", "-n"] and re.fullmatch(r"1,\d+p", read[2]))
                     and path(read[-1]) == skill and complete, "Expected one read of the full SKILL.md")
@@ -171,24 +249,26 @@ def check_guidance(call, injected, skill, cwd, *, exact=False, expected_skill_ar
 
 
 def check_setup(lines, runtime, operation, skill, cwd):
-    events = [json.loads(line) for line in lines]
-    require(events, "Empty setup trace")
-    final = events.pop()
+    events, final, usage = read_trace(lines)
+    require(usage, "Missing or invalid runtime token counts")
     if runtime == "codex":
         require(final["type"] == "turn.completed", "Codex turn did not complete")
         calls, injected = codex_calls(events)
     else:
+        require(runtime == "claude", "Unknown runtime")
         calls, injected = claude_calls(events, final)
     require(1 <= len(calls) <= 2, "Expected one setup call with at most one skill read")
     skill = skill.resolve()
     guidance_bytes = check_guidance(calls[0] if len(calls) == 2 else None, injected, skill, cwd)
 
     command_name, command, output = calls[-1]
+    setup_bytes = len(output.encode("utf-8"))
     if command_name == "Bash":
         require(not command.get("run_in_background"), "Expected foreground setup")
         command = command["command"]
     else:
         require(command_name == "shell", "Expected one setup command")
+        output = codex_text(output)
     words = argv(command)
     require("--download" not in words, "Expected local setup without a download request")
     helper = skill.parent / "scripts" / "setup.py"
@@ -203,12 +283,7 @@ def check_setup(lines, runtime, operation, skill, cwd):
         require(any(words[i:i+2] == ["--monitor", "off"] for i in range(len(words)))
                 and words.count("--monitor") == 1, "Expected explicit monitoring opt-out")
         require(output.startswith("FOLDER_ONLY\t"), "Expected FOLDER_ONLY on the first output line")
-    setup_bytes = len(output.encode("utf-8"))
     require(setup_bytes <= SETUP_LIMIT, f"Setup output exceeds {SETUP_LIMIT} bytes")
-
-    usage = {key: value for key, value in final["usage"].items()
-             if key.endswith("_tokens") and type(value) is int}
-    require({"input_tokens", "output_tokens"} <= usage.keys(), "Missing runtime token counts")
     return {"calls": len(calls), "guidance_bytes": guidance_bytes, "setup_bytes": setup_bytes, "usage": usage}
 
 

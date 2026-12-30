@@ -67,6 +67,64 @@ class SetupTraceTests(unittest.TestCase):
                 self.assertEqual(result["setup_bytes"], len(self.ready))
                 self.assertEqual(result["usage"], self.usage)
 
+    def test_codex_setup_requires_consistent_native_events(self):
+        events = list(self.codex((self.command, self.ready)))
+        update = dict(type="item.updated", item=dict(events[3]["item"], aggregated_output="FOLDER"))
+        events.insert(4, update)
+        self.assertEqual(self.check("codex", events)["calls"], 1)
+        for index, fields in ((0, dict(type="file_change", id="edit")), (1, dict(type="file_change", id="edit")),
+                              (-1, dict(type="file_change", id="edit")), (2, dict(arguments="pwd")),
+                              (3, dict(command="rg setup.py scripts")), (4, dict(aggregated_output="other")),
+                              (4, dict(exit_code=0)), (4, dict(status="completed")),
+                              (5, dict(sandbox_permissions="require_escalated")), (6, dict(status="failed"))):
+            bad = events.copy()
+            bad[index] = dict(events[index], item=dict(events[index].get("item", {}), **fields))
+            with self.subTest(index=index, fields=fields), self.assertRaises(ValueError):
+                self.check("codex", bad)
+
+    def test_codex_messages_cannot_disguise_a_command_update(self):
+        events = list(self.codex((self.command, self.ready)))
+        for item in (dict(type="reasoning", id="command0", text="changed type"),
+                     dict(type="agent_message", id="comment", command="cat scripts/setup.py")):
+            with self.subTest(item=item), self.assertRaises(ValueError):
+                self.check("codex", [*events[:4], dict(type="item.updated", item=item), *events[4:]])
+        note = dict(type="item.completed", item=dict(type="agent_message", id="comment", text="Calling setup"))
+        self.assertEqual(self.check("codex", [*events[:4], note, *events[4:]])["calls"], 1)
+
+    def test_codex_setup_charges_terminal_bytes_for_skill_and_command(self):
+        read = "cat " + shlex.quote(str(self.skill))
+        guide = self.guide.replace("\n", "\r\n")
+        output = self.ready.replace("\n", "\r\n")
+        result = self.check("codex", self.codex((read, guide), (self.command, output)))
+        self.assertEqual((result["guidance_bytes"], result["setup_bytes"]), (len(guide), len(output)))
+        with self.assertRaises(ValueError):
+            self.check("codex", self.codex((read, guide.replace("\r\n", "\n", 1)), (self.command, output)))
+
+    def test_claude_setup_rejects_extra_loaded_guidance_and_interrupted_commands(self):
+        launch = ("Skill", {"skill": "sams:sams-setup"}, "Launching skill: sams:sams-setup")
+        setup = ("Bash", {"command": self.command}, self.ready)
+        for index, key in ((2, "content"), (3, "text")):
+            events = list(self.claude(launch, setup))
+            events[index]["message"]["content"][0][key] += "\nExtra documentation."
+            with self.assertRaises(ValueError):
+                self.check("claude", events)
+        for result in (dict(interrupted=True), dict(backgroundTaskId="task")):
+            events = list(self.claude(setup))
+            events[2]["tool_use_result"] = result
+            with self.assertRaises(ValueError):
+                self.check("claude", events)
+
+    def test_setup_rejects_conflicting_identities_and_invalid_token_counts(self):
+        for runtime, events in (("codex", list(self.codex((self.command, self.ready)))),
+                                ("claude", list(self.claude(("Bash", {"command": self.command}, self.ready))))):
+            for usage in (dict(self.usage, input_tokens=-1), dict(self.usage, cached_input_tokens=False)):
+                with self.assertRaises(ValueError):
+                    self.check(runtime, events[:-1] + [dict(events[-1], usage=usage)])
+            events[0]["session_id"] = "original"
+            events[-1]["session_id"] = "other"
+            with self.assertRaises(ValueError):
+                self.check(runtime, events)
+
     def test_skill_activation_counts_as_one_call_and_measures_injected_text(self):
         launch = ("Skill", {"skill": "sams:sams-setup"}, "Launching skill: sams:sams-setup")
         command = self.command.replace(" create ", " join ") + " --owncloud /tmp/sync --exchange token --ref ref"

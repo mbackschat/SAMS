@@ -21,6 +21,91 @@ def check(runtime, events, steps=(STEP,), **kwargs):
 
 
 class EffortTests(unittest.TestCase):
+    def test_turn_metadata_cannot_carry_another_tool(self):
+        events = [dict(type="thread.started"), *trace("codex", EMPTY)]
+        for index in (0, 1, -1):
+            for item in (dict(id="edit", type="file_change"),
+                         dict(id="probe", type="command_execution", command="cat scripts/mailbox.py")):
+                bad = events.copy()
+                bad[index] = dict(events[index], item=item)
+                self.assertFalse(check("codex", bad)["ok"])
+        events = list(trace("claude", EMPTY))
+        for index in (0, -1):
+            bad = events.copy()
+            bad[index] = dict(events[index], message=events[1]["message"])
+            self.assertFalse(check("claude", bad)["ok"])
+
+    def test_only_a_native_sleep_pair_can_count_as_a_discovery_wait(self):
+        command = "python3 -ISB scripts/discover.py codex"
+        events = list(trace("codex", (command, "NONE\n")))
+        ask = dict(type="item.completed", item=dict(id="ask", type="tool_call", tool="request_user_input_async"))
+
+        def accepted(start, finish):
+            wait = [dict(type="item.started", item=start), dict(type="item.completed", item=finish)]
+            return check("codex", [*events[:-2], ask, *wait, *events[-2:]], [Step(command.split(), "NONE\n")],
+                         discovery_questions=True)["ok"]
+
+        sleep = dict(id="wait", type="tool_call", tool="sleep")
+        for bad in (dict(sleep, type="command_execution", command="cat scripts/mailbox.py"),
+                    dict(sleep, type="file_change"), dict(sleep, arguments="pwd")):
+            self.assertFalse(accepted(bad, bad))
+            self.assertFalse(accepted(sleep, bad))
+        self.assertTrue(accepted(dict(sleep, status="in_progress"), dict(sleep, status="completed")))
+
+    def test_codex_pty_guidance_counts_project_and_skill_bytes_before_normalization(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skill, local = root / "SKILL.md", root / "CLAUDE.local.md"
+            skill.write_text("Guide\n")
+            local.write_text("Project\n")
+            project = "cat CLAUDE.local.md"
+            read = "cat SKILL.md"
+            for calls in ([(project, "Project\r\n"), (read, "Guide\r\n")],
+                          [(project + "; " + read, "Project\r\nGuide\r\n")]):
+                report = check("codex", trace("codex", *calls, EMPTY), skill=skill, project_file=local, cwd=root)
+                self.assertTrue(report["ok"], report)
+                self.assertEqual((report["project_bytes"], report["guidance_bytes"]), (9, 7))
+            for data in ("Project\nGuide\r\n", "Project\r\nGuide\n", "Project\rGuide\r"):
+                events = trace("codex", (project + "; " + read, data), EMPTY)
+                self.assertFalse(check("codex", events, skill=skill, project_file=local, cwd=root)["ok"])
+            for path in (local, skill):
+                path.write_text("x" * 4095 + "\n")
+                output = (local.read_text() + skill.read_text()).replace("\n", "\r\n")
+                events = trace("codex", (project + "; " + read, output), EMPTY)
+                self.assertFalse(check("codex", events, skill=skill, project_file=local, cwd=root)["ok"])
+                path.write_text("Project\n")
+
+    def test_discovery_only_separates_a_native_question_and_one_wait_after_the_result(self):
+        def event(identity, tool, kind="completed"):
+            return dict(type="item." + kind, item=dict(id=identity, type="tool_call", tool=tool))
+
+        command = "python3 -ISB scripts/discover.py codex"
+        question = event("ask", "request_user_input_async")
+        waiting = [event("wait", "sleep", "started"), event("wait", "sleep")]
+        for result in ("NONE\n", 'CANDIDATE (storage unknown) "First"\nCANDIDATE (storage unknown) "Second"\n'):
+            steps = (Step(command.split(), result),)
+            events = list(trace("codex", (command, result)))
+            before, after = events[:-2], events[-2:]
+            for interaction in ([], [question], [question, *waiting]):
+                report = check("codex", before + interaction + after, steps, discovery_questions=True)
+                self.assertTrue(report["ok"], report)
+                self.assertEqual((report["sams_commands"], report["commands"], report["extra_calls"]), (1, 1, 0))
+                self.assertEqual(report["calls"], 1 + bool(interaction) + (len(interaction) == 3))
+                self.assertEqual(report["questions"], int(bool(interaction)))
+                self.assertEqual(report["answer_waits"], int(len(interaction) == 3))
+            for bad in ([question, question], waiting, [question, *waiting, *waiting], [question, waiting[0]],
+                        [event("ask", "exec")], [event("tool0", "request_user_input_async")],
+                        [question, event("ask", "sleep", "started"), event("ask", "sleep")],
+                        [question, waiting[0], event("wait", "exec")]):
+                self.assertFalse(check("codex", before + bad + after, steps, discovery_questions=True)["ok"])
+            self.assertFalse(check("codex", before + [question] + after, steps)["ok"])
+            self.assertFalse(check("codex", [before[0], question, *before[1:], *after], steps,
+                                   discovery_questions=True)["ok"])
+        for task, output in ((command, 'CLOSED "Old"\n'), (CHECK, "NONE\n")):
+            events = list(trace("codex", (task, output)))
+            events.insert(-2, question)
+            self.assertFalse(check("codex", events, (Step(task.split(), output),), discovery_questions=True)["ok"])
+
     def test_command_turn_requires_an_answer_after_the_command(self):
         events = list(trace("codex", EMPTY))
         answer = events.pop(-2)
