@@ -361,7 +361,7 @@ def install(root, who, prepared, pins, generation):
                             f"Check Claude wake-up for {participant}. The waiter changed during installation.")
             print("RESUMED", *sorted(jobs), sep="\t")
         report_monitor(store, locked_stopped=who not in active or native_pause)
-        print("VERIFIED\tSoftware and backup verified. Preserve intentional pauses. No rechecks.")
+        print("VERIFIED\tSoftware and backup. Keep pauses. No rechecks.")
         return target
 
 

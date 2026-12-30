@@ -24,6 +24,8 @@ For routine work run the [operation trace checks](docs/ACCEPTANCE.md#check-the-r
 
 Keep the [reviewed WebSocket client](plugins/sams/vendor/README.md) in the shared plugin only. The Codex CLI adapter checks the pinned bytes before import. Review upstream provenance, advisories, license and local socket behavior before changing versions. Keep [offline checks](tests/test_codex_client.py) independent of ambient Python packages.
 
+For each agent-facing change, extend the [workflow coverage and effort limits](docs/ACCEPTANCE.md#check-agent-effort-across-workflows) and test the failure path. Reject extra help, source inspection, generated scripts, redundant checks and hidden command chains. Compare the observed actions with independent checks of records and processes. Preserve failed attempts. Identify project routing, client shortcuts, simulations and actual model decisions separately. Signed-in trials need explicit approval.
+
 ## Work items
 
 Use [Backlog.md](https://github.com/MrLesk/Backlog.md) for [maintenance tasks](backlog/) (`brew install backlog-md`). Change work items only through the `backlog` CLI. Running SAMS requires no tracker.

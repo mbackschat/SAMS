@@ -126,7 +126,7 @@ def separate_discovery_question(events, steps, report):
     require(len(steps) == 1 and len(steps[0].argv) >= 2 and Path(steps[0].argv[-2]).name == "discover.py"
             and steps[0].argv[-1] == "codex" and commands, "Unexpected discovery question")
     rows = commands[-1]["item"]["aggregated_output"].splitlines()
-    require(rows == ["NONE"] or (len(rows) > 1 and all(row.startswith("CANDIDATE ") for row in rows)),
+    require(rows == ["NONE"] or (rows and all(row.startswith("CANDIDATE ") for row in rows)),
             "Question without a choice")
     used = {ev.get("item", {}).get("id") for ev in events[:at]}
     ask = codex_wrapper(question, "request_user_input_async")
@@ -149,6 +149,8 @@ def separate_discovery_question(events, steps, report):
 def inspect_claude(events, final, report, expected_prompt):
     report["permission_denials"] = len(final.get("permission_denials") or [])
     for event in events[1:]:
+        if event["type"] == "system" and event.get("subtype") == "api_retry":
+            report["service_retries"] += 1
         if event["type"] == "user" and not event.get("isSynthetic"):
             for block in event["message"]["content"]:
                 if block["type"] == "text":
@@ -173,9 +175,9 @@ def project_prelude(events, path, cwd, report):
         return None
     cmd = shell(("shell", first["command"], ""))
     for prelude in ("if test -f CLAUDE.local.md; then cat CLAUDE.local.md; fi", "cat CLAUDE.local.md"):
-        if cmd == prelude or cmd.startswith((prelude + "; ", prelude + "\n")):
+        if cmd == prelude or cmd.startswith((prelude + "; ", prelude + "\n", prelude + " && ")):
             tail = cmd[len(prelude):]
-            rest = tail[1:] if tail.startswith("\n") else tail.removeprefix("; ")
+            rest = re.sub(r"^(?:; |\n| && )", "", tail)
             require(cmd == prelude or rest, "Truncated project read")
             raw = Path(path).read_bytes()
             require(raw and len(raw) <= 4096, "Missing or excessive mandatory guidance")
@@ -205,18 +207,28 @@ def same_invocation(actual, expected, cwd):
         index = next((i for i, word in enumerate(rest) if word.startswith("--")), len(rest))
         positional = rest[:index]
         options = []
-        switches = {"--history", "--read", "--describe", "--pending", "--watcher", "--summary",
-                    "--complete", "--permitted", "--stdin", "--audit", "--rearm", "--manual"}
+        switches = {"--version", "--history", "--read", "--describe", "--pending", "--watcher", "--summary",
+                    "--complete", "--permitted", "--stdin", "--audit", "--rearm", "--manual", "--apply"}
         while index < len(rest):
             option = rest[index]
-            require(option.startswith("--") and option != "--root", "Unexpected positional argument")
+            if script.name == "mailbox.py" and positional == ["reply"] and not option.startswith("-"):
+                # The public syntax places the ID after --self. Keep it bound to this command.
+                positional.append(option)
+                index += 1
+                continue
+            named = script.name == "sams_context.py" and positional == ["bind"]
+            require(option.startswith("--") and (option != "--root" or named), "Unexpected positional argument")
             width = 1 if option in switches else 2
             require(index + width <= len(rest), "Missing operand")
             options.append(rest[index:index + width])
             index += width
         return flags, script, positional, sorted(options)
 
-    return fields(actual) == fields(expected)
+    try:
+        return fields(actual) == fields(expected)
+    except (OSError, RuntimeError) as exc:
+        # A Codex trace may omit a per-command working directory. Never infer it from a plausible result.
+        raise ValueError("Unverified command path in the declared working directory") from exc
 
 
 def check_calls(calls, injected, steps, skill, cwd, report, expected_skill_args, portable_argv):
@@ -236,7 +248,6 @@ def check_calls(calls, injected, steps, skill, cwd, report, expected_skill_args,
         if read[0] == "Skill":
             report["skill_args_bytes"] = len(read[1].get("args", "").encode())
     report["output_bytes"] = sum(len(out.encode()) for _, _, out in calls)
-    report["sams_commands"] = len(calls)
     commands = []
     for index, call in enumerate(calls):
         message = steps[index].stdin if index < len(steps) else None
@@ -263,6 +274,8 @@ def check_calls(calls, injected, steps, skill, cwd, report, expected_skill_args,
             out = codex_text(out)
         require(step.output(out) if callable(step.output) else step.output == out,
                 f"Unexpected output at step {index + 1}")
+    # Unvalidated calls may include source reads or unrelated probes.
+    report["sams_commands"] = len(calls)
 
 
 def check_effort(lines, runtime, steps, *, skill=None, cwd=None, expected_skill_args=None, project_file=None,
@@ -280,7 +293,7 @@ def check_effort(lines, runtime, steps, *, skill=None, cwd=None, expected_skill_
                   file_edits=0, approval_requests=0, permission_denials=0, skill_reads=0,
                   guidance_bytes=None, skill_args_bytes=0, output_bytes=None, usage=None,
                   project_bytes=0, project_commands=0, sams_commands=None, stdin_producers=0, questions=0,
-                  answer_waits=0)
+                  answer_waits=0, service_retries=0)
     try:
         events, final, report["usage"] = read_trace(lines)
         if report["usage"] is None:
@@ -317,6 +330,7 @@ def check_effort(lines, runtime, steps, *, skill=None, cwd=None, expected_skill_
             require(runtime == "claude", "Unknown runtime")
             require(project_file is None, "Project prelude only supported for Codex")
             inspect_claude(events, final, report, expected_prompt)
+            require(not report["service_retries"], "Service retry invalidates the cost comparison")
             calls, injected = claude_calls(events, final, expected_statuses=statuses)
             answered = final.get("result", "").strip()
         check_calls(calls, injected, steps, skill, cwd, report, expected_skill_args, portable_argv)

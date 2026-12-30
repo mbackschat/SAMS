@@ -372,7 +372,7 @@ def start_login(args):
 def rearm(args, installed, store):
     """Begin intake only after a fully verified update and release of the maintenance locks."""
     from mailbox_session import manage
-    print("REARM\tSoftware verified. Checking this session.", flush=True)
+    print("REARM\tChecking.", flush=True)
     if store.cfg["storage"] in ("remote", "sync"):
         store.require_replica()
     store.require_active()

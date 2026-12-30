@@ -7,6 +7,7 @@ import select
 import shutil
 import subprocess
 import time
+import unittest
 from unittest.mock import Mock, patch
 
 from mailbox_store import Store, configuration
@@ -56,6 +57,43 @@ class CombinedUpdate(UpgradeFolder):
 
     def send(self):
         self.cli("send", "--self", "b", "--to", "a", "--subject", "ready", data=b"Pending review")
+
+    @unittest.skipUnless(os.environ.get("SAMS_TEST_PINS") == "1", "requires refreshed pins and trusted Git history")
+    def test_installed_skill_rearms_from_the_real_previous_pin_without_git_or_download(self):
+        from tests.test_setup_command import SKILL, SOURCE
+        # A local test pin can hide a missing module in the actual distributed revision.
+        shipped = (SKILL / "scripts/software.json").read_bytes()
+        current, previous, *_ = json.loads(shipped)
+        self.assertEqual(software.digest(self.new), current["sha256"], "Refresh the default setup pin")
+        prior = software.revision(SOURCE, previous["commit"])
+        self.assertEqual(software.digest(prior), previous["sha256"])
+        self.pins.write_bytes(shipped)
+        self.assertFalse((self.market / ".git").exists())
+        self.folder = self.base / "new install"
+        self.create()
+        self.assertEqual(software.checkout(self.folder), self.new)
+
+        self.folder = self.base / "existing install"
+        self.args[1] = self.folder
+        latest = self.market.rename(self.base / "new software")
+        for name, data in prior.items():
+            path = self.market / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        subprocess.run([*self.command, "create", self.folder, "a", "b", "--ref", previous["commit"],
+                        "--monitor", "off"], env=self.env, stdout=subprocess.PIPE, check=True, timeout=10)
+        self.assertEqual(software.checkout(self.folder), prior)
+        self.send()
+        self.market.rename(self.base / "old software")
+        latest.rename(self.market)
+        output, status = self.start("--queue-only")
+        self.assertIn("UPGRADED\t", output)
+        self.assertIn("PENDING\t1", output)
+        self.assertEqual(software.checkout(self.folder), self.new)
+        again = self.run_once("--queue-only", ok=True)
+        self.assertIn("NEW\t0", again)
+        self.assertIn("PENDING\t1", again)
+        self.assertEqual(json.loads(again.split("MONITORING\t")[1])["pid"], status["pid"])
 
     def test_combined_prompt_routes_to_one_command_and_never_uses_manual_intake(self):
         skill = (self.skill / "SKILL.md").read_text()

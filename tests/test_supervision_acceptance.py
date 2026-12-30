@@ -29,8 +29,8 @@ def replay(update=False, note="", *, before=(), after=(), record=None):
     token = sha(note.encode())
     pin, old = "b" * 40, "a" * 40
     changed = (f"UPGRADED\t{VERSION}\t{pin}\nBACKUP\t{FOLDER}/.sams-backup-{old}/old\n"
-               "MONITOR\tgreen\tstopped\nVERIFIED\tSoftware and backup verified. Preserve intentional pauses. No rechecks.\n"
-               "REARM\tSoftware verified. Checking this session.\n")
+               "MONITOR\tgreen\tstopped\nVERIFIED\tSoftware and backup. Keep pauses. No rechecks.\n"
+               "REARM\tChecking.\n")
     prefix = changed if update else ""
     steps = list(before)
     if note:
@@ -44,7 +44,7 @@ def replay(update=False, note="", *, before=(), after=(), record=None):
         call += " --reviewed-note " + token
         if update:
             prefix = (f"CURRENT\t{VERSION}\t{pin}\tVerified. Follow MONITOR. No rechecks.\n"
-                      "MONITOR\tgreen\tstopped\nREARM\tSoftware verified. Checking this session.\n")
+                      "MONITOR\tgreen\tstopped\nREARM\tChecking.\n")
     output = "NEW\t0\nPENDING\t4\nBLOCKED\t0\nOUTGOING\t0\nQUEUED\t0\nUNCONFIRMED\t0\n"
     for i, (mid, text) in enumerate(PENDING.items()):
         path = ROOT / (mid + ".md")

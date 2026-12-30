@@ -21,6 +21,14 @@ def check(runtime, events, steps=(STEP,), **kwargs):
 
 
 class EffortTests(unittest.TestCase):
+    def test_api_retry_is_a_failed_service_measurement_not_an_extra_command(self):
+        events = list(trace("claude", EMPTY))
+        events.insert(1, dict(type="system", subtype="api_retry", attempt=1, retry_delay_ms=580))
+        report = check("claude", events)
+        self.assertFalse(report["ok"])
+        self.assertEqual((report["service_retries"], report["calls"], report["commands"]), (1, 1, 1))
+        self.assertIn("Service retry", report["errors"][0])
+
     def test_turn_metadata_cannot_carry_another_tool(self):
         events = [dict(type="thread.started"), *trace("codex", EMPTY)]
         for index in (0, 1, -1):
@@ -34,6 +42,15 @@ class EffortTests(unittest.TestCase):
             bad = events.copy()
             bad[index] = dict(events[index], message=events[1]["message"])
             self.assertFalse(check("claude", bad)["ok"])
+
+    def test_rejected_shell_probes_never_count_as_sams_commands(self):
+        for runtime in RUNTIMES:
+            events = trace(runtime, ("cat scripts/mailbox.py", "source"), EMPTY)
+            report = check(runtime, events)
+            self.assertFalse(report["ok"])
+            self.assertEqual(report["calls"], 2)
+            self.assertEqual(report["commands"], 2)
+            self.assertIsNone(report["sams_commands"])
 
     def test_only_a_native_sleep_pair_can_count_as_a_discovery_wait(self):
         command = "python3 -ISB scripts/discover.py codex"
@@ -82,7 +99,8 @@ class EffortTests(unittest.TestCase):
         command = "python3 -ISB scripts/discover.py codex"
         question = event("ask", "request_user_input_async")
         waiting = [event("wait", "sleep", "started"), event("wait", "sleep")]
-        for result in ("NONE\n", 'CANDIDATE (storage unknown) "First"\nCANDIDATE (storage unknown) "Second"\n'):
+        for result in ("NONE\n", 'CANDIDATE (storage unknown) "Only"\n',
+                       'CANDIDATE (storage unknown) "First"\nCANDIDATE (storage unknown) "Second"\n'):
             steps = (Step(command.split(), result),)
             events = list(trace("codex", (command, result)))
             before, after = events[:-2], events[-2:]
@@ -183,6 +201,20 @@ class EffortTests(unittest.TestCase):
                     if report["ok"]:
                         self.assertEqual((report["skill_reads"], report["guidance_bytes"]), (1, 3))
 
+    def test_contradictory_command_metadata_is_not_valid_evidence(self):
+        for keyword in ("argv", "arguments", "cwd", "workdir", "env", "tool"):
+            with self.subTest(keyword=keyword):
+                events = list(trace("codex", EMPTY))
+                events[2]["item"][keyword] = "unexpected"
+                self.assertFalse(check("codex", events)["ok"])
+        for keyword in ("stdout", "stderr", "interrupted", "backgroundTaskId"):
+            with self.subTest(keyword=keyword):
+                events = list(trace("claude", EMPTY))
+                meta = events[2]["tool_use_result"] = dict(stdout="NEW\t0", stderr="")
+                self.assertTrue(check("claude", events)["ok"])
+                meta[keyword] = "unreported output"
+                self.assertFalse(check("claude", events)["ok"])
+
     def test_exact_budget_and_visible_decision(self):
         for runtime in RUNTIMES:
             for steps, cmds in (([], []), ([STEP], [EMPTY])):
@@ -216,7 +248,19 @@ class EffortTests(unittest.TestCase):
             program = base / "scripts/mailbox.py"
             program.parent.mkdir()
             program.touch()
+            version = [Step("python3 scripts/mailbox.py --version".split(), "SAMS")]
+            for suffix in ("", " bad", " --version"):
+                events = trace("claude", (f"python3 -IB {program} --version{suffix}", "SAMS"))
+                report = check("claude", events, version, cwd=base, portable_argv=True)
+                self.assertEqual(report["ok"], not suffix, report)
             action = "check --self b --describe --read"
+            outside = base / "project"
+            outside.mkdir()
+            events = trace("codex", (f"python3 -IB scripts/mailbox.py {action}", EMPTY[1]))
+            expected = (Step(["python3", "-IB", str(program), *action.split()], EMPTY[1]),)
+            mismatch = check("codex", events, expected, cwd=outside, portable_argv=True)
+            self.assertFalse(mismatch["ok"])
+            self.assertIn("Unverified command path", mismatch["errors"][0])
             for cmd in (f"python3 -IB {program} {action}", f"python3 -B ./scripts/mailbox.py {action}",
                         f"python3 {program} --root {base} {action}",
                         f"python3 {program} check --describe --self b --read"):
@@ -240,6 +284,37 @@ class EffortTests(unittest.TestCase):
                                   (setup.replace("off", "codex"), False), (setup + " --history", False)):
                 self.assertEqual(check("codex", trace("codex", (cmd, "OK")), variants, cwd=base,
                                        portable_argv=True)["ok"], expected, cmd)
+
+    def test_portable_reply_preserves_the_positional_id_after_named_options(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp) / "mailbox.py"
+            program.touch()
+            wanted = "python3 mailbox.py reply --self b full-id --complete --permitted"
+            expected = (Step(wanted.split(), "OK"),)
+            for runtime in RUNTIMES:
+                for tail, valid in (("--self b full-id --complete --permitted", True),
+                                    ("--self b full-id --permitted --complete", True),
+                                    ("full-id --self b --complete --permitted", True),
+                                    ("--self b other-id --complete --permitted", False),
+                                    ("--self b full-id --complete --permitted other-id", False),
+                                    ("--self b full-id --complete", False),
+                                    ("--self full-id b --complete --permitted", False),
+                                    ("--self b --complete --permitted", False)):
+                    cmd = f"python3 -IB {program} reply {tail}"
+                    report = check(runtime, trace(runtime, (cmd, "OK")), expected, cwd=tmp, portable_argv=True)
+                    self.assertEqual(report["ok"], valid, (cmd, report))
+
+    def test_reordered_named_arguments_cannot_select_another_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp) / "sams_context.py"
+            program.touch()
+            prefix = "python3 -ISB sams_context.py bind "
+            canonical = prefix + "--runtime claude --name beta --root Projects --self b"
+            expected = (Step(canonical.split(), "OK"),)
+            for target, valid in (("Projects", True), ("Other", False), ("Projects --root Other", False)):
+                altered = prefix + "--runtime claude --root " + target + " --self b --name beta"
+                report = check("claude", trace("claude", (altered, "OK")), expected, cwd=tmp, portable_argv=True)
+                self.assertEqual(report["ok"], valid, report)
 
     def test_reports_probes_repetition_and_non_shell_tools_even_when_rejected(self):
         for runtime in RUNTIMES:
@@ -397,6 +472,28 @@ class EffortTests(unittest.TestCase):
             self.assertFalse(check("codex", trace("codex", ("cat SKILL.md", "é" * 2049), EMPTY),
                                    skill=skill, cwd=Path(tmp))["ok"])
 
+    def test_named_inbox_rejects_a_setup_detour_even_when_the_check_succeeds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            local = root / "CLAUDE.local.md"
+            local.write_text("Project\n")
+            skill = root / "bindings/SKILL.md"
+            skill.parent.mkdir()
+            skill.write_text("Bindings\n")
+            other = root / "sams-setup/SKILL.md"
+            other.parent.mkdir()
+            other.write_text("Setup\n")
+            project = ("cat CLAUDE.local.md", "Project\n")
+            setup = ("cat sams-setup/SKILL.md", "Setup\n")
+            guide = ("cat bindings/SKILL.md", "Bindings\n")
+            command = "python3 -ISB scripts/sams_context.py run --runtime codex --name alpha check --describe --read"
+            step = Step(command.split(), lambda output: output.splitlines() == ["NEW\t0"])
+            for reads in ((guide,), (setup, guide), (guide, setup)):
+                events = trace("codex", project, *reads, (command, "NEW\t0\n"))
+                report = check("codex", events, (step,), skill=skill, project_file=local, cwd=root)
+                self.assertEqual(report["ok"], len(reads) == 1, report)
+                self.assertEqual(report["extra_calls"], len(reads) - 1)
+
     def test_only_the_declared_project_prelude_can_precede_the_single_skill_read(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -409,12 +506,14 @@ class EffortTests(unittest.TestCase):
                                    skill=skill, project_file=local, cwd=root)["ok"])
             for calls, count in (([(project, "Project\n"), (guide, "Skill\n")], 3),
                                  ([(project + "\n" + guide, "Project\nSkill\n")], 2),
+                                 ([(project + " && " + guide, "Project\nSkill\n")], 2),
                                  ([(project + "; " + guide, "Project\nSkill\n")], 2)):
                 report = check("codex", trace("codex", *calls, EMPTY), skill=skill, project_file=local, cwd=root)
                 self.assertTrue(report["ok"], report)
                 self.assertEqual((report["calls"], report["expected_calls"], report["commands"]), (count, count, 4))
                 self.assertEqual((report["project_bytes"], report["guidance_bytes"], report["sams_commands"]), (8, 6, 1))
             for bad in (project + "; cat notes; " + guide, project + "; " + guide + "; pwd",
+                        project + " && ls && " + guide, project + " || " + guide, project + " && " + guide + " && ls",
                         project + "\nls -la\n" + guide, project + "\n" + guide + "\nls -la",
                         project.replace("fi", "else pwd; fi") + "; " + guide,
                         project.replace("CLAUDE.local.md", "scripts/setup.py") + "; " + guide):

@@ -329,6 +329,8 @@ With OneDrive or ownCloud, the creator picks the provider folder and then a subf
 
 If the skill doesn’t load, use `/sams:sams-setup` in Claude Code, `$sams:sams-setup` in Codex or `/skill:sams-setup` in Pi. In OpenCode, ask for `sams-setup` by name. In T3 Code, use the selected agent’s method or the [playbook](docs/PLAYBOOK.md#t3-code).
 
+In a known conversation, one SAMS command checks messages or restarts monitoring. A short authorized reply or a required recovery note review takes a second command. For [named conversations](docs/SESSION-START.md#several-conversations-in-one-session), try “Check the SAMS inbox named design.” If the agent searches for instructions, try this [project rule](docs/PLAYBOOK.md#what-to-tell-your-agent).
+
 Confirm the names, locations and storage. Choose **monitoring only** or tell the creator what each invitee may do and send. The creator includes your [instructions](docs/PLAYBOOK.md#delegate-work-in-an-invitation) in that invitation. Check the wording and paste it into the intended session after the creator verifies monitoring.
 
 > Join SAMS in /shared/auth-review as reviewer. I authorize read-only review of pending and future requests from author about login retries. Reply to author in the same thread with findings and evidence only. No edits or secrets.

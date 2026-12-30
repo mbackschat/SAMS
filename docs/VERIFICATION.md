@@ -36,6 +36,9 @@ For [interactive Claude Code](../tests/test_claude_busy.py) on macOS, with expli
 
 ## Maintenance regression checks
 
+- [Check agent effort across workflows](ACCEPTANCE.md#check-agent-effort-across-workflows). Normal discovery exercises real SAMS commands and both trace formats offline. The [live runner](../tests/cli_trials.py) measures signed-in choices separately. Keep every attempt and identify the route the agent used.
+
+- After [refreshing the pins](../CLAUDE.md#releases) in a trusted, full checkout, run `nice -n 10 env SAMS_TEST_PINS=1 python3 -B -m unittest -v tests.test_rearm`. The [installed skill test](../tests/test_rearm.py) stages the previous revision from local Git objects. It tests fresh installation and upgrade with a pending message and a real watcher against a simulated queue. The installed skill has no Git history or download access.
 - [Replay supervised restarts](ACCEPTANCE.md#replay-a-supervised-restart) with a stopped or surviving login job. Check the command budget and actual processes independently. Include the [denied foreground check](../tests/test_codex_busy.py) even when the watcher can write.
 - [Upgrade a shared folder from one session](../tests/test_maintenance.py). Verify that every active watcher pauses between scans, keeps its owner and resumes automatically. Test simultaneous requests, stalled and replaced watchers, rollback, crash recovery, queued arrivals and the [transition from older watchers](../tests/test_upgrade.py).
 - [Detect a stale setup skill](../tests/test_stale_skill.py) before replacing any files. Check current and older local installations without requesting network access.

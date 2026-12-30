@@ -18,7 +18,12 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 | M75 | Delivered | SAMS-36. [Watcher reuse tests](../tests/test_rearm.py) require a live parent for both types of Codex supervision before intake. |
 | M71 | Delivered | SAMS-35. [Membership checks](../tests/test_membership.py) accept a verified participant on roster additions. Keep the original organizer command available. |
 | M66 | Delivered | SAMS-34. Keep task holds during [monitoring recovery](PLAYBOOK.md#resume-monitoring). [Session tests](../tests/test_session_actions.py) distinguish observed state from verified intake. |
-| M56 | Open | [SAMS-33](../backlog/tasks/sams-33%20-%20Guard-effort-across-Codex-and-Claude-workflows.md) Guard tool and guidance budgets across workflows and measure actual CLI choices separately from simulations. |
+| M56, M67, M68, M72, M84, M90, M100, M111, M112, M116, M117, M119, M121, M124 | Delivered | SAMS-33. Use the [short action routes](../plugins/sams/skills/sams-setup/SKILL.md) and compare [signed-in trials](ACCEPTANCE.md#check-agent-effort-across-workflows) with independent operators. |
+| M69, M70, M74, M87, M88, M89, M98, M101, M105, M113, M118, M125 | Delivered | SAMS-33. The [effort gate](../tests/test_effort_acceptance.py) enforces the declared commands, terminal bytes and complete tool pairs. |
+| M73, M85, M91, M92, M97 | Delivered | SAMS-33. The [workflow fixtures](../tests/test_workflow_cases.py) and [additional cases](../tests/test_extended_cases.py) verify the original records and expected effects. |
+| M86, M93, M94, M95, M96, M102, M103, M104, M106, M120, M123 | Delivered | SAMS-33. The [client tests](../tests/test_cli_trials.py) isolate trial data, verify programs and record incomplete turns and teardown failures. |
+| M114 | Delivered | SAMS-33. The [installed skill test](../tests/test_rearm.py) verifies the shipped manifest, a clean install, a pending request and an update followed by same-session reuse. |
+| M122, M126, M127 | Practice | Keep [plain prompts and project instructions](ACCEPTANCE.md#check-agent-effort-across-workflows) separate. The [optional project rule](PLAYBOOK.md#what-to-tell-your-agent) can reduce lookups before a skill loads. |
 | M57, M58, M59, M60 | Delivered | SAMS-30. [Watcher checks](../tests/test_codex_watch.py) cover pause and verified startup. [Disposable login jobs](../tests/test_codex_busy.py) exercise daemon loss and recovery of inactive registrations. |
 | M48, M49 | Delivered | SAMS-29. [Monitored startup](PLAYBOOK.md#3-start-monitoring) reuses the verified job. [Session tests](../tests/test_session_actions.py) cover login supervision, work holds and manual conflicts without extra probes. |
 | M50, M51 | Delivered | SAMS-30. The [setup helper](runtimes/CODEX.md#optional-macos-supervision) supplies [verified watcher scripts](../tests/test_login_software.py) shared across conversations. |
@@ -159,19 +164,64 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M64** A folder swap, an intervening replacement or stale bytecode after verification must not redirect a combined restart.
 - **M65** A watcher can exit between successful intake and the final readiness check. Preserve confirmed results and explain any uncertain intake before recovery.
 - **M66** An agent interpreted a timing experiment hold as a monitoring pause. The review step gave no watcher state. The agent reported an unarmed watcher even though it was still running and delivered the next message.
+- **M67** A short inbox or audit request can be mistaken for a request to join. Checking for pending work and reporting a stopped watcher both triggered startup and long fallback instructions.
+- **M68** Knowing the name of the setup skill did not always prevent file listings before loading it. Measure the first lookup and the action, including unsuccessful lookups.
+- **M69** An apparently correct reply can hide an unfinished answer, a changed identity or a receipt inconsistent with the index. Validate the entire turn and the resulting exchange independently.
+- **M70** Line numbers and terminal formatting count toward guidance size. Producing the literal body of a message in the shell also counts as a command even when it shares the publication tool call.
 - **M71** A participant supplied `--self` on `add` as on other mailbox commands. The parser rejected the first attempt and forced a retry with fewer identity checks.
+- **M72** An agent put `--permitted` on intake. It had to retry before replying under the saved permit. Show the flag only on the reply.
+- **M73** A trial could compare an installation with a checkout edited after the turn began. Capture the expected bytes before the client starts.
+- **M74** A session that needs a decision may open a native question and wait for an answer. Count only those events separately from discovery and command execution.
 - **M75** A scanner can hold the watcher lock after its supervisor exits. Reusing the recorded session guard without checking liveness took a request and claimed monitoring while notification delivery was unavailable.
 - **M76** A copied folder, replaced scripts directory or changed program after installation could be accepted by a later startup check. The startup decision must retain the original installation identity through intake, including same-version retries.
-- **M82** After an upgrade requested a note review, an agent continued with ordinary start. This could lose the requested monitoring options. Keep the entire upgrade command on the reviewed retry.
 - **M77** A late failed startup could unload another login job using the same label. Protect the whole transition and verify the owner and the per-start response file before automatic cleanup.
 - **M78** A startup timeout can leave a registered job or completed intake. Report uncertainty, preserve the records and avoid automatic retries.
 - **M79** Inactive recovery could fail when the private watcher copy was damaged. Use verified software and distinguish an inactive job from its active process groups.
 - **M80** A successful final command concealed edits on turn boundaries, changed commands and extra guidance in malformed test traces. Validate each tool and result, including commands presented as waits.
 - **M81** PTY line endings made a genuine skill read look different. Compare normalized text while charging the original bytes. Reject mixed or contradictory evidence.
+- **M82** After an upgrade requested a note review, an agent continued with ordinary start. This could lose the requested monitoring options. Keep the entire upgrade command on the reviewed retry.
 - **M83** An ambiguous ownership error led a fresh Claude session to probe status, process ancestry and the runtime guide. Report the conflict and stop on the first attempt. Only the owner can authorize a supported handoff.
+- **M84** An inbox request routed to `take` needed another call to read the message. Use `check --describe --read` for content and reserve `take` for explicit intake without content.
+- **M85** A shell can write a completion cache during a read-only operation. Check every SAMS record independently from unrelated shell files.
+- **M86** A live turn can time out before the first tool or after the operation runs. Preserve both the events and the result of an independent state check. A timeout cannot establish success or authorize a retry.
+- **M87** Long folder names and multiple pending items left little space for update progress. Keep the final evidence, limit the progress text and charge the full output.
+- **M88** Claude Code can display a placeholder on successful silent commands. Verify the effect before accepting it and reject other unexpected output.
+- **M89** A conflict can present its two diagnostic lines in either stream order. Require the exact refusal and handoff evidence without requiring one display order.
+- **M90** An agent ran pause without the isolated startup flags. Keep the same interpreter options on start, pause and resume.
+- **M91** A single-letter participant name read as an article made an attachment destination ambiguous. Name the recipient explicitly in the trial.
+- **M92** An agent repeated a verified move plan. Give the planning evidence with the approval and check the new location in the apply command.
+- **M93** A synthetic teardown was running the copy of the mailbox that an agent could have modified. Run the trusted checker against the trial folder.
+- **M94** A disposable shell home does not mean that the signed-in client has a disposable account. Keep account use explicitly approved and separate it from offline simulations.
+- **M95** A process group can outlive its CLI leader. Exercise interrupted and early exits and verify cleanup independently of the final answer.
+- **M96** An extensionless helper or a new guide could escape a suffix-based comparison. Check immutable files, executable content and actual tool calls.
+- **M97** A valid intake digest alone could conceal changed message bytes. Compare the original payload after a refusal, completed request and queued reply.
+- **M98** A source probe on a failed turn was counted as a SAMS command. Reject contradictory metadata and keep validated commands separate from raw tool counts.
 - **M99** A live Claude Code turn ran extra diagnostics after a synced folder move. The guide required two follow-up commands, and a successful return could hide a failed save. Check the applied binding and preserve warnings without a second payload scan.
+- **M100** Plain prompts, a project rule and an explicit skill shortcut can produce different lookups. Report the route and keep unguided attempts in the evidence.
+- **M101** A required local instruction and the guide can share a shell call. Count each command and its bytes separately and reject additional probes.
+- **M102** A fallback trial included the plugin it was meant to omit. Test the actual quickstart alone with literal paths and no setup skill.
+- **M103** A headless Claude process can release its watcher between the final response and the independent check. Accept only the observed pair or its verified shutdown. A direct skill prompt can preload guidance with no visible read.
+- **M104** A cleanup error could displace timeout and tool evidence. Keep both results and interrupt the batch if cleanup remains unverified.
+- **M105** A valid reply ID after the participant option, an isolated version command and literal native permit operands were misclassified. Reject changed operands while accepting the documented forms.
+- **M106** A quoted setup path in a folder containing spaces could trigger a permission denial in a signed trial. Keep the allowlist limited to the same entry points.
 - **M107** If the Codex supervisor exited while the scanner still held its lock, pausing lost an explicit idle-only preference. A temporary client failure must not create that preference.
 - **M108** A matching generation could authorize intake or clear a queue warning even after the supervisor exited. A scanner lock alone cannot verify the notice route.
 - **M109** A Codex session can commit initial intake and then stall before its first heartbeat. The session needs the confirmed IDs for reconciliation without leaking message contents into a login log.
 - **M110** A Claude notification waiter could fail to launch after the detector had taken messages. Preserve the original diagnostic, confirmed result and pending work without reporting readiness.
+- **M111** Even a second run of the same pending-work prompt could choose startup. Put work and status before startup in the short guide. Explicitly route Claude monitoring through foreground Bash.
+- **M112** Some agents read the entire setup skill before opening the named conversation instructions even when given the right guide location. Give the bindings their own short skill.
+- **M113** A service retry can occur between tool calls even when the exchange result is correct. Separate retries from extra tools and reject the comparison.
+- **M114** A fixture pin generated from current files can conceal a missing module in the installed version. Test the actual default pin and upgrade from the previous pin without Git in the installation.
 - **M115** During an interrupted Claude startup, a slow detector could block cleanup of its waiter. Signal both owned children before waiting and reap unresponsive jobs with a bounded fallback.
+- **M116** A shorter skill lost prompts for guided setup and the distinction between local and synced folders. Keep both names and the short triggers within the same guidance budget.
+- **M117** Some status and pause turns searched runtime guides or changed directories before invoking the CLI. Keep them in the work table. Show the direct folder-relative command.
+- **M118** A native skill invocation can paraphrase an owner request. A correct final setting does not establish that the exact instruction was passed on. Record the invocation and reject unexpected arguments.
+- **M119** An agent treated a participant name in a status or pending-work request as a request to join. Route those decisions directly to work. Only a bare request needs discovery.
+- **M120** Equal guide lengths can conceal changes between trials, especially when a turn times out before a read. Record the original guide and staged software digests by case.
+- **M121** With no project guidance a role was mistaken for a named conversation. The alias skill triggered searches, startup and long guide reads. Reserve it for explicit bindings and saved aliases. Route ordinary messages and watcher requests directly to the primary skill.
+- **M122** Codex may look for project files before loading any SAMS skill, including in an empty project. A short action after that can still conceal a directory listing. Keep unguided controls and count the preamble separately.
+- **M123** Supplying a guide location can hide the choice of a wrong skill. Test the project rule alone and a plain request separately from runs with known guidance.
+- **M124** An agent opened the saved-alias guide first for a synced folder move. Classify moves as ordinary work and point explicitly to the difference between a storage path and a saved name.
+- **M125** A correct-looking status response did not establish the working directory for a relative command. Keep the rejection and report the missing path evidence instead of a generic parse error.
+- **M126** Changing the alias skill name alone still led to two guide reads in Codex. Specify the default skill and the two exceptions in one optional project rule. Keep the same instruction for all tasks.
+- **M127** Even with the project rule, a named inbox check can load the setup skill before the bindings skill. A correct inbox result still exceeds the one-guide limit. Keep the failed trace and measure the same request without a guide location.

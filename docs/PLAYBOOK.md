@@ -20,6 +20,18 @@ For an existing conversation, say [“Update SAMS”](#update-an-existing-conver
 
 If needed, invoke `/sams:sams-setup` in Claude Code or `$sams:sams-setup` in Codex. In any CLI you can point the agent directly to [Guided setup](#guided-setup) or give it a [full invitation](#owner-prompts).
 
+If agents search for instructions before using SAMS, put this optional line in the project's `AGENTS.md` or `CLAUDE.md`. Give the agent the guide location if its runtime cannot locate the skill.
+
+> For SAMS, use sams-setup for all ordinary work, including messages, moves, updates and watchers. Use bindings only for explicit conversation aliases and permit only for standing permissions. After required project instructions, read that skill alone and run the requested action without preliminary probes.
+
+The [quickstart](runtimes/QUICKSTART.md) works without a plugin. With the Codex or Claude plugin, load only the skill for the request. Use longer guides when a step fails or needs special handling. Keep owner decisions, access checks and watcher verification intact.
+
+| Request | Skill | Example |
+|---|---|---|
+| Setup, monitoring, messages and upgrades | `sams-setup` | “Re-arm the SAMS reviewer watcher.” |
+| [Named conversations](SESSION-START.md#several-conversations-in-one-session) | `bindings` | “Check the SAMS inbox named design.” |
+| [Saved permissions](#remember-permission) | `permit` | “Show my SAMS permissions.” |
+
 **Existing shared folder** — with the skill installed, use the SAMS folder and the agent’s assigned name. For example, the API agent’s folder is `/shared/sams` and its name is `api-server`.
 
 To join for the first time, paste the invitation or fill in these two values.

@@ -2,6 +2,8 @@
 
 For [several conversations](#several-conversations-in-one-session), stay in your project directory and run the script from a trusted SAMS software checkout. Startup reminders are optional. Keep the software checkout, project and exchange folders separate.
 
+For routine work, use the [bindings skill](https://github.com/mbackschat/SAMS/blob/main/plugins/sams/skills/bindings/SKILL.md) in Codex or Claude Code. For example, “Check the SAMS inbox named design” uses the existing binding and returns verified message previews in one command. If the name is ambiguous, ask which one. If the agent needs help finding the skill, use `$sams:bindings` in Codex or `/sams:bindings` in Claude Code.
+
 You can always [resume SAMS](../README.md#resume-after-a-restart) with your folder and agent name. Turn on reminders if you want the same session to remember its name and playbook after a restart or compaction.
 
 ## Enable reminders

@@ -146,7 +146,9 @@ class SetupSkillTests(unittest.TestCase):
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
         playbook = (root / "docs/PLAYBOOK.md").read_text()
         self.assertIn(prompt, skill.split("---", 2)[1])
-        self.assertIn(prompt, skill.split("## Create or expand")[1])
+        creation = skill.split("## Create or expand")[1]
+        self.assertLess(creation.index("Wait for answers"), creation.index("setup.py create"))
+        self.assertIn("Confirm creator/roster/folders/storage", creation)
         for guide in ((root / "README.md").read_text(), playbook):
             self.assertIn("```text\nUse SAMS\n```", guide)
             self.assertIn("Use SAMS setup", guide)
@@ -350,7 +352,8 @@ class SetupSkillTests(unittest.TestCase):
     def test_skill_routes_questions_and_monitoring_by_runtime(self):
         root = Path(__file__).resolve().parents[1]
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
-        rows = [line.strip("|").split("|") for line in skill.splitlines() if line.startswith("|")]
+        table = skill.split("|CLI|Questions|", 1)[1].split("\n\n", 1)[0]
+        rows = [line.strip("|").split("|") for line in table.splitlines()]
         routes = {cli.strip(): (ask, monitor) for cli, ask, monitor in rows[2:]}
         for cli, question, target in (("Claude Code", "AskUserQuestion", "CLAUDE-CODE.md"),
                                       ("Codex", "request_user_input", "CODEX.md"),
@@ -460,6 +463,73 @@ class SetupSkillTests(unittest.TestCase):
         self.assertLessEqual(len(skill.read_text(encoding="utf-8").split()), 400)
         self.assertLessEqual(len(skill.read_bytes()), 4096)
         self.assertLessEqual(len(quickstart.read_bytes()), 4096)
+
+    def test_fresh_agent_guidance_routes_known_work_without_startup(self):
+        skill = (SCRIPTS.parent / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        first_choice = skill.split("---", 2)[2].strip().split("\n\n")[0]
+        for request in ("messages", "status", "pending", "pause"):
+            self.assertIn(request, first_choice.lower())
+        self.assertIn('"Here as SELF"≠join.', first_choice)
+        self.assertIn("Explicit join/re-arm only", skill.partition("mailbox.py start")[0])
+        self.assertLess(skill.index("check --self SELF"), skill.index("mailbox.py start"))
+        self.assertLess(skill.index("--watcher"), skill.index("mailbox.py start"))
+        self.assertIn("Args=verbatim.", skill.split("---", 2)[1])
+        self.assertIn("Claude foreground Bash.", skill)
+        self.assertIn("NONE=ask", skill)
+        quick = (SCRIPTS.parent / "docs/runtimes/QUICKSTART.md").read_text()
+        self.assertIn("Inbox/status/pending?", quick.split("## Start")[0])
+        self.assertIn("--pending", quick.split("## Work")[1])
+        self.assertIn("[Work](#work) only. Skip discovery/start.", first_choice)
+        self.assertIn("Never read/write scripts", first_choice)
+        self.assertIn("No lookups/rechecks/polling/--help", first_choice)
+        for action in ("configure [PROVIDER/NAME PATH]", "add --self SELF --participants", "--watcher", "--summary",
+                       "--sent ID", "--pending", "--attach FILE", "retry --id ID", "ACTION --self SELF",
+                       "|doctor|--audit|", "|checkpoint|--stdin|", "take", "close", "reopen", "--rearm",
+                       "|rebind|--sync-folder PATH", "--apply", "--version", "--reviewed-note"):
+            with self.subTest(action=action):
+                self.assertIn(action, skill)
+
+    def test_named_operations_use_one_short_guide_and_the_trusted_checkout(self):
+        skill = SCRIPTS.parent / "plugins/sams/skills/sams-setup"
+        self.assertIn("(../bindings/SKILL.md)", (skill / "SKILL.md").read_text())
+        guide = (skill.parent / "bindings/SKILL.md").read_text()
+        self.assertIn("name: bindings", guide.split("---", 2)[1])
+        self.assertIn("SAMS named conversations", guide.split("---", 2)[1])
+        self.assertIn("Pass the original request verbatim.", guide.split("---", 2)[1])
+        self.assertLessEqual(len(guide.encode()), 2048)
+        for item in ("trusted", "python3 -ISB", "scripts/sams_context.py", "--runtime", "--name", "overview",
+                     "bind", "run", "take", "--root", "pause", "resume", "suspend", "activate", "unbind",
+                     "reminders", "Never", "owner", "watcher", "stop"):
+            self.assertIn(item, guide)
+
+    def test_role_and_watcher_prompts_choose_the_work_skill_before_the_first_read(self):
+        skills = SCRIPTS.parent / "plugins/sams/skills"
+
+        def metadata(name):
+            return (skills / name / "SKILL.md").read_text().split("---", 2)[1].lower()
+
+        ordinary, aliases = metadata("sams-setup"), metadata("bindings")
+        for operation in ("messages", "watcher", "re-arm", "moves"):
+            self.assertIn(operation, ordinary)
+        for scope in ("only explicit binding", "saved aliases", "inbox named",
+                      "participant role or folder alone uses sams-setup"):
+            self.assertIn(scope, aliases)
+
+    def test_permit_applies_only_to_the_reply_not_the_intake(self):
+        for page in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/runtimes/QUICKSTART.md"):
+            text = (SCRIPTS.parent / page).read_text()
+            self.assertRegex(text, r"OWNER_PERMIT[^\n]*--permitted on reply only")
+
+    def test_pause_resume_reuse_isolated_start_command_and_approved_move_applies_once(self):
+        skill = (SCRIPTS.parent / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        work = skill.split("## Work")[1].split("## Explicit join/re-arm")[0]
+        self.assertIn("python3 -IB FOLDER/scripts/mailbox.py", work)
+        self.assertIn("No ls/test/chaining/cd", skill.split("---", 2)[1])
+        self.assertIn("|ACTION --self SELF|", work)
+        self.assertIn("|pause/resume", work)
+        self.assertIn("--apply rechecks", skill)
+        self.assertIn("REBOUND=stop", skill)
+        self.assertRegex(skill.partition("discover.py")[0], r"Bare(?: prompt)?=read-only")
 
     def test_returning_agents_have_a_short_path_to_safe_monitoring(self):
         root = Path(__file__).resolve().parents[1]

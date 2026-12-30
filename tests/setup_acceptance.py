@@ -103,6 +103,8 @@ def codex_calls(events, *, expected_statuses=()):
         require(isinstance(identity, str) and identity, "Missing Codex tool ID")
         require(not item.get("sandbox_permissions") and not item.get("justification"), "Unexpected escalation")
         if tool == "command_execution":
+            require(not {"argv", "arguments", "cwd", "workdir", "env", "tool"}.intersection(item),
+                    "Unverified Codex execution parameters")
             if kind != "item.completed":
                 require(item.get("status", "in_progress") == "in_progress" and item.get("exit_code") is None,
                         "Premature Codex command result")
@@ -182,6 +184,13 @@ def claude_calls(events, final, *, expected_statuses=()):
                 output = claude_result(block["content"])
                 require(block.get("is_error", False) is bool(status)
                         and (not status or output.startswith(f"Exit code {status}\n")), "Unexpected Claude tool status")
+                if pending["name"] == "Bash" and result is not None:
+                    if isinstance(result, dict):
+                        data = result["stdout"] + result["stderr"]
+                        require(output == data or (not data and output == "(Bash completed with no output)"),
+                                "Inconsistent Claude output")
+                    else:
+                        require(status and result == "Error: " + output, "Unexpected Claude error detail")
                 calls.append((pending["name"], pending["input"], output))
                 pending = None
             elif kind == "user" and block_type == "text" and event.get("isSynthetic"):
@@ -212,7 +221,7 @@ def check_guidance(call, injected, skill, cwd, *, allow_bash=False, expected_ski
         if name == "Skill":
             prefix, _, body = injected.partition("\n\n")
             expected = guide.split("---", 2)[-1].lstrip()
-            name = "permit" if skill.parent.name == "permit" else "sams-setup"
+            name = skill.parent.name if skill.parent.name in ("permit", "bindings") else "sams-setup"
             require(args["skill"] in (name, "sams:" + name)
                     and prefix.startswith("Base directory for this skill: ")
                     and path(prefix.removeprefix("Base directory for this skill: ")) == skill.parent,

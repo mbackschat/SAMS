@@ -140,6 +140,50 @@ Separately give fresh operators only the original request, role, folder and inst
 
 Use the [effort checker](../tests/effort_acceptance.py) on the unedited turn. It pairs CLI events, checks commands, counts actual terminal bytes and rejects hidden edits, extra guidance or incomplete evidence. A native setup question and its answer wait count separately only in a discovery trial with missing choices. An answer wait can never stand in for a work command.
 
+### Check agent effort across workflows
+
+Start with the offline gate. It runs the scripts against disposable folders and feeds their results through both CLI trace formats. It exercises call budgets, state changes and refusals without using accounts or starting an agent. The [command inventory](../tests/test_extended_cases.py) requires a coverage decision when the CLI adds an action.
+
+```sh
+nice -n 10 python3 -B -m unittest tests.test_workflow_cases tests.test_extended_cases \
+  tests.test_cli_trials tests.test_effort_acceptance tests.test_supervision_acceptance
+```
+
+| Workflow | Expected SAMS commands with inputs and access known | Independent check |
+|---|---|---|
+| [Discovery, configuration and permissions](../tests/workflow_cases.py) | One. Ask for missing choices only. | Candidate list, exact local setting or permit scope, unchanged exchange |
+| [Create and join](../tests/workflow_cases.py) | One confirmed setup, including local history, dedicated Git or a synced folder. These trials explicitly decline monitoring. | Software digest, roster, storage, replica identity and invitation. Test the [ordinary monitored path](#check-the-confirmed-setup-budget) separately. |
+| [Routine work](../tests/test_workflow_cases.py) | One for check, pending work, send, status, mark, checkpoint, audit, doctor, membership or closure. Two to read and finish a short authorized reply. | Check original bytes, index and receipts. Keep a queued reply pending. |
+| [Attachments, retries and moves](../tests/extended_cases.py) | One per publication, retry, verification or approved move. | Compare payloads and IDs. Refuse conflicting retries. Verify the destination before applying. |
+| [Named conversations](../tests/extended_cases.py) | One for binding, overview, inbox, reminder changes, suspension, activation or removal. | Preserve other bindings and reject a suspended route. |
+| [Monitoring and updates](../tests/monitored_trials.py) | One for status, pause, re-arm, update, combined update or ownership refusal. One additional command only for a required note review. | Check existing process IDs, saved pause, holds, four pending messages, verified replacement and backup. Confirm fixture cleanup. |
+| [Access and lifecycle exceptions](VERIFICATION.md#regression-coverage) | Stop on a denial, ambiguous owner, active pause or incomplete verification. Count authorized recovery separately. | Exercise handoff, interruption, session changes, client exit, idle delivery, maintenance contention and optional login jobs with the dedicated tests. |
+
+Use the [signed-in runner](../tests/cli_trials.py) only with explicit approval for each installed client and its usage. Use reviewed code and synthetic data. Each turn gets an independent folder, project, local settings and a private trace directory. The CLI still uses its existing sign-in. These settings are unsuitable for untrusted code. Never publish raw traces. Remote Git uses a disposable bare repository and cloud trials use ordinary temporary directories. Test real providers [separately](SYNC.md#verify-both-directions).
+
+```sh
+nice -n 10 python3 -B -m tests.cli_trials --live --runtime codex --output "$TRACES/codex" all
+nice -n 10 python3 -B -m tests.cli_trials --live --runtime claude --output "$TRACES/claude" all
+```
+
+Use a new private destination outside the checkout for each attempt. Replace `all` with case names such as `restart upgrade restart-note upgrade-note foreign` to isolate a regression. For a cold start, include `empty restart upgrade-note context-run` so that a participant role must be distinguished from a saved conversation name.
+
+| Route | What the project supplies |
+|---|---|
+| Default | The guide location and required project instructions |
+| `--project-rule` | The same instructions plus the [optional routing sentence](PLAYBOOK.md#what-to-tell-your-agent) |
+| `--rule-only` | The same rule for every task and the required project instructions, without the guide location |
+| `--plain` | No test project instructions. Existing client-wide instructions can still apply. |
+| `--shortcut` | No test project instructions. Invoke the native skill directly and expect no separate guide read. Excludes the no-plugin quickstart. |
+
+Keep the plain control even when all other routes pass. Supplying the guide location can conceal selection of the wrong skill. A preloaded skill’s source size is known. Its exact contribution to the model’s input can be unobservable.
+
+Report first attempts separately from targeted retests. Compare `guide_sha256` and `market_sha256` for the same case to identify the exact guide and staged software, including the plugin. Upgrade fixtures intentionally stage a different software revision. Keep service retries and interrupted turns separate from extra agent actions. Both invalidate a cost comparison. Never replace a failed trace with a later success or claim that a scripted turn proves the model will choose that path.
+
+Keep the prompt, original events, errors and report for every attempt. Count each tool call, each command inside it, required project reads, guidance bytes including formatting, stdin producers, questions, waits, permission requests and runtime token counters. Compare only like-for-like turns, with cache usage separate. CLI totals can include unrelated runtime context. A successful turn allows at most one short guide within 4 KiB, no extra probes or guide reads, no source inspection and no agent-created helper. The runner compares declared commands and visible output with independent file and process checks. It fails on missing evidence, unexpected edits, timeouts and extra commands even when the final state is right.
+
+The monitored trials start with a resident detector. Codex uses a disposable queue substitute and Claude Code uses a disposable relay. An accepted re-arm proves reuse during that turn. Use the [busy delivery tests](#busy-delivery) and [session lifecycle checks](VERIFICATION.md#regression-coverage) for automatic wake-up, new processes and exit behavior.
+
 ### Check what the agents actually did
 
 For a focused test, use a fresh disposable pair and one-time checks without monitoring. Ask green to send one greeting requesting a reply and to confirm it was published once. Ask blue to reply, complete the request and send a separate greeting asking for a reply. Have green complete both arrivals and reply once to blue’s greeting. Have blue complete the final reply. Ask each for feedback without describing the behavior under test.
