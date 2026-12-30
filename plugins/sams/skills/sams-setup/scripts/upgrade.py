@@ -1,6 +1,7 @@
 """Upgrade verified software with local watcher coordination and recoverable replacement."""
 
 from contextlib import ExitStack, contextmanager, redirect_stdout
+import importlib
 import io
 import json
 import os
@@ -211,6 +212,11 @@ def report_monitor(store, *, locked_stopped=False):
     print("MONITOR", store.who, *fields, sep="\t")
 
 
+def identity_at(root, cfg):
+    folder = root.lstat()
+    return folder.st_dev, folder.st_ino, cfg
+
+
 def install(root, who, prepared, pins, generation):
     from mailbox_audit import audit
     from mailbox_store import (Store, check_established_files, configuration, local_writers,
@@ -222,6 +228,7 @@ def install(root, who, prepared, pins, generation):
         # Two simultaneous upgrade requests should both see the same handoff.
         locks.enter_context(lock(root, timeout=5))
         cfg = configuration(root)
+        target = identity_at(root, cfg)
         store = Store(root, who, cfg)
         writers = local_writers(cfg)
         if cfg["storage"] in ("remote", "sync"):
@@ -245,7 +252,7 @@ def install(root, who, prepared, pins, generation):
                 if peers:
                     print("RESTART_REQUIRED", *peers, sep="\t")
                 report_monitor(store)
-                return
+                return target
             require(installed <= tuple(map(int, VERSION.split("."))), "Refusing a software downgrade")
 
         active, records = {}, {}
@@ -341,6 +348,7 @@ def install(root, who, prepared, pins, generation):
             print("RESUMED", *sorted(jobs), sep="\t")
         report_monitor(store, locked_stopped=who not in active or native_pause)
         print("VERIFIED\tSoftware and backup verified. Preserve intentional pauses. No rechecks.")
+        return target
 
 
 def upgrade(args, stage):
@@ -367,6 +375,22 @@ def upgrade(args, stage):
         # Never import the conversation's scripts, stale bytecode or user extensions.
         sys.path.insert(0, str(prepared / "new/scripts"))
         try:
-            install(root, args.self_id, prepared, pins, args.if_watcher)
+            if args.rearm:
+                # The staging directory moves during replacement. Load the complete
+                # pinned runtime here, including lazy transport and monitoring imports.
+                for name in files:
+                    if name.startswith("scripts/"):
+                        importlib.import_module(Path(name).stem)
+            elif sys.platform == "darwin" and os.environ.get("CODEX_THREAD_ID"):
+                import codex_login
+                import mailbox_permit
+            target = install(root, args.self_id, prepared, pins, args.if_watcher)
         except (KeyError, TypeError, AttributeError) as error:
             raise ValueError("Check the original SAMS configuration and records") from error
+        finally:
+            sys.path.pop(0)
+    if args.rearm:
+        from mailbox_store import configuration, require
+        require(identity_at(root, configuration(root)) == target and software.checkout(root) == files,
+                "SAMS folder or software changed after installation. No re-arm. Verify the selected folder.")
+    return root, files

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 from time import monotonic, sleep
 
@@ -47,7 +48,13 @@ def marker(store):
 
 def ticket(store, mode, note, pause):
     folder = store.root.stat()
-    return digest(encode([folder.st_dev, folder.st_ino, store.cfg, session_key(store, mode), note, pause]))
+    try:
+        scripts = (store.root / "scripts").lstat()
+        installation = [scripts.st_dev, scripts.st_ino]
+    except FileNotFoundError:
+        installation = None
+    return digest(encode([folder.st_dev, folder.st_ino, installation, store.cfg,
+                          session_key(store, mode), note, pause]))
 
 
 def reusable(current, mode):
@@ -136,7 +143,7 @@ def pause(store, mode):
         sleep(.1)
 
 
-def start_claude(store, token):
+def start_claude(store, token, *, scripts=None):
     """Keep both children bound to the authenticated interactive process after Bash returns."""
     from mailbox_notices import claude_relay, relay_path
     relay = claude_relay(managed=True) if relay_path(store) else None
@@ -148,7 +155,8 @@ def start_claude(store, token):
         check_state_writes(store)
     owner = os.environ["CLAUDE_PID"]
     require(owner_alive(int(owner)), "Claude Code session ended.")
-    command = ["python3", "-IB", str(Path(__file__).with_name("watch_inbox.py")), "--root", str(store.root),
+    scripts = scripts or Path(__file__).parent
+    command = ["python3", "-IB", str(scripts / "watch_inbox.py"), "--root", str(store.root),
                "--recipient", store.who, "--owner-pid", owner, "--relay-instance", instance]
     jobs = []
     with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
@@ -164,7 +172,8 @@ def start_claude(store, token):
             while True:
                 status = watcher_status(store, notices=False)
                 require(all(job.poll() is None for job in jobs) and monotonic() < deadline,
-                        "Could not start both Claude jobs. Check pauses, ownership and plugin access.")
+                        "Could not start both Claude jobs. Intake may have advanced. "
+                        "Reconcile pending IDs and check pauses, ownership and plugin access.")
                 # The scanner checks the pause and note under the exclusive
                 # slot. A waiter launched earlier can see the previous pause.
                 if status.get("pid") == jobs[0].pid and len(jobs) == 1:
@@ -191,20 +200,22 @@ def start_claude(store, token):
             for job in jobs:
                 job.stdin.close()
             if errors.tell():
-                import sys
                 print(os.pread(errors.fileno(), 1024, 0).decode(errors="replace"), file=sys.stderr)
 
 
-def manage(store, args, *, login=None):
+def manage(store, args, *, login=None, scripts=None):
     mode = runtime(getattr(args, "manual", False))
+    upgraded = scripts is not None
+    scripts = scripts or Path(__file__).resolve().parent
+    session_only = getattr(args, "session_only", False)
+    require(not session_only or (mode == "codex" and not args.manual), "--session-only requires Codex monitoring.")
     verify_binding(store, mode)
     require(not (store.root / ".sams-upgrade").exists() and not live_record(store.root / ".sams-maintenance"),
             "Finish SAMS maintenance first.")
     if args.command == "pause":
         return pause(store, mode)
-    if args.command == "start":
-        store.require_active()
     previous = marker(store)
+    require(args.command != "start" or previous is None, "SAMS paused. Wait for the owner's explicit resume.")
     note = read(store.snapshot)
     revision = digest(note)
     review = args.reviewed_note != revision and bool(note or args.reviewed_note is not None)
@@ -244,17 +255,18 @@ def manage(store, args, *, login=None):
         record = live_record(store.directory / "watcher.json")
         require(record and record.get("generation") and not previous, "Busy. Verify the current watcher and pause.")
         verified = verify_live(store, mode, record)
+        require(not session_only or not verified.get("supervised"), "Pause the verified login job before changing mode.")
         if login:
-            require(verified.get("supervised") and verified.get("supervisorPid")
-                    and record.get("loginSoftware") == login[0].name and verified.get("previewBytes") == login[1],
+            require(verified.get("supervised") and verified.get("supervisorPid") and record.get("loginSoftware")
+                    and (upgraded or record["loginSoftware"] == login[0].name)
+                    and verified.get("previewBytes") == login[1],
                     "The running job does not match the requested managed login job. Preserve it until an explicit pause.")
         require(not args.queue_only or verified.get("queueOnlyReason") == "queue-only",
                 "Existing watcher uses another delivery preference. Pause before changing it.")
         check_state_writes(store)
-        output = intake(store, token, record)
+        print(intake(store, token, record), end="", flush=True)
         status = verify_live(store, mode, record)
         status.update(reused=True, stateWrite="ok")
-        print(output, end="")
         print("MONITORING", json.dumps(status, separators=(",", ":")), sep="\t", flush=True)
         return
     check_state_writes(store)
@@ -262,11 +274,18 @@ def manage(store, args, *, login=None):
         import codex_watch
         codex_watch.session_preflight()
         idle = args.queue_only or bool(previous and previous["queueOnly"])
+        if (login is None and not session_only and not idle and args.handoff is None and sys.platform == "darwin"
+                and store.cfg["storage"] in ("local", "git")):
+            from codex_login import saved
+            login = saved(store)
+            if upgraded and not login:
+                print("MODE\tsession. No saved login preference.", flush=True)
         if login:
             from codex_login import launch
             require(not idle and args.handoff is None, "Resolve the idle-only preference or handoff first.")
             return launch(store, token, *login)
-        return codex_watch.session(store.root, store.who, Path(__file__).resolve().parent, idle,
+        return codex_watch.session(store.root, store.who, scripts, idle,
                                    handoff=args.handoff, startup=token)
     require(not args.queue_only, "--queue-only applies to Codex.")
-    require(start_claude(store, token), "No Claude plugin relay. Use Background Bash in docs/runtimes/QUICKSTART.md#claude-code.")
+    require(start_claude(store, token, scripts=scripts),
+            "No Claude plugin relay. Use Background Bash in docs/runtimes/QUICKSTART.md#claude-code.")

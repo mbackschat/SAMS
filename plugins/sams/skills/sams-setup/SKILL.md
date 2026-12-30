@@ -7,17 +7,15 @@ description: Use SAMS setup. Create new SAMS. Set up a SAMS conversation. Join/r
 
 `python3 -IB FOLDER/scripts/mailbox.py start --self SELF`
 
-Codex tty=true, yield_time_ms=10000. Claude foreground. Explicit pause/resume replaces start. Stopped/unmonitored: --manual. HANDOFF? Stop. REVIEW_NOTE? Honor holds/pauses. Clear? --reviewed-note TOKEN. Older/blocked/other? FOLDER/docs/runtimes/QUICKSTART.md.
+Codex tty=true, yield_time_ms=10000. Claude foreground. Explicit pause/resume replaces start. --manual only unmonitored. HANDOFF? Stop. REVIEW_NOTE? Honor holds/pauses. Clear? --reviewed-note TOKEN. Legacy? FOLDER/docs/runtimes/QUICKSTART.md.
 
 [Configure/move/Python recovery](PATHS.md).
 
 Discovery: read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). NONE=create. Ambiguous? Ask which. CLOSED=stop.
 
-Update? Pi/OpenCode `/sams-upgrade FOLDER`. Else `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF`. RESUMED/WAIT_FOR/YIELD_TO/RESTART_REQUIRED? [Handoff](UPGRADE.md).
+Update? Pi/OpenCode `/sams-upgrade FOLDER`. Else `python3 -ISB <skill>/scripts/setup.py upgrade FOLDER SELF`. Update+re-arm? Append `--rearm`. RESUMED=preserved. WAIT_FOR/YIELD_TO/RESTART_REQUIRED? [Handoff](UPGRADE.md).
 
-Explicit Codex login supervision: `start FOLDER SELF --macos` replaces upgrade.
-
-Owner permit/revoke/permissions replace upgrade.
+Explicit Codex login? Substitute `start FOLDER SELF --macos`.
 
 |CLI|Questions|--monitor (docs/runtimes/)|
 |---|---|---|
@@ -88,4 +86,4 @@ Use full IDs. `reply --self SELF ID --complete` requires SENT+MARKED. QUEUED? Fo
 
 `mark --self SELF --id ID --status completed --ref RESULT`.
 
-`doctor --audit`.
+`doctor --self SELF --audit`.

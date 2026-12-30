@@ -33,11 +33,18 @@ def arguments():
     parser.add_argument("--monitor", choices=("codex", "queue", "claude", "detection", "manual", "off"),
                         help="session delivery, runtime handoff or explicit opt-out")
     parser.add_argument("--download", action="store_true", help="allow fetching missing software from GitHub")
+    parser.add_argument("--rearm", action="store_true", help="after upgrade, start or reuse monitoring in this session")
+    parser.add_argument("--queue-only", action="store_true", help="re-arm Codex with idle-only delivery")
     parser.add_argument("--macos", action="store_true", help="explicitly request Codex login supervision")
     parser.add_argument("--preview-bytes", type=int, choices=(1024, 2048), help="fixed login job preview")
     parser.add_argument("--reviewed-note", metavar="TOKEN", help="confirm a reviewed, unchanged recovery note")
     parser.add_argument("--if-watcher", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.rearm and (args.action != "upgrade" or args.if_watcher is not None):
+        parser.error("Use --rearm only with an owner-requested upgrade in Codex or Claude Code.")
+    if args.queue_only and (not args.rearm or args.macos or not os.environ.get("CODEX_THREAD_ID")
+                            or os.environ.get("CLAUDE_CODE_SESSION_ID")):
+        parser.error("Use --queue-only with a Codex session upgrade --rearm without --macos.")
     if args.action in ("start", "recover"):
         if args.action == "recover" and (args.reviewed_note is not None or args.preview_bytes is not None):
             parser.error("Use recover FOLDER SELF --macos only for a stopped job registration.")
@@ -45,7 +52,13 @@ def arguments():
                 args.if_watcher, args.monitor, args.remote, args.onedrive, args.owncloud, args.share, args.exchange, args.ref))):
             parser.error("Use start FOLDER SELF --macos for an approved login job in an existing shared folder.")
         return args
-    if args.macos or args.preview_bytes is not None or args.reviewed_note is not None:
+    if args.rearm:
+        if args.preview_bytes is not None and not args.macos:
+            parser.error("--preview-bytes requires --macos")
+        if args.macos and (sys.platform != "darwin" or not os.environ.get("CODEX_THREAD_ID")
+                           or os.environ.get("CLAUDE_CODE_SESSION_ID")):
+            parser.error("Run from the owning Codex session on macOS.")
+    elif args.macos or args.preview_bytes is not None or args.reviewed_note is not None:
         parser.error("Login options require start FOLDER SELF --macos")
     if args.action == "upgrade":
         if args.if_watcher is not None and (not args.if_watcher or args.download):
@@ -347,6 +360,26 @@ def start_login(args):
     return manage(store, request, login=(scripts, args.preview_bytes))
 
 
+def rearm(args, root, files):
+    """Begin intake only after a fully verified update and release of the maintenance locks."""
+    from mailbox_session import manage
+    from mailbox_store import Store, configuration
+    print("REARM\tSoftware verified. Checking this session.", flush=True)
+    store = Store(root, args.self_id, configuration(root))
+    if store.cfg["storage"] in ("remote", "sync"):
+        store.require_replica()
+    store.require_active()
+    login = None
+    if args.macos:
+        import codex_login
+        from mailbox_store import require
+        require(store.cfg["storage"] in ("local", "git"), "Supervision requires a shared folder")
+        login = codex_login.prepare(root, files), args.preview_bytes
+    request = argparse.Namespace(command="start", manual=False, handoff=None, queue_only=args.queue_only,
+                                 reviewed_note=args.reviewed_note)
+    return manage(store, request, login=login, scripts=root / "scripts")
+
+
 def main():
     if sys.version_info < (3, 9):
         raise ValueError("SAMS requires Python 3.9+ as python3 on PATH. See PATHS.md")
@@ -365,7 +398,17 @@ def main():
         if not os.path.lexists(args.folder.expanduser() / ".sams-upgrade"):
             software.check_skill()
         from upgrade import upgrade
-        return upgrade(args, stage)
+        root, files = upgrade(args, stage)
+        if sys.platform == "darwin" and os.environ.get("CODEX_THREAD_ID") and not os.environ.get("CLAUDE_CODE_SESSION_ID"):
+            from codex_login import refresh
+            from mailbox_store import Store, configuration
+            try:
+                refresh(Store(root, args.self_id, configuration(root)), files)
+            except (OSError, ValueError) as error:
+                print(f"LOGIN_UNCHANGED\tCheck the saved preference before the next login start. {error}")
+        if args.rearm:
+            return rearm(args, root, files)
+        return
     if args.account:
         commit, files = software.load(args.ref, args.download)
         resolve_account(args, files)

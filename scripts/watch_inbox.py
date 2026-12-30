@@ -492,8 +492,9 @@ def register_watcher(store, args):
     if args.runtime == "codex" and not args.session_wake:
         record["supervised"] = True
         if args.login_preview:
-            from codex_login import verify_runtime
+            from codex_login import binding, verify_runtime
             record["loginSoftware"] = verify_runtime(store.root, initial=bool(args.start_token))
+            record["loginOwner"] = binding(store)[1]
             record["supervisorPid"] = args.owner_pid
             if args.login_preview != "auto":
                 record["previewBytes"] = int(args.login_preview)
@@ -636,6 +637,10 @@ def watcher_status(store, *, generation=None, notices=None, handoff=False):
     owner = "unknown"
     if key and record["session"]:
         owner = "match" if key == record["session"] else "different"
+        if owner == "match" and record.get("loginOwner"):
+            from codex_login import binding
+            if record["loginOwner"] != binding(store)[1]:
+                owner = "different"
     result = dict(state="running", pid=record["pid"], owner=owner, mode=mode,
                   wake="detection-only" if mode == "detection" else "configured")
     protocol = maintenance_protocol(store.cfg["storage"], mode)
@@ -1134,6 +1139,9 @@ def watch(root, args, hook, binding=None):
 
 if __name__ == "__main__":
     sys.dont_write_bytecode = True
+    # M64. -B suppresses writes, but a prior installation can leave importable bytecode.
+    if os.path.lexists(Path(__file__).with_name("__pycache__")):
+        sys.pycache_prefix = os.devnull
     if sys.flags.isolated:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
     sys.exit(main())

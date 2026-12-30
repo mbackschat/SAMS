@@ -59,7 +59,7 @@ class Model(BaseHTTPRequestHandler):
             tool = ("Skill", {"skill": PERMIT})
         elif prompt == "Read watcher status":
             tool = ("Bash", dict(command=self.server.verify, description="Check session ownership"))
-        elif prompt in ("pause", "resume"):
+        elif prompt in ("pause", "resume", "upgrade"):
             tool = ("Bash", dict(command=self.server.actions[prompt], description="Manage SAMS"))
         elif command in self.server.actions.values():
             notice = ("session", (command, "\n".join(item["content"] for item in last if item.get("type") == "tool_result")))
@@ -184,6 +184,9 @@ class ClaudeTerminal(Exchange):
         server.actions = {name: shlex.join(["python3", "-IB", str(self.root / "scripts/mailbox.py"),
                                            name, "--self", "b"]) for name in ("pause", "resume", "start")}
         server.actions["permit"] = shlex.join(["python3", "-ISB", str(setup), "permit", str(self.root), "b"])
+        server.actions["upgrade"] = shlex.join(["python3", "-ISB", str(setup), "upgrade", str(self.root), "b",
+                                                "--rearm"])
+        self.market, self.pins = market, setup.with_name("software.json")
         server.setup = shlex.join(["python3", "-ISB", str(setup), "create", str(self.root), "b", "a", "--monitor", "claude"])
         watch = ["python3", str(self.root / "scripts/watch_inbox.py"), "--recipient", "b"]
         server.watch = shlex.join([*watch, "--claude"])
@@ -413,6 +416,38 @@ class ClaudeDelivery(ClaudeTerminal):
         self.assertIn(key, output)
         self.assertIn("NEW\t1", output)
         self.assertEqual(self.calls, ["Skill", "Bash"] * 3 + ["Bash"])
+        self.exit_cli("/exit")
+
+    def test_one_upgrade_and_rearm_call_after_clear_restores_both_jobs_and_receives_once(self):
+        first = self.status()
+        os.write(self.master, b"/clear")
+        time.sleep(.3)
+        os.write(self.master, b"\r")
+        self.until(lambda: self.status()["state"] == "stopped", "release before replacing the monitor")
+        assert_released(self, self.status, [first["pid"], first["waiterPid"]])
+        payload = self.action("send", "--to", "b", "--subject", "During gap", who="a", body=b"Review").split("\t")[1]
+        with (self.market / "scripts/mailbox_cli.py").open("a") as source:
+            source.write("\n# New pinned revision\n")
+        pin = dict(commit="b" * 40, sha256=software.digest(software.checkout(self.market)))
+        self.pins.write_text(json.dumps([pin] + json.loads(self.pins.read_text())))
+        result = self.command_result("upgrade")[1]
+        self.assertIn("VERIFIED\t", result)
+        self.assertIn("NEW\t1", result)
+        self.assertIn(payload, result)
+        after = json.loads(result.split("MONITORING\t")[1].splitlines()[0])
+        self.assertEqual((after["owner"], after["waiterMode"], after["stateWrite"]), ("match", "continuous", "ok"))
+        for field in ("pid", "waiterPid"):
+            self.assertEqual(after[field], self.status()[field])
+        self.assertEqual(self.calls, ["Skill", "Bash", "Bash"])
+        arrival = self.action("send", "--to", "b", "--subject", "Follow-up", who="a", body=b"New").split("\t")[1]
+        self.until(lambda: not self.events.empty(), "post-upgrade wake")
+        turn, check = self.events.get_nowait()
+        self.assertIsNotNone(check, turn)
+        self.until(lambda: not self.events.empty(), "post-upgrade intake")
+        output = "\n".join(item.get("content", "") for item in self.events.get_nowait())
+        self.assertIn(arrival, output)
+        self.assertIn("NEW\t1", output)
+        self.assertEqual(self.calls, ["Skill", "Bash", "Bash", "Bash"])
         self.exit_cli("/exit")
 
     def test_one_tool_per_pause_and_resume_recovers_a_waiting_review(self):

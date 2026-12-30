@@ -90,6 +90,8 @@ Try **Use SAMS** in a fresh session with the updated skill. [Plan a handoff](doc
 
 > Update SAMS
 
+To start or reuse monitoring in the same step, tell Codex or Claude Code **“Update SAMS, then re-arm my watcher.”** A deliberate pause still needs **“Resume SAMS.”** [How updates and monitoring work](docs/PLAYBOOK.md#update-an-existing-conversation).
+
 - **Shared folder** — SAMS pauses compatible watchers together, verifies the backup and replacement, then reports which detectors resumed. Check your own `MONITOR` result for wake-up. Intentional pauses stay in effect.
 - **Remote Git, OneDrive or ownCloud** — each machine has its own folder. Ask each session independently.
 

@@ -426,6 +426,88 @@ wire_api = "responses"
 
     @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
                          "requires a disposable macOS login job")
+    def test_combined_update_recovers_stopped_and_surviving_login_jobs_with_a_real_notice(self):
+        from tests.test_setup_command import software
+        env, folder, setup, mailbox, start, run = self.supervised_folder()
+        home = Path(env["HOME"])
+        market = Path(env["CODEX_HOME"]) / ".tmp/marketplaces/sams"
+        pins = setup[-1].with_name("software.json")
+
+        def publish(revision):
+            with (market / "scripts/mailbox_cli.py").open("a") as stream:
+                stream.write("\n# " + revision + "\n")
+            pin = dict(commit=revision * 40, sha256=software.digest(software.checkout(market)))
+            pins.write_text(json.dumps([pin] + json.loads(pins.read_text())))
+
+        def info(result):
+            row = json.loads(result.split("MONITORING\t")[1])
+            self.assertTrue(row["supervised"] and row["activeTurn"])
+            self.assertEqual((row["owner"], row["wake"], row["previewBytes"], row["stateWrite"]),
+                             ("match", "configured", 2048, "ok"))
+            parent = subprocess.check_output(["ps", "-p", str(row["pid"]), "-o", "ppid="], text=True)
+            self.assertEqual(int(parent), row["supervisorPid"])
+            return row
+
+        send = [*mailbox, "send", "--self", "blue", "--to", "green", "--subject"]
+        for i in range(4):
+            run(*send, f"Question {i}", body="Please review")
+        original = info(run(*start))
+        run(*mailbox, "checkpoint", "--self", "green", "--stdin", body="Keep timing experiments on hold.")
+        note = folder / "state/green.md"
+        before = {p: p.read_bytes() for p in (note, folder / "state/green.json")}
+        run("python3", "-ISB", SCRIPTS / "codex_watch.py", "stop", "--root", folder, "--self", "green")
+        deadline = time.monotonic() + 8
+        while json.loads(run(*mailbox, "status", "--self", "green", "--watcher"))["state"] != "stopped":
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(.1)
+        publish("b")
+        combined = [*setup, "upgrade", folder, "green", "--rearm"]
+        result = subprocess.run(combined, cwd=home, env=env, text=True, capture_output=True, timeout=20)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("VERIFIED\t", result.stdout)
+        self.assertNotIn("NEW\t", result.stdout)
+        token = result.stdout.split("REVIEW_NOTE\t")[1].split("\t")[0]
+        retry = run(*combined, "--reviewed-note", token)
+        self.assertIn("CURRENT\t", retry)
+        self.assertIn("PENDING\t4", retry)
+        replacement = info(retry)
+        self.assertNotEqual(replacement["pid"], original["pid"])
+        self.assertEqual(len(list(folder.glob(".sams-backup-*"))), 1)
+        self.assertEqual(len(list((home / ".local/state/sams/watchers").iterdir())), 2)
+        publish("c")
+        active = run(*combined, "--macos", "--preview-bytes", "2048", "--reviewed-note", token)
+        self.assertIn("RESUMED\tgreen", active)
+        self.assertTrue(info(active)["reused"])
+        reuse = info(run(*mailbox, "start", "--self", "green", "--reviewed-note", token))
+        other = dict(env, CODEX_HOME=str(home / "other profile"))
+        conflict = subprocess.run([*mailbox, "start", "--self", "green", "--reviewed-note", token],
+                                  env=other, cwd=home, timeout=10, text=True, capture_output=True)
+        self.assertNotEqual(conflict.returncode, 0)
+        self.assertNotIn("NEW\t", conflict.stdout)
+        self.assertEqual((reuse["pid"], reuse["supervisorPid"]),
+                         (replacement["pid"], replacement["supervisorPid"]))
+        self.assertEqual({p: p.read_bytes() for p in before}, before)
+        run(*send, "After recovery", body="PRIVATE_AFTER_RECOVERY")
+        notice = expected_request(self.server.requests, 20, "re-armed login")
+        self.assertEqual(str(notice).count("SAMS delivery"), 1)
+        self.assertIn("--read 2048 --if-watcher", str(notice))
+        self.assertNotIn("PRIVATE_AFTER_RECOVERY", str(notice))
+        guard = re.search(r"--if-watcher ([0-9a-f]{32})", str(notice))[1]
+        self.assertIn("NEW\t1", run(*mailbox, "check", "--self", "green", "--if-watcher", guard))
+        self.assertIn("NEW\t0", run(*mailbox, "check", "--self", "green"))
+        self.assertIn("PAUSED\tstopped", run(*mailbox, "pause", "--self", "green"))
+        resumed = info(run(*mailbox, "resume", "--self", "green", "--reviewed-note", token))
+        self.assertNotEqual(resumed["pid"], replacement["pid"])
+        self.assertIn("PAUSED\tstopped", run(*mailbox, "pause", "--self", "green"))
+        for row in (original, replacement, resumed):
+            for pid in (row["pid"], row["supervisorPid"]):
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(pid, 0)
+        with self.assertRaises(queue.Empty):
+            self.server.requests.get(timeout=1)
+
+    @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
+                         "requires a disposable macOS login job")
     def test_setup_login_job_survives_plugin_replacement_and_stops_cleanly(self):
         env, folder, setup, mailbox, start, run = self.supervised_folder()
         home, skill = Path(env["HOME"]), setup[-1].parent

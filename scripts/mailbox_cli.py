@@ -73,6 +73,8 @@ def arguments(argv):
             cmd.add_argument("--manual", action="store_true",
                              help="one-time intake with monitoring stopped. Omit to start or reuse a watcher")
             cmd.add_argument("--queue-only", action="store_true", help="use only idle Codex notifications")
+            cmd.add_argument("--session-only", action="store_true",
+                             help="start in Codex without restoring a saved login job this time")
             cmd.add_argument("--reviewed-note", metavar="TOKEN", help="confirm the unchanged recovery note after review")
             cmd.add_argument("--handoff", metavar="TOKEN", help="replace a retired Codex chat with owner approval")
         if name in ("check", "take"):

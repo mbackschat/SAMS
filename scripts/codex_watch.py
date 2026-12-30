@@ -15,8 +15,12 @@ import tempfile
 from time import gmtime, monotonic, sleep, strftime
 import uuid
 
-if __name__ == "__main__" and sys.flags.isolated:
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
+    if os.path.lexists(Path(__file__).with_name("__pycache__")):
+        sys.pycache_prefix = os.devnull
+    if sys.flags.isolated:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from codex_client import websocket_api
 from mailbox_entries import PREVIEW_SIZES
@@ -342,6 +346,8 @@ def launch(store, name, *, preview_bytes=None, startup=None):
         command.extend(["--preview-bytes", str(preview_bytes)])
     if startup:
         command.extend(["--start-token", startup])
+        from codex_login import begin_change, remember
+        begin_change(store, Path(__file__).parent, preview_bytes)
     with tempfile.NamedTemporaryFile(dir=folder, suffix=".plist") as profile, \
             tempfile.NamedTemporaryFile(dir=folder) as ready:
         command.extend(["--ready", ready.name])
@@ -355,6 +361,10 @@ def launch(store, name, *, preview_bytes=None, startup=None):
                                "reconcile work and use setup.py recover FOLDER SELF --macos in its owning thread.") from error
         if startup:
             info, result = confirm(store, name, Path(ready.name), managed=True)
+            try:
+                remember(store, Path(__file__).parent, preview_bytes)
+            except (OSError, ValueError) as error:
+                print(f"LOGIN_UNSAVED\tRunning. Confirm preferences next time. {error}", file=sys.stderr)
             info["stateWrite"] = "ok"
             print(result, end="")
             print("MONITORING", json.dumps(info, separators=(",", ":")), sep="\t", flush=True)

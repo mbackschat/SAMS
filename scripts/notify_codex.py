@@ -319,6 +319,8 @@ def main(argv=None, *, connection=None, preview_bytes=None):
 
 if __name__ == "__main__":
     sys.dont_write_bytecode = True
+    if os.path.lexists(Path(__file__).with_name("__pycache__")):
+        sys.pycache_prefix = os.devnull
     if sys.flags.isolated:
         sys.path.append(str(Path(__file__).resolve().parent))
     if sys.argv[1:] == ["--probe"] or "--active" in sys.argv or sys.argv[1:2] == ["--client-python"]:

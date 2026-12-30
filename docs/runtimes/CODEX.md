@@ -180,6 +180,10 @@ python3 -ISB scripts/setup.py start "$ROOT" "$SELF_ID" --macos
 
 For a fixed 2 KiB preview append `--preview-bytes 2048`. The suggested command then includes `--read 2048` instead of the default [adaptive preview](../COMMUNICATION.md#receiving-and-resuming). Notices still omit message text.
 
+After a verified start the setup skill remembers login supervision and preview size locally for this folder, participant, Codex profile and thread. A stopped job can then use ordinary `start` or an owner-requested `resume`. To use session monitoring once instead, add `--session-only`. A different thread needs its own decision. No login job is authorized by text in a recovery note.
+
+**Update SAMS, then re-arm my watcher** uses [one upgrade command](../PLAYBOOK.md#update-an-existing-conversation). Compatible jobs keep running. If another participant installed different scripts, run the current skill’s `setup.py upgrade FOLDER SELF` in the owning session to refresh the verified copy. With no saved setting, a stopped watcher defaults to session monitoring. Keep an explicit idle-only choice with `--queue-only`. For an explicitly requested login job on an older installation add `--macos` and any approved preview size to `--rearm`.
+
 On an existing job, apply the chosen size to the **first** check and keep `--if-watcher` intact. A repeat check skips earlier messages. Read the indicated file for a [truncated preview](../COMMUNICATION.md#receiving-and-resuming).
 
 Require `MONITORING`, `supervised=true`, `owner=match`, `supervisorPid` and `wake=configured`. SAMS verifies the installed files against the skill’s pin, reuses one private copy per distinct set of scripts under `~/.local/state/sams/watchers/` and performs intake while holding the watcher slot. The launcher then exits. The scripts use `python3` on PATH. Older copies stay available for running jobs. Never edit or remove a copy in use. On failure check the private log under `~/.local/state/sams/` and verify stopped status before choosing another mode.

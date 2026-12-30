@@ -1,6 +1,7 @@
 """Keep a verified macOS watcher independent of conversations and plugin replacement."""
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -8,7 +9,7 @@ import stat
 import sys
 import tempfile
 
-from mailbox_store import lock, require, sync_directory
+from mailbox_store import atomic, digest, encode, lock, require, sync_directory
 
 
 INVALID = ("Check private SAMS watcher software. Preserve running jobs. "
@@ -69,19 +70,24 @@ def verified(root, key):
         raise ValueError(INVALID) from error
 
 
+def match_installed(root, cache):
+    scripts = root / "scripts"
+    changed = ("Conversation software changed during startup. Use the owning skill's "
+               "setup.py upgrade FOLDER SELF to refresh the saved login job before restarting.")
+    require(scripts.resolve() == scripts and {p.name for p in scripts.glob("*.py")}
+            == {p.name for p in cache.iterdir()}, changed)
+    for item in cache.iterdir():
+        path = scripts / item.name
+        require(not path.is_symlink() and path.is_file() and path.stat().st_size == item.stat().st_size
+                and path.read_bytes() == item.read_bytes(), changed)
+
+
 def verify_runtime(root, *, initial=False):
     """Recheck the cache before relaunch and bind first intake to the installed scripts under the slot."""
     cache = Path(__file__).parent
     require(verified(root, cache.name) == cache, INVALID)
     if initial:
-        scripts = root / "scripts"
-        changed = "Conversation software changed during startup. Check the upgrade before re-arming."
-        require(scripts.resolve() == scripts and {p.name for p in scripts.glob("*.py")}
-                == {p.name for p in cache.iterdir()}, changed)
-        for item in cache.iterdir():
-            path = scripts / item.name
-            require(not path.is_symlink() and path.is_file() and path.stat().st_size == item.stat().st_size
-                    and path.read_bytes() == item.read_bytes(), changed)
+        match_installed(root, cache)
     return cache.name
 
 
@@ -108,9 +114,85 @@ def prepare(root, files):
         return verified(root, key)
 
 
+def binding(store):
+    """Keep local login approval specific to one folder, participant, Codex profile and thread."""
+    from mailbox_permit import identity
+    from watch_inbox import session_key
+    key = identity(store)
+    thread = session_key(store, "codex")
+    require(thread and os.environ.get("CODEX_THREAD_ID") and not os.environ.get("CLAUDE_CODE_SESSION_ID"),
+            "Use the owning Codex session.")
+    profile = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").resolve()
+    return "login-" + key + ".json", digest(encode([key, thread, str(profile)]))
+
+
+def begin_change(store, scripts, preview):
+    """Prevent a failed mode change or interrupted save from reviving a stale preference."""
+    name, owner = binding(store)
+    path = directory(store.root) / name
+    with lock(path.parent, timeout=5):
+        desired = dict(owner=owner, software=scripts.name, preview=preview)
+        if os.path.lexists(path):
+            from mailbox_permit import private
+            private(path)
+            if path.read_bytes() != encode(desired):
+                atomic(path, encode({"unconfirmed": owner}))
+
+
+def remember(store, scripts, preview, *, previous=None):
+    """Record a verified launch, without putting process details or paths in the exchange."""
+    require(verified(store.root, scripts.name) == scripts, INVALID)
+    name, owner = binding(store)
+    path = directory(store.root) / name
+    with lock(path.parent, timeout=5):
+        if previous is None or preference(store) == previous:
+            atomic(path, encode(dict(owner=owner, software=scripts.name, preview=preview)))
+    return path
+
+
+def preference(store):
+    from mailbox_permit import private
+    name, owner = binding(store)
+    path = Path.home() / ".local/state/sams" / name
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return None
+    require(directory(store.root) == path.parent, INVALID)
+    private(path)
+    data = json.loads(path.read_bytes())
+    require(not isinstance(data, dict) or "unconfirmed" not in data, "Unconfirmed login change. "
+            "Check the approved settings and repeat setup.py start FOLDER SELF --macos or use --session-only.")
+    require(isinstance(data, dict) and set(data) == {"owner", "software", "preview"}
+            and isinstance(data["software"], str) and re.fullmatch("[0-9a-f]{64}", data["software"])
+            and (data["preview"] is None or (type(data["preview"]) is int and data["preview"] in (1024, 2048))),
+            "Invalid private login settings. Verify the approved mode before restarting.")
+    require(data["owner"] == owner, "Login supervision belongs to another session. "
+            "Use --session-only or ask the owner before enabling a new login job.")
+    return data
+
+
+def saved(store):
+    data = preference(store)
+    if data:
+        return verified(store.root, data["software"]), data["preview"]
+
+
+def refresh(store, files):
+    """An active watcher can keep its old code. Bind the next start to the newly verified revision."""
+    if store.cfg["storage"] in ("local", "git"):
+        data = preference(store)
+        if data:
+            scripts = prepare(store.root, files)
+            if scripts.name != data["software"]:
+                match_installed(store.root, scripts)
+                remember(store, scripts, data["preview"], previous=data)
+
+
 def launch(store, token, scripts, preview):
     """Start only from the verified copy. Let the client choose a compatible python3 on PATH."""
     require(verified(store.root, scripts.name) == scripts, INVALID)
+    match_installed(store.root, scripts)
     args = ["python3", "-ISB", str(scripts / "codex_watch.py"), "start", "--root", str(store.root),
             "--self", store.who, "--start-token", token]
     if preview:
