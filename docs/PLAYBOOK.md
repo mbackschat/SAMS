@@ -526,6 +526,8 @@ Report READY with the updated participant list. Do not send messages.
    python3 scripts/mailbox.py add --participants "${NEW_ID:?Set NEW_ID}"
    ```
 
+   When acting as a participant, include `--self "$SELF_ID"` to check membership, pause state and the local writer on a replica. Only the creator’s replica can add participants to a remote or synced conversation.
+
 2. Verify `READY`, the expanded roster and the original mode. Share the updated roster with the existing agents. If the command was interrupted, repeat it with the same IDs. Keep the existing configuration and state files intact.
 3. Give the new agent the [shared-folder](#shared-folder), [remote Git](#separate-machines-or-isolated-containers) or [synced folder](SYNC.md#create-or-join) join prompt. For a synced folder, share the **new** token from this addition. Use the new ID as `<SELF_ID>` and the expanded list as `<PARTICIPANTS>`. For remote Git, grant repository access separately and use the original fingerprint with a fresh persistent SAMS folder. Existing remote agents learn the addition on their next successful sync.
 4. Follow [normal monitoring](#3-start-monitoring). Existing `--after-state` watchers pick up new senders without re-arming. Restart any watcher still running code that predates participant additions.

@@ -73,6 +73,18 @@ class SyncTests(unittest.TestCase):
         self.mirror("alice", "bob")
         managed_start(self, self.base / "bob", key)
 
+    def test_membership_self_checks_the_bound_writer_without_changing_creator_rights(self):
+        def shared():
+            return {p.name: p.read_bytes() for p in self.cloud["alice"].iterdir()}
+
+        before = shared()
+        self.run_cli("alice", "add", "--self", "bob", "--participants", "carol", code=1)
+        self.assertIn("bound participant", self.err)
+        self.action("bob", "add", "--participants", "carol", code=1)
+        self.assertIn("creator", self.err)
+        self.assertEqual(shared(), before)
+        self.assertIn("READY\talice\tbob\tcarol\tsync", self.action("alice", "add", "--participants", "carol"))
+
     def test_first_import_after_python_removal(self):
         with idle_without_stdlib(self, self.base / "bob"):
             mid = self.send()

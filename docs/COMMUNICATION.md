@@ -66,7 +66,7 @@ For example, if `reviewer` joins `web-ui` and `api-server`, the API agent receiv
 
 ### Adding participants
 
-With owner authorization, run [`add --participants "$NEW_ID"`](PLAYBOOK.md#add-a-participant-later) in the shared folder or the creator’s local SAMS folder. Repeating an addition preserves existing records. No role needs to be reserved at setup. A role name can serve as an ID, but SAMS does not assign tasks or enforce permissions. Verify access to historical material before adding anyone.
+With owner authorization, run [`add --self "$SELF_ID" --participants "$NEW_ID"`](PLAYBOOK.md#add-a-participant-later) in the shared folder or the creator’s local SAMS folder. Repeating an addition preserves existing records. No role needs to be reserved at setup. A role name can serve as an ID, but SAMS does not assign tasks or enforce permissions. Verify access to historical material before adding anyone.
 
 For an expanded pair, format 2 tracks a separate boundary for each sender while retaining the original flat logs and message paths between the first two IDs. Existing receipts and unfinished sends keep their original counterpart. New IDs have no prior work. Original participants can continue their threads. Send a new request to involve another participant.
 

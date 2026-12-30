@@ -21,6 +21,24 @@ class MembershipTests(Exchange):
     def add(self, *ids, **kw):
         return self.call("add", "--participants", *ids, **kw)
 
+    def test_optional_existing_caller_cannot_join_itself_or_override_a_pause(self):
+        config = self.root / "state/exchange/config.json"
+        original = config.read_bytes()
+        self.action("add", "--participants", "c", who="c", code=1)
+        self.assertIn("Participant not in this exchange", self.err)
+        paused = self.root / "state/b/paused.json"
+        paused.write_text("{}")
+        self.action("add", "--participants", "c", code=1)
+        self.assertIn("paused", self.err)
+        self.assertEqual(config.read_bytes(), original)
+        self.assertFalse((self.root / "state/c.json").exists())
+        before = self.record.read_bytes()
+        expected = f"READY\ta\tb\tc\t{self.storage}\n"
+        self.assertEqual(self.action("add", "--participants", "c", who="a"), expected)
+        self.assertEqual(self.record.read_bytes(), before)
+        self.assertEqual(paused.read_text(), "{}")
+        self.assertEqual(self.add("c"), expected)
+
     def test_pair_keeps_its_paths_receipts_and_unread_mail(self):
         completed = self.send()
         self.action("take")

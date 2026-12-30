@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M71 | Delivered | SAMS-35. [Membership checks](../tests/test_membership.py) accept a verified participant on roster additions. Keep the original organizer command available. |
 | M66 | Delivered | SAMS-34. Keep task holds during [monitoring recovery](PLAYBOOK.md#resume-monitoring). [Session tests](../tests/test_session_actions.py) distinguish observed state from verified intake. |
 | M56 | Open | [SAMS-33](../backlog/tasks/sams-33%20-%20Guard-effort-across-Codex-and-Claude-workflows.md) Guard tool and guidance budgets across workflows and measure actual CLI choices separately from simulations. |
 | M57, M58, M59, M60 | Delivered | SAMS-30. [Watcher checks](../tests/test_codex_watch.py) cover pause and verified startup. [Disposable login jobs](../tests/test_codex_busy.py) exercise daemon loss and recovery of inactive registrations. |
@@ -150,3 +151,4 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M64** A folder swap, an intervening replacement or stale bytecode after verification must not redirect a combined restart.
 - **M65** A watcher can exit between successful intake and the final readiness check. Preserve confirmed results and explain any uncertain intake before recovery.
 - **M66** An agent interpreted a timing experiment hold as a monitoring pause. The review step gave no watcher state. The agent reported an unarmed watcher even though it was still running and delivered the next message.
+- **M71** A participant supplied `--self` on `add` as on other mailbox commands. The parser rejected the first attempt and forced a retry with fewer identity checks.

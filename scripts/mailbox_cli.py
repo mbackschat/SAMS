@@ -32,6 +32,7 @@ def arguments(argv):
     location.add_argument("--remote", help="empty dedicated Git remote for an exchange across machines")
     init.add_argument("--self", dest="who", type=participant_id, help="local writer for --remote or --sync-folder")
     add = commands.add_parser("add", help="add participant IDs to the current exchange")
+    add.add_argument("--self", dest="who", type=participant_id, help="verify the existing caller before adding IDs")
     add.add_argument("--participants", nargs="+", required=True, type=participant_id, metavar="ID")
     join = commands.add_parser("join", help="claim an ID in a remote exchange from a fresh SAMS folder")
     location = join.add_mutually_exclusive_group(required=True)
@@ -169,6 +170,11 @@ def execute(args, source, *, binding=None):
         require(len(set(args.participants)) == len(args.participants), "Supply distinct participant IDs")
         with lock(root):
             cfg = configuration(root)
+            if args.who is not None:
+                caller = Store(root, args.who, cfg)
+                if cfg["storage"] in ("remote", "sync"):
+                    caller.require_replica()
+                caller.require_active()
             if cfg["storage"] == "sync":
                 from mailbox_sync_members import add
                 return add(root, cfg, args.participants)

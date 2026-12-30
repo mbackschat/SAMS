@@ -531,9 +531,11 @@ class RemoteTests(unittest.TestCase):
     def test_late_membership_keeps_original_fingerprint_and_writer_boundaries(self):
         mid = self.send()
         self.assertIn(mid, self.action("bob", "take"))
+        self.run_cli("alice", "add", "--self", "bob", "--participants", "reviewer", code=1)
+        self.run_cli("bob", "add", "--self", "bob", "--participants", "reviewer", code=1)
         self.run_cli("bob", "add", "--participants", "reviewer", code=1)
         self.join("reviewer", root="spare", code=1)
-        self.assertIn(self.anchor, self.run_cli("alice", "add", "--participants", "reviewer"))
+        self.assertIn(self.anchor, self.run_cli("alice", "add", "--self", "alice", "--participants", "reviewer"))
         self.assertEqual(self.git("rev-parse", "main").decode().strip(), self.anchor)
         request = self.send("bob", "reviewer")
         self.join("reviewer", root="spare")
