@@ -167,3 +167,38 @@ class LoginInvocation(UpgradeFolder):
         self.cli("pause", "--self", "a")
         self.assertIn("paused", self.invoke())
         self.assertFalse(self.cache.exists())
+
+    def test_inactive_registration_can_be_recovered_with_damaged_cache(self):
+        import codex_login
+        self.run_upgrade()
+        self.cli("pause", "--self", "a")
+        before = self.snapshot()
+        with patch.dict(os.environ, self.env, clear=True):
+            cache = codex_login.prepare(self.folder, self.new)
+        damaged = cache / "watch_inbox.py"
+        damaged.write_bytes(b"raise RuntimeError('damaged cache must stay unused')\n")
+        wrapper = self.base / "launchctl_simulation.py"
+        wrapper.write_text('''import os, runpy, subprocess, sys
+from pathlib import Path
+def inspect(command, **kwargs):
+    assert command[:2] == ["/bin/launchctl", "print"]
+    name = command[2].rsplit("/", 1)[1]
+    arguments = ["--job", name, "--root", sys.argv[2], "--self", sys.argv[3],
+                 "CODEX_HOME=" + str(Path.home() / ".codex"), "CODEX_THREAD_ID=" + os.environ["CODEX_THREAD_ID"]]
+    return "state = not running\\narguments = {\\n" + "\\n".join(arguments) + "\\n}\\n"
+def bootout(command, **kwargs):
+    assert command[:2] == ["/bin/launchctl", "bootout"]
+    print("Simulated bootout", command[2])
+subprocess.check_output = inspect
+subprocess.run = bootout
+sys.platform = "darwin"
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+''')
+        command = ["python3", "-ISB", wrapper, self.command[-1], "recover", self.folder, "a", "--macos"]
+        result = subprocess.run(command, cwd=self.base, env=self.env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Simulated bootout", result.stdout)
+        self.assertIn("UNLOADED\t", result.stdout)
+        self.assertEqual(damaged.read_bytes(), b"raise RuntimeError('damaged cache must stay unused')\n")
+        self.assertEqual(self.snapshot(), before)

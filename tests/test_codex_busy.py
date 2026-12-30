@@ -418,11 +418,20 @@ wire_api = "responses"
             time.sleep(.1)
         else:
             self.fail("Supervisor did not exit")
-        self.assertIn("UNLOADED", run(*setup, "recover", folder, "green", "--macos"))
-        self.assertEqual(marker.read_text(), "{}")
+        cache, = (Path(env["HOME"]) / ".local/state/sams/watchers").glob("*/codex_watch.py")
+        cache.write_bytes(b"raise SystemExit('unexpected cache import')")
         log, = (Path(env["HOME"]) / ".local/state/sams").glob("*.log")
-        self.assertNotEqual(subprocess.run(["/bin/launchctl", "print", f"gui/{os.getuid()}/{log.stem}"],
-                                           capture_output=True, timeout=10).returncode, 0)
+        query = ["/bin/launchctl", "print", f"gui/{os.getuid()}/{log.stem}"]
+        details = subprocess.check_output(query, text=True, timeout=10)
+        lifecycle = [s for s in details.splitlines() if s.lstrip().startswith(("arguments = ", "state = ", "pid = "))]
+        try:
+            result = run(*setup, "recover", folder, "green", "--macos")
+        except AssertionError as fault:
+            self.fail((str(fault), lifecycle))
+        self.assertIn("UNLOADED", result)
+        self.assertEqual(cache.read_bytes(), b"raise SystemExit('unexpected cache import')")
+        self.assertEqual(marker.read_text(), "{}")
+        self.assertNotEqual(subprocess.run(query, capture_output=True, timeout=10).returncode, 0)
 
     @unittest.skipUnless(sys.platform == "darwin" and os.environ.get("SAMS_TEST_LAUNCHD") == "1",
                          "requires a disposable macOS login job")

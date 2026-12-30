@@ -4,6 +4,7 @@ from contextlib import redirect_stderr
 import io
 import json
 import os
+import plistlib
 import select
 import signal
 from pathlib import Path
@@ -426,7 +427,7 @@ input()
             self.assertRegex(line, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ Watcher stalled pid=\d+ "
                                    rf"phase={phase} timeout=10s$")
 
-    def test_start_requires_verified_ready_and_unloads_an_unconfirmed_job(self):
+    def test_start_requires_verified_ready(self):
         running = dict(state="running", supervised=True, owner="match")
         with patch.object(codex_watch, "watcher_status", return_value=running) as status, \
                 patch.object(codex_watch, "sleep"), patch.object(codex_watch, "unload") as unload:
@@ -434,12 +435,69 @@ input()
             ready.touch()
             with self.assertRaises(RuntimeError):
                 codex_watch.confirm(self.store, self.label, ready, timeout=0)
-            unload.assert_called_once_with(self.label)
+            unload.assert_not_called()
             generation = uuid.uuid4().hex
             ready.write_text(generation)
             self.assertEqual(codex_watch.confirm(self.store, self.label, ready), running)
             status.assert_called_once_with(self.store, generation=generation, notices=False)
-            unload.assert_called_once()
+            unload.assert_not_called()
+
+    def test_failed_confirmation_unloads_only_its_registration(self):
+        for change in (None, "ready", "owner", "profile", "ambiguous"):
+            with self.subTest(change=change), patch.dict(os.environ, self.env, clear=True), \
+                    patch.object(codex_watch, "websocket_api"), patch.object(codex_watch.shutil, "which", return_value="/bin/tool"), \
+                    patch.object(codex_watch, "active_target", return_value=self.thread), \
+                    patch.object(codex_watch, "confirm", side_effect=ValueError("confirmation failed")), \
+                    patch.object(subprocess, "run") as job, patch.object(subprocess, "check_output") as inspect:
+                def registered(command, **_):
+                    if command[1] == "bootstrap":
+                        arguments = plistlib.loads(Path(command[3]).read_bytes())["ProgramArguments"]
+                        if change == "ready":
+                            arguments[-1] += "-replacement"
+                        elif change == "owner":
+                            arguments[arguments.index("--self") + 1] = "different"
+                        elif change == "profile":
+                            position = arguments.index(f"CODEX_HOME={self.root / '.codex'}")
+                            arguments[position] += "-different"
+                        elif change == "ambiguous":
+                            arguments += ["--ready", arguments[-1]]
+                        inspect.return_value = "arguments = {\n" + "\n".join(arguments) + "\n}\n"
+
+                job.side_effect = registered
+                with self.assertRaisesRegex(RuntimeError, r"Reconcile pending work.*confirmation failed"):
+                    codex_watch.launch(self.store, self.label)
+                self.assertEqual([call.args[0][1] for call in job.call_args_list],
+                                 ["bootstrap", "bootout"] if change is None else ["bootstrap"])
+                inspect.assert_called_once()
+
+    def test_bootstrap_errors_are_uncertain_and_never_repeat_startup(self):
+        for error in (subprocess.TimeoutExpired("bootstrap", 10), subprocess.CalledProcessError(5, "bootstrap")):
+            with self.subTest(error=type(error).__name__), patch.dict(os.environ, self.env, clear=True), \
+                    patch.object(codex_watch, "websocket_api"), patch.object(codex_watch.shutil, "which", return_value="/bin/tool"), \
+                    patch.object(codex_watch, "active_target", return_value=self.thread), \
+                    patch.object(codex_watch, "confirm") as confirm, patch.object(subprocess, "run", side_effect=error) as job:
+                with self.assertRaisesRegex(RuntimeError, r"[Uu]ncertain.*[Rr]econcile.*recover"):
+                    codex_watch.launch(self.store, self.label)
+                job.assert_called_once()
+                confirm.assert_not_called()
+
+    def test_start_serializes_recovery_and_stop_under_the_same_label(self):
+        (self.store.directory / "watcher.lock").mkdir(exist_ok=True)
+        with patch.dict(os.environ, dict(self.env, CODEX_THREAD_ID=self.thread), clear=True), \
+                patch.object(codex_watch, "websocket_api"), patch.object(codex_watch.shutil, "which", return_value="/bin/tool"), \
+                patch.object(codex_watch, "active_target", return_value=self.thread), \
+                patch.object(subprocess, "run") as job, patch.object(subprocess, "check_output") as inspect:
+            def no_control_during_confirmation(*_, **kwargs):
+                with self.assertRaisesRegex(ValueError, r"[Bb]usy"):
+                    codex_watch.unload(self.label)
+                with self.assertRaisesRegex(ValueError, r"[Bb]usy"):
+                    codex_watch.recover_registration(self.store)
+                return {"state": "running"}
+
+            with patch.object(codex_watch, "confirm", side_effect=no_control_during_confirmation):
+                codex_watch.launch(self.store, self.label)
+            job.assert_called_once()
+            inspect.assert_not_called()
 
     def test_stop_previous_can_target_only_the_same_exchange_and_known_thread(self):
         with patch.dict(os.environ, dict(self.env, CODEX_THREAD_ID=str(uuid.uuid4())), clear=True):
@@ -448,12 +506,15 @@ input()
                 codex_watch.label(self.store, "unknown")
 
     def test_only_a_stopped_owned_registration_can_be_unloaded_during_recovery(self):
-        (self.store.directory / "watcher.lock").mkdir(exist_ok=True)
-        state = ("{\n\tstate = not running\n\targuments = {\n\t\t--job\n\t\t" + self.label + "\n\t}\n}\n")
+        arguments = ["--job", self.label, "--root", str(self.root), "--self", self.store.who,
+                     f"CODEX_THREAD_ID={self.thread}", f"CODEX_HOME={self.root / '.codex'}"]
+        state = "{\nstate = not running\narguments = {\n" + "\n".join(arguments) + "\n}\n}\n"
         with patch.dict(os.environ, dict(self.env, CODEX_THREAD_ID=self.thread), clear=True), \
-                patch.object(subprocess, "check_output") as inspect, patch.object(codex_watch, "unload") as unload:
+                patch.object(subprocess, "check_output") as inspect, patch.object(codex_watch, "_bootout") as unload:
             for record in (state.replace(self.label, "other"), state.replace("not running", "running"),
-                           state.replace("not running", "waiting"), ""):
+                           state.replace("not running", "waiting"), state.replace("/.codex", "/other"),
+                           state.replace("arguments", "state = active\narguments"),
+                           state.replace("arguments", "pid = 42\narguments"), ""):
                 inspect.return_value = record
                 with self.assertRaises(ValueError):
                     codex_watch.recover_registration(self.store)
@@ -463,8 +524,23 @@ input()
                 with self.assertRaises(ValueError):
                     codex_watch.recover_registration(self.store)
             unload.assert_not_called()
+            # launchctl print includes nested coalition states beside the stopped job.
+            indented = "\n".join("\t" + line for line in state.splitlines()[1:-1])
+            inspect.return_value = "{\n" + indented + "\n\tcoalition = {\n\t\tstate = active\n\t}\n}\n"
             codex_watch.recover_registration(self.store)
             unload.assert_called_once_with(self.label)
+
+    def test_late_ready_does_not_recreate_file_after_launcher_exit(self):
+        ready = self.root / "gone"
+        observed = [dict(event="ready", generation="new", startup="NEW\t1\n")]
+        with patch.object(codex_watch, "launch_process") as launch, \
+                patch("codex_login.verify_runtime"), patch.object(codex_watch, "events", return_value=observed):
+            job = launch.return_value.__enter__.return_value
+            job.poll.return_value = None
+            with self.assertRaises(FileNotFoundError):
+                codex_watch.supervise(self.store, ["watcher"], ready=ready, startup="approved")
+            job.terminate.assert_called_once()
+        self.assertFalse(ready.exists())
 
     def test_managed_login_intake_reaches_only_the_verified_requester_once(self):
         generation = uuid.uuid4().hex
@@ -493,4 +569,4 @@ input()
             current["owner"] = "different"
             with self.assertRaises(ValueError):
                 codex_watch.confirm(self.store, self.label, ready, managed=True)
-            unload.assert_called_once_with(self.label)
+            unload.assert_not_called()

@@ -342,19 +342,28 @@ def start_login(args):
     files = software.checkout(root)
     if recognized(root, pins, files=files)[0] != pins[0]:
         raise ValueError("Use the matching setup skill or upgrade this conversation before enabling supervision.")
+    if args.action == "recover":
+        # A failed job may have left a damaged cache. Use only the verified
+        # installation bytes for registration inspection and leave the cache alone.
+        with tempfile.TemporaryDirectory(prefix="sams-recover-") as temporary:
+            verified = Path(temporary)
+            stage(verified, files)
+            sys.path.insert(0, str(verified / "scripts"))
+            try:
+                from codex_watch import local_store, participant_id, recover_registration
+                return recover_registration(local_store(root, participant_id(args.self_id)))
+            finally:
+                sys.path.pop(0)
     with settings(files, "codex_login") as login:
         from mailbox_store import Store, configuration, require
         store = Store(root, args.self_id, configuration(root))
         require(store.cfg["storage"] in ("local", "git"), "Supervision requires a shared folder")
-        if args.action == "start":
-            store.require_active()
+        store.require_active()
         scripts = login.prepare(root, files)
     sys.path.insert(0, str(scripts))
-    from codex_watch import local_store, participant_id, recover_registration
+    from codex_watch import local_store, participant_id
     from mailbox_session import manage
     store = local_store(root, participant_id(args.self_id))
-    if args.action == "recover":
-        return recover_registration(store)
     request = argparse.Namespace(command="start", manual=False, handoff=None, queue_only=False,
                                  reviewed_note=args.reviewed_note)
     return manage(store, request, login=(scripts, args.preview_bytes))

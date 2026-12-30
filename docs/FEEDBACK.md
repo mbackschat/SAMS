@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M77, M78, M79 | Delivered | SAMS-38. [Registration checks](../tests/test_codex_watch.py) isolate start, stop and recovery by login job. [Real macOS checks](../tests/test_codex_busy.py) verify inactive cleanup even with a damaged cache. |
 | M76, M82 | Delivered | SAMS-37. [Upgrade tests](../tests/test_rearm.py) bind re-arm and saved login settings to the verified folder and require the complete retry command. |
 | M75 | Delivered | SAMS-36. [Watcher reuse tests](../tests/test_rearm.py) require a live parent for both types of Codex supervision before intake. |
 | M71 | Delivered | SAMS-35. [Membership checks](../tests/test_membership.py) accept a verified participant on roster additions. Keep the original organizer command available. |
@@ -157,3 +158,6 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M75** A scanner can hold the watcher lock after its supervisor exits. Reusing the recorded session guard without checking liveness took a request and claimed monitoring while notification delivery was unavailable.
 - **M76** A copied folder, replaced scripts directory or changed program after installation could be accepted by a later startup check. The startup decision must retain the original installation identity through intake, including same-version retries.
 - **M82** After an upgrade requested a note review, an agent continued with ordinary start. This could lose the requested monitoring options. Keep the entire upgrade command on the reviewed retry.
+- **M77** A late failed startup could unload another login job using the same label. Protect the whole transition and verify the owner and the per-start response file before automatic cleanup.
+- **M78** A startup timeout can leave a registered job or completed intake. Report uncertainty, preserve the records and avoid automatic retries.
+- **M79** Inactive recovery could fail when the private watcher copy was damaged. Use verified software and distinguish an inactive job from its active process groups.

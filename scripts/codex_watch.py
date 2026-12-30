@@ -1,11 +1,13 @@
 """Supervise one local Codex thread's watcher in-session or during a macOS login."""
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import select
 import shutil
 import signal
@@ -24,7 +26,7 @@ if __name__ == "__main__":
 
 from codex_client import websocket_api
 from mailbox_entries import PREVIEW_SIZES
-from mailbox_store import Store, atomic, configuration, covered, encode, lock, require, safe
+from mailbox_store import Store, configuration, covered, encode, lock, require, safe
 from notify_codex import QUEUE_ONLY_HINT, active_target, connect_local, environment_issue, main as notify
 from watch_inbox import PATH_MAINTENANCE_PROTOCOL, launch_process, owner_alive, participant_id, watcher_status
 
@@ -151,11 +153,14 @@ def supervise(store, command, timeout=10, ready=None, *, preview_bytes=None, ses
                         if ready is not None:
                             # The launcher's private file carries startup text only until confirmation.
                             # Clear the token here so idle recovery cannot take a second batch.
-                            if startup:
-                                atomic(ready, encode(dict(generation=generation, startup=result)))
-                                startup = None
-                            else:
-                                ready.write_text(generation)
+                            payload = (encode(dict(generation=generation, startup=result)).decode()
+                                       if startup else generation)
+                            # A late response cannot recreate a file the launcher removed.
+                            with ready.open("r+", encoding="utf-8") as response:
+                                fcntl.flock(response, fcntl.LOCK_EX)
+                                require(not response.read(1), "Unexpected login response")
+                                response.write(payload)
+                            startup = None
                             ready = None
                     elif event["event"] == "handoff":
                         require(session_hook and generation and event.get("generation") == generation,
@@ -271,70 +276,116 @@ def job_config(name, command, log):
                 StandardOutPath=str(log), StandardErrorPath=str(log), ProcessType="Standard")
 
 
-def unload(name):
+def registration_slot(name):
+    from codex_login import check_folder
+    require(re.fullmatch(r"dev\.sams\.watch\.[0-9a-f]{64}", name), "Invalid login job label")
+    folder = Path.home() / ".local/state/sams"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    require(folder.resolve() == folder, "Expected private SAMS log directory")
+    check_folder(folder)
+    slot = folder / (name + ".lock")
+    slot.mkdir(mode=0o700, exist_ok=True)
+    check_folder(slot)
+    return slot
+
+
+def _bootout(name):
     subprocess.run(["/bin/launchctl", "bootout", f"gui/{os.getuid()}/{name}"], check=True, timeout=10)
+
+
+def unload(name):
+    # Pause may hold the watcher slot here. Never wait for a starter whose
+    # child still needs that slot to finish startup.
+    with lock(registration_slot(name)):
+        _bootout(name)
+
+
+def inspect_registration(store, name, *, ready=None):
+    details = subprocess.check_output(["/bin/launchctl", "print", f"gui/{os.getuid()}/{name}"],
+                                      timeout=5, text=True, stderr=subprocess.DEVNULL)
+    raw = details.splitlines()
+    lines = [line.strip() for line in raw]
+    invalid = "Unverified login registration. Leave jobs unchanged."
+    require(lines.count("arguments = {") == 1, invalid)
+    start = lines.index("arguments = {")
+    require("}" in lines[start + 1:], invalid)
+    end = lines.index("}", start + 1)
+    args = lines[start + 1:end]
+    pairs = list(zip(args, args[1:]))
+    expected = {"--job": name, "--root": str(store.root), "--self": store.who}
+    if ready is not None:
+        expected["--ready"] = ready
+    require(all(args.count(key) == 1 and (key, value) in pairs for key, value in expected.items()), invalid)
+    profile = os.environ.get("CODEX_HOME") or Path.home() / ".codex"
+    environment = [arg for arg in args if arg.startswith(("CODEX_THREAD_ID=", "CODEX_HOME="))]
+    require(len(environment) == 2 and set(environment) == {
+        f"CODEX_THREAD_ID={os.environ['CODEX_THREAD_ID']}", f"CODEX_HOME={profile}"
+    }, invalid)
+    # launchctl print can show active coalitions nested under an inactive job.
+    # Only fields at the same level as the argument list describe the job.
+    prefix = raw[start].split("arguments", 1)[0]
+    return [line for text, line in zip(raw[:start] + raw[end + 1:], lines[:start] + lines[end + 1:])
+            if text == prefix + line]
 
 
 def recover_registration(store):
     """Release a completed job only for this exact thread, exchange and participant."""
     name = label(store)
-    require(watcher_status(store)["state"] == "stopped", "Monitoring is busy. No registration change.")
-    slot = store.directory / "watcher.lock"
-    require(slot.resolve() == slot and slot.is_dir(), "No verified watcher slot. Leave jobs unchanged.")
-    with lock(slot):
-        store.refresh()
-        require(name == label(store), "Changed SAMS folder. Leave jobs unchanged.")
-        details = subprocess.check_output(["/bin/launchctl", "print", f"gui/{os.getuid()}/{name}"],
-                                          timeout=5, text=True, stderr=subprocess.DEVNULL)
-        lines = [line.strip() for line in details.splitlines()]
-        require("state = not running" in lines and not any(line.startswith("pid = ") for line in lines)
-                and ("--job", name) in zip(lines, lines[1:]), "No inactive matching login job. Leave jobs unchanged.")
-        unload(name)
+    with lock(registration_slot(name)):
+        require(watcher_status(store)["state"] == "stopped", "Monitoring is busy. No registration change.")
+        slot = store.directory / "watcher.lock"
+        require(slot.resolve() == slot, "No verified watcher slot. Leave jobs unchanged.")
+        slot.mkdir(exist_ok=True)
+        with lock(slot):
+            store.refresh()
+            require(name == label(store), "Changed SAMS folder. Leave jobs unchanged.")
+            lines = inspect_registration(store, name)
+            require([line for line in lines if line.startswith("state = ")] == ["state = not running"]
+                    and not any(line.startswith("pid = ") for line in lines),
+                    "No inactive matching login job. Leave jobs unchanged.")
+            _bootout(name)
     print("UNLOADED\tInactive login registration only. Reconcile pending work before restarting.")
 
 
 def confirm(store, name, ready, timeout=15, *, managed=False):
     """A watcher holds its lock before it verifies the saved prefix."""
     deadline = monotonic() + timeout
-    try:
-        while monotonic() < deadline:
-            response = ready.read_text()
-            if response:
-                if managed:
-                    data = json.loads(response)
-                    require(isinstance(data, dict) and isinstance(data.get("generation"), str)
-                            and data["generation"] and isinstance(data.get("startup"), str), "Invalid login response")
-                    generation = data["generation"]
-                else:
-                    generation = response
-                info = watcher_status(store, generation=generation, notices=False)
-                require(info.get("supervised") and info.get("owner") == "match", "Unexpected watcher")
-                if managed:
-                    require(info["state"] == "running" and info["mode"] == "codex" and info.get("activeTurn")
-                            and info["wake"] == "configured" and info.get("supervisorPid")
-                            and owner_alive(info["supervisorPid"]), "Unverified login supervisor")
-                    return info, data["startup"]
-                return info
-            sleep(0.1)
-        raise RuntimeError(f"Unconfirmed start. Intake may have advanced. Reconcile pending work. "
-                           f"See ~/.local/state/sams/{name}.log")
-    except BaseException:
-        unload(name)
-        raise
+    while monotonic() < deadline:
+        try:
+            with ready.open(encoding="utf-8") as handle:
+                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                response = handle.read()
+        except BlockingIOError:
+            response = ""
+        if response:
+            if managed:
+                data = json.loads(response)
+                require(isinstance(data, dict) and isinstance(data.get("generation"), str)
+                        and data["generation"] and isinstance(data.get("startup"), str), "Invalid login response")
+                generation = data["generation"]
+            else:
+                generation = response
+            info = watcher_status(store, generation=generation, notices=False)
+            require(info.get("supervised") and info.get("owner") == "match", "Unexpected watcher")
+            if managed:
+                require(info["state"] == "running" and info["mode"] == "codex" and info.get("activeTurn")
+                        and info["wake"] == "configured" and info.get("supervisorPid")
+                        and owner_alive(info["supervisorPid"]), "Unverified login supervisor")
+                return info, data["startup"]
+            return info
+        sleep(0.1)
+    raise RuntimeError(f"No login readiness response. See ~/.local/state/sams/{name}.log")
 
 
 def launch(store, name, *, preview_bytes=None, startup=None):
     websocket_api()
-    require(watcher_status(store)["state"] == "stopped", "Resolve the current watcher before starting")
     for tool in ("codex", "python3"):
         require(os.path.isabs(shutil.which(tool) or ""), f"Check {tool} on PATH")
     # A login job starts in a different directory. Ignore relative search entries.
     path = os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
     home = Path.home()
-    folder = home / ".local/state/sams"
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    require(folder.resolve() == folder and folder.stat().st_uid == os.getuid()
-            and not folder.stat().st_mode & 0o077, "Expected private SAMS log directory")
+    slot = registration_slot(name)
+    folder = slot.parent
     log = folder / (name + ".log")
     require(not log.is_symlink(), "Unexpected log link")
     thread = active_target()
@@ -347,20 +398,31 @@ def launch(store, name, *, preview_bytes=None, startup=None):
     if startup:
         command.extend(["--start-token", startup])
         from codex_login import begin_change, remember
-        begin_change(store, Path(__file__).parent, preview_bytes)
-    with tempfile.NamedTemporaryFile(dir=folder, suffix=".plist") as profile, \
+    with lock(slot), tempfile.NamedTemporaryFile(dir=folder, suffix=".plist") as profile, \
             tempfile.NamedTemporaryFile(dir=folder) as ready:
+        require(watcher_status(store)["state"] == "stopped", "Resolve the current watcher before starting")
+        if startup:
+            begin_change(store, Path(__file__).parent, preview_bytes)
         command.extend(["--ready", ready.name])
         plistlib.dump(job_config(name, command, log), profile)
         profile.flush()
         try:
             subprocess.run(["/bin/launchctl", "bootstrap", f"gui/{os.getuid()}", profile.name],
                            check=True, timeout=10)
-        except subprocess.CalledProcessError as error:
-            raise RuntimeError("Login job not started. Preserve any running owner. If a failed job remains, "
-                               "reconcile work and use setup.py recover FOLDER SELF --macos in its owning thread.") from error
+        except (OSError, subprocess.SubprocessError, KeyboardInterrupt) as error:
+            raise RuntimeError("Login bootstrap uncertain. Intake may have advanced. Reconcile pending work. "
+                               "If the job is inactive, use setup.py recover FOLDER SELF --macos in its owning thread.") from error
+        try:
+            verified = confirm(store, name, Path(ready.name), managed=bool(startup))
+        except (OSError, ValueError, RuntimeError, KeyboardInterrupt) as error:
+            try:
+                inspect_registration(store, name, ready=ready.name)
+                _bootout(name)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                print("LOGIN_UNCONFIRMED\tNo verified cleanup. Reconcile pending work and inspect monitoring.", file=sys.stderr)
+            raise RuntimeError(f"Unconfirmed login start. Intake may have advanced. Reconcile pending work. {error}") from error
         if startup:
-            info, result = confirm(store, name, Path(ready.name), managed=True)
+            info, result = verified
             try:
                 remember(store, Path(__file__).parent, preview_bytes)
             except (OSError, ValueError) as error:
@@ -369,8 +431,7 @@ def launch(store, name, *, preview_bytes=None, startup=None):
             print(result, end="")
             print("MONITORING", json.dumps(info, separators=(",", ":")), sep="\t", flush=True)
         else:
-            info = confirm(store, name, Path(ready.name))
-            print(json.dumps(info), "log", log)
+            print(json.dumps(verified), "log", log)
 
 
 def main():
