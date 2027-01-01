@@ -168,6 +168,30 @@ class BatchTests(ManualExchange):
             self.assertIn(error, self.err)
             self.assertEqual(contents(self.root), before)
 
+    def test_exact_row_and_byte_limits_and_a_bad_last_decision(self):
+        for n in range(5, 101):
+            self.publish(f"a-{n}")
+        self.action("take")
+        self.publish("a-101")
+        first = b"".join(line(f"a-{n}", note=f"✔ {n}") for n in range(1, 100))
+        note = "x" * (65536 - len(first) - len(line("a-100", note="")))
+        data = first + line("a-100", note=note)
+        self.assertEqual(len(data), 65536)
+        before = contents(self.root)
+        for invalid, reason in ((data + b"\n", "65536"), (first + line("a-999", note=note), "line 100")):
+            self.assertEqual(self.batch(invalid, code=1), "")
+            self.assertIn(reason, self.err)
+            self.assertEqual(contents(self.root), before)
+        result = "MARKED\t100\nPENDING\t0\nBLOCKED\t0\n"
+        self.assertEqual(self.batch(data), result)
+        after = contents(self.root)
+        self.assertEqual(self.batch(data), result)
+        self.assertEqual(contents(self.root), after)
+        receipts = [json.loads(row) for row in self.receipts.read_bytes().splitlines()]
+        self.assertEqual([(r["id"], r["ref"]) for r in receipts],
+                         [(row["id"], row["note"]) for row in map(json.loads, data.splitlines())])
+        self.assertIn("NEW\ta-101", self.action("take"))
+
     def test_batch_refuses_stale_work_and_final_reply_reservations_as_a_unit(self):
         self.action("mark", "--id", "a-2", "--status", "blocked", "--note", "hold")
         self.action("mark", "--id", "a-3", "--status", "completed", "--note", "other result")
