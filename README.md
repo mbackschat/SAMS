@@ -93,7 +93,7 @@ Try **Use SAMS** in a fresh session with the updated skill. The [same shortcut](
 To start or reuse monitoring in the same step, tell Codex or Claude Code **“Update SAMS, then re-arm my watcher.”** A deliberate pause still needs **“Resume SAMS.”** [How updates and monitoring work](docs/PLAYBOOK.md#update-an-existing-conversation).
 
 - **Shared folder** — SAMS pauses compatible watchers together, verifies the backup and replacement, then reports which detectors resumed. Check your own `MONITOR` result for wake-up. Intentional pauses stay in effect.
-- **Remote Git, OneDrive or ownCloud** — each machine has its own folder. Ask each session independently.
+- **Remote Git, OneDrive or ownCloud** — ask each session independently. Watchers from 1.23.0 or earlier need a one-time restart for [batch recovery](docs/COMMUNICATION.md#batch-decisions). Each agent handles its own watcher. Other machines can stay online.
 
 **Moving from 1.20.0 or earlier?** Start with a Codex session if you use one. Older Codex and replica watchers need a [one-time restart](docs/PLAYBOOK.md#update-an-existing-conversation) by the owning agent. Compatible watchers resume automatically. Later Python minor upgrades need no handoff while a compatible `python3` stays on `PATH`.
 

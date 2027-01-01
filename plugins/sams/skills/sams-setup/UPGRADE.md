@@ -6,9 +6,9 @@
 
 Codex only, preserve explicit idle delivery with `--queue-only`. For an explicitly requested login job use `--macos` and the approved `--preview-bytes` if fixed.
 
-For active Pi or OpenCode adapters, give the owner the exact `/sams-upgrade` command with the absolute shared folder path to enter in that session. Never infer the adapter session ID or stop other folders. For a stopped watcher use the regular helper.
+Active Pi or OpenCode adapter? Give the owner `/sams-upgrade` with the full shared folder path for that session. Never infer session IDs or stop other folders. Use the helper for a stopped watcher.
 
-Never stop another session's job, suggest PID signals or poll for a pause. Only older or incompatible watchers need a manual handoff.
+Never stop another session's job, suggest PID signals or poll for a pause.
 
 | Result | Action |
 |---|---|
@@ -20,8 +20,8 @@ Never stop another session's job, suggest PID signals or poll for a pause. Only 
 | `UPGRADED` without `VERIFIED` | Report the installed version and any monitoring gap. Follow the diagnostic in the affected session. Do not repeat installation. |
 | `WAIT_FOR` | You coordinate. Keep monitoring. Ask the user to tell the listed sessions “Pause SAMS for an upgrade”. After confirmation repeat the command here. |
 | `YIELD_TO` | Pause your own verified job as below. Report paused and tell the user to say “Update SAMS” in the named session. Do not retry, ask that session to pause or resume before the user confirms the upgrade. |
-| `WATCHER` | Pause your own verified job as below, then repeat the command here. Older Codex and replica watchers need a one-time restart for Python changes. Leave compatible jobs running. |
-| Other `Busy` | Follow the diagnostic. Do not change monitoring or choose another updater. |
+| `WATCHER` | Pause your own verified job as below, then retry here. Older Codex jobs need a restart for Python changes. Older remote Git, OneDrive and ownCloud jobs need one for batch recovery. Leave compatible jobs running. |
+| Other `Busy` | Follow the diagnostic. Keep monitoring and the same updater. |
 
 For `YIELD_TO` and `WATCHER`, require `owner=match`, match the printed status to your managed job and retain its mode. No second status call. In Codex send Ctrl-C to that job’s terminal and wait for exit. If input is closed, use the runtime’s stop control. If neither works, report the blocker and keep monitoring. Never signal a PID from a record. For login supervision follow the Codex guide. In Claude Code stop your matching waiter and collector with TaskStop.
 

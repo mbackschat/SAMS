@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M151 | Delivered | SAMS-54. The [upgrade instructions](PLAYBOOK.md#update-an-existing-conversation) distinguish the one-time restart for batch recovery from the earlier Python change. [Maintenance tests](../tests/test_maintenance.py) exercise compatible and incompatible jobs. |
 | M150 | Delivered | SAMS-53. The [exchange rehearsal](../tests/test_operations.py) runs the shared prefix and action table, checks both marking forms and verifies the unselected request stays intact. |
 | M149 | Delivered | SAMS-52. The [client test](../tests/test_codex_terminal.py) checks that the shortcut supplies one complete guide. [Trace tests](../tests/test_cli_trials.py) reject a separate read on either client. Client-wide project lookups can still add calls. |
 | M148 | Delivered | SAMS-51. The [effort gate](../tests/test_effort_acceptance.py) retains tool counts and rejects conditional probes. Unsupported control flow leaves the command count unknown. |
@@ -268,3 +269,4 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M148** A shell request combined a skill read with conditional checks for project files. Splitting on separators counted control words as additional commands. Keep the tool count, reject the extra work and avoid an exact command count for unverified branches and loops.
 - **M149** A Codex shortcut trial read the guide before running the correct command. In an independent test Codex supplied the full guide to the model on the shortcut for both the plugin and the project link. Distinguish client loading from a second read chosen by the model.
 - **M150** The two-way rehearsal still looked for four inline commands after the skill combined them in one table. Execute the actual guide, including distinct notes in a single batch, and check the untouched message independently.
+- **M151** A remote Git, OneDrive or ownCloud watcher can recover local records during import. Watchers predating batch recovery need a handoff even if their Python handling is current. The README and the skill’s upgrade instructions only called out the older Python transition.

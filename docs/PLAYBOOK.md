@@ -750,7 +750,7 @@ Only on an explicit update request, run `python3 scripts/mailbox.py check-update
 
 ### Update an existing conversation
 
-A remote Git, OneDrive or ownCloud watcher also recovers incomplete writes. If it predates [batch decisions](COMMUNICATION.md#batch-decisions), follow the helper’s guided handoff for that watcher so recovery uses the updated scripts. Shared-folder watchers can keep running when compatible.
+A remote Git, OneDrive or ownCloud watcher can recover incomplete writes during import. Watchers from 1.23.0 or earlier need a one-time restart for [batch recovery](COMMUNICATION.md#batch-decisions). Follow the helper’s handoff in the owning session. Compatible shared-folder watchers can keep running.
 
 > Update SAMS
 

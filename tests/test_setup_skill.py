@@ -169,6 +169,20 @@ class SetupSkillTests(unittest.TestCase):
             with self.subTest(signal=signal):
                 self.assertRegex(route, rf"\[[^\]]*\b{signal}\b[^\]]*\]\(UPGRADE\.md\)")
 
+    def test_upgrade_guides_explain_which_watchers_need_a_restart_for_batch_recovery(self):
+        root = SCRIPTS.parent
+        for path in ("README.md", "docs/PLAYBOOK.md", "plugins/sams/skills/sams-setup/UPGRADE.md"):
+            with self.subTest(path=path):
+                text = (root / path).read_text()
+                if path.endswith("UPGRADE.md"):
+                    section = next(line for line in text.splitlines() if line.startswith("| `WATCHER`"))
+                    self.assertIn("your own", section)
+                else:
+                    section = text.split("### Update an existing conversation\n", 1)[1].split("\n##", 1)[0]
+                    self.assertIn("compatible", section.lower())
+                for term in ("remote git", "onedrive", "owncloud", "batch", "restart"):
+                    self.assertIn(term, section.lower())
+
     def test_minimal_prompt_leads_to_interactive_choices_only_for_creation(self):
         root = Path(__file__).resolve().parents[1]
         prompt = "Set up a SAMS conversation."
