@@ -409,6 +409,23 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             with self.subTest(option=option):
                 self.assertNotIn("CURRENT", self.run_once(*option))
 
+    @unittest.skipIf(os.geteuid() == 0, "root bypasses directory write restrictions")
+    def test_current_rearm_with_note_reports_write_denial_and_preserves_upgrade_retry(self):
+        self.note.write_text("Preserve the pending work.")
+        self.assertIn("VERIFIED", self.run_once())
+        before = self.snapshot()
+        mode = self.note.parent.stat().st_mode & 0o777
+        try:
+            self.note.parent.chmod(0o555)
+            result = self.run_once()
+            self.assertIn("REVIEW_NOTE", result)
+            self.assertIn("FAIL\tSAMS_FOLDER", result)
+            self.assertIn("including --rearm", result)
+            self.assertNotIn("MONITORING\t", result)
+        finally:
+            self.note.parent.chmod(mode)
+        self.assertEqual(self.snapshot(), before)
+
     def test_interruption_after_verified_install_or_denied_state_write_does_not_repeat_replacement(self):
         self.send()
         original = self.snapshot()

@@ -172,7 +172,7 @@ An interrupted start can return verified messages before monitoring is ready. Ke
 
 ## Optional macOS supervision
 
-**Re-arm an existing watcher** with `python3 -IB scripts/mailbox.py start --self "$SELF_ID"`. A matching login job returns `MONITORING` with `reused=true` and `supervised=true`. No status probe or reinstall. On `REVIEW_NOTE`, keep work holds. If monitoring is paused or unclear, stop. Otherwise repeat with `--reviewed-note TOKEN`. Use the initial setup below only for a stopped job.
+**Re-arm an existing watcher** with `python3 -IB scripts/mailbox.py start --self "$SELF_ID"`. A matching login job returns `MONITORING` with `reused=true` and `supervised=true`. No status probe or reinstall. On `REVIEW_NOTE`, keep work holds. If monitoring is paused or unclear, stop. Otherwise resolve any reported [write denial](#minimum-access) and repeat with `--reviewed-note TOKEN`. Use the initial setup below only for a stopped job.
 
 For a shared folder on a Mac, ask “Keep monitoring this SAMS folder through local Codex daemon restarts until I pause or log out.” Enable this only on explicit request. It uses a temporary macOS login job outside Codex and the [active-turn environment](#active-turns). It can outlive the chat. No job is installed for future logins.
 

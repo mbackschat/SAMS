@@ -251,7 +251,14 @@ def manage(store, args, *, login=None, installed=None):
                 action += " " + after_review
         raise ValueError(f"--manual requires a stopped watcher. {observation}. No intake. {action}")
     if review:
-        if current["state"] != "stopped" and not reusable(current, mode) and args.handoff is None:
+        if args.handoff is None and (current["state"] == "stopped" or reusable(current, mode)):
+            # The next invocation may get a different grant. Report a denial
+            # alongside the note, then verify access again before intake.
+            try:
+                check_state_writes(store, reviewing=True)
+            except ValueError as exc:
+                after_review = f"{exc} {after_review}"
+        elif args.handoff is None:
             after_review = "Leave this watcher alone. Verify ownership and handoff before proceeding."
         raise ValueError(f"Watcher unchanged. {observation}. No intake. {after_review}")
     token = ticket(store, mode, revision, previous, installed=installed)

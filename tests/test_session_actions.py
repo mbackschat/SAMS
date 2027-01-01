@@ -4,12 +4,15 @@ import json
 import os
 import select
 import signal
+import stat
 import subprocess
 import sys
 import time
+import unittest
 from unittest.mock import patch
 
 from tests import SCRIPTS
+from tests.test_mailbox import contents
 from tests.test_unattended import CodexFixture
 
 
@@ -273,6 +276,88 @@ class SessionActions(CodexFixture):
         self.assertIn("codex queue", self.refused(self.launch()).lower())
         self.assertEqual(self.record.read_bytes(), before)
         self.assertFalse(self.queued.exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "root bypasses directory write restrictions")
+    def test_rearm_combines_a_real_write_denial_and_review_in_one_decision(self):
+        key = self.send()
+        self.run_cli("checkpoint", "--self", "b", "--stdin", body="Keep deployment on hold.\n")
+        before = contents(self.root)
+        state = self.root / "state"
+        mode = stat.S_IMODE(state.stat().st_mode)
+        try:
+            state.chmod(0o555)
+            result = self.refused(self.launch("--queue-only"))
+            self.assertIn("REVIEW_NOTE\t", result)
+            self.assertIn("Keep deployment on hold.", result)
+            self.assertIn("FAIL\tSAMS_FOLDER\t", result)
+            self.assertIn("approved write access", result)
+            self.assertIn("--reviewed-note TOKEN", result)
+            self.assertIn("No intake", result)
+            self.assertNotIn("MONITORING\t", result)
+            self.assertNotIn(key, result)
+            self.assertEqual(contents(self.root), before)
+            token = result.split("REVIEW_NOTE\t")[1].split()[0]
+        finally:
+            state.chmod(mode)
+        job = self.launch("--queue-only", "--reviewed-note", token)
+        intake, status = self.ready(job)
+        self.assertIn("NEW\t1", intake)
+        self.assertIn(key, intake)
+        self.assertEqual((status["state"], status["owner"], status["sessionGuard"]), ("running", "match", job.pid))
+        self.assertEqual((state / "b.md").read_text(), "Keep deployment on hold.\n")
+
+    def test_review_checks_a_matching_owner_without_touching_a_watcher_or_retiring_a_peer(self):
+        watcher = self.launch("--queue-only")
+        _, start = self.ready(watcher)
+        self.run_cli("checkpoint", "--self", "b", "--stdin", body="Skip deployment.\n")
+        self.send()
+        self.expect(watcher, "CODEX_QUEUE_RETURNED_OK")
+        before = self.record.read_bytes()
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch("mailbox_access.write_probe", side_effect=[None, PermissionError("cannot write receipts")]):
+            review = self.action("start", code=1)
+            self.assertIn("REVIEW_NOTE", review)
+            self.assertIn("FAIL\tSAMS_FOLDER\t" + str(self.receipts.parent), review)
+            self.assertIn("state=running owner=match", self.err)
+        with patch("mailbox_session.check_state_writes", side_effect=AssertionError):
+            with patch.dict(os.environ, self.env, clear=True):
+                self.action("start", "--manual", code=1)
+                self.assertIn("omit --manual", self.err)
+            with patch.dict(os.environ, self.replacement(), clear=True):
+                conflict = self.action("start", code=1)
+                self.assertNotIn("REVIEW_NOTE", conflict)
+                self.assertIn("owner=different", self.err)
+        self.assertEqual(self.record.read_bytes(), before)
+        self.assertEqual(json.loads(self.run_cli(*self.startup[:-1]))["pid"], start["pid"])
+        self.assertIsNone(watcher.poll())
+
+    def test_scoped_approval_is_rechecked_and_pauses_still_win_over_a_note(self):
+        self.run_cli("checkpoint", "--self", "b", "--stdin", body="Preserve the draft.")
+        with patch.dict(os.environ, self.env, clear=True):
+            review = self.action("start", code=1)
+            token = review.split("REVIEW_NOTE\t")[1].split()[0]
+            self.assertNotIn("FAIL", review)
+            with patch("mailbox_access.write_probe", side_effect=PermissionError("blocked")):
+                again = self.action("start", "--reviewed-note", token, code=1)
+                self.assertIn("FAIL\tSAMS_FOLDER", again)
+                self.assertNotIn("REVIEW_NOTE", again)
+            self.action("pause")
+            with patch("mailbox_session.check_state_writes", side_effect=AssertionError):
+                self.assertEqual(self.action("start", code=1), "")
+            self.assertIn("paused", self.err)
+        self.assertTrue((self.root / "state/b/paused.json").exists())
+
+    def test_claude_review_reports_a_denial_without_codex_restart_instructions(self):
+        self.run_cli("checkpoint", "--self", "b", "--stdin", body="Monitor only.")
+        env = self.env.copy()
+        env["CLAUDE_CODE_SESSION_ID"] = env.pop("CODEX_THREAD_ID")
+        with patch.dict(os.environ, env, clear=True), \
+                patch("mailbox_access.write_probe", side_effect=PermissionError("blocked")):
+            review = self.action("start", code=1)
+            self.assertIn("REVIEW_NOTE", review)
+            self.assertIn("FAIL\tSAMS_FOLDER", review)
+            self.assertNotIn("codex", review.lower())
+            self.assertIn("approved write access", self.err)
 
     def test_denied_foreground_writes_missing_records_and_suspended_bindings_leave_intake_untouched(self):
         self.send()
