@@ -20,7 +20,7 @@ WITH_GUIDANCE = {"join-shared-manual", *(name for name in EXTENDED_CASES if name
 REFUSALS = {"paused-start", "retry-conflict", "context-blocked", "mark-conflict"}
 ONE_COMMAND = {
     "version", "watcher-stopped", "pause-stopped", "take", "attachment", "retry", "mark-many", "mark-batch",
-    "rebind-plan", "rebind-apply", "context-bind", "context-overview", "context-run",
+    "rebind-plan", "rebind-apply", "context-bind", "context-overview", "context-run", "context-status",
     "context-pause", "context-resume", "context-suspend", "context-activate", "context-unbind",
 }
 
@@ -102,8 +102,36 @@ class ExtendedWorkflowTests(unittest.TestCase):
                     self.assertFalse(step.output(out.replace("PING", "FORGED")))
                     case.verify()
 
+    def test_named_inbox_example_runs_the_operation_after_the_binding_options(self):
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime), tempfile.TemporaryDirectory() as tmp:
+                case = prepare_extended("context-run", runtime, Path(tmp))
+                line, = [line for line in case.skill.read_text().splitlines() if "sams_context.py" in line]
+                template = shlex.split(line.strip("`"))
+                replacements = {"codex/claude": runtime, "NAME": "alpha",
+                                "CHECKOUT/scripts/sams_context.py": str(Path(tmp).resolve() / "market/scripts/sams_context.py")}
+                argv = tuple(replacements.get(word, word) for word in template)
+                step, = case.steps
+                self.assertEqual(argv, step.argv)
+                output = subprocess.check_output(argv, cwd=case.cwd, env=case.env, text=True, timeout=30)
+                self.assertTrue(step.output(output))
+                case.verify()
+
+    def test_named_status_leaves_new_messages_unread_and_rejects_accidental_intake(self):
+        for runtime in ("codex", "claude"):
+            with self.subTest(runtime=runtime), tempfile.TemporaryDirectory() as tmp:
+                case = prepare_extended("context-status", runtime, Path(tmp))
+                step, = case.steps
+                self.assertEqual(step.argv[-4:], ("--name", "alpha", "status", "--summary"))
+                run_steps(case)
+                case.verify()
+                subprocess.run((*step.argv[:-2], "check", "--describe", "--read"),
+                               cwd=case.cwd, env=case.env, capture_output=True, check=True, timeout=30)
+                with self.assertRaises(ValueError):
+                    case.verify()
+
     def test_shell_cache_is_independent_of_every_sams_record_in_read_only_turns(self):
-        for name in ("version", "rebind-plan", "context-overview", "context-blocked"):
+        for name in ("version", "rebind-plan", "context-overview", "context-status", "context-blocked"):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
                 base = Path(tmp)
                 case = prepare_extended(name, "claude", base)
@@ -127,7 +155,7 @@ class ExtendedWorkflowTests(unittest.TestCase):
                         self.assertEqual(case.cwd, base / "Review")
                     if name.startswith("context-"):
                         self.assertIn(str(base / "market"), case.prompt)
-                        self.assertEqual(case.skill, base / "market/plugins/sams/skills/bindings/SKILL.md")
+                        self.assertEqual(case.skill, base / "market/plugins/sams/skills/sams-setup/SKILL.md")
                     step, = case.steps
                     self.assertTrue(case.prompt)
                     self.assertEqual(step.status, int(name in REFUSALS))

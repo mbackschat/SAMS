@@ -112,8 +112,9 @@ trust_level = "trusted"
         original = self.model.requests.get_nowait()
         if verify_skills:
             catalog = json.dumps([item for item in original if item.get("role") == "developer"])
-            for name in ("sams:permit", "sams:sams-setup"):
-                self.assertTrue(name in catalog, f"Missing installed skill {name}")
+            self.assertIn("sams:sams-setup", catalog)
+            for name in ("sams:bindings", "sams:permit"):
+                self.assertNotIn(name, catalog)
         earlier = {item["call_id"] for item in original if item["type"] == "function_call_output"}
         tool = self.model.requests.get_nowait()
         output, = [item["output"] for item in tool if item["type"] == "function_call_output"

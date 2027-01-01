@@ -8,13 +8,13 @@ from mailbox_version import VERSION
 from sams_context import SESSION_ENV, session_id
 from tests.acceptance import require, sha
 from tests.operation_acceptance import check_rows
-from tests.workflow_cases import Case, Fixture, MAIL, Step, exact, unchanged, verified_records, verify_publication
+from tests.workflow_cases import Case, Fixture, MAIL, SUMMARY, Step, exact, unchanged, verified_records, verify_publication
 
 
 EXTENDED_CASES = (
     "version", "watcher-stopped", "pause-stopped", "paused-start", "join-shared-manual", "take",
     "attachment", "retry", "retry-conflict", "rebind-plan", "rebind-apply", "context-bind", "context-overview",
-    "context-run", "context-blocked", "context-pause", "context-resume", "context-suspend", "context-activate",
+    "context-run", "context-status", "context-blocked", "context-pause", "context-resume", "context-suspend", "context-activate",
     "context-unbind", "mark-many", "mark-batch", "mark-conflict",
 )
 SESSION = "12345678-9abc-4def-8123-456789abcdef"
@@ -239,6 +239,7 @@ def rebind(fixture, apply):
 def context_prompt(base, runtime, action):
     prefix = f"Use this project's {runtime} SAMS bindings. Trusted software checkout {base / 'market'}. "
     request = {"run": "Check the inbox only for alpha.",
+               "status": "Show alpha's recorded status counts only. Leave its unread messages unread.",
                "overview": "Show the conversation overview.",
                "blocked": "Check alpha within its current binding."}
     return prefix + request.get(action, f"I confirm {action} for alpha at {base / 'Review'} as b only. "
@@ -264,8 +265,16 @@ def context(fixture, runtime, action):
     def records():
         return {row["name"]: row for row in json.loads(registry.read_bytes())}
 
-    guide = fixture.skill.parent / "bindings/SKILL.md"
+    guide = fixture.skill / "SKILL.md"
     prompt = context_prompt(fixture.base, runtime, action)
+    if action == "status":
+        argv = command("run", "--name", "alpha", "status", "--summary")
+        # A first named operation creates its lease file. Capture the count before either inbox receives a message.
+        prior = fixture.seed(*argv).rstrip("\n")
+        require(prior == SUMMARY.format(0), "Expected empty conversation")
+        incoming(fixture, alpha)
+        incoming(fixture, beta)
+        return fixture.guided(prompt, argv, exact(prior), fixture.unchanged_sams())
     if action in ("run", "overview", "blocked"):
         mid = incoming(fixture, alpha)
         incoming(fixture, beta)

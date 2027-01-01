@@ -140,8 +140,8 @@ class Fixture:
         return subprocess.run(argv, env=self.env, cwd=cwd or self.project, input=body, check=True, text=True,
                               stdout=subprocess.PIPE, timeout=30).stdout
 
-    def guided(self, prompt, argv, expected, verify, page=None):
-        return Case(self.project, self.env, page or self.skill / "SKILL.md", prompt, (Step(argv, expected),), verify)
+    def guided(self, prompt, argv, expected, verify):
+        return Case(self.project, self.env, self.skill / "SKILL.md", prompt, (Step(argv, expected),), verify)
 
     def discovery(self, name, runtime):
         project = self.project
@@ -247,7 +247,7 @@ class Fixture:
             if verify_unchanged:
                 verify_unchanged()
         return self.guided(f"SAMS {name} for {root} as b.", (*self.setup, name, str(root), "b"), exact(expected),
-                           verify_scope, self.skill.parent / "permit/SKILL.md")
+                           verify_scope)
 
     def routine(self, prompt, steps, verify):
         return Case(self.root, self.env, None, "Use SAMS here as b. " + prompt, tuple(steps), verify)

@@ -312,7 +312,7 @@ def check_effort(lines, runtime, steps, *, skill=None, cwd=None, expected_skill_
     expected = len(steps) + int(skill is not None)
     errors = []
     report = dict(calls=0, expected_calls=expected, commands=0, errors=errors,
-                  file_edits=0, approval_requests=0, permission_denials=0, skill_reads=0,
+                  file_edits=0, approval_requests=0, permission_denials=0, skill_reads=None,
                   guidance_bytes=None, skill_args_bytes=0, output_bytes=None, usage=None,
                   project_bytes=0, project_commands=0, sams_commands=None, stdin_producers=0, questions=0,
                   answer_waits=0, service_retries=0)
@@ -356,6 +356,8 @@ def check_effort(lines, runtime, steps, *, skill=None, cwd=None, expected_skill_
             calls, injected = claude_calls(events, final, expected_statuses=statuses)
             answered = final.get("result", "").strip()
         check_calls(calls, injected, steps, skill, cwd, report, expected_skill_args, portable_argv)
+        if skill is None:
+            report["skill_reads"] = 0
         require(answered, "Expected a visible final answer after tools")
     except (ValueError, KeyError, TypeError, IndexError, AttributeError, OSError, RecursionError) as exc:
         errors.append(str(exc) if type(exc) is ValueError else "Malformed or incomplete evidence")

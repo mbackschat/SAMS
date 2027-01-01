@@ -106,6 +106,7 @@ class WorkflowTests(unittest.TestCase):
                     if case.skill:
                         self.assertEqual(case.skill, case.skill.resolve(strict=True))
                         self.assertTrue(case.skill.is_relative_to(base))
+                        self.assertEqual(case.skill, base / "market/plugins/sams/skills/sams-setup/SKILL.md")
                         guidance = case.skill.read_bytes()
                         commands.append((shlex.join(["cat", str(case.skill)]), guidance.decode()))
                     for step in case.steps:

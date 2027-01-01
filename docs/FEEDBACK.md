@@ -8,7 +8,12 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M147 | Delivered | SAMS-49. The [named inbox test](../tests/test_extended_cases.py) runs the skill’s exact command in both client profiles and checks the resulting intake. |
+| M146 | Delivered | SAMS-49. The [skill](../plugins/sams/skills/sams-setup/SKILL.md#setup) asks for missing permission scope. [Trial checks](../tests/test_cli_trials.py) reject a bare folder and role as a grant. |
+| M145 | Delivered | SAMS-49. The [named status test](../tests/test_extended_cases.py) requires unchanged records and detects accidental intake. |
+| M144 | Practice | The [trace gate](../tests/test_effort_acceptance.py) records unknown guide counts when the trace cannot establish them. Keep the requested permission action explicit in [native arguments](../tests/test_cli_trials.py). |
 | M143 | Delivered | SAMS-50. A [refused named operation](SESSION-START.md#work-in-a-named-conversation) explains suspension to its owner. [Isolation tests](../tests/test_conversations.py) keep other sessions’ names private. |
+| M142 | Delivered | SAMS-49. One [skill](../plugins/sams/skills/sams-setup/SKILL.md) replaces the specialist routes in M112 and M121 while keeping the setup shortcut. A named or permission request may read more guidance than its former specialist alone. [Trace checks](ACCEPTANCE.md#check-agent-effort-across-workflows) reject a second skill and unnecessary probes. |
 | M141 | Practice | Preserve [incomplete client turns](../tests/test_cli_trials.py) separately. A timeout before the first tool provides no evidence about the command choice. |
 | M139, M140 | Practice | Keep the [project instruction check](../tests/test_effort_acceptance.py) strict. Compare [routes](ACCEPTANCE.md#check-agent-effort-across-workflows) independently. Offer the [project rule](PLAYBOOK.md#what-to-tell-your-agent) for repeated lookups. |
 | M138 | Delivered | SAMS-48. [Skill checks](../tests/test_setup_skill.py) protect the short prompts, upgrade guidance and reading budget together. [Discovery tests](../tests/test_setup_discovery.py) cover the choice between conversations. |
@@ -251,4 +256,9 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M139** A Codex conflict trial preserved all records with one mark but hid a directory listing between the required project read and the skill read. A correct refusal can still exceed the command budget.
 - **M140** Without a project rule or guide location, Codex checked project files and loaded both setup and bindings for an ordinary participant before one successful batch. A single read command can open two guides.
 - **M141** A client announced its intent to check the selected messages and then timed out before invoking a tool. Preserve the records and the incomplete trace, even if a separate attempt succeeds.
+- **M142** Choosing between overlapping skills costs calls and context even when the agent ultimately runs the correct script. Route ordinary requests, named conversations and permission decisions through one short skill. Compare the cost of loading that guide for a request that previously used a shorter specialist guide.
 - **M143** A generic binding error led the agent to request an overview of every conversation to diagnose one suspended name. Report a suspension to its owner in the original call. A different session must learn no more about that name than it would from the overview.
+- **M144** A rejected multi-file read appeared as zero skill reads. A native permission request also retained the original period after dropping the leading product name. Report unverifiable counts as unknown. Validate the literal action and its scope in abbreviated requests. A folder and role alone cannot stand for a permit.
+- **M145** A named operation can select status or intake. Treating every named request as an inbox check risks taking unread messages during a status request.
+- **M146** A short request for a permit can leave the intended conversation or participant unclear. Ask for the missing scope before saving or revoking anything.
+- **M147** Claude used the ordinary message verb as a binding action in both an active and a suspended conversation. The generic action placeholder led to two commands per request. A named inbox check needs `run` before the binding options and `check` after them.

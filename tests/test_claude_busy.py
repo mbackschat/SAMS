@@ -34,7 +34,6 @@ from watch_inbox import owner_alive
 PLUGIN = SCRIPTS.parent / "plugins/sams"
 PROMPT = "Use SAMS setup"
 SKILL = "sams:sams-setup"
-PERMIT = "sams:permit"
 SANDBOX = "/usr/bin/sandbox-exec"
 
 
@@ -56,7 +55,7 @@ class Model(BaseHTTPRequestHandler):
         if prompt in (PROMPT, "Start SAMS"):
             tool = ("Skill", {"skill": SKILL})
         elif prompt == "SAMS permit":
-            tool = ("Skill", {"skill": PERMIT})
+            tool = ("Skill", {"skill": SKILL, "args": prompt})
         elif prompt == "Read watcher status":
             tool = ("Bash", dict(command=self.server.verify, description="Check session ownership"))
         elif prompt in ("pause", "resume", "upgrade"):
@@ -76,7 +75,7 @@ class Model(BaseHTTPRequestHandler):
         elif prior.get("name") == "Skill":
             if any(item.get("is_error") for item in last):
                 notice = ("Skill failed", last)
-            elif prior["input"]["skill"] == PERMIT:
+            elif prior["input"].get("args") == "SAMS permit":
                 tool = ("Bash", dict(command=self.server.actions["permit"], description="Save permission"))
             elif hasattr(self.server, "setup_bytes"):
                 tool = ("Bash", dict(command=self.server.actions["start"], description="Start SAMS"))
@@ -197,7 +196,7 @@ class ClaudeTerminal(Exchange):
                                    "check", "--self", "b", "--describe", "--read", "--if-watcher"])
         (cfg / "settings.json").write_text(json.dumps(dict(
             permissions=dict(allow=[f"Bash({server.setup})", f"Bash({server.watch})", f"Bash({server.wait})", f"Bash({server.verify})",
-                                    f"Bash({server.check} *)", f"Skill({SKILL})", f"Skill({PERMIT})",
+                                    f"Bash({server.check} *)", f"Skill({SKILL})",
                                     *(f"Bash({cmd})" for cmd in server.actions.values())]))))
         port = self.port = server.server_port
         self.env = dict(HOME=str(home), CLAUDE_CONFIG_DIR=str(cfg), TMPDIR=str(home), PWD=str(project),

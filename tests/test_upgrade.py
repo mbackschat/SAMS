@@ -173,7 +173,7 @@ class UpgradeTests(UpgradeFolder):
     def test_upgrade_route_is_explicit_and_distinct_from_setup_or_update_checks(self):
         skill = (SKILL / "SKILL.md").read_text()
         self.assertIn("Update SAMS", skill.split("---")[1])
-        self.assertIn("setup.py upgrade FOLDER SELF", skill)
+        self.assertIn("upgrade FOLDER SELF", skill.split("python3 -ISB <skill>/scripts/setup.py`")[1])
         self.assertIn("UPGRADE.md", skill)
         handoff = (SKILL / "UPGRADE.md").read_text()
         for term in ("No extra pause prompt", "owner=match", "Ctrl-C", "TaskStop", "Preserve prior pauses"):

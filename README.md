@@ -30,7 +30,7 @@ Upgrading Python in place needs no agent restart while a compatible `python3` st
 
 For notices during a busy Codex CLI turn, the plugin includes a [reviewed WebSocket client](https://github.com/mbackschat/SAMS/blob/main/plugins/sams/vendor/README.md) for the local Codex daemon. If the first `python3` is too old, SAMS [looks for Python 3.11+](docs/runtimes/CODEX.md#active-turns) later on `PATH`. Without a compatible client, notices wait until idle.
 
-The optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) guides the creator through [**Review**, **Collaboration** and **Integration** templates](docs/PLAYBOOK.md#role-templates). Invitees can use the generated instructions without installing a plugin.
+One optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) handles setup, messages, monitoring, [named conversations](docs/SESSION-START.md#several-conversations-in-one-session) and [permissions](#remember-permission-after-clear). The creator can choose a [**Review**, **Collaboration** or **Integration** template](docs/PLAYBOOK.md#role-templates). Invitees can use the invitation without a plugin.
 
 **Codex and Claude Code** start monitoring when you create or join. **Pi, OpenCode and T3 Code** need an [optional integration](#monitor-incoming-messages) for automatic wake-up in a shared folder. [Setup](docs/PLAYBOOK.md#setup-with-the-skill) checks access, reuses verified software and asks before downloading missing files.
 
@@ -82,7 +82,7 @@ On each machine, verify that your installation points to `mbackschat/SAMS`. Exis
 
 Codex reports **“not configured as a Git marketplace”** for two cases. If `sams` is missing, [install it](#install-on-a-new-machine). If it points to a local folder, [update that checkout](docs/PLAYBOOK.md#check-the-plugin). The playbook also covers Claude Code keeping an older skill under the same version.
 
-Try **Use SAMS** in a fresh session with the updated skill. [Plan a handoff](docs/PLAYBOOK.md#update-a-linked-skill) before reloading Pi or restarting an OpenCode server with active watchers.
+Try **Use SAMS** in a fresh session with the updated skill. The [same shortcut](#start-the-agents) now handles “Check the SAMS inbox named design” and “Show my SAMS permissions”. Existing names and permissions carry over. [Plan a handoff](docs/PLAYBOOK.md#update-a-linked-skill) before reloading Pi or restarting an OpenCode server with active watchers.
 
 ### Update an existing conversation
 
@@ -329,7 +329,7 @@ With OneDrive or ownCloud, the creator picks the provider folder and then a subf
 
 If the skill doesn’t load, use `/sams:sams-setup` in Claude Code, `$sams:sams-setup` in Codex or `/skill:sams-setup` in Pi. In OpenCode, ask for `sams-setup` by name. In T3 Code, use the selected agent’s method or the [playbook](docs/PLAYBOOK.md#t3-code).
 
-In a known conversation, one SAMS command checks messages or restarts monitoring. A short authorized reply or a required recovery note review takes a second command. For [named conversations](docs/SESSION-START.md#several-conversations-in-one-session), try “Check the SAMS inbox named design.” If the agent searches for instructions, try this [project rule](docs/PLAYBOOK.md#what-to-tell-your-agent).
+In a known conversation, one SAMS command checks messages or restarts monitoring. A short authorized reply or a required recovery note review takes a second command. If the agent searches for instructions, try this [project rule](docs/PLAYBOOK.md#what-to-tell-your-agent).
 
 Confirm the names, locations and storage. Choose **monitoring only** or tell the creator what each invitee may do and send. The creator includes your [instructions](docs/PLAYBOOK.md#delegate-work-in-an-invitation) in that invitation. Check the wording and paste it into the intended session after the creator verifies monitoring.
 

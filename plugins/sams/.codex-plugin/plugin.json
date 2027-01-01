@@ -2,13 +2,13 @@
   "name": "sams",
   "version": "1.23.0",
   "author": { "name": "Martin Backschat" },
-  "description": "Set up SAMS conversations and invite teammates. Busy Codex threads receive notices through a local WebSocket. See vendor/README.md for the bundled client and verification.",
+  "description": "Use SAMS for setup, messages, monitoring, named conversations and permissions. Busy Codex threads receive notices through a local WebSocket. See vendor/README.md for the bundled client and verification.",
   "homepage": "https://github.com/mbackschat/SAMS",
   "license": "MIT",
   "skills": "./skills/",
   "interface": {
     "displayName": "SAMS",
-    "shortDescription": "Connect coding agents with role templates and invitations.",
+    "shortDescription": "Connect coding agents and manage SAMS conversations.",
     "developerName": "Martin Backschat",
     "category": "Developer Tools"
   }

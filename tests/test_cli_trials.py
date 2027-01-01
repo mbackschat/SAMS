@@ -138,17 +138,19 @@ class ClientTrials(unittest.TestCase):
         self.assertIn("test denial", " ".join(report["errors"]))
 
     def test_only_exact_permission_short_forms_are_accepted_by_the_native_skill(self):
-        for action, phrase in (("permit", ""), ("permissions", "show permissions for "), ("revoke", "revoke "),
+        for action, phrase in (("permit", "permit "), ("permissions", "show permissions for "), ("revoke", "revoke "),
                                ("revoke", "revoke for ")):
             trial = self.trial(action, "claude")
             target = f"{trial.base}/Review as b"
             allowed = trial.skill_arguments()
             self.assertIn(phrase + target, allowed)
             self.assertIn(trial.prompt, allowed)
+            self.assertIn(trial.prompt.removeprefix("SAMS "), allowed)
             self.assertNotIn("revoke " + target.replace("as b", "as a"), allowed)
             self.assertNotIn(phrase + target + ". Read the playbook", allowed)
-            if action != "permit":
-                self.assertNotIn(target, allowed)
+            self.assertNotIn(target, allowed)
+            self.assertNotIn(target + ".", allowed)
+            self.assertNotIn(f"{action} --all", allowed)
         trial = self.trial()
         self.assertEqual(trial.skill_arguments(), (trial.prompt,))
 
@@ -224,17 +226,22 @@ class ClientTrials(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.trial("join-shared-manual", "claude", shortcut=True)
 
-    def test_named_conversations_expose_one_dedicated_skill_in_each_client(self):
+    def test_every_request_uses_the_same_single_installed_skill(self):
         for runtime in ("codex", "claude"):
-            trial = self.trial("context-overview", runtime)
-            self.assertEqual(trial.guide, trial.plugin / "skills/bindings/SKILL.md")
-            if runtime == "codex":
-                self.assertEqual((trial.cwd / ".agents/skills/bindings/SKILL.md").resolve(strict=True),
-                                 trial.guide)
-            else:
-                argv, _ = cli_trials.launcher(trial)
-                self.assertIn("Skill(sams:bindings)", argv[argv.index("--allowedTools") + 1].split(","))
-            self.assertTrue(trial.measure(exercise(trial), 0)["ok"])
+            for name in ("empty", "context-overview", "context-status", "permissions", "permit", "revoke"):
+                with self.subTest(runtime=runtime, name=name):
+                    trial = self.trial(name, runtime, plain=True)
+                    self.assertEqual(trial.guide, trial.plugin / "skills/sams-setup/SKILL.md")
+                    if runtime == "codex":
+                        installed, = (trial.cwd / ".agents/skills").iterdir()
+                        self.assertEqual((installed / "SKILL.md").resolve(strict=True), trial.guide)
+                    else:
+                        argv, _ = cli_trials.launcher(trial)
+                        allowed = argv[argv.index("--allowedTools") + 1].split(",")
+                        self.assertEqual([x for x in allowed if x.startswith("Skill(")], ["Skill(sams:sams-setup)"])
+                    report = trial.measure(exercise(trial), 0)
+                    self.assertTrue(report["ok"], report)
+                    self.assertEqual((report["calls"], report["skill_reads"], report["sams_commands"]), (2, 1, 1))
 
     def test_quickstart_fallback_has_one_guide_and_no_fixture_skill(self):
         for runtime in ("codex", "claude"):
@@ -266,8 +273,9 @@ class ClientTrials(unittest.TestCase):
             trial = self.trial(runtime=runtime, project_rule=True)
             events = exercise(trial)
             rule = cli_trials.PROJECT_RULE
-            for term in ("sams-setup", "watchers", "moves", "bindings only", "permit only"):
+            for term in ("sams-setup", "only", "without preliminary probes"):
                 self.assertIn(term, rule)
+            self.assertNotIn("Use bindings", rule)
             self.assertIn(rule, (cli_trials.SCRIPTS.parent / "docs/PLAYBOOK.md").read_text())
             self.assertTrue(any(rule.encode() in row for row in trial.rules.values()))
             self.assertTrue(any(str(trial.guide).encode() in row for row in trial.rules.values()))

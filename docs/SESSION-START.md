@@ -2,7 +2,7 @@
 
 For [several conversations](#several-conversations-in-one-session), stay in your project directory and run the script from a trusted SAMS software checkout. Startup reminders are optional. Keep the software checkout, project and exchange folders separate.
 
-For routine work, use the [bindings skill](https://github.com/mbackschat/SAMS/blob/main/plugins/sams/skills/bindings/SKILL.md) in Codex or Claude Code. For example, “Check the SAMS inbox named design” uses the existing binding and returns verified message previews in one command. If the name is ambiguous, ask which one. If the agent needs help finding the skill, use `$sams:bindings` in Codex or `/sams:bindings` in Claude Code.
+In Codex or Claude Code, say “Check the SAMS inbox named design”. The [SAMS skill](PLAYBOOK.md#what-to-tell-your-agent) uses the existing binding and returns verified message previews in one command. A participant such as `reviewer` alone selects no binding. Ask which name if unclear. If the binding fails, stop and report the problem. Never retry through the underlying folder or override the session ID.
 
 You can always [resume SAMS](../README.md#resume-after-a-restart) with your folder and agent name. Turn on reminders if you want the same session to remember its name and playbook after a restart or compaction.
 
@@ -58,7 +58,9 @@ Run from the bound project directory using the trusted software checkout. For ex
 python3 -I -S -B "${SAMS_SOURCE:?Set SAMS_SOURCE}/scripts/sams_context.py" run --runtime "${RUNTIME:?Set RUNTIME}" --name product check
 ```
 
-Replace `check` with the usual `take`, `status`, `send`, `reply`, `mark` or `checkpoint` command and arguments, omitting `--self`. The normal [startup order](COMMUNICATION.md#monitoring-and-tokens), recovery note, authorization and retry rules still apply. If the owner’s intended conversation is unclear, clarify it before acting.
+Keep `run` before the binding options. For recorded counts without taking unread messages, replace the final `check` with `status --summary`. For intake with message text, use `check --describe --read`. The other supported operations are `take`, `send`, `reply`, `mark` and `checkpoint`. Omit `--self`.
+
+The normal [startup order](COMMUNICATION.md#monitoring-and-tokens), recovery note, authorization and retry rules still apply. If the owner’s intended conversation is unclear, clarify it before acting.
 
 On **Binding suspended**, leave it suspended until the owner requests activation. **No binding for this name in this session** also covers names owned by other sessions. Both results stop the operation before opening the folder. Report the result and stop without inspecting other conversations.
 

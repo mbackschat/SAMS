@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 import unittest
 
 from tests import SCRIPTS
+from mailbox_cli import arguments
 from tests.python_tools import NO_CLIENT, bare_path
 from tests.test_mailbox import Exchange
 
@@ -81,7 +83,7 @@ class SetupSkillTests(unittest.TestCase):
     def test_owner_can_delegate_pending_and_future_work_in_one_invitation(self):
         root = SCRIPTS.parent
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
-        create = skill.split("## Create or expand")[1].split("## Work")[0]
+        create = skill.split("## Create")[1]
         for term in ("monitoring only", "owner-approved", "sender", "replies", "matching invitation"):
             self.assertIn(term, create)
         quick = (root / "docs/runtimes/QUICKSTART.md").read_text()
@@ -100,7 +102,7 @@ class SetupSkillTests(unittest.TestCase):
         skill = root / "plugins/sams/skills/sams-setup"
         guide = (skill / "SKILL.md").read_text()
         self.assertIn("Configure SAMS", guide.split("---", 2)[1])
-        self.assertIn("(PATHS.md)", guide.split("## Join or resume")[0])
+        self.assertIn("(PATHS.md)", guide.split("## Work")[0])
         self.assertNotIn("PATHS", guide.split("## Work")[1])
         for path in (root / "README.md", root / "docs/PLAYBOOK.md", root / "docs/SYNC.md", skill / "PATHS.md"):
             self.assertIn("Configure SAMS", path.read_text())
@@ -115,11 +117,22 @@ class SetupSkillTests(unittest.TestCase):
 
     def test_routine_work_needs_no_reference_lookup(self):
         root = Path(__file__).resolve().parents[1]
-        work = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text().split("## Work")[1]
-        for command in ("check --self SELF --describe --read", "send --self SELF --to PEER --subject SUBJECT",
-                        "reply --self SELF ID --complete",
-                        "mark --self SELF --id ID... --status completed --note RESULT"):
-            self.assertIn(command, work)
+        work = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text().split("## Work\n")[1].split("\n## ")[0]
+        prefix = "python3 -IB FOLDER/scripts/mailbox.py ACTION --self SELF"
+        self.assertIn(prefix, work)
+        for action, flags in (("check", "--describe --read"), ("send", "--to PEER --subject SUBJECT"),
+                              ("reply", "ID --complete"), ("mark", "--id ID... --status completed --note RESULT"),
+                              ("mark", """--batch '{"id":"ID","status":"completed","note":"TEXT"}'""")):
+            with self.subTest(action=action, flags=flags):
+                self.assertIn(f"|{action}|{flags}", work)
+                argv = shlex.split(prefix.replace("ACTION", action) + " " + flags.replace("ID...", "ID ID2"))
+                argv = [{"SELF": "reviewer", "PEER": "author"}.get(word, word) for word in argv]
+                parsed = arguments(argv[3:])
+                self.assertEqual(parsed.who, "reviewer")
+                if action == "reply":
+                    self.assertEqual((parsed.command, parsed.reply_to, parsed.complete), ("send", "ID", True))
+                else:
+                    self.assertEqual(parsed.command, action)
         for path in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/runtimes/QUICKSTART.md"):
             guide = (root / path).read_text()
             with self.subTest(path=path):
@@ -151,7 +164,7 @@ class SetupSkillTests(unittest.TestCase):
                         "Pause SAMS", "Configure SAMS"):
             with self.subTest(request=request):
                 self.assertIn(request, description)
-        route = skill.split("setup.py upgrade FOLDER SELF")[1].split("## Join or resume")[0]
+        route = skill.split("scripts/setup.py`")[1].split("upgrade FOLDER SELF")[1].splitlines()[0]
         for signal in ("WAIT_FOR", "YIELD_TO", "RESTART_REQUIRED"):
             with self.subTest(signal=signal):
                 self.assertRegex(route, rf"\[[^\]]*\b{signal}\b[^\]]*\]\(UPGRADE\.md\)")
@@ -162,22 +175,20 @@ class SetupSkillTests(unittest.TestCase):
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
         playbook = (root / "docs/PLAYBOOK.md").read_text()
         self.assertIn(prompt, skill.split("---", 2)[1])
-        creation = skill.split("## Create or expand")[1]
-        self.assertLess(creation.index("Wait for answers"), creation.index("setup.py create"))
-        self.assertIn("Confirm creator/roster/folders/storage", creation)
+        creation = skill.split("## Create\n")[1]
+        self.assertLess(creation.index("Await answers"), creation.index("Confirm creator/roster/folders/storage"))
         for guide in ((root / "README.md").read_text(), playbook):
             self.assertIn("```text\nUse SAMS\n```", guide)
             self.assertIn("Use SAMS setup", guide)
             self.assertIn("Create new SAMS communication", guide)
             self.assertIn("--sandbox workspace-write", guide)
             self.assertIn("--add-dir", guide)
-        join, create = skill.split("## Create or expand")
-        self.assertIn("Skip interviews and initialization", join)
+        self.assertIn("Invitation adds --exchange TOKEN --ref SHA. Never init.", skill)
+        self.assertIn("Join? Only ask missing", creation)
         guided = playbook.split("## Guided setup")[1].split("### Role templates")[0]
-        for source, instructions in (("skill", create), ("playbook", guided)):
-            with self.subTest(source=source):
-                self.assertRegex(instructions, r"(?i)offer .*templates.*custom names")
-                self.assertIn("Confirm creator", instructions)
+        self.assertRegex(guided, r"(?i)offer .*templates.*custom names")
+        self.assertIn("Confirm creator", guided)
+        self.assertRegex(creation, r"1\. Review .*Collaboration .*Integration .*custom")
 
     def test_setup_uses_plain_folder_names_and_starts_in_chat(self):
         root = Path(__file__).resolve().parents[1]
@@ -196,7 +207,12 @@ class SetupSkillTests(unittest.TestCase):
         for guide in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/PLAYBOOK.md"):
             text = (root / guide).read_text()
             with self.subTest(guide=guide):
-                self.assertIn("on storage selection", text.lower())
+                if guide.startswith("plugins/"):
+                    self.assertLess(text.index("Codex before writes/mkdir"), text.index("## Create"))
+                    self.assertIn("show on selection", text.lower())
+                    self.assertIn("OneDrive (Always Keep on This Device)", text.split("2. Storage")[1])
+                else:
+                    self.assertIn("on storage selection", text.lower())
                 for term in ("/permissions", "Approve for me", "--sandbox workspace-write",
                              "--add-dir", "Always Keep on This Device", "both folders", "credentials"):
                     self.assertIn(term, text)
@@ -204,34 +220,39 @@ class SetupSkillTests(unittest.TestCase):
 
     def test_first_folder_choices_explain_which_transports_they_support(self):
         root = Path(__file__).resolve().parents[1]
-        for guide, section in (("plugins/sams/skills/sams-setup/SKILL.md", "## Create or expand"),
+        for guide, section in (("plugins/sams/skills/sams-setup/SKILL.md", "## Create"),
                                ("docs/PLAYBOOK.md", "## Guided setup")):
             with self.subTest(guide=guide):
                 instructions = (root / guide).read_text().split(section, 1)[1]
                 question = instructions.split("\n2. ", 1)[1].split("\n3. ", 1)[0].split("\n\n", 1)[0]
-                self.assertIn("one question", question)
+                if guide.startswith("plugins/"):
+                    self.assertIn("separate copies except shared", question)
+                    self.assertEqual(len([line for line in question.splitlines() if line.startswith("- ")]), 4)
+                else:
+                    self.assertIn("one question", question)
                 for option, detail in (("Shared folder", "volume"), ("Remote Git", "dedicated"),
                                        ("OneDrive", "offline"), ("ownCloud", "offline")):
                     line, = [line for line in question.splitlines() if option in line]
                     self.assertIn(detail, line)
-                    if option != "Shared folder":
+                    if option != "Shared folder" and guide.startswith("docs/"):
                         self.assertIn("separate copies", line)
-                self.assertIn("corrections", instructions.lower())
+                if guide.startswith("docs/"):
+                    self.assertIn("corrections", instructions.lower())
 
     def test_synced_setup_separates_creator_inputs_and_asks_before_guessing_a_join_path(self):
         root = Path(__file__).resolve().parents[1]
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
         playbook = (root / "docs/PLAYBOOK.md").read_text()
-        for guide in (skill, playbook):
-            questions = [line for line in guide.splitlines() if "Where is your" in line or "Which folder inside" in line]
-            self.assertEqual(len(questions), 2)
-            self.assertIn("on this machine?", questions[0])
-            self.assertNotIn("SAMS/", questions[0])
-            self.assertIn("SAMS/<conversation>", questions[1])
-            self.assertIn("separate questions", guide.lower())
-        self.assertIn("full local path", skill.split("## Create or expand")[0])
+        questions = [line for line in playbook.splitlines() if "Where is your" in line or "Which folder inside" in line]
+        self.assertEqual(len(questions), 2)
+        self.assertIn("on this machine?", questions[0])
+        self.assertNotIn("SAMS/", questions[0])
+        self.assertIn("SAMS/<conversation>", questions[1])
+        self.assertIn("separate questions", playbook.lower())
+        self.assertIn("Ask root/subfolder separately", skill)
+        self.assertIn("Join? Only ask missing synced folder's full local path", skill)
         self.assertIn("--owncloud /cloud/Team/Review --share Team/Review", skill)
-        self.assertIn("Never guess", skill)
+        self.assertIn("Never guess", (root / "plugins/sams/skills/sams-setup/PATHS.md").read_text())
 
     def test_codex_explains_folder_access_before_creator_and_invitee_writes(self):
         root = Path(__file__).resolve().parents[1]
@@ -240,7 +261,7 @@ class SetupSkillTests(unittest.TestCase):
         sync = (root / "docs/SYNC.md").read_text()
         guided = playbook.split("## Guided setup")[1].split("[Prepare a new folder]")[0]
         invite = sync.split("Join SAMS through <provider>")[1].split("Run doctor")[0]
-        for route, text in (("skill", skill.split("## Join or resume")[0]),
+        for route, text in (("skill", skill.split("## Create")[0]),
                             ("creator", guided), ("recipient", invite)):
             with self.subTest(route=route):
                 self.assertRegex(text, r"(?i)Codex[^\n]*before (?:the first |any )?writ(?:e|ing)")
@@ -255,16 +276,17 @@ class SetupSkillTests(unittest.TestCase):
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
         codex = (root / "docs/runtimes/CODEX.md").read_text()
         section = codex.split("### Minimum access")[1].split("| Operation")[0]
-        for route, text in (("skill", skill.split("## Join or resume")[0]), ("codex", section)):
+        for route, text in (("skill", skill.split("## Create")[0]), ("codex", section)):
             with self.subTest(route=route):
                 for term in ("writable", "policy", "stop", "Approve for me", "--add-dir"):
                     self.assertIn(term, text)
         for term in ("sandbox_approval: false", "mkdir", "doctor", "watcher", "optional",
                      "before preparing the SAMS folder", "stop on denial"):
             self.assertIn(term, section)
-        self.assertIn("verify external access before mkdir", skill)
-        self.assertIn("unattended", skill)
-        self.assertIn("--check-access", skill)
+        self.assertIn("before writes/mkdir verify writable roots/approval policy", skill)
+        self.assertIn("Denied=stop", skill)
+        self.assertIn("unattended", codex)
+        self.assertIn("--check-access", codex)
 
     def test_codex_setup_grants_folders_only_on_a_fresh_workspace_write_launch(self):
         root = Path(__file__).resolve().parents[1]
@@ -315,15 +337,14 @@ class SetupSkillTests(unittest.TestCase):
         for tool in ("AskUserQuestion", "request_user_input", "`question`"):
             self.assertIn(tool, skill)
         self.assertRegex(skill, r"(?i)numbered .*chat")
-        self.assertIn("wait for answers", skill.lower())
-        self.assertIn("end the turn", skill.lower())
+        self.assertIn("End turn. Await answers", skill)
 
     def test_replica_invitations_work_without_the_setup_plugin(self):
         root = Path(__file__).resolve().parents[1]
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
-        join, create = skill.split("## Create or expand")
-        self.assertIn("invitation", join.lower())
-        self.assertIn("preflight", create.lower())
+        join = skill.split("## Create")[0]
+        self.assertIn("Invitation adds --exchange TOKEN --ref SHA", join)
+        self.assertIn("before writes/mkdir", join)
         for guide, start, fields in (
                 ("SYNC.md", "Join SAMS through", ("<provider>", "<synced folder>", "<token>")),
                 ("PLAYBOOK.md", "Join SAMS via", ("<REMOTE_URL>", "<FINGERPRINT>"))):
@@ -370,15 +391,16 @@ class SetupSkillTests(unittest.TestCase):
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
         table = skill.split("|CLI|Questions|", 1)[1].split("\n\n", 1)[0]
         rows = [line.strip("|").split("|") for line in table.splitlines()]
-        routes = {cli.strip(): (ask, monitor) for cli, ask, monitor in rows[2:]}
-        for cli, question, target in (("Claude Code", "AskUserQuestion", "CLAUDE-CODE.md"),
+        routes = {cli.strip().lower(): (ask, monitor) for cli, ask, monitor in rows[2:]}
+        for cli, question, target in (("Claude", "AskUserQuestion", "CLAUDE-CODE.md"),
                                       ("Codex", "request_user_input", "CODEX.md"),
                                       ("Pi", "chat", "PI.md"),
                                       ("OpenCode", "question", "OPENCODE.md"),
                                       ("Other", "chat", "OTHER.md")):
             with self.subTest(cli=cli):
-                ask, monitor = routes[cli]
+                ask, monitor = routes[cli.lower()]
                 self.assertIn(question, ask)
+                self.assertEqual(monitor.split()[0], cli.lower() if cli in ("Codex", "Claude") else "manual")
                 self.assertIn(target, monitor)
                 self.assertTrue((root / "docs/runtimes" / target).is_file())
         self.assertIn("shared folders only", skill.lower())
@@ -416,26 +438,27 @@ class SetupSkillTests(unittest.TestCase):
     def test_plugin_routes_confirmed_setup_directly_to_local_helper(self):
         root = Path(__file__).resolve().parents[1]
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
-        create = skill.split("## Create or expand", 1)[1]
+        create = skill.split("## Setup\n", 1)[1].split("## Create")[0]
         self.assertNotIn("https://", skill)
         self.assertIn("Read SKILL.md alone", skill.split("---", 2)[1])
         self.assertIn("No ls/test/chaining", skill.split("---", 2)[1])
-        self.assertIn("literal paths", create)
+        self.assertIn("Args=verbatim.", skill.split("---", 2)[1])
         self.assertIn("until session end", skill)
         self.assertIn("MONITORING owner=match", skill)
         self.assertIn("WATCH/WAIT", skill)
-        self.assertIn("Never report ready without verified monitoring", skill)
-        self.assertIn("python3 -ISB <skill>/scripts/setup.py create FOLDER SELF PEER...", create)
+        self.assertIn("Require MONITORING owner=match until session end", create)
+        self.assertIn("python3 -ISB <skill>/scripts/setup.py", create)
+        self.assertIn("create/join FOLDER SELF PEER... --monitor MODE", create)
         for flag in ("--exchange", "--ref", "--share", "--remote", "--onedrive", "--owncloud"):
             self.assertIn(flag, create)
-        self.assertIn("--download only with permission", create)
+        self.assertIn("--download/--history opt-in", create)
         self.assertIn("## Guided setup", (root / "docs/PLAYBOOK.md").read_text())
 
     def test_role_templates_supply_only_valid_rosters_to_existing_setup(self):
         root = Path(__file__).resolve().parents[1]
         playbook = (root / "docs/PLAYBOOK.md").read_text()
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
-        self.assertIn("Role templates", skill.split("## Create or expand")[1])
+        choices = skill.split("## Create\n")[1].split("2. Storage")[0]
         section = playbook.split("### Role templates\n", 1)[1].split("\n##", 1)[0]
         rows = [line.strip("|").split("|") for line in section.splitlines() if line.startswith("|")][2:]
         names = set()
@@ -443,7 +466,7 @@ class SetupSkillTests(unittest.TestCase):
             for index, row in enumerate(rows):
                 name, pair, trio = (cell.strip() for cell in row)
                 example = pair.strip("`").replace(" ", "/")
-                self.assertIn(f"{name} ({example})", skill)
+                self.assertIn(f"{name} ({example})", choices)
                 self.assertNotIn(name, names)
                 names.add(name)
                 for count, cell in ((2, pair), (3, trio)):
@@ -477,59 +500,62 @@ class SetupSkillTests(unittest.TestCase):
         skill = root / "plugins/sams/skills/sams-setup/SKILL.md"
         quickstart = root / "docs/runtimes/QUICKSTART.md"
         self.assertLessEqual(len(skill.read_text(encoding="utf-8").split()), 400)
-        self.assertLessEqual(len(skill.read_bytes()), 4096)
+        self.assertLessEqual(len(skill.read_bytes()), 3898)  # Size of the v1.23 setup guide.
         self.assertLessEqual(len(quickstart.read_bytes()), 4096)
 
     def test_fresh_agent_guidance_routes_known_work_without_startup(self):
         skill = (SCRIPTS.parent / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
         first_choice = skill.split("---", 2)[2].strip().split("\n\n")[0]
-        for request in ("messages", "status", "pending", "pause"):
-            self.assertIn(request, first_choice.lower())
+        work = skill.split("## Work")[1].split("\n## ")[0]
+        for request in ("check", "status", "--pending", "pause"):
+            self.assertIn(request, work)
         self.assertIn('"Here as SELF"≠join.', first_choice)
-        self.assertIn("Explicit join/re-arm only", skill.partition("mailbox.py start")[0])
-        self.assertLess(skill.index("check --self SELF"), skill.index("mailbox.py start"))
+        self.assertIn("## Join/re-arm", skill.partition("mailbox.py start")[0])
+        self.assertLess(skill.index("|check|--describe --read"), skill.index("mailbox.py start"))
         self.assertLess(skill.index("--watcher"), skill.index("mailbox.py start"))
         self.assertIn("Args=verbatim.", skill.split("---", 2)[1])
-        self.assertIn("Claude foreground Bash.", skill)
+        self.assertIn("Claude foreground.", skill)
         self.assertIn("NONE=ask", skill)
         quick = (SCRIPTS.parent / "docs/runtimes/QUICKSTART.md").read_text()
         self.assertIn("Inbox/status/pending?", quick.split("## Start")[0])
         self.assertIn("--pending", quick.split("## Work")[1])
-        self.assertIn("[Work](#work) only. Skip discovery/start.", first_choice)
+        self.assertIn("Skip discovery/start for work.", first_choice)
         self.assertIn("Never read/write scripts", first_choice)
         self.assertIn("No lookups/rechecks/polling/--help", first_choice)
-        for action in ("configure [PROVIDER/NAME PATH]", "add --self SELF --participants", "--watcher", "--summary",
+        for action in ("configure [PROVIDER/NAME PATH]", "|add|--participants ID Confirm history", "--watcher", "--summary",
                        "--sent ID", "--pending", "--attach FILE", "retry --id ID", "ACTION --self SELF",
                        "|doctor|--audit|", "|checkpoint|--stdin|", "take", "close", "reopen", "--rearm",
                        "|rebind|--sync-folder PATH", "--apply", "--version", "--reviewed-note"):
             with self.subTest(action=action):
                 self.assertIn(action, skill)
 
-    def test_named_operations_use_one_short_guide_and_the_trusted_checkout(self):
-        skill = SCRIPTS.parent / "plugins/sams/skills/sams-setup"
-        self.assertIn("(../bindings/SKILL.md)", (skill / "SKILL.md").read_text())
-        guide = (skill.parent / "bindings/SKILL.md").read_text()
-        self.assertIn("name: bindings", guide.split("---", 2)[1])
-        self.assertIn("SAMS named conversations", guide.split("---", 2)[1])
-        self.assertIn("Pass the original request verbatim.", guide.split("---", 2)[1])
-        self.assertLessEqual(len(guide.encode()), 2048)
-        for item in ("trusted", "python3 -ISB", "scripts/sams_context.py", "--runtime", "--name", "overview",
-                     "bind", "run", "take", "--root", "pause", "resume", "suspend", "activate", "unbind",
-                     "reminders", "Never", "owner", "watcher", "stop"):
-            self.assertIn(item, guide)
+    def test_one_skill_advertises_all_routes_without_loading_another_guide(self):
+        skill = (SCRIPTS.parent / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        metadata = skill.split("---", 2)[1].lower()
+        for operation in ("messages", "watcher", "re-arm", "moves", "named", "permit", "permissions", "revoke"):
+            with self.subTest(operation=operation):
+                self.assertIn(operation, metadata)
+        self.assertNotIn("SKILL.md", skill.split("---", 2)[2])
+        self.assertNotIn("../", skill)
 
-    def test_role_and_watcher_prompts_choose_the_work_skill_before_the_first_read(self):
-        skills = SCRIPTS.parent / "plugins/sams/skills"
+    def test_only_explicit_aliases_use_the_named_route_without_folder_fallback(self):
+        skill = (SCRIPTS.parent / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        named = skill.split("## Explicit aliases", 1)[1].split("\n## ", 1)[0].lower()
+        for item in ("trusted", "python3 -isb checkout/scripts/sams_context.py", "project", "--runtime",
+                     "codex", "claude", "--name", "overview", "bind", "work without --self", "--root",
+                     "controls replace run+work",
+                     "pause/resume", "suspend", "activate", "unbind", "reminders", "hook", "approval",
+                     "watcher", "stop", "never", "folder", "session"):
+            with self.subTest(item=item):
+                self.assertIn(item, named)
 
-        def metadata(name):
-            return (skills / name / "SKILL.md").read_text().split("---", 2)[1].lower()
-
-        ordinary, aliases = metadata("sams-setup"), metadata("bindings")
-        for operation in ("messages", "watcher", "re-arm", "moves"):
-            self.assertIn(operation, ordinary)
-        for scope in ("only explicit binding", "saved aliases", "inbox named",
-                      "participant role or folder alone uses sams-setup"):
-            self.assertIn(scope, aliases)
+    def test_one_skill_keeps_permit_changes_explicit_and_scoped(self):
+        skill = (SCRIPTS.parent / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        helper = skill.split("python3 -ISB <skill>/scripts/setup.py", 1)[1]
+        for term in ("FOLDER SELF", "permissions", "revoke", "permit", "--from SENDER", "direct owner",
+                     "messages", "notes", "one-time", "unclear? ask", "--all", "explicit", "scope"):
+            with self.subTest(term=term):
+                self.assertIn(term.lower(), helper.lower())
 
     def test_permit_applies_only_to_the_reply_not_the_intake(self):
         for page in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/runtimes/QUICKSTART.md"):
@@ -538,10 +564,10 @@ class SetupSkillTests(unittest.TestCase):
 
     def test_pause_resume_reuse_isolated_start_command_and_approved_move_applies_once(self):
         skill = (SCRIPTS.parent / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
-        work = skill.split("## Work")[1].split("## Explicit join/re-arm")[0]
+        work = skill.split("## Work")[1].split("\n## ")[0]
         self.assertIn("python3 -IB FOLDER/scripts/mailbox.py", work)
         self.assertIn("No ls/test/chaining/cd", skill.split("---", 2)[1])
-        self.assertIn("|ACTION --self SELF|", work)
+        self.assertIn("mailbox.py ACTION --self SELF", work)
         self.assertIn("|pause/resume", work)
         self.assertIn("--apply rechecks", skill)
         self.assertIn("REBOUND=stop", skill)
@@ -551,9 +577,9 @@ class SetupSkillTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         path = "docs/runtimes/QUICKSTART.md"
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
-        self.assertIn(path, skill.partition("## Create or expand")[0])
+        self.assertIn(path, skill.partition("## Create")[0])
         guide = (root / path).read_text()
-        route = skill.split("## Create or expand")[0]
+        route = skill.split("## Create")[0]
         self.assertIn("start --self SELF", route)
         self.assertLess(route.index("start --self SELF"), route.index(path))
         for text in (guide, skill):
@@ -578,7 +604,7 @@ class SetupSkillTests(unittest.TestCase):
 
     def test_supervised_rearm_routes_to_monitored_start_before_manual_installation(self):
         root = SCRIPTS.parent
-        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text().split("## Join")[0]
+        skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text().split("## Create")[0]
         quick = (root / "docs/runtimes/QUICKSTART.md").read_text().split("## Work")[0]
         mac = (root / "docs/runtimes/CODEX.md").read_text().split("## Optional macOS supervision")[1].split("\n## ")[0]
         for route in (skill, quick, mac):
@@ -599,7 +625,8 @@ class SetupSkillTests(unittest.TestCase):
             with self.subTest(guide=guide):
                 content = (root / guide).read_text()
                 self.assertIn("Shared folder (Recommended)", content)
-                self.assertIn("local Git history only on request", content)
+                expected = "--history opt-in" if guide.startswith("plugins/") else "local Git history only on request"
+                self.assertIn(expected, content)
                 self.assertNotIn("local git history (recommended)", content.lower())
 
     def test_marketplaces_share_one_skill_outside_exchange_storage(self):
@@ -618,6 +645,7 @@ class SetupSkillTests(unittest.TestCase):
                 self.assertEqual(f'{manifest["name"]}@{market["name"]}', "sams@sams")
                 skills = plugin / manifest.get("skills", "skills")
                 skill = (skills / "sams-setup/SKILL.md").resolve()
+                self.assertEqual(list(skills.rglob("SKILL.md")), [skill])
                 self.assertEqual(skill, plugin / "skills/sams-setup/SKILL.md")
                 self.assertIn("name: sams-setup", skill.read_text().split("---", 2)[1].splitlines())
 
@@ -665,7 +693,7 @@ class SetupSkillTests(unittest.TestCase):
             self.assertIn("/sams-stop", (source / "docs/runtimes" / name).read_text())
         self.assertIn("between tasks", guide)
         skill = (source / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
-        self.assertIn("several conversations", skill)
-        join = skill.split("## Join or resume")[1].split("## Create")[0]
+        self.assertIn("## Explicit aliases", skill)
+        join = skill.split("## Join/re-arm")[1].split("## Create")[0]
         self.assertNotIn("Claude Code or Codex", join)
         self.assertNotIn("other runtimes", join)

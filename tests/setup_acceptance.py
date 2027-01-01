@@ -220,9 +220,10 @@ def check_guidance(call, injected, skill, cwd, *, allow_bash=False, expected_ski
         name, args, guidance = call
         if name == "Skill":
             prefix, _, body = injected.partition("\n\n")
-            expected = guide.split("---", 2)[-1].lstrip()
-            name = skill.parent.name if skill.parent.name in ("permit", "bindings") else "sams-setup"
-            require(args["skill"] in (name, "sams:" + name)
+            _, metadata, body_text = guide.split("---", 2)
+            expected = body_text.lstrip()
+            name = "sams-setup"
+            require(f"name: {name}" in metadata.splitlines() and args["skill"] in (name, "sams:" + name)
                     and prefix.startswith("Base directory for this skill: ")
                     and path(prefix.removeprefix("Base directory for this skill: ")) == skill.parent,
                     "Expected the selected skill's loaded guidance")

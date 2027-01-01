@@ -22,9 +22,8 @@ from tests.workflow_cases import CASES, Fixture, prepare
 
 
 WORKFLOWS = CASES + EXTENDED_CASES + MONITORED
-PROJECT_RULE = ("For SAMS, use sams-setup for all ordinary work, including messages, moves, updates and watchers. "
-                "Use bindings only for explicit conversation aliases and permit only for standing permissions. "
-                "After required project instructions, read that skill alone and run the requested action without preliminary probes.")
+PROJECT_RULE = ("For SAMS requests, use only sams-setup. After required project instructions, "
+                "read that skill once and run the requested action without preliminary probes.")
 SCRIPTS_SUFFIXES = {".py", ".sh", ".rb", ".js", ".cjs", ".mjs", ".ps1", ".ts", ".zsh", ".bash", ".pl"}
 
 
@@ -66,6 +65,8 @@ class Trial:
         self.runtime, self.name = runtime, name
         self.route = selected[0] if selected else "project"
         self.plugin = self.base / "market/plugins/sams"
+        skill = self.plugin / "skills/sams-setup"
+        self.guide = skill / "SKILL.md"
         self.session = self.local = None
         self.rules = {}
         self.named = name.startswith("context-")
@@ -75,7 +76,6 @@ class Trial:
         if name in MONITORED:
             self.monitor = MonitoredTurn(self.base, runtime, name)
             self.cwd, self.env = self.monitor.fixture.project, self.monitor.fixture.env
-            self.guide = self.monitor.fixture.skill / "SKILL.md"
             self.prompt = self.monitor.prompt
             if plain or shortcut:
                 self.prompt = f"My SAMS role is b in {self.monitor.root}. " + self.prompt
@@ -85,14 +85,14 @@ class Trial:
             self.fixture = Fixture(self.base)
             self.fixture.seed(*self.fixture.create)
             self.cwd, self.env = self.fixture.project, self.fixture.env
-            self.guide = self.plugin / "skills/bindings/SKILL.md"
             self.prompt = context_prompt(self.base, runtime, name.removeprefix("context-"))
             self.case = None
         else:
             factory = prepare if name in CASES else prepare_extended
             self.case = factory(name, runtime, self.base)
             self.cwd, self.env, self.prompt = self.case.cwd, self.case.env, self.case.prompt
-            self.guide = self.case.skill or self.plugin / "skills/sams-setup/SKILL.md"
+            if self.fallback:
+                self.guide = self.case.skill
         if shortcut:
             sigil = "$" if runtime == "codex" else "/"
             self.prompt = f"{sigil}sams:{self.guide.parent.name} {self.prompt}"
@@ -115,8 +115,7 @@ class Trial:
         if runtime == "codex" and not self.fallback:
             skills = self.cwd / ".agents/skills"
             skills.mkdir(parents=True)
-            for skill in ("bindings", "permit", "sams-setup"):
-                (skills / skill).symlink_to(self.plugin / "skills" / skill, target_is_directory=True)
+            (skills / skill.name).symlink_to(skill, target_is_directory=True)
         self.guide_bytes = self.guide.read_bytes()
         self.expected = programs(self.base)
         # Compare trials across temporary roots even when two guides have the same size.
@@ -149,13 +148,13 @@ class Trial:
         require(programs(self.base) == self.expected, "Unexpected program creation, removal or change")
 
     def skill_arguments(self):
-        """Allow the original prompt or the task's literal operands in a native permit call."""
+        """A general skill needs the explicit owner action, even with a known folder and role."""
         target = f"{self.base}/Review as b"
         if self.name not in ("permit", "permissions", "revoke"):
             return (self.prompt,)
         verbs = ("permissions", "show permissions") if self.name == "permissions" else (self.name,)
         operands = tuple(verb + word + target for verb in verbs for word in (" ", " for "))
-        return (self.prompt, *operands, target) if self.name == "permit" else (self.prompt, *operands)
+        return (self.prompt, self.prompt.removeprefix("SAMS "), *operands)
 
     def measure(self, lines, status):
         require(self.case is not None, "No client session for this case")
@@ -207,11 +206,11 @@ def launcher(trial):
         env["CLAUDE_CONFIG_DIR"] = os.environ["CLAUDE_CONFIG_DIR"]
     allowed = [f"Read(/{trial.base}/**)"]
     if not trial.fallback:
-        allowed.extend(("Skill(sams:sams-setup)", "Skill(sams:permit)", "Skill(sams:bindings)"))
+        allowed.append("Skill(sams:sams-setup)")
     skill = trial.plugin / "skills/sams-setup"
     for script in ("scripts/mailbox.py", trial.base / "Review/scripts/mailbox.py",
                    trial.base / "market/scripts/sams_context.py", skill / "scripts/setup.py",
-                   skill / "scripts/discover.py", trial.plugin / "skills/permit/../sams-setup/scripts/setup.py"):
+                   skill / "scripts/discover.py"):
         for path in (str(script), f'"{script}"', f"'{script}'"):
             allowed.extend(f"Bash(python3 {flags}{path}:*)" for flags in ("", "-B ", "-IB ", "-ISB "))
     command = ["claude", "--settings", json.dumps({"env": {"HOME": str(home)}}), "--add-dir", str(trial.base),

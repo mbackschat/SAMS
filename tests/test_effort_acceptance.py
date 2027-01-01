@@ -527,27 +527,40 @@ class EffortTests(unittest.TestCase):
             self.assertFalse(check("codex", trace("codex", ("cat SKILL.md", "é" * 2049), EMPTY),
                                    skill=skill, cwd=Path(tmp))["ok"])
 
-    def test_named_inbox_rejects_a_setup_detour_even_when_the_check_succeeds(self):
+    def test_named_inbox_rejects_a_retired_skill_or_reread_even_when_the_check_succeeds(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             local = root / "CLAUDE.local.md"
             local.write_text("Project\n")
-            skill = root / "bindings/SKILL.md"
+            skill = root / "sams-setup/SKILL.md"
             skill.parent.mkdir()
-            skill.write_text("Bindings\n")
-            other = root / "sams-setup/SKILL.md"
+            skill.write_text("Setup\n")
+            other = root / "bindings/SKILL.md"
             other.parent.mkdir()
-            other.write_text("Setup\n")
+            other.write_text("Bindings\n")
             project = ("cat CLAUDE.local.md", "Project\n")
-            setup = ("cat sams-setup/SKILL.md", "Setup\n")
-            guide = ("cat bindings/SKILL.md", "Bindings\n")
+            guide = ("cat sams-setup/SKILL.md", "Setup\n")
+            retired = ("cat bindings/SKILL.md", "Bindings\n")
             command = "python3 -ISB scripts/sams_context.py run --runtime codex --name alpha check --describe --read"
             step = Step(command.split(), lambda output: output.splitlines() == ["NEW\t0"])
-            for reads in ((guide,), (setup, guide), (guide, setup)):
+            for reads in ((guide,), (retired,), (retired, guide), (guide, retired), (guide, guide)):
                 events = trace("codex", project, *reads, (command, "NEW\t0\n"))
                 report = check("codex", events, (step,), skill=skill, project_file=local, cwd=root)
-                self.assertEqual(report["ok"], len(reads) == 1, report)
+                self.assertEqual(report["ok"], reads == (guide,), report)
                 self.assertEqual(report["extra_calls"], len(reads) - 1)
+
+    def test_hidden_reads_cannot_be_reported_as_zero_skill_reads(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skill = root / "SKILL.md"
+            skill.write_text("Setup\n")
+            for command in ("ls -a; cat SKILL.md", "cat SKILL.md bindings/SKILL.md"):
+                turn = trace("codex", (command, "Setup\nMore\n"), EMPTY)
+                report = check("codex", turn, skill=skill, cwd=root)
+                self.assertFalse(report["ok"])
+                self.assertIsNone(report["skill_reads"])
+                self.assertIsNone(report["guidance_bytes"])
+                self.assertEqual(report["calls"], 2)
 
     def test_only_the_declared_project_prelude_can_precede_the_single_skill_read(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -581,19 +594,21 @@ class EffortTests(unittest.TestCase):
             self.assertFalse(check("codex", trace("codex", (project + "; " + guide, "Project\nSkill\n"), EMPTY),
                                    skill=skill, cwd=root)["ok"])
 
-    def test_permit_skill_cannot_substitute_for_another_skill(self):
+    def test_retired_native_skills_are_rejected_even_with_matching_guidance(self):
         with tempfile.TemporaryDirectory() as tmp:
-            skill = Path(tmp) / "permit/SKILL.md"
-            skill.parent.mkdir()
-            skill.write_text("---\nname: permit\n---\n\nUse the owner decision.\n")
-            events = list(trace("claude", ("", "Launching skill: sams:permit"), EMPTY))
-            invocation = events[1]["message"]["content"][0]
-            invocation.update(name="Skill", input={"skill": "sams:permit"})
-            content = f"Base directory for this skill: {skill.parent}\n\nUse the owner decision.\n"
-            events.insert(3, dict(type="user", message={"content": [dict(type="text", text=content)]}, isSynthetic=True))
-            self.assertTrue(check("claude", events, skill=skill)["ok"])
-            invocation["input"]["skill"] = "sams:sams-setup"
-            self.assertFalse(check("claude", events, skill=skill)["ok"])
+            for name in ("permit", "bindings"):
+                skill = Path(tmp) / name / "SKILL.md"
+                skill.parent.mkdir()
+                skill.write_text(f"---\nname: {name}\n---\n\nOld guidance.\n")
+                events = list(trace("claude", ("", f"Launching skill: sams:{name}"), EMPTY))
+                invocation = events[1]["message"]["content"][0]
+                invocation.update(name="Skill", input={"skill": f"sams:{name}"})
+                content = f"Base directory for this skill: {skill.parent}\n\nOld guidance.\n"
+                events.insert(3, dict(type="user", message={"content": [dict(type="text", text=content)]}, isSynthetic=True))
+                self.assertFalse(check("claude", events, skill=skill)["ok"])
+                invocation["input"]["skill"] = "sams:sams-setup"
+                events[2]["message"]["content"][0]["content"] = "Launching skill: sams:sams-setup"
+                self.assertFalse(check("claude", events, skill=skill)["ok"])
 
     def test_claude_activation_counts_only_verified_injected_guidance(self):
         with tempfile.TemporaryDirectory() as tmp:

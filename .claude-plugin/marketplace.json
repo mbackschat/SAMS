@@ -1,12 +1,12 @@
 {
   "name": "sams",
-  "description": "Skills for the Simple Agent Messaging System.",
+  "description": "The Simple Agent Messaging System for coding agents.",
   "owner": { "name": "Martin Backschat" },
   "plugins": [
     {
       "name": "sams",
       "source": "./plugins/sams",
-      "description": "Connect coding agents with SAMS role templates and invitations."
+      "description": "Set up conversations, exchange messages and manage monitoring, names and permissions with one SAMS skill."
     }
   ]
 }
