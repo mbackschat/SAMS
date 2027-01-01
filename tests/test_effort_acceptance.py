@@ -562,6 +562,31 @@ class EffortTests(unittest.TestCase):
                 self.assertIsNone(report["guidance_bytes"])
                 self.assertEqual(report["calls"], 2)
 
+    def test_control_flow_in_a_rejected_probe_has_no_exact_command_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            skill = root / "SKILL.md"
+            skill.write_text("Setup\n")
+            for runtime in RUNTIMES:
+                for probe in ("ls -a; if test -f AGENTS.md; then cat AGENTS.md; fi; cat SKILL.md",
+                              "for f in SKILL.md notes; do cat \"$f\"; done",
+                              "while false; do pwd; done; cat SKILL.md"):
+                    with self.subTest(runtime=runtime, probe=probe):
+                        events = trace(runtime, (probe, "Setup\n"), EMPTY)
+                        report = check(runtime, events, skill=skill, cwd=root)
+                        self.assertFalse(report["ok"])
+                        self.assertEqual(report["calls"], 2)
+                        self.assertIsNone(report["commands"])
+                        self.assertIsNone(report["skill_reads"])
+                        self.assertIsNone(report["sams_commands"])
+
+    def test_control_words_and_separators_in_a_literal_result_stay_data(self):
+        cmd = "python3 scripts/mailbox.py mark --self b --id a-1 --status completed --note 'if x; then x; fi'"
+        for runtime in RUNTIMES:
+            report = check(runtime, trace(runtime, (cmd, "OK")), [Step(shlex.split(cmd), "OK")])
+            self.assertTrue(report["ok"], report)
+            self.assertEqual(report["commands"], 1)
+
     def test_only_the_declared_project_prelude_can_precede_the_single_skill_read(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M148 | Delivered | SAMS-51. The [effort gate](../tests/test_effort_acceptance.py) retains tool counts and rejects conditional probes. Unsupported control flow leaves the command count unknown. |
 | M147 | Delivered | SAMS-49. The [named inbox test](../tests/test_extended_cases.py) runs the skill’s exact command in both client profiles and checks the resulting intake. |
 | M146 | Delivered | SAMS-49. The [skill](../plugins/sams/skills/sams-setup/SKILL.md#setup) asks for missing permission scope. [Trial checks](../tests/test_cli_trials.py) reject a bare folder and role as a grant. |
 | M145 | Delivered | SAMS-49. The [named status test](../tests/test_extended_cases.py) requires unchanged records and detects accidental intake. |
@@ -262,3 +263,4 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M145** A named operation can select status or intake. Treating every named request as an inbox check risks taking unread messages during a status request.
 - **M146** A short request for a permit can leave the intended conversation or participant unclear. Ask for the missing scope before saving or revoking anything.
 - **M147** Claude used the ordinary message verb as a binding action in both an active and a suspended conversation. The generic action placeholder led to two commands per request. A named inbox check needs `run` before the binding options and `check` after them.
+- **M148** A shell request combined a skill read with conditional checks for project files. Splitting on separators counted control words as additional commands. Keep the tool count, reject the extra work and avoid an exact command count for unverified branches and loops.

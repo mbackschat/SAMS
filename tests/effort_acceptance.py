@@ -49,12 +49,19 @@ def literal(cmd):
     return shlex.split(cmd)
 
 
-def extra_commands(cmd):
-    """Count simple chains for diagnostics only. Unsupported syntax still fails literal validation."""
+def count_chain(cmd, report):
+    """Count literal commands in a rejected chain without guessing at branch or loop execution."""
+    if LITERAL_COMMAND.fullmatch(cmd):
+        return
+    controls = {"if", "then", "elif", "else", "fi", "case", "esac", "for", "select", "while", "until",
+                "do", "done", "foreach", "end", "repeat", "function"}
     parts = re.split(r"[;&|\n]+", cmd)
-    if len(parts) > 1 and all(LITERAL_COMMAND.fullmatch(part.strip(" \t")) for part in parts):
-        return len(parts) - 1
-    return 0
+    for part in parts:
+        part = part.strip(" \t")
+        if not LITERAL_COMMAND.fullmatch(part) or part.split(maxsplit=1)[0] in controls:
+            report["commands"] = None
+            raise ValueError("Hidden work or nonliteral command")
+    report["commands"] += len(parts) - 1
 
 
 def without_stdin(cmd, message, report, *, batch=False):
@@ -260,7 +267,7 @@ def check_calls(calls, injected, steps, skill, cwd, report, expected_skill_args,
         if read[0] in ("shell", "Bash"):
             guidance_commands = 1
             cmd = shell(read)
-            report["commands"] += extra_commands(cmd)
+            count_chain(cmd, report)
             require(literal(cmd)[0] in ("cat", "sed"), "Unexpected skill command")
             read = read[0], cmd, read[2]
         report["guidance_bytes"] = check_guidance(read, injected, Path(skill), Path(cwd or Path.cwd()),
@@ -274,7 +281,7 @@ def check_calls(calls, injected, steps, skill, cwd, report, expected_skill_args,
         step = steps[index] if index < len(steps) else None
         cmd = without_stdin(shell(call), step.stdin if step else None, report,
                             batch=step is not None and "--batch" in step.argv)
-        report["commands"] += extra_commands(cmd)
+        count_chain(cmd, report)
         commands.append(cmd)
     require(len(calls) == len(steps), "Unexpected number of tools")
     require(report["calls"] == report["expected_calls"] and not report["file_edits"]

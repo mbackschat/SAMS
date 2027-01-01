@@ -177,7 +177,9 @@ Use a new private destination outside the checkout for each attempt. Replace `al
 | `--plain` | No test project instructions. Existing client-wide instructions can still apply. |
 | `--shortcut` | No test project instructions. Invoke the native skill directly and expect no separate guide read. Excludes the no-plugin quickstart. |
 
-Keep the plain control even when all other routes pass. Supplying the guide location can conceal selection of the wrong skill. A preloaded skill’s source size is known. Its exact contribution to the model’s input can be unobservable. A null `skill_reads` means the trace did not establish the number of reads. For example, a single shell invocation can load multiple guides.
+Keep the plain control even when all other routes pass. Supplying the guide location can conceal selection of the wrong skill. A preloaded skill’s source size is known. Its exact contribution to the model’s input can be unobservable.
+
+A null `skill_reads` means the trace did not establish the number of reads. A single shell invocation can load several guides. The checker counts explicit commands in simple chains. It reports null `commands` when it encounters unsupported shell control flow such as an unverified conditional or loop. The tool calls still count and the turn fails.
 
 Use the same installed `sams-setup` skill for ordinary work, aliases and owner permissions. Compare `mark-batch context-run context-status permissions context-blocked` in fresh sessions on each client. Expect one guide and one SAMS command, including for the blocked binding. A second read, a directory listing, another skill or a fallback through a folder fails the budget. For `mark-conflict` also verify the selection stays untouched. Keep the independent check of receipts, holds and unchanged messages even when the turn fails this budget. Use `--project-rule` as a separate comparison.
 
