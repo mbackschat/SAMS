@@ -2,6 +2,15 @@
 
 SAMS follows [Semantic Versioning](https://semver.org/). A major release can break compatibility with the documented commands or exchange protocol. A minor release adds compatible features. A patch release fixes bugs while preserving compatibility.
 
+## 1.24.0 — 2027-01-01
+
+- One [SAMS skill](https://github.com/mbackschat/SAMS/blob/v1.24.0/docs/PLAYBOOK.md#what-to-tell-your-agent) handles setup, messages, monitoring, named conversations and permissions. Replace any `bindings` or `permit` skill shortcuts with `sams-setup`. Existing names and saved permissions carry over. Plain requests like **“Show my SAMS permissions”** still work.
+- [Finish several reviewed messages](https://github.com/mbackschat/SAMS/blob/v1.24.0/docs/PLAYBOOK.md#finish-several-messages) in one command and see how many remain pending or blocked. Use one note for the whole selection or give each message its own status and note. SAMS validates the entire selection before recording decisions. New arrivals stay unread.
+- Use `mark --note` to record a result without sending a message. The older `--ref` spelling still works. Use [`reply --complete`](https://github.com/mbackschat/SAMS/blob/v1.24.0/docs/COMMUNICATION.md#sending) to send an answer and finish the request.
+- Startup can report blocked writes alongside a recovery note. A suspended named conversation tells its owning session why the operation stopped.
+
+[Update the skill](https://github.com/mbackschat/SAMS/blob/v1.24.0/README.md#update-the-setup-skill) on each machine, then say **“Update SAMS”** once per local SAMS folder. For remote Git, OneDrive and ownCloud, the owning agent restarts its older watcher once for [batch recovery](https://github.com/mbackschat/SAMS/blob/v1.24.0/docs/PLAYBOOK.md#update-an-existing-conversation). Other machines can stay online. Compatible shared-folder watchers resume automatically.
+
 ## 1.23.0 — 2026-12-30
 
 - Tell Codex or Claude Code **“Update SAMS, then re-arm my watcher.”** The [upgrade command](https://github.com/mbackschat/SAMS/blob/v1.23.0/docs/PLAYBOOK.md#update-an-existing-conversation) verifies the installation, recovers pending work and starts or reuses monitoring. A recovery note can require a second command. Intentional pauses stay in effect.

@@ -1,7 +1,7 @@
 {
   "name": "sams",
   "hooks": "./monitors/session-events.json",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "author": { "name": "Martin Backschat" },
   "description": "Use SAMS for setup, messages, monitoring, named conversations and permissions. Create invitations with role templates or custom names.",
   "homepage": "https://github.com/mbackschat/SAMS",
