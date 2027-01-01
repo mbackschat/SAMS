@@ -141,4 +141,5 @@ def manage(argv):
         report(store, saved=True)
     else:
         print("PERMITTED\tall")
-        print(SCOPE + " Existing local exceptions still apply. Say “Update SAMS” in older folders.")
+        print(SCOPE + " Existing local exceptions still apply. "
+              "Say “Update SAMS” only in folders that cannot read permits.")

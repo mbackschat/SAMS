@@ -325,7 +325,8 @@ def resolve_account(args, files):
     # Resolve before staging anything beside a proposed local SAMS folder.
     with settings(files) as mailbox_sync_io:
         if not hasattr(mailbox_sync_io, "account_root"):
-            raise ValueError("Older invitation. Supply the full local synced folder instead of an account.")
+            raise ValueError("The invitation’s scripts do not support saved roots. "
+                             "Supply the full local path to the synced folder.")
         args.provider_root = mailbox_sync_io.account_root(args.account)
         args.sync = args.provider_root / args.share
 

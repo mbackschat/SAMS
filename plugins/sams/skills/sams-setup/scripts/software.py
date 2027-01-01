@@ -172,7 +172,7 @@ def check_skill():
         except (OSError, RuntimeError, ValueError, TypeError, KeyError, IndexError):
             continue
         raise ValueError(f"STALE_SKILL loaded={loaded.name} installed={latest}. "
-                         "Leave monitoring unchanged. Open a fresh session with the updated SAMS plugin.")
+                         "Leave monitoring unchanged. Open a fresh session to load the installed SAMS plugin.")
 
 
 def load(ref, allow_download):

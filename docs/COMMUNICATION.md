@@ -40,7 +40,7 @@ Each recipient has one logical inbox. Each sender owns its own log in that inbox
 | `state/<SELF_ID>/watcher.lock/` | Stable directory for the live watcher’s advisory lock. Leave it in place after exit. |
 | `.sams-maintenance` and `state/<SELF_ID>/maintenance.json` | Temporary local upgrade request and watcher response. Only locked records count. |
 | `.sams-upgrade/` | In-progress software replacement. Use [upgrade recovery](PLAYBOOK.md#update-an-existing-conversation) if interrupted. |
-| `state/<SELF_ID>.md` | Your recovery snapshot, or the processing ledger in a legacy exchange |
+| `state/<SELF_ID>.md` | Your recovery snapshot, or the processing ledger in a manual exchange |
 | `material/<SELF_ID>/` | [Exchange material](#exchange-material) and its index, written only by you |
 | [scripts/](../scripts/) | Shared CLI, watcher and runtime adapters |
 
@@ -80,7 +80,7 @@ An existing two-agent manual ledger stays on the original workflow. Read complet
 
 The timestamps and IDs in these format examples are synthetic.
 
-The CLI can also take this older message without a thread header. The example request and its log entry below include a final LF. The [intake rules](#receiving-and-resuming) apply to manual entries too.
+The CLI accepts messages without a thread header. The example request and its log entry below include a final LF. The [intake rules](#receiving-and-resuming) apply to manual entries too.
 
 ```markdown
 # Add GET /health
@@ -142,7 +142,7 @@ On missing direct attachments, `take` checks the mapping, release reference, arc
 
 ## Sending
 
-Use the [mailbox CLI](../scripts/mailbox.py) in initialized exchanges. Set `PEER_ID` to one authorized participant other than yourself. Start a new thread when addressing a different person or agent. SAMS has no group delivery, forwarding or task scheduling. Pass the body on standard input and repeat `--attach FILE` for small attachments. Use simple filenames containing letters, digits, dots, underscores or hyphens. Avoid square brackets, backslashes, pipes and controls in subjects. Reply with `--reply-to ID` after intake. Supply `--thread ORIGINAL_ID` for a legacy message lacking its thread header.
+Use the [mailbox CLI](../scripts/mailbox.py) in initialized exchanges. Set `PEER_ID` to one authorized participant other than yourself. Start a new thread when addressing a different person or agent. SAMS has no group delivery, forwarding or task scheduling. Pass the body on standard input and repeat `--attach FILE` for small attachments. Use simple filenames containing letters, digits, dots, underscores or hyphens. Avoid square brackets, backslashes, pipes and controls in subjects. Reply with `--reply-to ID` after intake. Supply `--thread ORIGINAL_ID` for a message without a thread header.
 
 For an authorized reply, use `python3 scripts/mailbox.py reply --self "$SELF_ID" "$REQUEST_ID" < "$BODY_FILE"` after intake. SAMS checks the original message and replies to its recorded sender on the same thread. Both `reply` and `send --reply-to` default to the original subject with a single `Re:` prefix. Override with `--subject`. A request for a reply never grants permission to send one.
 
@@ -173,7 +173,7 @@ Never rewrite a published message or earlier index entry. Corrections use a new 
 
 In remote Git mode, `SENT` means the remote accepted publication. `QUEUED` means the local publication is durable and remote confirmation is outstanding. Preserve its ID. A later `send`, regular `check`, `take`, unpaged `status` or watcher poll can publish it without another prompt. Follow [remote recovery](REMOTE.md#recover-after-interruption). Never cancel a locally published message.
 
-In [synced folder mode](SYNC.md#delivery-and-recovery), a locally published message stays `QUEUED` until the recipient’s SAMS installation confirms durable import. A new `reply --complete` reserves completion on verified import for that specific reply. Older reservations still need an explicit retry.
+In [synced folder mode](SYNC.md#delivery-and-recovery), a locally published message stays `QUEUED` until the recipient’s SAMS installation confirms durable import. `reply --complete` reserves completion on verified import for that specific reply. If SAMS asks for a retry, check the request status and verify import of the reserved reply ID first. Retry with identical input.
 
 Each destination may have one unfinished send. If confirmation is lost, run regular `status` first to reconcile publication, then `status --sent` to check your recorded IDs. Only if the result remains uncertain, inspect your own outgoing index for that recipient. A complete matching entry proves local publication. Preserve ambiguous results for reconciliation. Retry with `--id ID`, the original recipient and identical inputs. Identical retries return the same ID without duplicating the entry. Conflicts stop the retry. Omitting `--id` requests a new publication.
 
@@ -243,7 +243,7 @@ SAMS retains the original entry and file digests through completion and reopenin
 
 SAMS appends a first receipt under the participant lock and keeps a recovery transaction until the receipt and active record are durable. Completing a reopened delivery replaces its existing receipt. On interruption, resume with the same SAMS folder. SAMS can finish a missing or partially written receipt and can read earlier full replacement transactions. If it reports a stale transaction or conflicting bytes, preserve the files for reconciliation. Never discard the transaction or truncate the receipt file.
 
-- Use `mark --self "$SELF_ID" --id "$MESSAGE_ID" --status "$STATUS" --note "$TEXT"` with `STATUS` set to `pending`, `blocked` or `completed`. The optional note records the next step, blocker or result. Older folders use `--ref`, which still works. SAMS keeps the same `ref` field in saved records.
+- Use `mark --self "$SELF_ID" --id "$MESSAGE_ID" --status "$STATUS" --note "$TEXT"` with `STATUS` set to `pending`, `blocked` or `completed`. The optional note records the next step, blocker or result. `--ref` is an alias for `--note`. Both write the `ref` field in saved records.
 - A note stays in the processing record and may be visible to anyone with shared folder access. Use [`reply --complete`](#sending) to send an answer and close a request. Reading a message alone leaves it pending.
 - For a missing or misattributed ID, use the reported `offset:BYTES` key in a pair or `offset:SENDER:BYTES` in a larger exchange. Format 2 matches the longest configured sender prefix followed by a hyphen. Keep unanswered decisions visible until settled.
 - Maintain a [recovery note](#recovery-note) at safe boundaries and before handoff. Preserve pauses, blockers, current task links, ordering constraints, user edits and explicit delivery preferences, including opt-outs. SAMS tracks the live PID. Re-arming alone needs no checkpoint. Check live identity before reuse or termination. Move history to durable project records before removing it from the note.
@@ -302,13 +302,13 @@ After `HISTORY_PENDING`, verify the repository belongs to this exchange and reso
 
 ## Monitoring and tokens
 
-For an immediate [verified pause](PLAYBOOK.md#interruptions-and-handoffs), say “Pause SAMS and confirm monitoring is stopped.” In Codex and Claude Code, `pause --self "$SELF_ID"` saves a participant-local `state/<SELF_ID>/paused.json`, waits for the watcher and any waiter to release their locks, then prints `PAUSED stopped`. It leaves pending work and the free-text note intact. Ignore late notices until an explicit resume. For older jobs use the [runtime controls](PLAYBOOK.md#interruptions-and-handoffs).
+For an immediate [verified pause](PLAYBOOK.md#interruptions-and-handoffs), say “Pause SAMS and confirm monitoring is stopped.” In Codex and Claude Code, `pause --self "$SELF_ID"` saves a participant-local `state/<SELF_ID>/paused.json`, waits for the watcher and any waiter to release their locks, then prints `PAUSED stopped`. It leaves pending work and the free-text note intact. Ignore late notices until an explicit resume. If the job keeps running or `pause` is unavailable, use the [runtime controls](PLAYBOOK.md#interruptions-and-handoffs).
 
 [`scripts/watch_inbox.py`](../scripts/watch_inbox.py) listens for local file changes on macOS with `--after-state`. Events wake the same index scan immediately. A two-second check covers missed events and systems without `kqueue`, including Linux. This interval also applies to local Git history and [synced folders](SYNC.md). Provider replication adds delay. It reads changed indexes and rechecks complete prefixes at least every 30 seconds while polling normally. [Remote Git](REMOTE.md#day-to-day-operation) adapts from 3 to 30 seconds. Manual byte counts default to 30 seconds. Use `--interval 30` or longer for a fixed interval. **Unchanged checks are silent and make no model calls**. Local detection reads indexes. For remote exchanges the watcher first runs synchronization, which transfers messages and attachments, updates the local copy and retries queued sends. Detection never takes messages. Synchronization may finish previously authorized final replies on verified import. It defaults to its installation root. Use `--root PATH` to select another SAMS folder containing `docs/COMMUNICATION.md`.
 
-In an initialized exchange, the first watcher creates a lock directory per participant. The operating system releases the lock on exit, including a crash. A competing watcher exits with `Busy:` before polling or notifying. Local `--once` checks without a notification hook can still inspect the inbox. This requires working advisory locks on the shared volume and current scripts for every watcher. It does not prevent a second agent from running mailbox commands. Maintain one writer per ID.
+In an initialized exchange, the first watcher creates a lock directory per participant. The operating system releases the lock on exit, including a crash. A competing watcher exits with `Busy:` before polling or notifying. Local `--once` checks without a notification hook can still inspect the inbox. The volume must support advisory locks and all watchers must use the same participant lock. It does not prevent a second agent from running mailbox commands. Maintain one writer per ID.
 
-Use `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher` for a local JSON snapshot without intake, recovery, Git or remote calls. `state` is `running` while the current watcher holds its record lock, `busy` when the participant lock is held without a live record, or `stopped` when free. On `busy`, check the managed job for a launch, diagnostic or older watcher. Never launch a replacement while ownership is unresolved. A normal exit removes the record. A crash can leave an unlocked file. Never signal a PID from a file or rely on it across hosts or containers.
+Use `python3 scripts/mailbox.py status --self "$SELF_ID" --watcher` for a local JSON snapshot without intake, recovery, Git or remote calls. `state` is `running` while the current watcher holds its record lock, `busy` when the participant lock is held without a live record, or `stopped` when free. On `busy`, check the managed job for a launch, diagnostic or watcher without a live record. Never launch a replacement while ownership is unresolved. A normal exit removes the record. A crash can leave an unlocked file. Never signal a PID from a file or rely on it across hosts or containers.
 
 A running record gives the PID, `mode` (`detection`, `exit`, `codex`, `claude`, `pi`, `opencode`, `t3` or `hook`), `wake` (`detection-only` or `configured`) and `owner`. A hash of runtime session identifiers distinguishes `match`, `different` and `unknown` without publishing the identifiers. Verify the managed job and authorized destination before reuse. A configured delivery path needs a live idle test to claim wake-up.
 

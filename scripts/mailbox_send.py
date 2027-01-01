@@ -50,7 +50,8 @@ def resolve_reply(store, args):
     header = blocks[1] if len(blocks) == 3 and blocks[0].startswith("# ") else blocks[0]
     match = re.search(r"^- Thread: `([^`]+)`$", header, re.M)
     thread = match[1] if match else args.thread
-    require(thread and ID.fullmatch(thread), "Provide --thread for a legacy reply")
+    require(thread and ID.fullmatch(thread),
+            "A reply needs a valid thread ID. If the message lacks a Thread header, supply --thread ORIGINAL_ID.")
     require(not args.thread or args.thread == thread, "Thread mismatch")
     return thread
 

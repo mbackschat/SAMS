@@ -53,7 +53,7 @@ Keep the [setup helper](plugins/sams/skills/sams-setup/scripts/setup.py) self-co
 
 ## Writing user guides
 
-Write portable guidance. Keep trial timelines, host details, local paths and raw measurements out of public docs, diagrams and skills. Use generic examples, standard runtime paths and platform-specific instructions where needed. Keep release history in the changelog and use synthetic timestamps for message examples. Store trial evidence outside the checkout.
+Write portable guidance. Keep trial timelines, host details, local paths and raw measurements out of public docs, diagrams and skills. Use generic examples, standard runtime paths and platform-specific instructions where needed. Describe what SAMS does and which capabilities a task requires. Tie recovery advice to a command, result or observable condition. Keep release history in the [changelog](docs/CHANGELOG.md) and version-specific migration guidance in update sections. Use synthetic timestamps for message examples. Store trial evidence outside the checkout.
 
 Lead with what to tell the agent. Give one short prompt per action and a filled-in example alongside it. Keep example names out of copyable templates. For an existing shared folder, ask only for the folder and assigned name. Keep commands, runtime details and optional features in the linked agent instructions.
 

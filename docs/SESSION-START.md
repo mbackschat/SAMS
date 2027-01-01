@@ -79,7 +79,7 @@ To [stop monitoring](PLAYBOOK.md#interruptions-and-handoffs) before leaving a ch
 
 “Pause SAMS reminders” and “Resume SAMS reminders” control only the startup reminder. A [closed folder](PLAYBOOK.md#close-or-reopen-a-folder) suppresses invitations to resume. Pause or handoff notices can still appear. Reopening preserves the registration’s pause and ownership checks.
 
-Run controls from the same project root with the same `SAMS_SOURCE` and `RUNTIME`. For a named conversation append `--name product`, replacing `product` with the chosen label. With multiple conversations always select one explicitly, including `--name default` for an older binding.
+Run controls from the same project root with the same `SAMS_SOURCE` and `RUNTIME`. For a named conversation append `--name product`, replacing `product` with the chosen label. With multiple conversations always select one explicitly, using `--name default` for a registration made without a name.
 
 ```sh
 python3 -I -S -B "${SAMS_SOURCE:?Set SAMS_SOURCE}/scripts/sams_context.py" pause --runtime "${RUNTIME:?Set RUNTIME}"
@@ -99,11 +99,12 @@ To remove the hook altogether, remove only its group from user settings after un
 
 - The [standalone hook](../scripts/sams_context.py) matches the exact project directory, runtime and session UUID. Unrelated projects, forks and subagent events get no assignment. The hook checks the exchange ID, participant, storage and remote replica binding. It reads no message bodies or recovery-note text. Missing or changed storage suppresses the reminder.
 - Concurrent registrations are serialized per user profile. Each project and runtime can bind multiple exchanges with distinct labels. Keep one identity per exchange in the session and one binding per exchange and participant in the profile. A UUID checks continuity within a trusted runtime. It cannot authenticate another person, prevent direct CLI use or detect another profile on a different machine.
-- [Watcher locks](COMMUNICATION.md#monitoring-and-tokens) prevent concurrent watchers on the same initialized participant storage when all jobs use updated scripts. Follow the [upgrade procedure](PLAYBOOK.md#update-an-existing-conversation) for running watchers. A reminder can never tell whether a watcher is still alive or interpret a free-form pause. Always verify both before acting.
+- Reminders restore context only. A [remote watcher](REMOTE.md) can publish queued messages, so [resuming monitoring](PLAYBOOK.md#resume-monitoring) requires a verified owner, a known notification target and a check for pauses. A reminder alone cannot confirm a live watcher or interpret a free-form pause.
+- [Watcher locks](COMMUNICATION.md#monitoring-and-tokens) prevent duplicate monitoring when all jobs take the same participant lock and the volume supports advisory locks. They cannot enforce ownership across separate replicas. Follow the [upgrade procedure](PLAYBOOK.md#update-an-existing-conversation) for running watchers.
 
 ## Verify session reminders
 
-Test the assigned ID, pause and handoff in a disposable profile. After a clear or session switch, check that the reminder requests a handoff when ownership changes. Verify that paused reminders leave queued sends untouched. See the [context tests](https://github.com/mbackschat/SAMS/blob/main/tests/test_session_context.py).
+In a disposable profile, open two sessions for the same role. Clear the first while its watcher is active. Verify that a change of owner requires a handoff. Deliver a message while the recipient is offline, then resume and check for one owner, one wake-up and no repeated work. Confirm that pending requests survive. Repeat with monitoring paused and a remote send queued. The reminder must leave it queued. See the [context tests](https://github.com/mbackschat/SAMS/blob/main/tests/test_session_context.py).
 
 For immediate startup, both [Claude Code](https://code.claude.com/docs/en/cli-reference) and [Codex](https://developers.openai.com/codex/cli/reference/) accept an initial prompt. A launch shortcut with the [resume prompt](../README.md#resume-after-a-restart) starts an agent turn and can require permissions.
 
@@ -117,9 +118,3 @@ For immediate startup, both [Claude Code](https://code.claude.com/docs/en/cli-re
 | [Codex queue](https://developers.openai.com/codex/cli/reference/#codex-queue) | An existing watcher can notify an authorized thread and request resumption. | Requires a reachable daemon or server for resumption. A warning can accompany a successful exit. The command cannot restore a missing watcher. |
 
 Claude’s ordinary [Monitor tool](https://code.claude.com/docs/en/tools-reference#monitor-tool) has a deadline of at most 30 minutes. Its [asyncRewake hook](https://code.claude.com/docs/en/hooks) wakes Claude on exit code 2, which the [SAMS watcher](../scripts/watch_inbox.py) reserves for invalid arguments. Neither is a direct replacement for the existing Background Bash cycle.
-
-## What would justify unattended startup
-
-Before starting watchers automatically in an idle session, SAMS would need a reliable way to honor pauses across machines without a model and enforce one live writer across concurrent sessions. Even a [remote watcher poll](REMOTE.md) can publish a previously queued send. A background process also needs a verified destination after a thread changes.
-
-A useful live test would start two sessions for the same role, clear one while its watcher is active, then restart after a message arrives offline. Verify one owner, one wake-up, no repeated action, and recovery of previously taken work. Repeat while paused with a queued remote send and verify that nothing is published. Until those checks pass, keep automatic recovery limited to restoring context.

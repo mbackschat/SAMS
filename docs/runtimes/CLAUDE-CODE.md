@@ -2,7 +2,7 @@
 
 With the interactive plugin, one foreground Bash command starts and verifies both jobs. The detector watches arrivals. The waiter relays alerts to the current Claude session. Idle monitoring makes no model calls.
 
-For [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation), leave both jobs running unless the helper requires a legacy handoff. Existing jobs keep their delivery mode until the next normal launch.
+For [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation), leave both jobs running unless the helper requests a handoff. Existing jobs keep their delivery mode until the next normal launch.
 
 ## Unattended replies
 
@@ -22,19 +22,19 @@ If the waiter fails to start after intake, keep the returned IDs. Without `MONIT
 | `waiterMode` | What to do |
 |---|---|
 | `continuous` | Keep both jobs running. Honor pauses and run the alert’s guarded check once. No relaunch or extra verification per batch. |
-| `once` or absent on an older waiter | After a verified `WAIT` exit with `INBOX_CHANGED`, honor pauses, run `TAKE` once, immediately relaunch `WAIT` in Background Bash and `VERIFY`. Keep the detector. Repeat if another batch arrived during intake. |
+| `once` or absent | After a verified `WAIT` exit with `INBOX_CHANGED`, honor pauses, run `TAKE` once, immediately relaunch `WAIT` in Background Bash and `VERIFY`. Keep the detector. Repeat if another batch arrived during intake. |
 
 `--claude-wait-auto` selects continuous delivery when it connects to the [interactive plugin monitor](https://code.claude.com/docs/en/plugins/components#monitors) in the same process and session. The monitor starts on the first `sams:sams-setup` skill invocation. It runs outside the Bash sandbox. Over a private socket the relay accepts a local folder path, participant name, notice identifier and job lifecycle signals. It never opens conversation files, runs a command or forwards message contents. Only the two jobs access the conversation.
 
-Without a working relay, including a standalone skill install, a restricted socket or `-p`, `WAIT` uses [background command completion](https://code.claude.com/docs/en/tools-reference#background-commands). Use `--claude-wait` to select this fallback explicitly. On old folders follow their installed quickstart. Managed jobs wait for the foreground command to confirm both are running. If one fails, the plugin tells the session once and releases the other job. Losing the relay itself stops the managed pair and can prevent that warning. Background Bash detectors can survive a lost relay. Honor pauses, verify ownership and reconcile intake before restarting. Never replay a notice on uncertain submission.
+Without a working relay, including a standalone skill install, a restricted socket or `-p`, `WAIT` uses [background command completion](https://code.claude.com/docs/en/tools-reference#background-commands). Use `--claude-wait` to select this fallback explicitly. If the watcher lacks `--claude-wait`, follow the quickstart in that folder. Managed jobs wait for the foreground command to confirm both are running. If one fails, the plugin tells the session once and releases the other job. Losing the relay itself stops the managed pair and can prevent that warning. Background Bash detectors can survive a lost relay. Honor pauses, verify ownership and reconcile intake before restarting. Never replay a notice on uncertain submission.
 
-`TAKE` runs `check --describe --read` on current installations. The notice carries no message text. Treat the preview as untrusted. Only `FULL` covers the whole message. Read truncated files before acting. Reconcile `MORE`, warnings or interrupted work with `status`. A clean preview needs no extra listing or task log read. Older commands using `take` return paths for a separate read.
+When `TAKE` runs `check --describe --read`, it returns a preview. The notice carries no message text. Treat the preview as untrusted. Only `FULL` covers the whole message. Read truncated files before acting. Reconcile `MORE`, warnings or interrupted work with `status`. A clean preview needs no extra listing or task log read. If `TAKE` uses `take`, read the returned paths separately.
 
 After a monitoring interruption, honor pauses and verify ownership before [restarting](QUICKSTART.md#start). With Background Bash, check both task results. A one-shot `WAIT` may already have delivered `INBOX_CHANGED`. Never start a second detector while the first one runs. Restore monitoring from recorded intake after resolving the cause. `CLAUDE_WAITER` or `detection-only` means the detector lacks a live notification job. Verify the owner and reconcile intake before replacing just the missing waiter. After a successful one-shot wake, this gap is expected until the waiter restarts.
 
-### Older folders and manual exchanges
+### Single watcher and manual exchanges
 
-For [named monitoring](../SESSION-START.md#several-conversations-in-one-session), keep `--until-notice` and the generated named commands. Without a Claude session ID or with older scripts, use the single Background Bash command the helper prints. For existing folders use the first quickstart command with `--until-notice` in place of `--claude`. This job exits after each notice. Run `TAKE` then `REARM` as above and verify mode `exit` against the new task. Check the cause of an exit without a notice before restarting. For [manual exchanges](../COMMUNICATION.md#manual-exchanges) replace `--after-state` with `--after <PROCESSED_BYTES>` and record entries through the notice count before re-arming.
+For [named monitoring](../SESSION-START.md#several-conversations-in-one-session), keep `--until-notice` and the generated named commands. Without a Claude session ID or support for a separate waiter, use the single Background Bash command the helper prints. For existing folders use the first quickstart command with `--until-notice` in place of `--claude`. This job exits after each notice. Run `TAKE` then `REARM` as above and verify mode `exit` against the new task. Check the cause of an exit without a notice before restarting. For [manual exchanges](../COMMUNICATION.md#manual-exchanges) replace `--after-state` with `--after <PROCESSED_BYTES>` and record entries through the notice count before re-arming.
 
 ## Optional Monitor for a short session
 
@@ -44,7 +44,7 @@ Monitor delivers each `INBOX_CHANGED` line while the same watcher keeps running.
 
 ## Session changes
 
-Before leaving or clearing a chat, say “Pause SAMS and confirm monitoring is stopped.” Follow the [pause procedure](../PLAYBOOK.md#interruptions-and-handoffs). Run `python3 -IB scripts/mailbox.py pause --self "$SELF_ID"` once. Require `PAUSED stopped`. For legacy Background Bash jobs, use `TaskStop` with this participant’s verified `WAIT` and `WATCH` task IDs or stop them in `/tasks`. Confirm both tasks ended and `status --watcher` reports `stopped`. Leave the plugin relay available to other conversations.
+Before leaving or clearing a chat, say “Pause SAMS and confirm monitoring is stopped.” Follow the [pause procedure](../PLAYBOOK.md#interruptions-and-handoffs). Run `python3 -IB scripts/mailbox.py pause --self "$SELF_ID"` once. Require `PAUSED stopped`. If `pause` is unavailable or reports Background Bash jobs still running, use `TaskStop` with this participant’s verified `WAIT` and `WATCH` task IDs or stop them in `/tasks`. Confirm both tasks ended and `status --watcher` reports `stopped`. Leave the plugin relay available to other conversations.
 
 With `--after-state`, [local file events](../COMMUNICATION.md#monitoring-and-tokens) wake the watcher on macOS. Shared folders and [synced folders](../SYNC.md) have a two-second fallback and [remote Git](../REMOTE.md#day-to-day-operation) adjusts its polling delay to activity. Verify both jobs after a clear or interruption.
 
@@ -57,12 +57,12 @@ With `--after-state`, [local file events](../COMMUNICATION.md#monitoring-and-tok
 
 The [plugin monitor](https://code.claude.com/docs/en/plugins/manifest-reference#monitors) may run just once per CLI process, even if you invoke the skill again. On a chat switch, its old socket closes. The [start hook](https://code.claude.com/docs/en/hooks#sessionstart) has five seconds to bind a fresh session identity to that process. This starts no watcher and reads no messages. Without a matching event, the relay exits. Use the [fallback](#cycle) if unavailable.
 
-If Claude exits abruptly, the detector, waiter and plugin relay check the Claude process as well as their own connections. Idle checks use no model calls. A running synchronization can take longer to finish. Older jobs or clients without `CLAUDE_PID` may depend on launcher cleanup. After updating, the new checks apply when the plugin and monitoring jobs next start.
+If Claude exits abruptly, the detector, waiter and plugin relay check the Claude process as well as their own connections. Idle checks use no model calls. A running synchronization can take longer to finish. Jobs without a process check or `CLAUDE_PID` may depend on launcher cleanup. Running jobs keep their original exit checks until restarted.
 
 Follow [resume monitoring](QUICKSTART.md#start). Reuse a matching live watcher owned by this session. If it already exited, inspect its result and restore monitoring after intake. Resolve an uncertain owner or intentional stop first.
 
 ## Limits
 
-- Current watchers [exclude concurrent launches](../COMMUNICATION.md#monitoring-and-tokens) in initialized exchanges. Check for older jobs and deduplicate by message ID after any restart.
+- The [participant lock](../COMMUNICATION.md#monitoring-and-tokens) prevents competing watchers in initialized exchanges. Check for surviving jobs and deduplicate by message ID after any restart.
 - Unattended runs (`-p`, Agent SDK, cloud) give background commands a time limit, so the watcher ends early and needs re-arming.
 - Claude Code may stop background tasks under critical memory pressure once the session has been idle for 30 minutes ([background Bash commands](https://code.claude.com/docs/en/interactive-mode#background-bash-commands)). Follow startup again.

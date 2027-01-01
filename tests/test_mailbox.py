@@ -153,6 +153,23 @@ class InboxTests(ManualExchange):
             self.assertEqual(error.exception.code, 2)
             self.assertEqual(contents(self.root), before)
 
+    def test_mark_explains_that_both_flags_set_the_same_note(self):
+        command = ["python3", "-IB", str(SCRIPTS / "mailbox.py"), "--root", str(self.root),
+                   "mark", "--self", "b", "--id", "a-1", "--status", "completed",
+                   "--note", "first", "--ref", "second"]
+        result = subprocess.run(command, capture_output=True, timeout=5, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--ref is an alias for --note", result.stderr)
+        self.assertIn("--batch", result.stderr)
+
+    def test_reply_explains_the_missing_thread_header(self):
+        self.publish()
+        self.action("take")
+        self.action("reply", "a-1", body=b"answer", code=1)
+        self.assertIn("Thread header", self.err)
+        self.assertIn("--thread", self.err)
+        self.assertIn("SENT", self.action("reply", "a-1", "--thread", "a-1", body=b"answer"))
+
     def test_note_explains_a_cancelled_unsent_intention(self):
         with patch("mailbox_send.append", side_effect=OSError("interrupted")):
             self.action("send", "--subject", "Draft", "--to", "a", body=b"draft", code=1)

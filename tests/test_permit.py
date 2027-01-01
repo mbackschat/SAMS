@@ -133,7 +133,10 @@ class PermitTests(unittest.TestCase):
         self.assertIn(mid, recovered)
         self.assertIn("OWNER_PERMIT", recovered)
         self.owner("revoke", self.first, "reviewer")
-        self.assertIn("Update SAMS", self.owner("permit", "--all"))
+        grant = self.owner("permit", "--all")
+        self.assertIn("Update SAMS", grant)
+        self.assertIn("cannot read permits", grant)
+        self.assertNotIn("UPGRADE_REQUIRED", grant)
         self.assertNotIn("OWNER_PERMIT", self.intake(self.first))
 
     def test_scoped_permit_excludes_late_joiners_attachments_and_different_accounts(self):

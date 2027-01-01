@@ -12,9 +12,9 @@ Verify `mode=opencode` and `wake=configured` using [watcher status](QUICKSTART.m
 
 ## Update one conversation
 
-For an active watcher, enter `/sams-upgrade /shared/team` in the owning main session. Substitute the absolute folder path without quotes. The plugin uses the revision pinned in its trusted checkout. It verifies the session and coordinates compatible watchers in place. A current installation keeps its existing watcher.
+For an active watcher, enter `/sams-upgrade /shared/team` in the owning main session. Substitute the absolute folder path without quotes. The plugin uses the revision pinned in its trusted checkout. It verifies the session and coordinates compatible watchers in place. If the folder already matches the pinned revision, the watcher keeps running.
 
-Older watchers use a guided handoff. If another ID coordinates, enter `/sams-stop-folder /shared/team` for this folder and confirm the pause. Resume with `/sams-start green /shared/team` using your ID after verification. If you coordinate, repeat the upgrade after the others confirm their pauses.
+If the adapter requests a handoff, follow its instructions. If another ID coordinates, enter `/sams-stop-folder /shared/team` for this folder and confirm the pause. Resume with `/sams-start green /shared/team` using your ID after verification. If you coordinate, repeat the upgrade after the others confirm their pauses.
 
 If the command is missing, update the trusted checkout and restart the server at a safe handoff. This can affect other sessions. For a stopped or intentionally paused conversation, use [Update SAMS](../PLAYBOOK.md#update-an-existing-conversation) and keep the pause.
 
@@ -26,7 +26,7 @@ The [watcher](../../scripts/watch_inbox.py) signals new entries without reading 
 
 Before a pause or handoff, enter `/sams-stop-folder <ABSOLUTE_FOLDER>` in the owning session, for example `/sams-stop-folder /shared/team`. Use the full path without quotes. Verify that folder has stopped with `status --watcher` and record the pause in its [recovery note](../COMMUNICATION.md#recovery-note). Leave the shared service running for other sessions.
 
-Use `/sams-stop` only to stop every watcher in this session. Older plugins ignore arguments to that command.
+Use `/sams-stop` only to stop every watcher in this session. Never pass a folder to `/sams-stop`. A handler that ignores arguments stops all watchers.
 
 OpenCode can still deliver notices it already accepted. The printed check uses `--if-watcher` to reject a stopped or replaced watcher before intake. Keep that flag. Stop on a stale notice and honor the pause.
 

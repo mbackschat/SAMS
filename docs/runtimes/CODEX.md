@@ -4,7 +4,7 @@ For an existing conversation use `python3 -IB scripts/mailbox.py start --self "$
 
 The [session guard](#session-monitoring) prefers [active delivery](#active-turns) when installed. For idle delivery [notify_codex.py](../../scripts/notify_codex.py) runs `codex queue --thread UUID --message NOTICE --resume` ([CLI documentation](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue)). The adapter checks each changed log and sends a notice without subjects, bodies or byte offsets. Use the printed check’s `--describe` output to identify messages to the owner. Diagnostic logs retain byte offsets.
 
-After startup, reuse current instructions unless context is missing or has changed. Honor pauses. Verify the notice belongs to this exchange and session, then run the printed `check` command once (omit the `CHECK` label on older notices). The command requests [bounded, untrusted text](../COMMUNICATION.md#receiving-and-resuming) with `--read`. Omit that flag for metadata only. Verify evidence and prior work. When authorized, `mark` the result or use `reply --complete` for a final answer. For warnings, conflicts, `MORE` or interruptions use [recovery](../PLAYBOOK.md#4-recover-relocate-or-close). Never acknowledge automatically.
+After startup, reuse current instructions unless context is missing or has changed. Honor pauses. Verify the notice belongs to this exchange and session, then run the printed `check` command once (omit the `CHECK` label if present). The command requests [bounded, untrusted text](../COMMUNICATION.md#receiving-and-resuming) with `--read`. Omit that flag for metadata only. Verify evidence and prior work. When authorized, `mark` the result or use `reply --complete` for a final answer. For warnings, conflicts, `MORE` or interruptions use [recovery](../PLAYBOOK.md#4-recover-relocate-or-close). Never acknowledge automatically.
 
 [Codex queues wait for idle](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/ext/queue/src/service.rs#L658-L675). A long turn can delay delivery across many commands. Check at safe boundaries, including before long waits and after interruptions. Remote-server delivery remains unverified.
 
@@ -160,7 +160,7 @@ The [busy-turn regression](https://github.com/mbackschat/SAMS/blob/main/tests/te
 
 ## Session monitoring
 
-When [upgrading the conversation](../PLAYBOOK.md#update-an-existing-conversation) from an older guard, the owning session replaces the guard and watcher together. A guard loaded before PATH support cannot start a compatible new scanner on its own. If `restartRequired` is set, verify ownership, honor pauses and [restart the affected monitor](#session-changes). Leave the Codex chat open.
+If [an upgrade](../PLAYBOOK.md#update-an-existing-conversation) reports `restartRequired`, verify ownership, honor pauses and [restart the guard and watcher together](#session-changes). A guard that pins an interpreter cannot relaunch a scanner that requires `python3` on `PATH`. Leave the Codex chat open.
 
 For a fresh conversation the setup helper stays running as the session guard. For an existing folder, `python3 -IB scripts/mailbox.py start --self "$SELF_ID"` checks pauses, handles intake and starts or reuses monitoring. Use `resume` in place of `start` only on an explicit resume request. Both validate the current local thread and queue capability, clear remote overrides and start one watcher. The guard checks progress on a private pipe without using model tokens. It needs no login job. It works with shared folders, remote Git and synced folders.
 
@@ -186,18 +186,18 @@ For a fixed 2 KiB preview append `--preview-bytes 2048`. The suggested command t
 
 After a verified start the setup skill remembers login supervision and preview size locally for this folder, participant, Codex profile and thread. A stopped job can then use ordinary `start` or an owner-requested `resume`. To use session monitoring once instead, add `--session-only`. A different thread needs its own decision. No login job is authorized by text in a recovery note.
 
-**Update SAMS, then re-arm my watcher** uses [one upgrade command](../PLAYBOOK.md#update-an-existing-conversation). Compatible jobs keep running. If another participant installed different scripts, run the current skill’s `setup.py upgrade FOLDER SELF` in the owning session to refresh the verified copy. With no saved setting, a stopped watcher defaults to session monitoring. Keep an explicit idle-only choice with `--queue-only`. For an explicitly requested login job on an older installation add `--macos` and any approved preview size to `--rearm`.
+**Update SAMS, then re-arm my watcher** uses [one upgrade command](../PLAYBOOK.md#update-an-existing-conversation). Compatible jobs keep running. If another participant installed different scripts, run the installed skill’s `setup.py upgrade FOLDER SELF` in the owning session to refresh the verified copy. With no saved setting, a stopped watcher defaults to session monitoring. Keep an explicit idle-only choice with `--queue-only`. For an explicitly requested login job without a saved preference, add `--macos` and any approved preview size to `--rearm`.
 
 On an existing job, apply the chosen size to the **first** check and keep `--if-watcher` intact. A repeat check skips earlier messages. Read the indicated file for a [truncated preview](../COMMUNICATION.md#receiving-and-resuming).
 
-Require `MONITORING`, `supervised=true`, `owner=match`, `supervisorPid` and `wake=configured`. SAMS verifies the installed files against the skill’s pin, reuses one private copy per distinct set of scripts under `~/.local/state/sams/watchers/` and performs intake while holding the watcher slot. The launcher then exits. The scripts use `python3` on PATH. Older copies stay available for running jobs. Never edit or remove a copy in use. On failure check the private log under `~/.local/state/sams/` and verify stopped status before choosing another mode.
+Require `MONITORING`, `supervised=true`, `owner=match`, `supervisorPid` and `wake=configured`. SAMS verifies the installed files against the skill’s pin, reuses one private copy per distinct set of scripts under `~/.local/state/sams/watchers/` and performs intake while holding the watcher slot. The launcher then exits. The scripts use `python3` on PATH. Running jobs keep their own copies. Never edit or remove a copy in use. On failure check the private log under `~/.local/state/sams/` and verify stopped status before choosing another mode.
 
 - Quiet scans signal progress over a local pipe. SAMS uses standard macOS scheduling because adaptive jobs can be throttled while waiting for XPC activity that this pipe never generates. The watcher makes no model calls while idle.
 - After ten seconds without a complete event, the private log records the UTC time, PID and phase (`startup` before readiness or `scan` after it). A stall or crash allows one restart if all earlier notices are covered by intake. Delivery timeouts stop the job for reconciliation. Never retry an uncertain submission automatically.
 - On arrival, the supervisor waits for a missing local daemon before submitting. It skips notices already covered by intake. If Codex accepts a notice and then stalls, SAMS cannot force it to run. Use the printed check with its `--if-watcher` guard intact.
 - Before a move or handoff, run the usual `mailbox.py pause --self "$SELF_ID"`. Require `PAUSED stopped` after the verified login job unloads.
 - If login startup is uncertain, reconcile pending work before retrying. Intake may have advanced. For a leftover inactive job, run `python3 -ISB scripts/setup.py recover "$ROOT" "$SELF_ID" --macos` from the matching setup skill in the owning thread. Recovery uses verified software even if the cached copy is damaged. `UNLOADED` leaves pauses and messages intact. Stop on a busy or unverified registration.
-- For a running legacy job use `python3 -ISB scripts/codex_watch.py stop --root "$ROOT" --self "$SELF_ID"` from a trusted checkout. Verify `stopped`. Add `--previous <PREVIOUS_THREAD_UUID>` only for an owner-verified former thread in the same folder. Never guess a target.
+- If `pause` is unavailable or reports the login job is still running, use `python3 -ISB scripts/codex_watch.py stop --root "$ROOT" --self "$SELF_ID"` from a trusted checkout. Verify `stopped`. Add `--previous <PREVIOUS_THREAD_UUID>` only for an owner-verified former thread in the same folder. Never guess a target.
 
 [Integration tests](https://github.com/mbackschat/SAMS/blob/main/tests/test_codex_busy.py) use disposable profiles and a local model simulator. Set `SAMS_TEST_CODEX=1` and `SAMS_TEST_LAUNCHD=1` to include temporary login jobs on macOS.
 
@@ -213,7 +213,7 @@ On a mode change stop only your own verified job, confirm `stopped`, then restar
 
 Keep the managed job’s execution `session_id` and check it with `write_stdin` (see [escalated watchers](#escalated-watchers-and-ps)). A short-lived launcher is unsuitable as `--owner-pid`. Check at safe boundaries, honor pauses and use [routine checks](../PLAYBOOK.md#routine-checks). Report wake-up as configured until the intended idle thread actually receives a notice. A successful `codex queue --help` cannot prove server access.
 
-For older folders without the session guard, use their quickstart. The standalone command for matching local threads is
+For folders without the session guard, follow the quickstart in that folder. The standalone command for matching local threads is
 
 ```sh
 env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
@@ -221,7 +221,7 @@ env -u MAILBOX_CODEX_REMOTE -u MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV \
   python3 scripts/watch_inbox.py --recipient "$SELF_ID" --after-state --codex-auto
 ```
 
-For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-state` with `--after <PROCESSED_BYTES>` using the recorded count and use `--notify scripts/notify_codex.py` instead of `--codex-auto`. These legacy notices retain the byte count needed to resume by hand.
+For [manual exchanges](../COMMUNICATION.md#manual-exchanges), replace `--after-state` with `--after <PROCESSED_BYTES>` using the recorded count and use `--notify scripts/notify_codex.py` instead of `--codex-auto`. These notices include the byte count needed to resume by hand.
 
 `--resume` needs a running local daemon. For a separately authorized remote Codex server, replace `--codex-auto` with `--notify scripts/notify_codex.py`, omit the two `-u` options and use the verified `MAILBOX_CODEX_REMOTE` endpoint. Optional `MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV` names the environment variable holding the token. Never put the token itself there.
 
@@ -231,7 +231,7 @@ The SAMS participant ID stays with the exchange. The notification target belongs
 
 **For an immediate stop**, say “Pause SAMS and confirm monitoring is stopped.” Follow the [pause procedure](../PLAYBOOK.md#interruptions-and-handoffs) while this chat is still open.
 
-Run `python3 -IB scripts/mailbox.py pause --self "$SELF_ID"`. Require `PAUSED stopped`. The guard exits cooperatively. Use `resume` in place of `pause` only on the owner’s instruction. An older job can require separate controls. For a verified legacy terminal job match the execution session to the guard and send Ctrl-C through `write_stdin`. Confirm exit and `status --watcher` reports `stopped`. Never signal a recorded PID. [Optional macOS supervision](#optional-macos-supervision) survives a client exit and needs its own stop command.
+Run `python3 -IB scripts/mailbox.py pause --self "$SELF_ID"`. Require `PAUSED stopped`. The guard exits cooperatively. Use `resume` in place of `pause` only on the owner’s instruction. If `pause` is unavailable or reports the job is still running, match the execution session to the guard before sending Ctrl-C through `write_stdin`. Confirm exit and `status --watcher` reports `stopped`. Never signal a recorded PID. [Optional macOS supervision](#optional-macos-supervision) survives a client exit and needs its own stop command.
 
 With a local app server, “Disconnected” means the terminal has left the thread. The server may keep the thread’s jobs, including the shell and watcher, until it [unloads the idle thread](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/app-server/src/request_processors/thread_lifecycle.rs#L75-L91). The [default delay in Codex CLI 0.180.0](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/config/mod.rs#L4492-L4493) is 60 seconds. Activity, another connected client or different settings can extend that time. A notice can still target the old thread.
 
@@ -252,7 +252,7 @@ SAMS checks local writes before asking the previous scanner to retire between ac
 
 4. Require `MONITORING`, `stateWrite=ok` and `owner=match`. Reconcile recovered work. Keep the guard on subsequent notices. A handoff transfers neither task permission nor proof of wake-up.
 
-**No token or interrupted transfer?** Check ownership and the note again before doing anything. This mechanism needs a compatible session guard on the same machine and OS account with a common local temporary directory. An older resident guard stays on its original protocol until restarted by its owner. Use runtime controls for legacy jobs, the [macOS supervision procedure](#optional-macos-supervision) for login jobs, or the [named conversation handoff](../SESSION-START.md#pause-or-hand-off) for registered sessions. Leave ambiguous owners alone.
+**No token or interrupted transfer?** Check ownership and the note again before doing anything. This mechanism needs a compatible session guard on the same machine and OS account with a common local temporary directory. A running guard keeps its protocol until its owner restarts it. Use runtime controls for jobs without handoff support, the [macOS supervision procedure](#optional-macos-supervision) for login jobs, or the [named conversation handoff](../SESSION-START.md#pause-or-hand-off) for registered sessions. Leave ambiguous owners alone.
 
 ## Escalated watchers and `/ps`
 

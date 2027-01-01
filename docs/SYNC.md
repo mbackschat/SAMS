@@ -27,7 +27,7 @@ To resume, give the agent the path to its **local SAMS folder** and name. For ex
 Use the [setup skill](PLAYBOOK.md#install-the-setup-skill) to save the folder your desktop client manages. For example, “Configure SAMS to use my work OneDrive.” Give each account a short name. The agent checks that the folder exists and is accessible. Confirm the name and location before saving. Pinning, write access and delivery still need the [provider checks](#prepare-the-synced-folder).
 
 - **With a saved account**, choose the folder inside it, such as `Team/Review`. A new local SAMS folder stores the provider, account name, location fingerprint and relative subfolder. Invitations share only the provider and subfolder as location information. Other machines can use different account names.
-- **Without settings**, supply the paths as before. Setup saves no account. Existing conversations keep their external path across software updates.
+- **Without settings**, supply the full local path to the synced folder. Setup saves no account. Existing conversations keep their external path across software updates.
 - **On this machine**, the skill shares `~/.config/sams/roots.json` across runtimes using the same home directory. Keep it private and outside cloud storage. Run `python3 -ISB scripts/setup.py configure` from the skill folder to inspect saved locations. A missing setting never redirects a writer. Restore the original mapping or follow the move procedure.
 
 ## Move or rename
@@ -43,14 +43,16 @@ Use the [setup skill](PLAYBOOK.md#install-the-setup-skill) to save the folder yo
 
 > Reconnect this SAMS conversation to the renamed ownCloud folder Team/Design. Preserve my role and pending work.
 
-Use the current local SAMS folder. For older software, [update before moving](PLAYBOOK.md#update-an-existing-conversation). Preserve the old path and settings until verification. Stop the affected writers, watchers, supervisors and waiters. Remove any [old session binding](SESSION-START.md#pause-or-hand-off) with its owning session. Check authority, offline availability and access to the exact new folder.
+Use the existing local SAMS folder. If its scripts lack `rebind`, [update the conversation before moving](PLAYBOOK.md#update-an-existing-conversation). Preserve the old path and settings until verification. Stop the affected writers, watchers, supervisors and waiters. Remove any [old session binding](SESSION-START.md#pause-or-hand-off) with its owning session. Check authority, offline availability and access to the exact new folder.
 
 1. Run `python3 scripts/mailbox.py rebind --self "$SELF_ID" --sync-folder "$SYNC_FOLDER"` with the full new local path. For example, `python3 scripts/mailbox.py rebind --self reviewer --sync-folder "/cloud/Team/Design" --sync-root owncloud/work`.
 2. Include `--sync-root PROVIDER/NAME` to keep or adopt a saved root. Omit it for the full-path fallback. When a saved mapping changed or disappeared, also supply `--previous-root OLD_PATH` matching the original root fingerprint.
 3. Require `VERIFIED` and confirm the destination with the owner. Repeat the command with `--apply`. It rechecks the folder, writer, membership, local evidence and known transport records. Only the local replica’s location changes. No messages are imported or sent. A second visible copy at the original location blocks the switch.
 4. Require `OK REBIND` and `REBOUND`. The command checks local writes, membership, records and the saved destination. Address any `WARN` before resuming. No follow-up diagnostics are needed on success. Restore any named binding, then [resume monitoring](PLAYBOOK.md#resume-monitoring) when authorized. Verify both directions before relying on delivery.
 
-If SAMS says the move may have been saved, keep monitoring paused. Check the actual destination and run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --audit` before retrying. Older versions that print `REBOUND` alone still require both `doctor` and `doctor --audit`.
+If SAMS says the move may have been saved, keep monitoring paused. Check the actual destination and run `python3 scripts/mailbox.py doctor --self "$SELF_ID" --audit` before retrying.
+
+If you see `REBOUND` without `OK REBIND`, run both `doctor` and `doctor --audit` before resuming.
 
 If blocked, preserve both locations. If a send is still running, wait for its message ID before retrying the move. A local check cannot distinguish an unavailable volume from a retired location or prove other machines have switched. Check the client and coordinate with the other owners. To reverse a move, stop affected participants, restore the complete current folder to its former location once, restore any mapping and repeat verification and rebinding. Never resume a stale copy.
 
@@ -164,7 +166,7 @@ Use the [ordinary commands](COMMUNICATION.md#sending). Limit each message to 16 
 |---|---|
 | `QUEUED` | Keep the ID and watcher. An intermediate reply leaves the request open. For a new final reply, stop work on that request only. Continue independent authorized work. Regular `status`, `take` and `check` also synchronize. |
 | `SENT` or `IMPORTED` | The peer’s SAMS folder confirmed durable import. The agent may still be asleep. [`status --sent`](COMMUNICATION.md#check-a-sent-message) is local only. Disposition stays `UNKNOWN`. The last column reports transport separately. |
-| `FINAL_REPLY` | Keep the reserved reply ID. Resolve any sync warnings first. For new `reply --complete` requests, let the watcher finish on verified import. No model polling, resend or separate mark. For a reservation made before automatic completion, repeat the same command with identical input after import. |
+| `FINAL_REPLY` | Keep the reserved reply ID. Resolve any sync warnings first. When SAMS confirms automatic completion, let the watcher finish on verified import. No model polling, resend or separate mark. If SAMS requests a status check and retry, verify import and repeat the same command with identical input. |
 | `SYNC_PENDING` or rising `OLDEST_QUEUED` in seconds | Age alone cannot distinguish upload, download, import or acknowledgement delays. Keep the ID and avoid polling or resending. For a persistent delay, check provider status, offline availability and access with [doctor](PLAYBOOK.md#access). Ask the recipient to verify their own watcher. |
 | Access denied | [Check access](PLAYBOOK.md#access) to both the local SAMS folder and the synced folder from the agent session. Check [macOS folder permissions](https://support.apple.com/guide/mac-help/mchld5a35146/mac) separately. If Python was replaced, have the owning session restart its watcher with the current Python after access passes. A running process alone cannot confirm sync. |
 | `SYNC_BLOCKED` or `UNCONFIRMED` | Preserve both replicas and conflict copies. Stop affected work and reconcile the binding, identities and original bytes with the owner. Never choose by timestamp, delete records or resend as a new message. |

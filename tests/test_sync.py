@@ -209,7 +209,10 @@ class SyncTests(unittest.TestCase):
             self.assertIn("OK REBIND", text)
             self.assertIn("REBOUND", text)
             self.assertIn("--apply", text)
-        self.assertIn("REBOUND", (project / "docs/SYNC.md").read_text().split("Older versions that print")[1].splitlines()[0])
+        guide = (project / "docs/SYNC.md").read_text()
+        fallback = next(line for line in guide.splitlines() if "`REBOUND`" in line and "doctor" in line)
+        for term in ("`OK REBIND`", "`doctor`", "`doctor --audit`"):
+            self.assertIn(term, fallback)
 
     def test_applied_move_does_not_claim_success_if_configuration_or_destination_changed(self):
         import mailbox_sync_members

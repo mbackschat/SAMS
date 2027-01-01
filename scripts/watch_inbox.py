@@ -917,7 +917,8 @@ def main(argv=None, *, binding=None):
         if args.runtime == "codex":
             # A pre-upgrade parent can relaunch this scanner after a crash.
             if args.guard_protocol != PATH_MAINTENANCE_PROTOCOL:
-                parser.error("Restart the owning Codex watcher with the updated SAMS scripts. Keep the chat open.")
+                parser.error("The guard and scanner are incompatible. "
+                             "Restart the owning Codex guard and watcher together. Keep the chat open.")
             from notify_codex import active_target
             try:
                 active_target()

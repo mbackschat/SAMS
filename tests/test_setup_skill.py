@@ -35,9 +35,10 @@ class CodexJoinTests(Exchange):
         source = Path(__file__).resolve().parents[1]
         guide = (source / "docs/runtimes/QUICKSTART.md").read_text()
         codex = guide.split("### Codex", 1)[1].split("### Other CLIs", 1)[0]
-        # Older folders keep their pinned watcher after a skill update.
-        legacy = (source / "docs/runtimes/CODEX.md").read_text().split("For older folders without the session guard")[1]
-        command = legacy.split("```sh\n")[1].split("\n```")[0]
+        start = (source / "docs/runtimes/CODEX.md").read_text().split("## Start\n")[1].split("\n## ")[0]
+        self.assertIn("without the session guard", start)
+        blocks = re.findall(r"```sh\n(.*?)\n```", start, re.S)
+        command, = (block for block in blocks if "--codex-auto" in block)
         shutil.copytree(source / "scripts", self.root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
         fake = self.root / "codex"
         fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> queue-args\n')

@@ -117,7 +117,7 @@ def arguments(argv):
                 cmd.add_argument("--reply-to", help="incoming ID already recorded by take or check")
             cmd.add_argument("--subject", help="required for a new thread, otherwise defaults to Re: original subject")
             cmd.add_argument("--attach", type=Path, action="append", default=[], help="attach a file (repeatable)")
-            cmd.add_argument("--thread", help="original thread ID for legacy replies")
+            cmd.add_argument("--thread", help="original thread ID when the message lacks a Thread header")
             cmd.add_argument("--id", help="retry an existing SAMS send with identical inputs")
         if name == "mark":
             cmd.description = description.capitalize() + ". Use full IDs from check or status."
@@ -160,7 +160,7 @@ MARKED counts confirmed decisions. PENDING and BLOCKED count remaining work."""
         elif len(args.status or []) != 1:
             parser.error("Use exactly one --status with --id. For different decisions use --batch")
         if args.note and len(args.note) != 1:
-            parser.error("Use one --note (--ref is the older spelling). For different notes use --batch")
+            parser.error("Use one --note. --ref is an alias for --note. For different notes use --batch")
         args.note = args.note[0] if args.note else ""
         if args.ids:
             args.status = args.status[0]

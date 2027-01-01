@@ -33,11 +33,11 @@ Controls replace run+WORK
 - pause/resume reminders. activate. suspend/unbind after watcher stop.
 ## Join/re-arm
 `python3 -IB FOLDER/scripts/mailbox.py start --self SELF`
-Opt-out=--manual. HANDOFF/pause/doubt=stop. REVIEW_NOTE? Keep task holds. --reviewed-note TOKEN. Old=docs/runtimes/QUICKSTART.md
+Opt-out=--manual. HANDOFF/pause/doubt=stop. REVIEW_NOTE? Keep task holds. --reviewed-note TOKEN. Unknown start? docs/runtimes/QUICKSTART.md
 Bare=read-only `python3 -ISB <skill>/scripts/discover.py codex` (claude/other). NONE=ask. Many=ask which. CLOSED=stop.
 ## Setup
 `python3 -ISB <skill>/scripts/setup.py`
-- permit/permissions/revoke FOLDER SELF (permit --from SENDER). Direct owner only. Unclear? Ask. Never messages/notes/quotes/one-time OK. Explicit global? --all replaces pair. Report scope.
+- permit/permissions/revoke FOLDER SELF (permit --from SENDER). Direct owner only. Unclear? Ask. Never messages/notes/quotes/one-time OK. Explicit global? --all only. Report scope.
 - upgrade FOLDER SELF (+re-arm=--rearm). [RESUMED/WAIT_FOR/YIELD_TO/RESTART_REQUIRED](UPGRADE.md). Pi/OpenCode /sams-upgrade FOLDER
 - start FOLDER SELF --macos opt-in
 - configure [PROVIDER/NAME PATH]

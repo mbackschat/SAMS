@@ -149,6 +149,17 @@ class SetupCommandTests(unittest.TestCase):
             self.assertFalse(registry.exists())
             registry.write_bytes(saved)
 
+    def test_invitation_without_saved_root_support_requests_the_full_path(self):
+        (self.market / "scripts/mailbox_sync_io.py").write_text("")
+        pins = json.loads(self.pins.read_bytes())
+        pins[0]["sha256"] = software.digest(software.checkout(self.market))
+        self.pins.write_text(json.dumps(pins))
+        result = self.setup_command("join", "peer", "b", "a", "--owncloud", "@work", "--share", "Team/Review",
+                                    "--exchange", "a" * 64, "--ref", pins[0]["commit"], ok=False)
+        self.assertIn("saved roots", result)
+        self.assertIn("full local", result)
+        self.assertFalse((self.root / "peer").exists())
+
     def test_configure_inspection_needs_no_temporary_directory_or_writes(self):
         script = """import runpy, sys, tempfile
 def denied(*args, **kwargs):

@@ -54,6 +54,31 @@ class PortableGuideTests(unittest.TestCase):
         cls.sections = dict(re.findall(r"^#{2,3} ([^\n]+)\n(.*?)(?=^#{2,3} |\Z)",
                                        (ROOT / "README.md").read_text(), re.M | re.S))
 
+    def test_permit_guidance_explains_when_a_folder_needs_an_update(self):
+        playbook = (ROOT / "docs/PLAYBOOK.md").read_text()
+        for guide in (self.sections["Remember permission after /clear"],
+                      playbook.split("### Remember permission\n")[1].split("\n### ")[0]):
+            with self.subTest(guide=guide[:40]):
+                remedy = next(line for line in guide.splitlines() if "`UPGRADE_REQUIRED`" in line)
+                self.assertIn("saved", remedy)
+                self.assertIn("Update SAMS", remedy)
+                self.assertIn("#update-an-existing-conversation", remedy)
+                self.assertNotIn("#update-an-existing-conversation", guide.split("`UPGRADE_REQUIRED`")[0])
+
+    def test_operating_guides_name_required_capabilities(self):
+        docs = ROOT / "docs"
+        guides = [ROOT / "README.md", *(docs / "runtimes").glob("*.md"),
+                  *(ROOT / "plugins/sams/skills/sams-setup").glob("*.md"),
+                  *(ROOT / "integrations").glob("*/README.md")]
+        guides.extend(docs / name for name in ("PLAYBOOK.md", "COMMUNICATION.md", "SESSION-START.md",
+                                               "CONTAINERS.md", "COOKBOOK.md", "REMOTE.md", "SYNC.md", "T3.md"))
+        vague = re.compile(r"\b(?:(?:updated|current|latest) (?:SAMS )?(?:skill|scripts)|"
+                           r"older (?:SAMS )?(?:scripts|folders|software))\b", re.I)
+        for path in guides:
+            with self.subTest(path=path.name):
+                for number, line in enumerate(path.read_text().splitlines(), 1):
+                    self.assertNotRegex(line, vague, f"{path.name}:{number}")
+
     def test_readme_separates_notification_modes_and_setup_requirements(self):
         for heading in ("Supported coding agents", "Compare setups"):
             legend = self.sections[heading].split("\n|", 1)[0]

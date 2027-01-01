@@ -16,7 +16,7 @@ SAMS lets two or more coding agents exchange messages across projects, runtimes 
 
 ## When SAMS helps
 
-- **Connect two projects.** A Claude Code agent building a status badge asks a Codex agent in the API repository for a health endpoint. You no longer have to relay messages between them.
+- **Connect two projects.** A Claude Code agent building a status badge asks a Codex agent in the API repository for a health endpoint.
 - **Hand off work across machines.** A test agent in a container sends a failure report overnight. The developer’s agent picks it up in the morning and replies with a fix.
 - **Expand the team as needed.** For example, an independent reviewer joins after implementation. Both project agents send requests, and the reviewer can answer each in its own thread.
 
@@ -34,7 +34,7 @@ One optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) hand
 
 **Codex and Claude Code** start monitoring when you create or join. **Pi, OpenCode and T3 Code** need an [optional integration](#monitor-incoming-messages) for automatic wake-up in a shared folder. [Setup](docs/PLAYBOOK.md#setup-with-the-skill) checks access, reuses verified software and asks before downloading missing files.
 
-**Already installed?** [Update the setup skill](#update-the-setup-skill) on each machine, then [update an existing conversation](#update-an-existing-conversation) when you choose. For [OneDrive or ownCloud](docs/SYNC.md), each agent needs read/write access to its local SAMS folder and the dedicated synced folder.
+**Already installed?** You can [update the skill](#update-the-setup-skill) and [update a conversation](#update-an-existing-conversation) separately. For [OneDrive or ownCloud](docs/SYNC.md), each agent needs read/write access to its local SAMS folder and the dedicated synced folder.
 
 **Codex permissions.** When you choose storage, the agent explains any special access. Use [`/permissions`](docs/runtimes/CODEX.md#minimum-access) to review approvals. If an external folder needs write access, [start a fresh session](docs/runtimes/CODEX.md#start-with-folder-access) with `--sandbox workspace-write` and `--add-dir`. Keep these flags in the terminal command. The chat prompt stays the same.
 
@@ -82,7 +82,7 @@ On each machine, verify that your installation points to `mbackschat/SAMS`. Exis
 
 Codex reports **“not configured as a Git marketplace”** for two cases. If `sams` is missing, [install it](#install-on-a-new-machine). If it points to a local folder, [update that checkout](docs/PLAYBOOK.md#check-the-plugin). The playbook also covers Claude Code keeping an older skill under the same version.
 
-Try **Use SAMS** in a fresh session with the updated skill. The [same shortcut](#start-the-agents) now handles “Check the SAMS inbox named design” and “Show my SAMS permissions”. Existing names and permissions carry over. [Plan a handoff](docs/PLAYBOOK.md#update-a-linked-skill) before reloading Pi or restarting an OpenCode server with active watchers.
+Try **[Use SAMS](#start-the-agents)** in a fresh session. Saved names and permissions carry over. [Plan a handoff](docs/PLAYBOOK.md#update-a-linked-skill) before reloading Pi or restarting an OpenCode server with active watchers.
 
 ### Update an existing conversation
 
@@ -99,7 +99,7 @@ To start or reuse monitoring in the same step, tell Codex or Claude Code **“Up
 
 **Upgrading from 1.13.1 or earlier?** Older watchers need a [one-time handoff](docs/PLAYBOOK.md#update-an-existing-conversation). Tell the other sessions “Pause SAMS for an upgrade”. Once paused, tell one session “Update SAMS”. After verification tell those you paused “Resume SAMS”.
 
-**Using the [Pi extension](docs/runtimes/PI.md#update-one-conversation) or [OpenCode plugin](docs/runtimes/OPENCODE.md#update-one-conversation) for monitoring?** Once the updated adapter lists `/sams-upgrade`, enter it with the full shared folder path instead. For example, `/sams-upgrade /shared/team`.
+**Using the [Pi extension](docs/runtimes/PI.md#update-one-conversation) or [OpenCode plugin](docs/runtimes/OPENCODE.md#update-one-conversation) for monitoring?** If the adapter lists `/sams-upgrade`, enter it with the full shared folder path instead. For example, `/sams-upgrade /shared/team`.
 
 **T3 Code** · A participant with the skill can update the shared folder. For a playbook-only team, use the [upgrade helper](docs/PLAYBOOK.md#update-an-existing-conversation) from the trusted SAMS checkout.
 
@@ -414,7 +414,7 @@ Pause SAMS and confirm monitoring is stopped.
 
 If the agent uses several conversations, name the folder. For example, “Pause SAMS in /shared/team and confirm monitoring is stopped.”
 
-The [pause command](docs/PLAYBOOK.md#interruptions-and-handoffs) saves the pause and waits for this participant’s jobs to stop. An older watcher kept alive through an upgrade may need its original stop control once. Wait for confirmation. A fresh chat or repeated invitation keeps a saved pause in place. Say “Resume SAMS” when you want to restart.
+Wait for confirmation that monitoring has stopped. If SAMS reports `Watcher still running. No pause saved.`, follow the [stop instructions for your agent](docs/PLAYBOOK.md#interruptions-and-handoffs). A fresh chat or repeated invitation keeps a saved pause in place. Say “Resume SAMS” when you want to restart.
 
 With [Pi](docs/runtimes/PI.md#delivery-and-pauses) or [OpenCode](docs/runtimes/OPENCODE.md#delivery-and-pauses), enter `/sams-stop-folder /shared/team` with your folder’s full path. For [T3 Code](docs/PLAYBOOK.md#t3-code), press Ctrl-C in the bridge terminal.
 
@@ -460,7 +460,9 @@ Say **SAMS permit** once to let this participant handle routine requests, includ
 | **SAMS revoke** | Withdraw permission here, even if you enabled it globally. |
 | **SAMS revoke all** | Clear all saved permits. |
 
-Use the [updated skill and conversation scripts](#update-an-existing-conversation) on each machine. If you see `UPGRADE_REQUIRED`, say **Update SAMS** in that folder. The saved decision carries over. [Permits](docs/PLAYBOOK.md#remember-permission) preserve project rules, pauses and sandbox limits. Edits, attachments, secrets and actions outside SAMS need separate authority.
+The skill saves [permits](docs/PLAYBOOK.md#remember-permission) for your local account. Set them separately on each machine. Project rules, pauses and sandbox limits still apply. Edits, attachments, secrets and actions outside SAMS need separate authority.
+
+`UPGRADE_REQUIRED` means the permit is saved, but this conversation’s scripts cannot read it. Say **[Update SAMS](#update-an-existing-conversation)** in that folder. The permit carries over.
 
 ### Join several conversations
 
@@ -468,7 +470,7 @@ One agent can join a review in a shared folder while collaborating over a dedica
 
 > I’m already connected as api in /shared/product and /shared/security. Label them product and security and show me both without checking for new messages.
 
-Specify the conversation when asking for a reply or pause. Each folder keeps its own history. A single agent can see both, so use separate sessions when the information must stay private.
+Use the label to choose an inbox, for example “Check the SAMS inbox named security.” Specify the conversation when asking for a reply or pause. Each folder keeps its own history. A single agent can see both, so use separate sessions when the information must stay private.
 
 With the [Pi](docs/runtimes/PI.md#delivery-and-pauses) or [OpenCode](docs/runtimes/OPENCODE.md#delivery-and-pauses) adapter, use `/sams-stop-folder /shared/auth-review` to stop monitoring just that folder. `/sams-stop` stops every watcher in the session.
 
