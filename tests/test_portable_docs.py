@@ -124,6 +124,13 @@ class PortableGuideTests(unittest.TestCase):
                 with self.subTest(heading=heading, runtime=name):
                     self.assertRegex(self.sections[heading], rf"\b{name}\b")
 
+    def test_join_guidance_distinguishes_monitoring_from_permission(self):
+        start = self.sections["Start the agents"]
+        self.assertNotIn("A bare invitation starts monitoring", start)
+        self.assertRegex(start, r"Codex and Claude Code [^.]*monitoring by default")
+        self.assertIn("check manually", start)
+        self.assertIn("#remember-permission-after-clear", start)
+
     def test_verified_pause_is_copyable_before_exit_or_clear(self):
         prompt = "Pause SAMS and confirm monitoring is stopped."
         readme = self.sections["Pause or close"]

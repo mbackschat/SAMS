@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M155 | Delivered | SAMS-57. The [invitation guide](../README.md#start-the-agents) distinguishes automatic monitoring, manual checks and permission to work. [Guide tests](../tests/test_portable_docs.py) cover that distinction. |
 | M154 | Delivered | SAMS-56. The [T3 bridge](../integrations/t3/watch.py) accepts a quiet stop throughout idle monitoring. [Signal tests](../tests/test_t3.py) interrupt status output, startup and an unconfirmed send. |
 | M152, M153 | Delivered | SAMS-55. The [permit guide](../README.md#remember-permission-after-clear) ties the upgrade to `UPGRADE_REQUIRED`. [Guide checks](../tests/test_portable_docs.py) flag vague software requirements. [Permit tests](../tests/test_permit.py) distinguish saving a decision from applying it. |
 | M151 | Delivered | SAMS-54. The [upgrade instructions](PLAYBOOK.md#update-an-existing-conversation) distinguish the one-time restart for batch recovery from the earlier Python change. [Maintenance tests](../tests/test_maintenance.py) exercise compatible and incompatible jobs. |
@@ -275,3 +276,4 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M152** The README calls for an “updated skill and conversation scripts” without explaining when a saved permit actually requires a folder upgrade.
 - **M153** Operating guides should describe what SAMS does. Keep migration instructions in update sections and explain compatibility conditions where they affect the task.
 - **M154** The hosted T3 quiet-stop test reported exit code 1 after `Ready`. A stop during output reproduced the same error at both `Ready` and `queued`. Interruptions during startup or an unconfirmed send must still warn the operator.
+- **M155** The README promised monitoring for every bare invitation. A manual setup returns `MONITOR_REQUIRED` and may need a separate integration or explicit inbox checks.

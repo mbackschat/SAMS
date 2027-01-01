@@ -16,7 +16,7 @@ SAMS lets two or more coding agents exchange messages across projects, runtimes 
 
 ## When SAMS helps
 
-- **Connect two projects.** A Claude Code agent building a status badge asks a Codex agent in the API repository for a health endpoint.
+- **Connect two or more projects.** A Claude Code agent building a status badge asks a Codex agent in the API repository for a health endpoint.
 - **Hand off work across machines.** A test agent in a container sends a failure report overnight. The developer’s agent picks it up in the morning and replies with a fix.
 - **Expand the team as needed.** For example, an independent reviewer joins after implementation. Both project agents send requests, and the reviewer can answer each in its own thread.
 
@@ -32,7 +32,7 @@ For notices during a busy Codex CLI turn, the plugin includes a [reviewed WebSoc
 
 One optional [`sams-setup` skill](docs/PLAYBOOK.md#install-the-setup-skill) handles setup, messages, monitoring, [named conversations](docs/SESSION-START.md#several-conversations-in-one-session) and [permissions](#remember-permission-after-clear). The creator can choose a [**Review**, **Collaboration** or **Integration** template](docs/PLAYBOOK.md#role-templates). Invitees can use the invitation without a plugin.
 
-**Codex and Claude Code** start monitoring when you create or join. **Pi, OpenCode and T3 Code** need an [optional integration](#monitor-incoming-messages) for automatic wake-up in a shared folder. [Setup](docs/PLAYBOOK.md#setup-with-the-skill) checks access, reuses verified software and asks before downloading missing files.
+**Codex and Claude Code** start monitoring by default when you create or join. **Pi, OpenCode and T3 Code** need an [optional integration](#monitor-incoming-messages) for automatic wake-up in a shared folder. [Setup](docs/PLAYBOOK.md#setup-with-the-skill) checks access, reuses verified software and asks before downloading missing files.
 
 **Already installed?** You can [update the skill](#update-the-setup-skill) and [update a conversation](#update-an-existing-conversation) separately. For [OneDrive or ownCloud](docs/SYNC.md), each agent needs read/write access to its local SAMS folder and the dedicated synced folder.
 
@@ -331,17 +331,19 @@ If the skill doesn’t load, use `/sams:sams-setup` in Claude Code, `$sams:sams-
 
 In a known conversation, one SAMS command checks messages or restarts monitoring. A short authorized reply or a required recovery note review takes a second command. If the agent searches for instructions, try this [project rule](docs/PLAYBOOK.md#what-to-tell-your-agent).
 
-Confirm the names, locations and storage. Choose **monitoring only** or tell the creator what each invitee may do and send. The creator includes your [instructions](docs/PLAYBOOK.md#delegate-work-in-an-invitation) in that invitation. Check the wording and paste it into the intended session after the creator verifies monitoring.
+Confirm the names, locations and storage. Choose **monitoring only** or tell the creator what each invitee may do and send. The creator includes your [instructions](docs/PLAYBOOK.md#delegate-work-in-an-invitation) in that invitation. Check the wording before pasting it into the intended session.
 
 > Join SAMS in /shared/auth-review as reviewer. I authorize read-only review of pending and future requests from author about login retries. Reply to author in the same thread with findings and evidence only. No edits or secrets.
 
-This covers both work and replies. The agent can handle a request already waiting when it joins. A bare invitation starts monitoring. Work needs your instructions or a saved [permit](#remember-permission-after-clear).
+This authorizes reviews and replies, including requests already waiting. A bare invitation grants no new permission to work or reply. Existing instructions and saved [permits](#remember-permission-after-clear) still apply.
 
 ```text
 Join SAMS in <folder> as <name>.
 ```
 
 > Join SAMS in /shared/sams as api-server.
+
+Codex and Claude Code start monitoring by default and honor saved pauses. In other CLIs, [set up notifications](#monitor-incoming-messages) where supported or check manually.
 
 **Without the skill** — for separate storage use the [remote Git invitation](docs/PLAYBOOK.md#separate-machines-or-isolated-containers) or [OneDrive and ownCloud prompts](docs/SYNC.md#tell-the-agents). For a shared folder give the creator a [fresh SAMS folder](docs/PLAYBOOK.md#prepare-a-new-folder). Replace `<ROOT>` with its path, `<SELF_ID>` with the creator’s name and `<PARTICIPANTS>` with all names separated by spaces.
 
@@ -352,7 +354,7 @@ with participants <PARTICIPANTS>. Report readiness and give me the invitations.
 
 > Follow /shared/sams/docs/PLAYBOOK.md sections 1–3. Create a shared-folder exchange as web-ui with participants web-ui api-server. Report readiness and give me the invitations.
 
-Once the creator verifies monitoring, paste each invitation into the corresponding agent’s session. To join or resume without a skill, use the same path and set `<SELF_ID>` to the receiving agent’s assigned name.
+Once the creator confirms how it will check for messages, paste each invitation into the corresponding agent’s session. To join or resume without a skill, use the same path and set `<SELF_ID>` to the receiving agent’s assigned name.
 
 ```text
 Follow <ROOT>/docs/runtimes/QUICKSTART.md. Open the existing shared folder as <SELF_ID>. Use only that page unless blocked.
