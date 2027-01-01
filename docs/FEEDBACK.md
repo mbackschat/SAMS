@@ -8,6 +8,9 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M141 | Practice | Preserve [incomplete client turns](../tests/test_cli_trials.py) separately. A timeout before the first tool provides no evidence about the command choice. |
+| M139, M140 | Practice | Keep the [project instruction check](../tests/test_effort_acceptance.py) strict. Compare [routes](ACCEPTANCE.md#check-agent-effort-across-workflows) independently. Offer the [project rule](PLAYBOOK.md#what-to-tell-your-agent) for repeated lookups. |
+| M138 | Delivered | SAMS-48. [Skill checks](../tests/test_setup_skill.py) protect the short prompts, upgrade guidance and reading budget together. [Discovery tests](../tests/test_setup_discovery.py) cover the choice between conversations. |
 | M137 | Delivered | SAMS-45. [Whole-batch retries](../tests/test_batch.py) preserve receipts and reject partially stale work. Errors distinguish rejected input from an interrupted save. |
 | M136 | Delivered | SAMS-45. The [effort gate](../tests/test_effort_acceptance.py) compares the full ordered selection across both ID spellings. |
 | M134, M135 | Delivered | SAMS-45. The [skill](../plugins/sams/skills/sams-setup/SKILL.md) routes known decisions directly to mark. [Agent trials](ACCEPTANCE.md#check-agent-effort-across-workflows) verify grouped IDs, literal decisions and conflicts. |
@@ -243,3 +246,7 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M135** A shell permission profile can allow a literal command yet reject the same command with redirected input. Accept the same per-message objects as literal arguments without changing permissions.
 - **M136** A valid single call repeated the ID flag for each message. Require the exact ordered IDs when comparing the two spellings. Sorting the IDs could conceal a changed decision.
 - **M137** A selection mixing an already settled ID with new changes can look like a retry when a note matches. Permit an unchanged result without modifying the remaining messages. Bound validation errors and distinguish a rejected selection from an interrupted save.
+- **M138** Shortening setup instructions to fit batch examples removed the explicit creation, update and pause prompts, the choice between registered conversations and the names of upgrade responses. Check discovery phrases, recovery links and rendered size together.
+- **M139** A Codex conflict trial preserved all records with one mark but hid a directory listing between the required project read and the skill read. A correct refusal can still exceed the command budget.
+- **M140** Without a project rule or guide location, Codex checked project files and loaded both setup and bindings for an ordinary participant before one successful batch. A single read command can open two guides.
+- **M141** A client announced its intent to check the selected messages and then timed out before invoking a tool. Preserve the records and the incomplete trace, even if a separate attempt succeeds.

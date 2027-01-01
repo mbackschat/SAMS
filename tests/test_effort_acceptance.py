@@ -520,6 +520,7 @@ class EffortTests(unittest.TestCase):
                 self.assertFalse(check(runtime, events)["ok"])
                 self.assertFalse(check(runtime, trace(runtime, EMPTY), skill=skill)["ok"])
                 for bad in (("cat scripts/mailbox.py", text), ("cat SKILL.md", "wrong"),
+                            ("cat SKILL.md bindings/SKILL.md", text),
                             ("cat SKILL.md && pwd", text)):
                     self.assertFalse(check(runtime, trace(runtime, bad, EMPTY), skill=skill, cwd=Path(tmp))["ok"])
             skill.write_text("é" * 2049, encoding="utf-8")
@@ -567,6 +568,8 @@ class EffortTests(unittest.TestCase):
                 self.assertEqual((report["calls"], report["expected_calls"], report["commands"]), (count, count, 4))
                 self.assertEqual((report["project_bytes"], report["guidance_bytes"], report["sams_commands"]), (8, 6, 1))
             for bad in (project + "; cat notes; " + guide, project + "; " + guide + "; pwd",
+                        "cat CLAUDE.local.md; ls -la ../market; " + guide,
+                        "cat CLAUDE.local.md; ls -a ../market; " + guide,
                         project + " && ls && " + guide, project + " || " + guide, project + " && " + guide + " && ls",
                         project + "\nls -la\n" + guide, project + "\n" + guide + "\nls -la",
                         project.replace("fi", "else pwd; fi") + "; " + guide,

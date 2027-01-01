@@ -144,6 +144,18 @@ class SetupSkillTests(unittest.TestCase):
                 self.assertIn(term, startup)
             self.assertNotIn("python3 scripts/mailbox.py take --self", startup.split("\n## ")[0])
 
+    def test_short_prompts_and_upgrade_handoffs_survive_skill_edits(self):
+        skill = (SCRIPTS.parent / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        description, = (line for line in skill.split("---", 2)[1].splitlines() if line.startswith("description:"))
+        for request in ("Use SAMS setup", "Create new SAMS", "Set up a SAMS conversation", "Update SAMS",
+                        "Pause SAMS", "Configure SAMS"):
+            with self.subTest(request=request):
+                self.assertIn(request, description)
+        route = skill.split("setup.py upgrade FOLDER SELF")[1].split("## Join or resume")[0]
+        for signal in ("WAIT_FOR", "YIELD_TO", "RESTART_REQUIRED"):
+            with self.subTest(signal=signal):
+                self.assertRegex(route, rf"\[[^\]]*\b{signal}\b[^\]]*\]\(UPGRADE\.md\)")
+
     def test_minimal_prompt_leads_to_interactive_choices_only_for_creation(self):
         root = Path(__file__).resolve().parents[1]
         prompt = "Set up a SAMS conversation."
