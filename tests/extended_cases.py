@@ -279,7 +279,8 @@ def context(fixture, runtime, action):
         argv = command("run", "--name", "alpha", "check", "--describe", "--read")
         if action == "blocked":
             fixture.seed(*command("suspend", "--name", "alpha"))
-            step = Step(argv, refuse("SAMS context: Missing, suspended or differently owned conversation"), status=1)
+            step = Step(argv, refuse("SAMS context: Binding suspended. Stop here. "
+                                     "Only the owner can request activation."), status=1)
             return Case(fixture.project, fixture.env, guide, prompt,
                         (step,), fixture.unchanged_sams())
         _, taken = intake(alpha, mid)

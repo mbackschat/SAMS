@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M143 | Delivered | SAMS-50. A [refused named operation](SESSION-START.md#work-in-a-named-conversation) explains suspension to its owner. [Isolation tests](../tests/test_conversations.py) keep other sessions’ names private. |
 | M141 | Practice | Preserve [incomplete client turns](../tests/test_cli_trials.py) separately. A timeout before the first tool provides no evidence about the command choice. |
 | M139, M140 | Practice | Keep the [project instruction check](../tests/test_effort_acceptance.py) strict. Compare [routes](ACCEPTANCE.md#check-agent-effort-across-workflows) independently. Offer the [project rule](PLAYBOOK.md#what-to-tell-your-agent) for repeated lookups. |
 | M138 | Delivered | SAMS-48. [Skill checks](../tests/test_setup_skill.py) protect the short prompts, upgrade guidance and reading budget together. [Discovery tests](../tests/test_setup_discovery.py) cover the choice between conversations. |
@@ -250,3 +251,4 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M139** A Codex conflict trial preserved all records with one mark but hid a directory listing between the required project read and the skill read. A correct refusal can still exceed the command budget.
 - **M140** Without a project rule or guide location, Codex checked project files and loaded both setup and bindings for an ordinary participant before one successful batch. A single read command can open two guides.
 - **M141** A client announced its intent to check the selected messages and then timed out before invoking a tool. Preserve the records and the incomplete trace, even if a separate attempt succeeds.
+- **M143** A generic binding error led the agent to request an overview of every conversation to diagnose one suspended name. Report a suspension to its owner in the original call. A different session must learn no more about that name than it would from the overview.

@@ -346,8 +346,11 @@ def dispatch(args):
         with locked_registry() as records:
             item = bindings(records, args.runtime).get(args.name)
             session = session_id(os.environ.get(SESSION_ENV[args.runtime]))
-            if not item or item["session"] != session or item.get("suspended"):
-                raise ValueError("Missing, suspended or differently owned conversation")
+            # Match overview's privacy boundary before disclosing the state of a named binding.
+            if not item or item["session"] != session:
+                raise ValueError("No binding for this name in this session. Stop here.")
+            if item.get("suspended"):
+                raise ValueError("Binding suspended. Stop here. Only the owner can request activation.")
             if args.generation is not None and generation(item) != args.generation:
                 raise ValueError("Expired conversation notice")
             active.enter_context(lease(item))

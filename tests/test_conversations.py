@@ -106,6 +106,30 @@ class ConversationTests(ContextFixture):
         return [sys.executable, "-I", "-S", "-B", str(SCRIPTS / "sams_context.py"),
                 action, "--runtime", "claude", "--name", name, *args]
 
+    def test_refused_route_reports_own_suspension_without_revealing_another_sessions_names(self):
+        self.named(self.first, "alpha")
+        self.named(self.second, "beta")
+        self.manage("suspend", "claude", "--name", "alpha")
+        # A refusal should work from the registry even when neither folder is mounted.
+        self.first.rename(self.first.with_name("offline"))
+        self.second.rename(self.second.with_name("offline"))
+        before = contents(self.first.parent)
+        other = str(uuid.uuid4())
+        inaccessible = "No binding for this name in this session. Stop here."
+        for action, args in (("run", ("check", "--describe", "--read")), ("watch", ("--until-notice",))):
+            for name, session, reason in (
+                ("alpha", self.session, "Binding suspended. Stop here. Only the owner can request activation."),
+                ("unknown", self.session, inaccessible), ("alpha", other, inaccessible),
+                ("beta", other, inaccessible), ("unknown", other, inaccessible),
+            ):
+                with self.subTest(action=action, name=name, owner=session == self.session):
+                    result = subprocess.run(self.command_for(action, name, *args), cwd=self.project,
+                                            env=dict(self.env, CLAUDE_CODE_SESSION_ID=session),
+                                            text=True, capture_output=True, timeout=5)
+                    self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                     (1, "", f"SAMS context: {reason}\n"))
+        self.assertEqual(contents(self.first.parent), before)
+
     def test_identical_ids_and_names_route_independently_and_reject_overrides(self):
         mid = "a-20261215T000000Z-abcd"
         with patch("mailbox_send.new_id", return_value=mid):

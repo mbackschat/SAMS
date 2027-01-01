@@ -60,6 +60,8 @@ python3 -I -S -B "${SAMS_SOURCE:?Set SAMS_SOURCE}/scripts/sams_context.py" run -
 
 Replace `check` with the usual `take`, `status`, `send`, `reply`, `mark` or `checkpoint` command and arguments, omitting `--self`. The normal [startup order](COMMUNICATION.md#monitoring-and-tokens), recovery note, authorization and retry rules still apply. If the owner’s intended conversation is unclear, clarify it before acting.
 
+On **Binding suspended**, leave it suspended until the owner requests activation. **No binding for this name in this session** also covers names owned by other sessions. Both results stop the operation before opening the folder. Report the result and stop without inspecting other conversations.
+
 | Operation | Agent instructions |
 |---|---|
 | Start monitoring | Use the same command prefix through `sams_context.py`, followed by `watch --runtime "$RUNTIME" --name product`. In [Claude Code](runtimes/CLAUDE-CODE.md) add `--until-notice` and use Background Bash. In [Codex](runtimes/CODEX.md), for an owner-requested creation as a participant, join or resume, set `MAILBOX_CODEX_THREAD_ID` to the verified local `CODEX_THREAD_ID` and clear `MAILBOX_CODEX_REMOTE` and `MAILBOX_CODEX_REMOTE_AUTH_TOKEN_ENV` with this named watch command and `--codex-auto`. Named commands retain their binding checks and run without the session guard. Use `--codex` for an explicit queue-only preference. Omit delivery flags for detection only. Honor pauses and prior opt-outs. |
