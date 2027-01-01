@@ -66,7 +66,7 @@ def arguments(argv):
                  "check": "take new messages and show counts with up to ten changes",
                  "checkpoint": "save a prepared snapshot or repair optional history",
                  "send": "publish a Markdown body from stdin", "reply": "reply to a recorded incoming message",
-                 "mark": "record a disposition"}
+                 "mark": "record a status and note without sending a reply"}
     for name, description in help_text.items():
         cmd = commands.add_parser(name, help=description, allow_abbrev=name not in ("start", "pause", "resume"))
         cmd.add_argument("--self", dest="who", type=participant_id, required=True)
@@ -120,8 +120,13 @@ def arguments(argv):
         if name == "mark":
             cmd.add_argument("--id", required=True)
             cmd.add_argument("--status", choices=("pending", "blocked", "completed", "cancelled"), required=True)
-            cmd.add_argument("--ref", default="", help="next action, result reference or cancellation reason")
+            cmd.add_argument("--note", "--ref", action="append", metavar="TEXT",
+                             help="save a next step, blocker, result or cancellation reason without sending it")
     args = parser.parse_args(argv)
+    if args.command == "mark":
+        if args.note and len(args.note) != 1:
+            parser.error("Use one --note per message (--ref is the older spelling)")
+        args.note = args.note[0] if args.note else ""
     if args.command == "check" and args.read:
         if args.read != "auto":
             args.read = int(args.read)
@@ -323,7 +328,7 @@ def execute(args, source, *, binding=None):
             if args.status == "cancelled":
                 changed = cancel(store, args)
             else:
-                changed = mark(store, args.id, args.status, args.ref)
+                changed = mark(store, args.id, args.status, args.note)
         elif args.command == "send":
             if remote and args.to and args.to != store.who and args.to not in store.peers:
                 synchronize(store, receive=False)

@@ -11,7 +11,7 @@ Honor pauses. `python3 -IB FOLDER/scripts/mailbox.py`.
 Owner-approved work/replies. OWNER_PERMIT? --permitted on reply only.
 `send --self SELF --to PEER --subject SUBJECT` (--attach FILE, retry --id ID)
 `reply --self SELF ID --complete` (stdin, full IDs). Need SENT+MARKED. QUEUED? Follow output.
-`mark --self SELF --id ID --status completed --ref RESULT`
+`mark --self SELF --id ID --status completed --note RESULT`
 `add --self SELF --participants PEER` Confirm history.
 `--version`
 

@@ -266,7 +266,7 @@ def publish(store, args, source, thread):
 
 def cancel(store, args):
     item = store.outgoing.get(args.id)
-    require(item and args.ref.strip(), "Expected an unpublished intention and --ref REASON")
+    require(item and args.note.strip(), "Expected an unpublished intention and --note REASON")
     log = store.outbox(store.destination(item))
     data = read(log)
     require(not publication(data, args.id, item), "Already published")
@@ -277,7 +277,7 @@ def cancel(store, args):
             require(f.read() == data, "Index changed during cancellation")
             f.truncate(start)
             os.fsync(f.fileno())
-    receipt = {"status": "cancelled", "ref": args.ref}
+    receipt = {"status": "cancelled", "ref": args.note}
     if store.multi:
         receipt["to"] = store.destination(item)
     store.settle("outgoing", args.id, receipt)

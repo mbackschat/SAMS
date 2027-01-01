@@ -126,6 +126,42 @@ class InboxTests(ManualExchange):
     def mark(self, status, mid="a-1", ref=""):
         self.action("mark", "--id", mid, "--status", status, "--ref", ref)
 
+    def test_processing_note_never_sends_and_legacy_ref_retries_are_identical(self):
+        self.publish()
+        self.action("take")
+        for status in ("blocked", "pending", "completed"):
+            note = f"{status}\tchecked\n✔"
+            out = self.action("mark", "--id", "a-1", "--status", status, "--note", note)
+            self.assertEqual(out, f"MARKED\ta-1\t{status}\n")
+            before = contents(self.root)
+            self.mark(status, ref=note)
+            self.assertEqual(contents(self.root), before)
+            if status != "completed":
+                self.assertEqual(json.loads(self.record.read_bytes())["incoming"]["a-1"]["ref"], note)
+        self.assertEqual(json.loads(self.receipts.read_bytes())["ref"], note)
+        self.assertEqual(list((self.root / "inboxes/a").iterdir()), [self.root / "inboxes/a/MESSAGE_LOG.md"])
+        self.assertEqual((self.root / "inboxes/a/MESSAGE_LOG.md").read_bytes(), b"")
+        self.assertEqual((self.root / "state/b.md").read_bytes(), b"")
+
+    def test_conflicting_note_and_ref_never_choose_the_last_value(self):
+        self.publish()
+        self.action("take")
+        before = contents(self.root)
+        for option in ("--note", "--ref"):
+            with self.subTest(option=option), self.assertRaises(SystemExit) as error:
+                self.action("mark", "--id", "a-1", "--status", "completed", "--note", "first", option, "second")
+            self.assertEqual(error.exception.code, 2)
+            self.assertEqual(contents(self.root), before)
+
+    def test_note_explains_a_cancelled_unsent_intention(self):
+        with patch("mailbox_send.append", side_effect=OSError("interrupted")):
+            self.action("send", "--subject", "Draft", "--to", "a", body=b"draft", code=1)
+        key, = json.loads(self.record.read_bytes())["outgoing"]
+        self.action("mark", "--id", key, "--status", "cancelled", code=1)
+        self.assertIn("--note", self.err)
+        self.action("mark", "--id", key, "--status", "cancelled", "--note", "withdrawn")
+        self.assertEqual(json.loads(self.receipts.read_bytes())["ref"], "withdrawn")
+
     def test_recover_after_intake_and_preserve_latest_reference(self):
         first = self.publish(name="Héllo")
         self.assertIn("NEW\ta-1\tHéllo", self.action("take"))

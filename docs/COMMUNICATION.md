@@ -177,7 +177,7 @@ In [synced folder mode](SYNC.md#delivery-and-recovery), a locally published mess
 
 Each destination may have one unfinished send. If confirmation is lost, run regular `status` first to reconcile publication, then `status --sent` to check your recorded IDs. Only if the result remains uncertain, inspect your own outgoing index for that recipient. A complete matching entry proves local publication. Preserve ambiguous results for reconciliation. Retry with `--id ID`, the original recipient and identical inputs. Identical retries return the same ID without duplicating the entry. Conflicts stop the retry. Omitting `--id` requests a new publication.
 
-If authority was withdrawn or input was lost, use `mark --self "$SELF_ID" --id "$MESSAGE_ID" --status cancelled --ref "$REASON"` only for a verified unpublished intention. Cancellation reserves its ID. Preserve uncertain tails and investigate any conflict. A history warning never justifies a new send.
+If authority was withdrawn or input was lost, use `mark --self "$SELF_ID" --id "$MESSAGE_ID" --status cancelled --note "$REASON"` only for a verified unpublished intention. Cancellation reserves its ID. Preserve uncertain tails and investigate any conflict. A history warning never justifies a new send.
 
 For agreed work, name the decision, pinned inputs, expected result and stopping conditions. Lead the handback with the result, exceptions and any decision still needed. Link the evidence. Keep an owner and next action for a pending decision until the peer settles it.
 
@@ -185,7 +185,7 @@ For agreed work, name the decision, pinned inputs, expected result and stopping 
 
 Run `python3 scripts/mailbox.py status --self "$SELF_ID" --sent` for the ten most recent publications or append `"$MESSAGE_ID"` to look up one. This read-only view works offline. It skips unfinished and cancelled sends, makes no repairs and never triggers delivery. Use regular `status` for interrupted sends and transport confirmation.
 
-`LOCAL` gives the number of matching local publication receipts. Rows show the recorded disposition, message ID and recipient, separated by tabs, newest receipt first. `MORE` counts older rows. No message bodies, recovery notes or result references appear.
+`LOCAL` gives the number of matching local publication receipts. Rows show the recorded disposition, message ID and recipient, separated by tabs, newest receipt first. `MORE` counts older rows. No message bodies or notes appear.
 
 | Result | What the sender can conclude |
 |---|---|
@@ -200,7 +200,7 @@ Each recipient’s record is a snapshot. Intake alone proves neither human atten
 
 ## Receiving and resuming
 
-Use `status --self "$SELF_ID" --summary` for counts of pending and blocked work, interrupted sends, queued publications and uncertain confirmations. It performs the same synchronization and checks as full `status`, including warnings. Neither form takes new messages. Use full `status` for IDs, paths and references.
+Use `status --self "$SELF_ID" --summary` for counts of pending and blocked work, interrupted sends, queued publications and uncertain confirmations. It performs the same synchronization and checks as full `status`, including warnings. Neither form takes new messages. Use full `status` for IDs, paths and notes.
 
 At startup or after compaction follow [Monitoring and tokens](#monitoring-and-tokens). At subsequent safe boundaries use [routine checks](PLAYBOOK.md#routine-checks) or separate `take --self "$SELF_ID"` and `status --self "$SELF_ID"` calls even if no watcher notice arrived. Both intake paths scan all incoming streams and save all new fingerprints and intake boundaries together. Each stream preserves publication order. Across senders there is no global order. Cite prerequisite message IDs explicitly and verify dependencies before acting. Check actual results before repeating an interrupted action. Read the message and verify linked evidence before acting.
 
@@ -234,7 +234,7 @@ For the next page, repeat with `--after "$CURSOR"` using the exact token. If the
 |---|---|
 | `NEW`, `BLOCKED`, `MALFORMED` | Intake recorded a pending delivery or an issue requiring reconciliation. Other entries can proceed. |
 | `THROUGH` or `PROCESSED` | Bookmark in `MESSAGE_LOG.md`, measured in bytes from the start through the last recorded newline. SAMS verifies those bytes before resuming. Format 2 adds the sender ID and emits one row per recorded stream. Work can remain open at the end of a log. |
-| `PENDING`, `BLOCKED`, `OUTGOING` | Outstanding work and unresolved sends. The last field for incoming work is a JSON string containing the latest reference. |
+| `PENDING`, `BLOCKED`, `OUTGOING` | Outstanding work and unresolved sends. Incoming rows include the latest note as a JSON string. |
 | `MARKED ID STATUS` | The requested disposition is recorded, including an unchanged mark. |
 | `CHECKPOINT BYTES` | Current recovery note size in UTF-8 bytes. Check stderr for separate history warnings. |
 
@@ -242,7 +242,9 @@ SAMS retains the original entry and file digests through completion and reopenin
 
 SAMS appends a first receipt under the participant lock and keeps a recovery transaction until the receipt and active record are durable. Completing a reopened delivery replaces its existing receipt. On interruption, resume with the same SAMS folder. SAMS can finish a missing or partially written receipt and can read earlier full replacement transactions. If it reports a stale transaction or conflicting bytes, preserve the files for reconciliation. Never discard the transaction or truncate the receipt file.
 
-- Use `mark --self "$SELF_ID" --id "$MESSAGE_ID" --status "$STATUS" --ref "$TEXT"` with `STATUS` set to `pending`, `blocked` or `completed`. The reference identifies the owner and next step, blocker or durable result. For a missing or misattributed ID, use the reported `offset:BYTES` key in a pair or `offset:SENDER:BYTES` in a larger exchange. Format 2 matches the longest configured sender prefix followed by a hyphen. Keep unanswered decisions visible until settled.
+- Use `mark --self "$SELF_ID" --id "$MESSAGE_ID" --status "$STATUS" --note "$TEXT"` with `STATUS` set to `pending`, `blocked` or `completed`. The optional note records the next step, blocker or result. Older folders use `--ref`, which still works. SAMS keeps the same `ref` field in saved records.
+- A note stays in the processing record and may be visible to anyone with shared folder access. Use [`reply --complete`](#sending) to send an answer and close a request. Reading a message alone leaves it pending.
+- For a missing or misattributed ID, use the reported `offset:BYTES` key in a pair or `offset:SENDER:BYTES` in a larger exchange. Format 2 matches the longest configured sender prefix followed by a hyphen. Keep unanswered decisions visible until settled.
 - Maintain a [recovery note](#recovery-note) at safe boundaries and before handoff. Preserve pauses, blockers, current task links, ordering constraints, user edits and explicit delivery preferences, including opt-outs. SAMS tracks the live PID. Re-arming alone needs no checkpoint. Check live identity before reuse or termination. Move history to durable project records before removing it from the note.
 - For a shared folder with [local Git history](#local-git-history), `HISTORY_PENDING` reports a separate checkpoint failure. Check the original operation’s result before retrying anything.
 

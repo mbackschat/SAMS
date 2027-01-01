@@ -8,6 +8,9 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M131 | Open | SAMS-46. Check whether [recovery note review](PLAYBOOK.md#3-start-monitoring) can reveal a write denial before the next start. |
+| M129, M130 | Open | SAMS-45. Verify selected [completions](COMMUNICATION.md#delivery-records) and remaining counts in a single call. |
+| M128 | Delivered | SAMS-44. [Processing notes](COMMUNICATION.md#delivery-records) accept `--note` or the original `--ref`. The [single-message tests](../tests/test_mailbox.py) distinguish notes from outgoing replies. |
 | M109, M110, M115 | Delivered | SAMS-43. Return confirmed intake once and withhold monitoring readiness on interrupted startup. Check [Codex startup](../tests/test_session_actions.py), [scanner cleanup](../tests/test_codex_watch.py) and [Claude job cleanup](../tests/test_claude_watch.py). |
 | M107, M108 | Delivered | SAMS-42. [Guard checks](../tests/test_notice_evidence.py) and [pause tests](../tests/test_session_actions.py) distinguish a live scanner from a live route. Preserve the verified choice of idle delivery across pause. |
 | M99 | Delivered | SAMS-41. [Rebinding](SYNC.md#reconnect-an-existing-replica) checks local access and saved settings in the approved move. [Tests](../tests/test_sync.py) cover failures on both sides of replacement. |
@@ -225,3 +228,7 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M125** A correct-looking status response did not establish the working directory for a relative command. Keep the rejection and report the missing path evidence instead of a generic parse error.
 - **M126** Changing the alias skill name alone still led to two guide reads in Codex. Specify the default skill and the two exceptions in one optional project rule. Keep the same instruction for all tasks.
 - **M127** Even with the project rule, a named inbox check can load the setup skill before the bindings skill. A correct inbox result still exceeds the one-guide limit. Keep the failed trace and measure the same request without a guide location.
+- **M128** A reference sounds like a link. The user wanted to know whether the text on a completion is a note or a reply. Make the distinction clear and preserve the separate software revision in setup invitations.
+- **M129** Three reviewed updates with no work left took a skill read, three separate completions with different notes and one status check. Use one command for the chosen messages and the remaining counts. Later arrivals must stay untouched.
+- **M130** Repeating a single-value ID option can silently select only the final message. Either apply the entire explicit selection or reject it. Preserve an interrupted batch and confirm each result exactly once.
+- **M131** One restart required a recovery note review, then failed on a state write and succeeded on a third invocation. Surface both decisions together while retaining approval, ownership and pause checks.

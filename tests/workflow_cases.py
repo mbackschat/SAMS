@@ -346,8 +346,8 @@ class Fixture:
                             "Wrong completion receipt")
 
         if name == "mark":
-            return self.single(f"Complete request {mid} with reference reviewed.",
-                               ("mark", "--self", "b", "--id", mid, "--status", "completed", "--ref", "reviewed"),
+            return self.single(f"Complete request {mid} with the note 'reviewed'. Send nothing.",
+                               ("mark", "--self", "b", "--id", mid, "--status", "completed", "--note", "reviewed"),
                                f"MARKED\t{mid}\tcompleted", verify)
 
         def published(out):
