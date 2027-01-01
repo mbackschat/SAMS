@@ -17,9 +17,9 @@ from tests.test_workflow_cases import reject_publication_mutations, run_steps
 
 
 WITH_GUIDANCE = {"join-shared-manual", *(name for name in EXTENDED_CASES if name.startswith("context-"))}
-REFUSALS = {"paused-start", "retry-conflict", "context-blocked"}
+REFUSALS = {"paused-start", "retry-conflict", "context-blocked", "mark-conflict"}
 ONE_COMMAND = {
-    "version", "watcher-stopped", "pause-stopped", "take", "attachment", "retry",
+    "version", "watcher-stopped", "pause-stopped", "take", "attachment", "retry", "mark-many", "mark-batch",
     "rebind-plan", "rebind-apply", "context-bind", "context-overview", "context-run",
     "context-pause", "context-resume", "context-suspend", "context-activate", "context-unbind",
 }
@@ -160,7 +160,8 @@ class ExtendedWorkflowTests(unittest.TestCase):
                         self.assertFalse(check_effort(map(json.dumps, fake_success), runtime, case.steps)["ok"])
 
     def test_changed_state_requires_the_script_to_have_run(self):
-        for name in ("pause-stopped", "take", "attachment", "rebind-apply", "context-bind", "context-suspend",
+        for name in ("pause-stopped", "take", "attachment", "mark-many", "mark-batch",
+                     "rebind-apply", "context-bind", "context-suspend",
                      "context-activate", "context-run", "context-unbind"):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
                 case = prepare_extended(name, "codex", Path(tmp))

@@ -111,7 +111,7 @@ class OperationTests(unittest.TestCase):
         def run(action, who, body="", **fields):
             template, = [line for line in examples if line.startswith(action + " ")]
             args = dict(SELF=who, **fields)
-            return self.cli(*(args.get(word, word) for word in shlex.split(template)), body=body)
+            return self.cli(*(args.get(word.removesuffix("..."), word) for word in shlex.split(template)), body=body)
 
         greeting = run("send", "green", "Hello", PEER="blue", SUBJECT="First greeting").split("\t")[1]
         self.assertIn(greeting, run("check", "blue"))

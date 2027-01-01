@@ -372,10 +372,14 @@ class MaintenanceTests(UpgradeFolder):
         subprocess.run(["git", "init", "-q", "--bare", remote], check=True, env=self.env, timeout=5)
         cloud = self.base / "cloud"
         cloud.mkdir()
+        legacy = self.base / "old.git"
+        subprocess.run(["git", "init", "-q", "--bare", legacy], check=True, env=self.env, timeout=5)
         for storage, protocol, mode in (
                 ("remote", 1, ["--remote", str(remote)]),
                 ("owncloud", 1, ["--owncloud", cloud / "review", "--share", "review"]),
-                ("onedrive", 2, ["--onedrive", cloud / "team", "--share", "team"])):
+                ("onedrive", 2, ["--onedrive", cloud / "team", "--share", "team"]),
+                ("remote3", 3, ["--remote", str(legacy)]),
+                ("sync3", 3, ["--owncloud", cloud / "batch", "--share", "batch"])):
             with self.subTest(storage=storage):
                 self.previous_protocol(protocol, installed=False)
                 self.folder = self.base / storage
@@ -384,6 +388,7 @@ class MaintenanceTests(UpgradeFolder):
                                env=self.env, stdout=subprocess.PIPE, check=True, timeout=12)
                 self.publish(self.new)
                 job = self.start("a", detection=True)
+                self.assertTrue(self.status("a").get("restartRequired"))
                 self.assertIn("WATCHER\t", self.upgrade(error=True))
                 self.assertEqual(self.old, software.checkout(self.folder))
                 self.stop(job)

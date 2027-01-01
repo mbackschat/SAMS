@@ -26,13 +26,16 @@ if sys.version_info < (3, 9):
 # continue across a software replacement. Older jobs use the manual handoff.
 MAINTENANCE_PROTOCOL = 1
 PATH_MAINTENANCE_PROTOCOL = 3
+REPLICA_MAINTENANCE_PROTOCOL = 4
 SHARED_ADAPTERS = ("pi", "opencode", "t3")
 
 
 def maintenance_protocol(storage, mode):
-    # M25–M26. Parked jobs retain the old guard's Python command or the
-    # replica's lazy imports. Other shared-folder jobs can keep their leases.
-    if mode == "codex" or storage in ("remote", "sync"):
+    # Replica scanners recover interrupted receipt batches during import.
+    # A shared-folder scanner only reads the intake position.
+    if storage in ("remote", "sync"):
+        return REPLICA_MAINTENANCE_PROTOCOL
+    if mode == "codex":
         return PATH_MAINTENANCE_PROTOCOL
     return MAINTENANCE_PROTOCOL
 
@@ -647,7 +650,7 @@ def watcher_status(store, *, generation=None, notices=None, handoff=False):
     result = dict(state="running", pid=record["pid"], owner=owner, mode=mode,
                   wake="detection-only" if mode == "detection" else "configured")
     protocol = maintenance_protocol(store.cfg["storage"], mode)
-    if protocol == PATH_MAINTENANCE_PROTOCOL and record.get("maintenance") != protocol:
+    if protocol != MAINTENANCE_PROTOCOL and record.get("maintenance") != protocol:
         result["restartRequired"] = True
     if (store.root / ".sams-upgrade").exists():
         result["state"] = "maintenance"

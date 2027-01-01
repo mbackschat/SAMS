@@ -304,6 +304,58 @@ class EffortTests(unittest.TestCase):
                     report = check(runtime, trace(runtime, (cmd, "OK")), expected, cwd=tmp, portable_argv=True)
                     self.assertEqual(report["ok"], valid, (cmd, report))
 
+    def test_grouped_ids_stay_ordered_and_attached_to_their_single_decision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp) / "mailbox.py"
+            program.touch()
+            wanted = "python3 mailbox.py mark --self b --id a-1 a-2 a-3 --status completed --note read"
+            expected = (Step(wanted.split(), "OK"),)
+            for runtime in RUNTIMES:
+                for ids, valid in (("a-1 a-2 a-3", True), ("a-1 --id a-2 --id a-3", True),
+                                   ("a-1 a-2 --id a-3", True), ("a-1 --id a-3 --id a-2", False),
+                                   ("a-1 --id a-2 --id a-2 --id a-3", False), ("a-1 --id a-3", False),
+                                   ("a-1 a-3", False), ("a-1 a-1 a-3", False),
+                                   ("a-3 a-2 a-1", False), ("a-1 a-2 a-3 --note other", False)):
+                    cmd = f"python3 -IB {program} mark --status completed --self b --note read --id {ids}"
+                    result = check(runtime, trace(runtime, (cmd, "OK")), expected, cwd=tmp, portable_argv=True)
+                    self.assertEqual(result["ok"], valid, (result, cmd))
+
+    def test_each_batch_operand_must_be_one_exact_decision_even_with_different_json_spacing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp) / "mailbox.py"
+            program.touch()
+            first = '{"id":"a-1","status":"completed","note":"first"}'
+            last = '{"id":"a-2","status":"completed","note":"last"}'
+            prefix = "python3 mailbox.py mark --self b --batch"
+            expected = (Step([*prefix.split(), first, last], "OK"),)
+            for runtime in RUNTIMES:
+                for rows, valid in (([json.dumps(json.loads(first)), last], True),
+                                    ([first], False), ([last, first], False), ([first, last, last], False),
+                                    ([first, last.replace("last", "first")], False),
+                                    ([first, last.replace("{", '{"id":"a-1",')], False)):
+                    cmd = f"python3 -IB {program} mark --self b --batch " + shlex.join(rows)
+                    result = check(runtime, trace(runtime, (cmd, "OK")), expected, cwd=tmp, portable_argv=True)
+                    self.assertEqual(result["ok"], valid, (result, cmd))
+
+    def test_only_a_literal_batch_with_the_identical_decisions_can_vary_json_spacing(self):
+        command = "python3 scripts/mailbox.py mark --self b --batch"
+        row = '{"id":"a-1","status":"completed","note":"first"}'
+        other = '{"id":"a-2","status":"completed","note":"second"}'
+        expected = [Step(command.split(), "OK", stdin=row + "\n" + other + "\n")]
+        for runtime in RUNTIMES:
+            def accepted(text, extra=""):
+                cmd = command + " <<'END'\n" + text + "\nEND" + extra
+                return check(runtime, trace(runtime, (cmd, "OK")), expected)["ok"]
+
+            self.assertTrue(accepted('{"note": "first", "id": "a-1", "status": "completed"}\n' + other))
+            for bad in (row, other + "\n" + row, row + "\n\n" + other,
+                        row + "\n" + other.replace("second", "first"),
+                        row + "\n" + other.replace("{", '{"id":"a-1",'),
+                        row + "\nEND\npwd\n" + other):
+                self.assertFalse(accepted(bad))
+            self.assertFalse(accepted(row + "\n" + other, "\npwd"))
+            self.assertFalse(accepted(row + "\n" + other, "\npython3 scripts/mailbox.py status --self b"))
+
     def test_reordered_named_arguments_cannot_select_another_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
             program = Path(tmp) / "sams_context.py"
@@ -371,6 +423,8 @@ class EffortTests(unittest.TestCase):
             injected = send + " <<'EOF'\nPONG\nEOF\npwd\nEOF"
             malicious = [Step(shlex.split(send), "SENT", stdin="PONG\nEOF\npwd\n")]
             self.assertFalse(check(runtime, trace(runtime, (injected, "SENT")), malicious)["ok"])
+            blank = [Step(shlex.split(send), "SENT", stdin="\n")]
+            self.assertFalse(check(runtime, trace(runtime, (send + " <<'X'\nX", "SENT")), blank)["ok"])
 
     def test_exception_requires_the_failed_command_and_the_unchanged_review_token(self):
         start = "python3 -IB scripts/mailbox.py start --self b --manual"

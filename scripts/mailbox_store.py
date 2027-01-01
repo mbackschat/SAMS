@@ -535,9 +535,15 @@ class Store:
         atomic(self.path, encode(sealed(self.state, self.exchange_id, self.who)))
 
     def settle(self, direction, key, item):
-        self.state[direction].pop(key, None)
-        replace = (direction, key) in self.done
-        self.done[direction, key] = dict(item, id=key)
+        self.settle_many(direction, {key: item})
+
+    def settle_many(self, direction, items):
+        """Commit the active state and a single recoverable tail of new receipts."""
+        replace = any((direction, key) in self.done for key in items)
+        require(items and (not replace or len(items) == 1), "Replace existing receipts individually")
+        for key, item in items.items():
+            self.state[direction].pop(key, None)
+            self.done[direction, key] = dict(item, id=key)
         change = {"previous": digest(read(self.path))}
         if replace:
             # Re-completion can change a reference. Keep one current receipt per key.
@@ -547,14 +553,18 @@ class Store:
             self.receipt_size = len(data)
         else:
             change["offset"] = self.receipt_size
-            change["row"] = dict(self.done[direction, key], direction=direction)
-            data = encode(change["row"])
+            rows = [dict(self.done[direction, key], direction=direction) for key in items]
+            if len(rows) == 1:
+                change["row"] = rows[0]
+            else:
+                change["append"] = rows
+            data = b"".join(map(encode, rows))
             self.receipt_hash.update(data)
             self.receipt_size += len(data)
         self.state["receiptsSha256"] = self.receipt_hash.hexdigest()
         if self.cfg["storage"] == "local":
             if direction == "outgoing":
-                self._destinations.add(self.destination(item))
+                self._destinations.update(self.destination(item) for item in items.values())
             self.state["receiptRoutesSha256"] = self._receipt_routes(self._destinations)
         change["state"] = sealed(self.state, self.exchange_id, self.who)
         atomic(self.transaction, encode(change))
@@ -579,14 +589,19 @@ class Store:
             self._finish(state, data, None)
             return
 
-        # A crash can leave any prefix of this one row, including its final LF.
+        # A crash can leave any prefix, including whole rows and part of the next.
         data = read(self.receipts)
         start = change["offset"]
-        row = encode(change["row"])
+        if "append" in change:
+            rows = change["append"]
+            require("row" not in change and isinstance(rows, list) and len(rows) > 1, "Invalid receipt append")
+            tail = b"".join(map(encode, rows))
+        else:
+            tail = encode(change["row"])
         require("previous" in change and type(start) is int and 0 <= start <= len(data)
-                and row.startswith(data[start:]) and digest(data[:start] + row) == state["receiptsSha256"],
+                and tail.startswith(data[start:]) and digest(data[:start] + tail) == state["receiptsSha256"],
                 "Damaged receipt prefix or conflicting tail")
-        self._finish(state, row[len(data)-start:], len(data))
+        self._finish(state, tail[len(data)-start:], len(data))
 
     def _finish(self, state, data, offset):
         if offset is None:

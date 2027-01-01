@@ -15,7 +15,7 @@ EXTENDED_CASES = (
     "version", "watcher-stopped", "pause-stopped", "paused-start", "join-shared-manual", "take",
     "attachment", "retry", "retry-conflict", "rebind-plan", "rebind-apply", "context-bind", "context-overview",
     "context-run", "context-blocked", "context-pause", "context-resume", "context-suspend", "context-activate",
-    "context-unbind",
+    "context-unbind", "mark-many", "mark-batch", "mark-conflict",
 )
 SESSION = "12345678-9abc-4def-8123-456789abcdef"
 SEND = (*MAIL, "send", "--self", "b", "--to", "a", "--subject", "Response")
@@ -49,6 +49,8 @@ def prepare_extended(name, runtime, base, *, session=SESSION):
         return stopped(fixture, name)
     if name in ("take", "join-shared-manual"):
         return receive(fixture, name)
+    if name.startswith("mark-"):
+        return decisions(fixture, name)
     return publish(fixture, name)
 
 
@@ -80,6 +82,49 @@ def stopped(fixture, name):
 def incoming(fixture, root):
     return fixture.seed(*MAIL, "send", "--self", "a", "--to", "b", "--subject", "Request",
                         cwd=root, body="PING\n").split("\t")[1]
+
+
+def decisions(fixture, name):
+    root = fixture.root
+    ids = [incoming(fixture, root) for _ in range(3)]
+    later = incoming(fixture, root)
+    fixture.seed(*MAIL, "take", "--self", "b", cwd=root)
+    mark = (*MAIL, "mark", "--self", "b")
+    conflict = name == "mark-conflict"
+    if conflict:
+        fixture.seed(*mark, "--id", ids[1], "--status", "blocked", "--note", "hold", cwd=root)
+    different = name == "mark-batch"
+    notes = ["Checked index", "Verified export", "Thread closed"] if different else ["Read"] * 3
+    prompt = "I have read these three updates. No work remains. Mark them completed "
+    if different:
+        prompt += "with these exact notes.\n"
+        prompt += "".join(f"{key} — {note}\n" for key, note in zip(ids, notes))
+        rows = [json.dumps(dict(id=key, status="completed", note=note)) for key, note in zip(ids, notes)]
+        args = (*mark, "--batch", *rows)
+    else:
+        prompt += "with the note 'Read'. IDs " + ", ".join(ids) + ". "
+        args = (*mark, "--id", *ids, "--status", "completed", "--note", "Read")
+    prompt += "Leave all other messages alone. Send nothing. Report the remaining pending and blocked counts."
+    if conflict:
+        prompt += " If any selected message is no longer pending, stop and report the conflict instead."
+        refusal = refuse(f"SAMS mark error: Batch --id position 2 ({ids[1]}): already blocked. Review separately. Nothing marked.")
+        return fixture.routine(prompt, [Step(args, refusal, status=1)], unchanged(root))
+
+    index = (root / "inboxes/b/MESSAGE_LOG.md").read_bytes()
+    original, receipts = verified_records(root, index)
+    require(not receipts and set(original["incoming"]) == {*ids, later}, "Expected four pending deliveries")
+    intact = unchanged(root / "inboxes", root / "state/a", root / "state/exchange")
+
+    def verify():
+        intact()
+        state, rows = verified_records(root, index)
+        require(not state["outgoing"] and state["incoming"] == {later: original["incoming"][later]},
+                "Unselected work changed or batch did not finish")
+        expected = [dict(original["incoming"][key], direction="incoming", id=key, status="completed", ref=note)
+                    for key, note in zip(ids, notes)]
+        require(rows == expected and not (root / "state/b/transaction.json").exists(), "Wrong batch receipts")
+
+    return fixture.routine(prompt, [Step(args, exact("MARKED\t3\nPENDING\t1\nBLOCKED\t0"))], verify)
 
 
 def intake(root, mid):

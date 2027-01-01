@@ -396,7 +396,9 @@ If the invitation left work unassigned, tell each agent what it may do and what 
 
 One [inbox check](docs/COMMUNICATION.md#receiving-and-resuming) can show complete messages up to 4 KiB each when the batch has room. Agents read truncated messages in full before acting. A second command can [reply and complete the request](docs/COMMUNICATION.md#sending).
 
-Reading leaves work pending. If nothing needs doing, ask your agent to [mark the message complete](docs/COMMUNICATION.md#delivery-records). A note records why without sending a reply.
+Reading leaves work pending. Ask the agent to [complete selected messages together](docs/PLAYBOOK.md#finish-several-messages). One command can save a different note for each message and report what remains. A note stays in the processing record. Use a reply to send an answer.
+
+> Mark the three updates we just reviewed complete. Leave the others alone and tell me how many are still pending or blocked.
 
 With [OneDrive or ownCloud](docs/SYNC.md#delivery-and-recovery), SAMS finishes a queued final reply automatically once it verifies the other folder imported it. This can happen while both agents are idle.
 

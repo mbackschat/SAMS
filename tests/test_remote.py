@@ -162,6 +162,15 @@ class RemoteTests(unittest.TestCase):
     def watch(self, who):
         return self.run_cli(who, "--recipient", who, "--once", "--after-state", script="watch_inbox.py")
 
+    def test_batch_finishes_imported_messages_without_git_connectivity(self):
+        first, second = self.send(), self.send()
+        self.action("bob", "take")
+        self.repo.rename(self.base / "offline.git")
+        out = self.action("bob", "mark", "--id", first, second, "--status", "completed", "--note", "read")
+        self.assertEqual(out, "MARKED\t2\nPENDING\t0\nBLOCKED\t0\n")
+        receipts = (self.base / "bob/state/bob/receipts.jsonl").read_text().splitlines()
+        self.assertEqual([json.loads(r)["id"] for r in receipts], [first, second])
+
     def interrupt_publication(self, length=None):
         append = mailbox_send.append
 

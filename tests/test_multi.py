@@ -34,6 +34,19 @@ class Team(Exchange):
 
 
 class MultiTests(Team):
+    def test_batch_across_senders_checks_each_intake_prefix_once_and_keeps_routes(self):
+        from mailbox_store import verified_prefix
+        first, second, third = self.send("a"), self.send("c"), self.send("a")
+        self.action("take")
+        later = self.send("c")
+        with patch("mailbox_batch.verified_prefix", wraps=verified_prefix) as check:
+            out = self.action("mark", "--id", first, second, third, "--status", "completed", "--note", "done")
+        self.assertEqual(check.call_count, 2)
+        self.assertEqual(out, "MARKED\t3\nPENDING\t0\nBLOCKED\t0\n")
+        rows = [json.loads(row) for row in self.receipts.read_bytes().splitlines()]
+        self.assertEqual([(r["id"], r["sender"]) for r in rows], [(first, "a"), (second, "c"), (third, "a")])
+        self.assertIn(later, self.action("take"))
+
     def test_descriptions_count_each_sender_independently(self):
         self.send("a")
         self.send("a")

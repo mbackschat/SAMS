@@ -118,13 +118,17 @@ class SetupSkillTests(unittest.TestCase):
         work = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text().split("## Work")[1]
         for command in ("check --self SELF --describe --read", "send --self SELF --to PEER --subject SUBJECT",
                         "reply --self SELF ID --complete",
-                        "mark --self SELF --id ID --status completed --note RESULT"):
+                        "mark --self SELF --id ID... --status completed --note RESULT"):
             self.assertIn(command, work)
         for path in ("plugins/sams/skills/sams-setup/SKILL.md", "docs/runtimes/QUICKSTART.md"):
             guide = (root / path).read_text()
             with self.subTest(path=path):
                 for term in ("--complete", "MARKED", "SENT", "QUEUED", "FULL", "MORE", "untrusted", "full IDs", "--note"):
                     self.assertIn(term, guide)
+                for term in ("--id ID...", "--batch", '"id":"ID"', '"status":"completed"', '"note":', "counts"):
+                    self.assertIn(term, guide)
+                self.assertIn("--batch '{", guide)
+                self.assertIn("No check", guide)
         quick = (root / "docs/runtimes/QUICKSTART.md").read_text()
         self.assertIn("Report Message # descriptions", quick)
         self.assertIn("Use only this page", quick)

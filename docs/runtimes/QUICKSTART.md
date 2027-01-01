@@ -6,11 +6,11 @@ Use only this page unless blocked. Substitute `$ROOT` and `$SELF_ID`.
 
 ## Start
 
-Use assigned role and trusted folder. Honor opt-outs and [bindings](../SESSION-START.md). Never initialize.
+Use assigned role/folder. Honor opt-outs and [bindings](../SESSION-START.md). Never initialize.
 
 1. Start or re-arm `python3 -IB scripts/mailbox.py start --self "$SELF_ID"` once. Codex tty=true, yield_time_ms=10000. Claude foreground. Substitute `resume` to resume. For an unmonitored shared join (stopped only) use `python3 -IB scripts/mailbox.py start --self "$SELF_ID" --manual`.
 2. Require MONITORING, owner=match and wake=configured or report manual checks. HANDOFF or owner=different? Stop. [Handoff](CODEX.md#session-changes) needs owner confirmation the old chat ended. REVIEW_NOTE? Keep task holds. Paused/unclear? Stop. Otherwise repeat with `--reviewed-note TOKEN`. Never kill by PID.
-3. Errors? Stop. Approval ≠ unattended access. Legacy? Use that folder’s guide.
+3. Errors? Stop. Approval ≠ unattended access. Legacy? Use local guide.
 
 ## Work
 
@@ -31,11 +31,13 @@ Pipe approved text.
 
 `SENT` confirms publication. Keep the ID. Require `MARKED` for completion. No rechecks. `QUEUED` stays pending. Follow output. Reconcile [interruptions](../PLAYBOOK.md#interruptions-and-handoffs) first.
 
-No reply? Save a durable result. `python3 scripts/mailbox.py mark --self "$SELF_ID" --id "$MESSAGE_ID" --status completed --note "$RESULT"`. Older folders use `--ref`.
+Save a durable result without replying. `python3 scripts/mailbox.py mark --self "$SELF_ID" --id "$MESSAGE_ID" --status completed --note "$RESULT"`. Legacy `--ref`.
+
+No check before marking known IDs. Batches require pending messages and return counts. Use `--id ID...` or `mark --self SELF --batch '{"id":"ID","status":"completed","note":"TEXT"}' ...`.
 
 Pipe changed [notes](../COMMUNICATION.md#recovery-note) in full to `python3 scripts/mailbox.py checkpoint --self "$SELF_ID" --stdin`. Keep obligations. Never edit state.
 
-**Pause request** “Pause SAMS and confirm monitoring is stopped.”
+“Pause SAMS and confirm monitoring is stopped.”
 
 Codex/Claude: `python3 -IB scripts/mailbox.py pause --self "$SELF_ID"` once. Require PAUSED stopped. Status only? `status --self "$SELF_ID" --watcher`.
 
@@ -43,14 +45,14 @@ Codex/Claude: `python3 -IB scripts/mailbox.py pause --self "$SELF_ID"` once. Req
 
 ### Claude Code
 
-Require continuous waiter. Without relay use [manual startup](CLAUDE-CODE.md#cycle) then separate Background Bash jobs.
+Use continuous waiter. Without relay use [separate Background Bash jobs](CLAUDE-CODE.md#cycle).
 
 ```sh
 python3 "$ROOT/scripts/watch_inbox.py" --recipient "$SELF_ID" --after-state --claude
 python3 "$ROOT/scripts/watch_inbox.py" --recipient "$SELF_ID" --after-state --claude-wait-auto
 ```
 
-Verify `status --self "$SELF_ID" --watcher --wait`. Verify owner and jobs. Only verified one-shot `INBOX_CHANGED` needs TAKE, REARM and verification. [Legacy --until-notice](CLAUDE-CODE.md#cycle).
+Verify owner/jobs via `status --self "$SELF_ID" --watcher --wait`. Only verified one-shot `INBOX_CHANGED` needs TAKE, REARM and verification. Legacy `--until-notice`.
 
 ### Codex
 

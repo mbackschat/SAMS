@@ -8,9 +8,13 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M137 | Delivered | SAMS-45. [Whole-batch retries](../tests/test_batch.py) preserve receipts and reject partially stale work. Errors distinguish rejected input from an interrupted save. |
+| M136 | Delivered | SAMS-45. The [effort gate](../tests/test_effort_acceptance.py) compares the full ordered selection across both ID spellings. |
+| M134, M135 | Delivered | SAMS-45. The [skill](../plugins/sams/skills/sams-setup/SKILL.md) routes known decisions directly to mark. [Agent trials](ACCEPTANCE.md#check-agent-effort-across-workflows) verify grouped IDs, literal decisions and conflicts. |
+| M133 | Delivered | SAMS-45. [Decision input](COMMUNICATION.md#batch-decisions) supports literal arguments and JSON Lines with [bounded, position-specific diagnostics](../tests/test_batch.py). |
 | M132 | Delivered | SAMS-47. The [round trip](PLAYBOOK.md#optional-round-trip-test) and [example session](PLAYBOOK.md#example-session) use one final reply. [Workflow tests](../tests/test_mailbox.py) protect both examples. |
 | M131 | Open | SAMS-46. Check whether [recovery note review](PLAYBOOK.md#3-start-monitoring) can reveal a write denial before the next start. |
-| M129, M130 | Open | SAMS-45. Verify selected [completions](COMMUNICATION.md#delivery-records) and remaining counts in a single call. |
+| M129, M130 | Delivered | SAMS-45. [Selected completions](PLAYBOOK.md#finish-several-messages) return counts under one lock. [Recovery tests](../tests/test_batch.py) cover competing decisions and interrupted appends. |
 | M128 | Delivered | SAMS-44. [Processing notes](COMMUNICATION.md#delivery-records) accept `--note` or the original `--ref`. The [single-message tests](../tests/test_mailbox.py) distinguish notes from outgoing replies. |
 | M109, M110, M115 | Delivered | SAMS-43. Return confirmed intake once and withhold monitoring readiness on interrupted startup. Check [Codex startup](../tests/test_session_actions.py), [scanner cleanup](../tests/test_codex_watch.py) and [Claude job cleanup](../tests/test_claude_watch.py). |
 | M107, M108 | Delivered | SAMS-42. [Guard checks](../tests/test_notice_evidence.py) and [pause tests](../tests/test_session_actions.py) distinguish a live scanner from a live route. Preserve the verified choice of idle delivery across pause. |
@@ -234,3 +238,8 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M130** Repeating a single-value ID option can silently select only the final message. Either apply the entire explicit selection or reject it. Preserve an interrupted batch and confirm each result exactly once.
 - **M131** One restart required a recovery note review, then failed on a state write and succeeded on a third invocation. Surface both decisions together while retaining approval, ownership and pause checks.
 - **M132** The playbook used separate commands to answer and close a request. Agents could stop after sending and leave the request pending. Use the existing final reply command from the first attempt.
+- **M133** Long argument lists make different per-message notes awkward. Accept decisions inline in one command or from an existing file without asking agents to create a helper. Explain the format, limits and location of any input error.
+- **M134** Even with full IDs, agents can run one or two intake checks to confirm a selection. Such checks can take unrelated arrivals. Teach direct conditional marking, including what happens if a message is already blocked.
+- **M135** A shell permission profile can allow a literal command yet reject the same command with redirected input. Accept the same per-message objects as literal arguments without changing permissions.
+- **M136** A valid single call repeated the ID flag for each message. Require the exact ordered IDs when comparing the two spellings. Sorting the IDs could conceal a changed decision.
+- **M137** A selection mixing an already settled ID with new changes can look like a retry when a note matches. Permit an unchanged result without modifying the remaining messages. Bound validation errors and distinguish a rejected selection from an interrupted save.

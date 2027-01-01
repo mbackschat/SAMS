@@ -236,6 +236,7 @@ For the next page, repeat with `--after "$CURSOR"` using the exact token. If the
 | `THROUGH` or `PROCESSED` | Bookmark in `MESSAGE_LOG.md`, measured in bytes from the start through the last recorded newline. SAMS verifies those bytes before resuming. Format 2 adds the sender ID and emits one row per recorded stream. Work can remain open at the end of a log. |
 | `PENDING`, `BLOCKED`, `OUTGOING` | Outstanding work and unresolved sends. Incoming rows include the latest note as a JSON string. |
 | `MARKED ID STATUS` | The requested disposition is recorded, including an unchanged mark. |
+| `MARKED N` | The [batch](#batch-decisions) confirmed all N decisions, including identical retries. The next two rows count pending and blocked work in this participant’s local record. |
 | `CHECKPOINT BYTES` | Current recovery note size in UTF-8 bytes. Check stderr for separate history warnings. |
 
 SAMS retains the original entry and file digests through completion and reopening. The active record holds outstanding work. Each completed key has at most one current receipt. Receipts, published logs and optional history can grow with the number of deliveries. The restart digest detects accidental changes to consumed bytes. It cannot authenticate the writer or guarantee that an external action ran exactly once.
@@ -253,6 +254,22 @@ Repeated IDs represent the same delivery. Conflicting content under one ID or mi
 Check at session start and safe work or commit boundaries. Process requests at those boundaries, except for an explicitly expiring coordination window. Unavailable peers do not block independent work.
 
 Let the watcher monitor arrivals. Do not loop over file sizes or intake commands while waiting. A timer tick is not a work boundary. Wait for the original job to finish or for a notice. Check once when resuming work, even if no notice arrived.
+
+### Batch decisions
+
+For [several reviewed messages](PLAYBOOK.md#finish-several-messages), give `mark --self "$SELF_ID"` one of these inputs.
+
+| Input | Meaning |
+|---|---|
+| `--id ID1 ID2 ... --status STATUS --note TEXT` | One decision for all listed IDs. Supply the note once or omit it. |
+| `--batch OBJECT1 OBJECT2 ...` | One quoted JSON object per argument. |
+| `--batch` with standard input | One JSON object per line, including when redirecting an existing file. |
+
+Use at most 100 distinct full message IDs. The JSON forms accept up to 65,536 bytes of UTF-8. Each object requires string fields `id` and `status` (`pending`, `blocked` or `completed`). An optional string `note` defaults to empty. Duplicate fields, unknown fields and blank lines are errors. Identify messages by ID even if two senders both have a Message #1.
+
+SAMS verifies all selected deliveries under one participant lock before recording any decision. All must be pending. An unchanged retry can confirm the whole result, even after completion. A partially stale selection, unknown ID, changed payload, reopened request or reserved final reply stops the batch. Resolve the reported ID position, argument or line first. Handle reopening, conflict resolution and cancellation individually.
+
+Batch counts cover recorded incoming work only. The command neither takes arrivals nor synchronizes with a remote. If interrupted after validation, resume in the same folder and reconcile by ID. One transaction recovers the entire receipt tail and associated status changes. Retry with the identical selection and notes. Preserve conflicting evidence.
 
 ## Recovery note
 

@@ -7,8 +7,9 @@ from pathlib import Path
 import subprocess
 import sys
 
+import mailbox_batch
 import mailbox_history
-from mailbox_entries import PREVIEW_SIZES, check, mark, status, summary, take
+from mailbox_entries import PREVIEW_SIZES, check, incoming_summary, mark, status, summary, take
 from mailbox_send import cancel, reconcile, send, sent_status
 from mailbox_store import Store, add_local, atomic, configuration, initialize, lock, require, safe
 from mailbox_version import VERSION
@@ -66,10 +67,11 @@ def arguments(argv):
                  "check": "take new messages and show counts with up to ten changes",
                  "checkpoint": "save a prepared snapshot or repair optional history",
                  "send": "publish a Markdown body from stdin", "reply": "reply to a recorded incoming message",
-                 "mark": "record a status and note without sending a reply"}
+                 "mark": "record a status and note for one or more messages without replying"}
     for name, description in help_text.items():
         cmd = commands.add_parser(name, help=description, allow_abbrev=name not in ("start", "pause", "resume"))
-        cmd.add_argument("--self", dest="who", type=participant_id, required=True)
+        cmd.add_argument("--self", dest="who", type=participant_id, required=True,
+                         action="append" if name == "mark" else "store")
         if name in ("start", "resume"):
             cmd.add_argument("--manual", action="store_true",
                              help="one-time intake with monitoring stopped. Omit to start or reuse a watcher")
@@ -118,15 +120,54 @@ def arguments(argv):
             cmd.add_argument("--thread", help="original thread ID for legacy replies")
             cmd.add_argument("--id", help="retry an existing SAMS send with identical inputs")
         if name == "mark":
-            cmd.add_argument("--id", required=True)
-            cmd.add_argument("--status", choices=("pending", "blocked", "completed", "cancelled"), required=True)
+            cmd.description = description.capitalize() + ". Use full IDs from check or status."
+            cmd.formatter_class = argparse.RawDescriptionHelpFormatter
+            cmd.epilog = f"""One shared decision
+  python3 -IB scripts/mailbox.py mark --self b --id a-1 a-2 --status completed --note "Reviewed"
+
+Different decisions, one quoted JSON object per ID
+  python3 -IB scripts/mailbox.py mark --self b --batch '{{"id":"a-1","status":"completed","note":"Reviewed"}}' '{{"id":"a-2","status":"blocked","note":"Waiting"}}'
+
+For longer lists use the same objects on stdin, one per line
+  python3 -IB scripts/mailbox.py mark --self b --batch <<'JSONL'
+{{"id":"a-1","status":"completed","note":"Reviewed"}}
+{{"id":"a-2","status":"blocked","note":"Waiting for input"}}
+JSONL
+
+Or use --batch < decisions.jsonl with an already reviewed file.
+Use id and status (pending, blocked or completed). The optional note is text.
+Limit {mailbox_batch.MAX_ROWS} pending messages, {mailbox_batch.MAX_BYTES} bytes of UTF-8 for --batch.
+One invalid decision rejects the batch. Identical retries are safe.
+MARKED counts confirmed decisions. PENDING and BLOCKED count remaining work."""
+            selection = cmd.add_mutually_exclusive_group(required=True)
+            selection.add_argument("--id", dest="ids", metavar="ID", action="extend", nargs="+",
+                                   help="one ID or several pending IDs sharing a status and note")
+            selection.add_argument("--batch", nargs="*", action="append", metavar="JSON",
+                                   help="individual decisions as arguments or, with no arguments, JSON Lines on stdin")
+            cmd.add_argument("--status", choices=(*mailbox_batch.STATUSES, "cancelled"), action="append",
+                             help="required with --id. Only one unpublished send may be cancelled")
             cmd.add_argument("--note", "--ref", action="append", metavar="TEXT",
                              help="save a next step, blocker, result or cancellation reason without sending it")
     args = parser.parse_args(argv)
     if args.command == "mark":
+        if len(args.who) != 1:
+            parser.error("Use exactly one --self for all decisions")
+        args.who = args.who[0]
+        if args.batch is not None:
+            if len(args.batch) != 1 or args.status or args.note:
+                parser.error("Use --batch once with status and optional note in each JSON object. See mark --help")
+            args.batch = args.batch[0]
+        elif len(args.status or []) != 1:
+            parser.error("Use exactly one --status with --id. For different decisions use --batch")
         if args.note and len(args.note) != 1:
-            parser.error("Use one --note per message (--ref is the older spelling)")
+            parser.error("Use one --note (--ref is the older spelling). For different notes use --batch")
         args.note = args.note[0] if args.note else ""
+        if args.ids:
+            args.status = args.status[0]
+            if len(args.ids) == 1:
+                args.id = args.ids[0]
+            elif args.status == "cancelled":
+                parser.error("Cancel one unpublished send at a time")
     if args.command == "check" and args.read:
         if args.read != "auto":
             args.read = int(args.read)
@@ -260,6 +301,9 @@ def execute(args, source, *, binding=None):
             sent_status(store, args.sent)
         return
     guarded = args.command == "check" and args.if_watcher is not None
+    decisions = None
+    if args.command == "mark" and (args.batch is not None or len(args.ids) > 1):
+        decisions = mailbox_batch.selection(args, source)
     if synced and not guarded and (args.command in ("take", "check") or
                                    (args.command == "status" and not args.limit)):
         if binding:
@@ -325,7 +369,9 @@ def execute(args, source, *, binding=None):
         elif args.command == "status":
             status(store, pending, args.limit, args.after)
         elif args.command == "mark":
-            if args.status == "cancelled":
+            if decisions is not None:
+                changed = mailbox_batch.apply(store, decisions)
+            elif args.status == "cancelled":
                 changed = cancel(store, args)
             else:
                 changed = mark(store, args.id, args.status, args.note)
@@ -356,7 +402,11 @@ def execute(args, source, *, binding=None):
         if store.cfg["storage"] == "git" and (changed or args.command in ("checkpoint", "status", "check")):
             mailbox_history.checkpoint(store, "status" if args.command == "check" and not changed else args.command)
         if args.command == "mark":
-            print("MARKED", args.id, args.status, sep="\t")
+            if decisions is None:
+                print("MARKED", args.id, args.status, sep="\t")
+            else:
+                print("MARKED", len(decisions), sep="\t")
+                incoming_summary(store)
         elif args.command == "checkpoint":
             print("CHECKPOINT", len(data), sep="\t")
 

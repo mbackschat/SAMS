@@ -346,11 +346,15 @@ def mark(store, key, status, ref):
     return True
 
 
-def summary(store, pending):
+def incoming_summary(store):
     blocked = sum(item["status"] == "blocked" for item in store.incoming.values())
-    uncertain = sum(recipient is None for _, recipient in pending)
     print("PENDING", len(store.incoming) - blocked, sep="\t")
     print("BLOCKED", blocked, sep="\t")
+
+
+def summary(store, pending):
+    incoming_summary(store)
+    uncertain = sum(recipient is None for _, recipient in pending)
     print("OUTGOING", len(store.outgoing), sep="\t")
     print("QUEUED", len(pending) - uncertain, sep="\t")
     print("UNCONFIRMED", uncertain, sep="\t")

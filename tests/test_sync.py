@@ -73,6 +73,27 @@ class SyncTests(unittest.TestCase):
         self.mirror("alice", "bob")
         managed_start(self, self.base / "bob", key)
 
+    def test_batch_keeps_import_acknowledgements_and_final_replies_separate(self):
+        first, second, reserved = self.send(), self.send(), self.send()
+        self.mirror("alice", "bob")
+        self.action("bob", "take")
+        self.assertIn("QUEUED", self.action("bob", "reply", reserved, "--complete", body=b"done"))
+        record = self.base / "bob/state/bob.json"
+        before = record.read_bytes()
+        shared = {p.name: p.read_bytes() for p in self.cloud["bob"].iterdir()}
+        with patch("mailbox_sync.synchronize", side_effect=AssertionError):
+            self.action("bob", "mark", "--id", first, reserved, "--status", "completed", code=1)
+            self.assertIn("reply", self.err)
+            self.assertEqual(record.read_bytes(), before)
+            out = self.action("bob", "mark", "--id", first, second, "--status", "completed", "--note", "read")
+        self.assertEqual(out, "MARKED\t2\nPENDING\t1\nBLOCKED\t0\n")
+        self.assertEqual(json.loads(record.read_bytes())["incoming"], {reserved: json.loads(before)["incoming"][reserved]})
+        self.assertEqual(shared, {p.name: p.read_bytes() for p in self.cloud["bob"].iterdir()})
+        self.mirror("bob", "alice")
+        self.action("alice", "status")
+        self.mirror("alice", "bob")
+        self.assertIn("PENDING\t0", self.action("bob", "status", "--summary"))
+
     def test_membership_self_checks_the_bound_writer_without_changing_creator_rights(self):
         def shared():
             return {p.name: p.read_bytes() for p in self.cloud["alice"].iterdir()}

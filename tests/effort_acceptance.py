@@ -57,7 +57,7 @@ def extra_commands(cmd):
     return 0
 
 
-def without_stdin(cmd, message, report):
+def without_stdin(cmd, message, report, *, batch=False):
     if message is None:
         return cmd
     # Match the entire quoted here-document, including the first closing delimiter.
@@ -65,9 +65,18 @@ def without_stdin(cmd, message, report):
     here = re.fullmatch(r"""(.+?)\s*<<\s*(['"])([A-Za-z_]\w*)\2""", head)
     if here:
         marker = here[3]
-        require(message.endswith("\n") and marker not in message.split("\n")
-                and body in (message + marker, message + marker + "\n"), "Unexpected here-document")
+        payload, separator, end = body.removesuffix("\n").rpartition("\n")
+        require(separator and end == marker and marker not in payload.split("\n") and message.endswith("\n"),
+                "Unexpected here-document")
+        if batch:
+            # Only mark decisions are compared as data. Message bodies must still be byte-exact.
+            def rows(text):
+                return [json.loads(row, object_pairs_hook=unique_object) for row in text.split("\n")]
+            require(rows(payload) == rows(message[:-1]), "Unexpected batch decisions")
+        else:
+            require(payload == message[:-1], "Unexpected here-document")
         return here[1].rstrip()
+    require(not batch, "Use a single command with a quoted batch here-document")
     producer, pipe, command = cmd.partition("|")
     require(pipe, "Missing literal stdin")
     words = literal(producer.rstrip(" \t"))
@@ -207,8 +216,9 @@ def same_invocation(actual, expected, cwd):
         index = next((i for i, word in enumerate(rest) if word.startswith("--")), len(rest))
         positional = rest[:index]
         options = []
+        selected = []
         switches = {"--version", "--history", "--read", "--describe", "--pending", "--watcher", "--summary",
-                    "--complete", "--permitted", "--stdin", "--audit", "--rearm", "--manual", "--apply"}
+                    "--complete", "--permitted", "--stdin", "--audit", "--rearm", "--manual", "--apply", "--batch"}
         while index < len(rest):
             option = rest[index]
             if script.name == "mailbox.py" and positional == ["reply"] and not option.startswith("-"):
@@ -219,10 +229,21 @@ def same_invocation(actual, expected, cwd):
             named = script.name == "sams_context.py" and positional == ["bind"]
             require(option.startswith("--") and (option != "--root" or named), "Unexpected positional argument")
             width = 1 if option in switches else 2
+            if script.name == "mailbox.py" and positional == ["mark"] and option in ("--id", "--batch"):
+                while index + width < len(rest) and not rest[index + width].startswith("-"):
+                    width += 1
             require(index + width <= len(rest), "Missing operand")
-            options.append(rest[index:index + width])
+            group = rest[index:index + width]
+            if option == "--batch":
+                group = [option, *(json.dumps(json.loads(row, object_pairs_hook=unique_object), sort_keys=True)
+                                   for row in group[1:])]
+            if script.name == "mailbox.py" and positional == ["mark"] and option == "--id":
+                # The CLI extends a selection in encounter order, unlike independent options.
+                selected.extend(group[1:])
+            else:
+                options.append(group)
             index += width
-        return flags, script, positional, sorted(options)
+        return flags, script, positional, selected, sorted(options)
 
     try:
         return fields(actual) == fields(expected)
@@ -250,8 +271,9 @@ def check_calls(calls, injected, steps, skill, cwd, report, expected_skill_args,
     report["output_bytes"] = sum(len(out.encode()) for _, _, out in calls)
     commands = []
     for index, call in enumerate(calls):
-        message = steps[index].stdin if index < len(steps) else None
-        cmd = without_stdin(shell(call), message, report)
+        step = steps[index] if index < len(steps) else None
+        cmd = without_stdin(shell(call), step.stdin if step else None, report,
+                            batch=step is not None and "--batch" in step.argv)
         report["commands"] += extra_commands(cmd)
         commands.append(cmd)
     require(len(calls) == len(steps), "Unexpected number of tools")
