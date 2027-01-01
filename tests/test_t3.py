@@ -28,6 +28,10 @@ for line in sys.stdin:
         assert args['threadId'] == 'target'
         mode = Path('mode').read_text()
         if name == 't3_thread_read':
+            if mode == 'starting':
+                Path('waiting').touch()
+                sys.stdin.readline()
+                break
             thread = dict(projectId='project', threadId='target', parentThreadId=None,
                           relationshipToParent=None, pendingRequestCount=0, status='completed')
             if mode == 'moved':
@@ -64,6 +68,19 @@ for line in sys.stdin:
 """
 
 
+# Stop after the status is visible but before print returns, independent of scheduling.
+STOP_ON_OUTPUT = """
+import runpy, signal, sys
+status = sys.argv[1]
+sys.argv = sys.argv[2:]
+def report(value, **kwargs):
+    print(value, **kwargs)
+    if value == status:
+        signal.raise_signal(signal.SIGTERM)
+runpy.run_path(sys.argv[0], run_name="__main__", init_globals={"print": report})
+"""
+
+
 class T3Delivery(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -80,9 +97,12 @@ class T3Delivery(unittest.TestCase):
         return subprocess.check_output([sys.executable, "-B", str(self.root / "scripts/mailbox.py"), *args],
                                        input="PRIVATE_PAYLOAD", text=True, timeout=8, stderr=subprocess.PIPE)
 
-    def start(self, mode="started"):
+    def start(self, mode="started", *, stop_on=None):
         self.mode.write_text(mode)
-        proc = subprocess.Popen([sys.executable, "-IB", str(self.adapter), str(self.root), "green",
+        command = [sys.executable, "-IB"]
+        if stop_on:
+            command.extend(["-c", STOP_ON_OUTPUT, stop_on])
+        proc = subprocess.Popen([*command, str(self.adapter), str(self.root), "green",
                                  "project", "target", sys.executable, "-IB", "-c", PEER],
                                 cwd=self.home, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(self.stop, proc)
@@ -142,6 +162,14 @@ class T3Delivery(unittest.TestCase):
         self.publish()
         self.expect(proc, "started")
 
+    def test_interrupted_startup_does_not_report_success(self):
+        proc = self.start("starting")
+        self.wait_for_peer("waiting")
+        proc.terminate()
+        self.assertNotEqual(proc.wait(timeout=8), 0)
+        self.assertIn("Interrupted during startup", proc.stderr.read())
+        self.assertFalse(self.sent.exists())
+
     def test_interrupted_send_remains_uncertain(self):
         proc = self.start("waiting")
         self.expect(proc, "Ready")
@@ -152,12 +180,33 @@ class T3Delivery(unittest.TestCase):
         self.assertIn("Inspect the thread", proc.stderr.read())
         self.assertEqual(len(self.sent.read_text().splitlines()), 1)
 
+    def assert_quiet_stop(self, proc):
+        code = proc.wait(timeout=8)
+        error = proc.stderr.read()
+        self.assertEqual(code, 0, error)
+        self.assertEqual(error, "")
+        status = json.loads(self.cli("status", "--self", "green", "--watcher"))
+        self.assertEqual(status["state"], "stopped")
+
     def test_quiet_stop_is_successful(self):
         proc = self.start()
         self.expect(proc, "Ready")
         proc.terminate()
-        self.assertEqual(proc.wait(timeout=8), 0)
-        self.assertEqual(proc.stderr.read(), "")
+        self.assert_quiet_stop(proc)
+
+    def test_stop_as_ready_becomes_visible(self):
+        proc = self.start(stop_on="Ready")
+        self.expect(proc, "Ready")
+        self.assert_quiet_stop(proc)
+        self.assertFalse(self.sent.exists())
+
+    def test_stop_as_accepted_delivery_becomes_visible(self):
+        proc = self.start("queued", stop_on="queued")
+        self.expect(proc, "Ready")
+        self.publish()
+        self.expect(proc, "queued")
+        self.assert_quiet_stop(proc)
+        self.assertEqual(len(self.sent.read_text().splitlines()), 1)
 
     def test_wrong_session(self):
         for mode in ("moved", "child"):

@@ -22,8 +22,8 @@ python3 -IB integrations/t3/watch.py "$FOLDER" "$SELF_ID" "$PROJECT_ID" "$THREAD
 
 - `Ready` confirms thread lookup and watcher registration. Verify an authorized round trip before relying on delivery. The bridge sends the folder path and guarded check command. Subject and body stay in SAMS until intake.
 - `started` and `queued` confirm T3 acceptance. Busy threads receive the notice after their current turn. Keepalive pings cost no model calls. A notice may start one.
-- Ctrl-C pauses monitoring. Stop before changing participants, replacing the bridge or handing off. A stop between messages exits successfully. Queued notices may still arrive. Stale checks are rejected.
-- On a disconnect, pending approval, target mismatch or interrupted delivery the bridge stops. Resolve the cause, inspect the thread and reconcile message IDs before restarting. An unread batch can be announced again. Never repeat work solely because a notice reappeared.
+- Ctrl-C pauses monitoring. Stop before changing participants, replacing the bridge or handing off. Between deliveries you can stop cleanly as soon as `Ready`, `started` or `queued` appears. Queued notices may still arrive. Stale checks are rejected.
+- If you interrupt startup or a delivery, the bridge exits with a warning. A disconnect, pending approval or target mismatch also stops the bridge. Resolve the cause, inspect the thread and reconcile message IDs before restarting. An unread batch can be announced again. Never repeat work solely because a notice reappeared.
 
 ## Test coverage
 
