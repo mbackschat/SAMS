@@ -185,6 +185,37 @@ trust_level = "trusted"
         self.assertEqual(cli.job.wait(timeout=2), 0, cli.tail())
         assert_released(self, self.status, [started["pid"], started["sessionGuard"]], timeout=12)
 
+    def test_shortcut_injects_one_complete_skill_before_any_tool_in_both_installs(self):
+        cfg = Path(self.env["CODEX_HOME"])
+        plugin = cfg / "plugins/cache/sams/sams" / VERSION
+        guide = (plugin / "skills/sams-setup/SKILL.md").read_text()
+        project = cfg.parent / "project"
+        project.mkdir()
+        for install in ("plugin", "portable"):
+            with self.subTest(install=install):
+                flags = []
+                if install == "portable":
+                    # Keep the second trial independent of the enabled plugin in the disposable profile.
+                    checkout = cfg.parent / "market"
+                    (checkout / "plugins").mkdir(parents=True)
+                    plugin.rename(checkout / "plugins/sams")
+                    (checkout / "scripts").mkdir()
+                    installer = checkout / "scripts/install_skill.py"
+                    shutil.copyfile(SCRIPTS / installer.name, installer)
+                    subprocess.run(["python3", "-ISB", str(installer), "--project", str(project)],
+                                   check=True, cwd=project, env=self.env, capture_output=True, timeout=5)
+                    flags = ["-c", "features.plugins=false"]
+                self.model.steps.put(None)
+                subprocess.run(["codex", "exec", *flags, "--ephemeral", "--skip-git-repo-check", "--json",
+                                "$sams:sams-setup Show permissions"],
+                               cwd=project, env=self.env, stdin=subprocess.DEVNULL, capture_output=True,
+                               check=True, timeout=25)
+                turn = self.model.requests.get(timeout=2)
+                self.assertTrue(self.model.requests.empty())
+                texts = [part["text"] for item in turn if item.get("role") == "user"
+                         for part in item["content"] if "text" in part]
+                self.assertEqual(sum(text.count(guide) for text in texts), 1)
+
     def test_owner_permit_survives_a_real_clear_and_new_monitor(self):
         cfg = Path(self.env["CODEX_HOME"])
         market = cfg / ".tmp/marketplaces/sams"

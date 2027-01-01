@@ -179,6 +179,8 @@ Use a new private destination outside the checkout for each attempt. Replace `al
 
 Keep the plain control even when all other routes pass. Supplying the guide location can conceal selection of the wrong skill. A preloaded skill’s source size is known. Its exact contribution to the model’s input can be unobservable.
 
+For `--shortcut`, test `mark-batch context-run permissions` separately. Use the same `sams-setup` name in every case. The [Codex client check](../tests/test_codex_terminal.py) examines the first request to a local simulator for the complete guide. The [signed-in trial](../tests/cli_trials.py) measures the subsequent tool choices. A preloaded guide needs no second file read or skill invocation.
+
 A null `skill_reads` means the trace did not establish the number of reads. A single shell invocation can load several guides. The checker counts explicit commands in simple chains. It reports null `commands` when it encounters unsupported shell control flow such as an unverified conditional or loop. The tool calls still count and the turn fails.
 
 Use the same installed `sams-setup` skill for ordinary work, aliases and owner permissions. Compare `mark-batch context-run context-status permissions context-blocked` in fresh sessions on each client. Expect one guide and one SAMS command, including for the blocked binding. A second read, a directory listing, another skill or a fallback through a folder fails the budget. For `mark-conflict` also verify the selection stays untouched. Keep the independent check of receipts, holds and unchanged messages even when the turn fails this budget. Use `--project-rule` as a separate comparison.

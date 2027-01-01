@@ -1,6 +1,6 @@
 ---
 name: sams-setup
-description: Use SAMS setup. Set up a SAMS conversation. Create new SAMS/Update SAMS/Pause SAMS/Configure SAMS. Messages/watcher/re-arm/moves/named/permit/permissions/revoke. Read SKILL.md alone. No ls/test/chaining/cd. Args=verbatim.
+description: Use SAMS setup. Set up a SAMS conversation. Create new SAMS/Update SAMS/Pause SAMS/Configure SAMS. Messages/watcher/re-arm/moves/named/permit/permissions/revoke. SKILL.md only once. No ls/test/chaining/cd. Args=verbatim.
 ---
 
 "Here as SELF"≠join. Skip discovery/start for work. Honor pauses. Never read/write scripts. No lookups/rechecks/polling/--help. [Python recovery](PATHS.md)

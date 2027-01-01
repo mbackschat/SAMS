@@ -204,27 +204,29 @@ class ClientTrials(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Pending"):
                 trial.case.verify()
 
-    def test_claude_shortcut_may_preload_a_skill_without_a_read_but_keeps_all_tool_checks(self):
-        for name in ("empty", "create-local", "permit", "context-run"):
-            with self.subTest(name=name):
-                trial = self.trial(name, "claude", shortcut=True)
-                self.assertTrue(trial.prompt.startswith("/sams:" + trial.guide.parent.name + " "))
-                self.assertFalse(trial.rules)
-                argv, _ = cli_trials.launcher(trial)
-                self.assertEqual(argv[-1], trial.prompt)
-                lines = exercise(trial)
-                self.assertEqual(len(lines), 6)
-                events = [lines[0], *lines[3:]]
-                report = trial.measure(events, 0)
-                self.assertTrue(report["ok"], report)
-                self.assertEqual((report["calls"], report["sams_commands"], report["skill_reads"]), (1, 1, 0))
-                self.assertEqual(report["route"], "shortcut")
-                self.assertEqual(report["skill_file_bytes"], trial.guide.stat().st_size)
-                self.assertIsNone(report["guidance_bytes"])
-                self.assertFalse(trial.measure(lines, 0)["ok"])
-                self.assertFalse(trial.measure(events[:1] + events[-1:], 0)["ok"])
-        with self.assertRaises(ValueError):
-            self.trial("join-shared-manual", "claude", shortcut=True)
+    def test_shortcut_rejects_a_second_skill_read_and_requires_the_actual_operation(self):
+        for runtime, prefix in (("claude", "/"), ("codex", "$")):
+            for name in ("empty", "create-local", "permit", "context-run"):
+                with self.subTest(runtime=runtime, name=name):
+                    trial = self.trial(name, runtime, shortcut=True)
+                    self.assertTrue(trial.prompt.startswith(prefix + "sams:sams-setup "))
+                    self.assertFalse(trial.rules)
+                    argv, _ = cli_trials.launcher(trial)
+                    self.assertEqual(argv[-1], trial.prompt)
+                    lines = exercise(trial)
+                    # Strip only the simulated guide read. Keep client startup, SAMS call and answer.
+                    start, width = (1, 2) if runtime == "claude" else (2, 4)
+                    events = lines[:start] + lines[start + width:]
+                    report = trial.measure(events, 0)
+                    self.assertTrue(report["ok"], report)
+                    self.assertEqual((report["calls"], report["sams_commands"], report["skill_reads"]), (1, 1, 0))
+                    self.assertEqual(report["route"], "shortcut")
+                    self.assertEqual(report["skill_file_bytes"], trial.guide.stat().st_size)
+                    self.assertIsNone(report["guidance_bytes"])
+                    self.assertFalse(trial.measure(lines, 0)["ok"])
+                    self.assertFalse(trial.measure(events[:start] + events[start + width:], 0)["ok"])
+            with self.assertRaises(ValueError):
+                self.trial("join-shared-manual", runtime, shortcut=True)
 
     def test_every_request_uses_the_same_single_installed_skill(self):
         for runtime in ("codex", "claude"):

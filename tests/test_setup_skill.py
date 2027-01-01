@@ -440,7 +440,7 @@ class SetupSkillTests(unittest.TestCase):
         skill = (root / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
         create = skill.split("## Setup\n", 1)[1].split("## Create")[0]
         self.assertNotIn("https://", skill)
-        self.assertIn("Read SKILL.md alone", skill.split("---", 2)[1])
+        self.assertIn("SKILL.md only once", skill.split("---", 2)[1])
         self.assertIn("No ls/test/chaining", skill.split("---", 2)[1])
         self.assertIn("Args=verbatim.", skill.split("---", 2)[1])
         self.assertIn("until session end", skill)
