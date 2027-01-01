@@ -103,15 +103,27 @@ class OperationTests(unittest.TestCase):
         self.assertIn("NEW\t0", self.cli("check", "--self", "blue"))
 
     def test_skill_commands_complete_an_exchange_without_help_lookups(self):
-        source = Path(__file__).resolve().parents[1]
-        skill = (source / "plugins/sams/skills/sams-setup/SKILL.md").read_text().split("## Work")[1]
-        examples = re.findall(r"`((?:send|check|reply|mark) --self [^`]+)`", skill)
-        self.assertCountEqual([example.split()[0] for example in examples], ["send", "check", "reply", "mark"])
+        guide = (SCRIPTS.parent / "plugins/sams/skills/sams-setup/SKILL.md").read_text()
+        work = guide.split("## Work\n", 1)[1].split("\n## ", 1)[0]
+        prefix, = re.findall(r"`(python3 [^`]+)`", work)
+        rows = re.findall(r"^\|(send|check|reply|mark)\|([^|]+)\|$", work, re.MULTILINE)
+        self.assertCountEqual([action for action, _ in rows], ["send", "check", "reply", "mark", "mark"])
 
-        def run(action, who, body="", **fields):
-            template, = [line for line in examples if line.startswith(action + " ")]
-            args = dict(SELF=who, **fields)
-            return self.cli(*(args.get(word.removesuffix("..."), word) for word in shlex.split(template)), body=body)
+        def run(action, who, body="", batch=None, **fields):
+            flags, = [flags for key, flags in rows
+                      if key == action and flags.startswith("--batch") == (batch is not None)]
+            words = shlex.split(prefix + " " + flags.partition(" [")[0])
+            args = {"FOLDER/scripts/mailbox.py": str(self.root / "scripts/mailbox.py"),
+                    "ACTION": action, "SELF": who, **fields}
+            if batch is not None:
+                self.assertEqual(words.pop(), "...")
+                example = json.loads(words.pop())
+                for mid, note in batch:
+                    values = {"ID": mid, "TEXT": note}
+                    words.append(json.dumps({key: values.get(value, value) for key, value in example.items()}))
+            return subprocess.check_output([args.get(word.removesuffix("..."), word) for word in words],
+                                           input=body, text=True, timeout=5,
+                                           env=dict(PATH=os.environ["PATH"], HOME=str(self.root)))
 
         greeting = run("send", "green", "Hello", PEER="blue", SUBJECT="First greeting").split("\t")[1]
         self.assertIn(greeting, run("check", "blue"))
@@ -120,9 +132,25 @@ class OperationTests(unittest.TestCase):
         reply = result.split("\t")[1]
         self.assertIn(reply, run("check", "green"))
         self.assertIn("MARKED\t" + reply, run("mark", "green", ID=reply, RESULT="Greeting received"))
-        receipts = (self.root / "state/green/receipts.jsonl").read_bytes().splitlines()
-        completed, = [item for item in map(json.loads, receipts) if item["id"] == reply]
+        receipts = self.root / "state/green/receipts.jsonl"
+        previous = receipts.read_bytes().splitlines()
+        completed, = [item for item in map(json.loads, previous) if item["id"] == reply]
         self.assertEqual(completed["ref"], "Greeting received")
+
+        ids = [run("send", "blue", subject, PEER="green", SUBJECT=subject).split("\t")[1]
+               for subject in ("First update", "Keep pending", "Last update")]
+        intake = run("check", "green")
+        for mid in ids:
+            self.assertIn(mid, intake)
+        record = self.root / "state/green.json"
+        untouched = json.loads(record.read_bytes())["incoming"][ids[1]]
+        decisions = [(ids[0], "Read first update"), (ids[2], 'Confirmed "last update"')]
+        self.assertEqual(run("mark", "green", batch=decisions), "MARKED\t2\nPENDING\t1\nBLOCKED\t0\n")
+        self.assertEqual(json.loads(record.read_bytes())["incoming"], {ids[1]: untouched})
+        current = receipts.read_bytes().splitlines()
+        self.assertEqual(current[:len(previous)], previous)
+        self.assertEqual([(r["id"], r["status"], r["ref"]) for r in map(json.loads, current[len(previous):])],
+                         [(mid, "completed", note) for mid, note in decisions])
 
     def test_quickstart_handles_one_time_intake_and_recovers_prior_work(self):
         source = Path(__file__).resolve().parents[1]
