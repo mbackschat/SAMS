@@ -629,21 +629,16 @@ If a send reports `QUEUED`, keep its ID and follow [remote recovery](REMOTE.md#r
      python3 scripts/mailbox.py send --self "$SELF_ID" --to "$PEER_ID" --subject 'SAMS delivery check'
    ```
 
-2. The peer follows [startup and intake](#3-start-monitoring), checks the sender and request body, and sets `REQUEST_ID` to that exact incoming ID. Reply once and use the returned reply ID as `REPLY_ID`.
+2. The peer follows [startup and intake](#3-start-monitoring), checks the sender and request body, and sets `REQUEST_ID` to that exact incoming ID. Reply and complete together. Require `SENT` then `MARKED`. For `QUEUED`, follow [delivery recovery](COMMUNICATION.md#sending).
 
    ```sh
    printf '%s\n' 'SAMS delivery confirmed. No reply needed.' |
-     python3 scripts/mailbox.py reply --self "$SELF_ID" "${REQUEST_ID:?Set REQUEST_ID}"
+     python3 scripts/mailbox.py reply --self "$SELF_ID" "${REQUEST_ID:?Set REQUEST_ID}" --complete
    ```
 
-3. The peer records completion. The initiator takes the reply, verifies its thread and sets `REPLY_ID` from the received entry before recording completion.
+3. The initiator checks the reply and its thread, sets `REPLY_ID` from the received entry and runs `python3 scripts/mailbox.py mark --self "$SELF_ID" --id "$REPLY_ID" --status completed --note "Round trip verified"`.
 
-   | Who | Command |
-   |---|---|
-   | Peer | `python3 scripts/mailbox.py mark --self "$SELF_ID" --id "$REQUEST_ID" --status completed --note "$REPLY_ID"` |
-   | Initiator | `python3 scripts/mailbox.py mark --self "$SELF_ID" --id "$REPLY_ID" --status completed --note "Round trip verified"` |
-
-4. Both participants repeat intake and status. Neither test ID should reappear as new or outstanding. Preserve unrelated work. Report idle wake-up only for a session that actually received a notice while idle. Never resend merely to test deduplication.
+4. To test deduplication, each participant runs `check --self "$SELF_ID" --pending` once. Neither test ID should reappear as new or outstanding. Preserve unrelated work. Report idle wake-up only for a session that actually received a notice while idle. Never resend merely to test deduplication.
 
 ## 4. Recover, relocate or close
 
@@ -786,8 +781,7 @@ The sender receives `SENT`, the generated ID and the absolute path. Intake print
 ```sh
 request=$(python3 scripts/mailbox.py status --self api-server | awk -F '\t' '$1 == "PENDING" {print $2}')
 printf '%s\n' 'The example health check passed. Please verify the badge.' |
-  python3 scripts/mailbox.py send --self api-server --to web-ui --subject 'Re: Add GET /health' --reply-to "$request"
-python3 scripts/mailbox.py mark --self api-server --id "$request" --status completed --note 'Example health check passed'
+  python3 scripts/mailbox.py reply --self api-server "$request" --complete
 python3 scripts/mailbox.py take --self web-ui
 python3 scripts/mailbox.py status --self web-ui
 ```

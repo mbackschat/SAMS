@@ -858,6 +858,16 @@ class RecoveryTests(ManualExchange):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_playbook_uses_one_final_reply_and_marks_only_the_returned_answer(self):
+        guide = (SCRIPTS.parent / "docs/PLAYBOOK.md").read_text()
+        for heading in ("Optional round-trip test", "Example session"):
+            with self.subTest(heading=heading):
+                example = guide.split("## " + heading + "\n")[1].split("\n## ")[0]
+                replies = [line for line in example.splitlines() if "mailbox.py reply " in line]
+                self.assertEqual(len(replies), 1)
+                self.assertIn("--complete", replies[0])
+                self.assertEqual(example.count("mailbox.py mark "), 1)
+
     def test_short_shared_folder_prompts_need_only_a_folder_and_name(self):
         import re
         source = Path(__file__).resolve().parents[1]

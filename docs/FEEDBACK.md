@@ -8,6 +8,7 @@ Each report has one entry. **Open** needs implementation or investigation. **Ver
 
 | Reports | Status | Decision and evidence |
 |---|---|---|
+| M132 | Delivered | SAMS-47. The [round trip](PLAYBOOK.md#optional-round-trip-test) and [example session](PLAYBOOK.md#example-session) use one final reply. [Workflow tests](../tests/test_mailbox.py) protect both examples. |
 | M131 | Open | SAMS-46. Check whether [recovery note review](PLAYBOOK.md#3-start-monitoring) can reveal a write denial before the next start. |
 | M129, M130 | Open | SAMS-45. Verify selected [completions](COMMUNICATION.md#delivery-records) and remaining counts in a single call. |
 | M128 | Delivered | SAMS-44. [Processing notes](COMMUNICATION.md#delivery-records) accept `--note` or the original `--ref`. The [single-message tests](../tests/test_mailbox.py) distinguish notes from outgoing replies. |
@@ -232,3 +233,4 @@ For historical context only, Git preserves the [original reports through v1.19.0
 - **M129** Three reviewed updates with no work left took a skill read, three separate completions with different notes and one status check. Use one command for the chosen messages and the remaining counts. Later arrivals must stay untouched.
 - **M130** Repeating a single-value ID option can silently select only the final message. Either apply the entire explicit selection or reject it. Preserve an interrupted batch and confirm each result exactly once.
 - **M131** One restart required a recovery note review, then failed on a state write and succeeded on a third invocation. Surface both decisions together while retaining approval, ownership and pause checks.
+- **M132** The playbook used separate commands to answer and close a request. Agents could stop after sending and leave the request pending. Use the existing final reply command from the first attempt.
